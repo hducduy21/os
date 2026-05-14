@@ -1,0 +1,24 @@
+package com.fis.OS.exception;
+
+import lombok.Getter;
+
+/**
+ * Domain exception that carries a typed {@link ErrorCode} for structured error handling.
+ *
+ * @author Claude Code
+ */
+@Getter
+public class AppException extends RuntimeException {
+
+    private final ErrorCode errorCode;
+
+    /**
+     * Creates a new AppException from an ErrorCode.
+     *
+     * @param errorCode the error code describing what went wrong
+     */
+    public AppException(ErrorCode errorCode) {
+        super(errorCode.getMessage());
+        this.errorCode = errorCode;
+    }
+}

@@ -1,0 +1,389 @@
+openapi: 3.0.3
+info:
+  title: FIS Ordering System API
+  description: |
+    REST API for the FIS website development ordering platform.
+
+    ## Authentication
+    Protected endpoints require a **Bearer JWT token** in the `Authorization` header:
+    ```
+    Authorization: Bearer <token>
+    ```
+    Obtain a token by calling `POST /api/auth/login` or `POST /api/auth/register`.
+
+    ## Roles
+    | Role | Description |
+    |------|-------------|
+    | `ADMIN` | Internal team members |
+    | `CUSTOMER` | Client businesses ordering a website |
+  version: 1.0.0
+  contact:
+    email: hoangducduybh2002@gmail.com
+
+servers:
+  - url: http://localhost:8080
+    description: Local development server
+
+tags:
+  - name: Authentication
+    description: Register and log in to obtain a JWT token
+
+paths:
+  /api/auth/register:
+    post:
+      tags:
+        - Authentication
+      summary: Register a new customer account
+      description: |
+        Creates a new **CUSTOMER** account and returns a JWT token.
+        The account is immediately active after registration.
+      operationId: register
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+            example:
+              email: contact@acme.com
+              password: "SecurePass123"
+              fullName: John Doe
+              phone: "0901234567"
+              companyName: Acme Corporation
+      responses:
+        '201':
+          description: Account created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthApiResponse'
+              example:
+                success: true
+                message: Registration successful
+                data:
+                  token: eyJhbGciOiJIUzI1NiJ9...
+                  tokenType: Bearer
+                  refreshToken: 550e8400-e29b-41d4-a716-446655440000
+                  userId: 1
+                  email: contact@acme.com
+                  fullName: John Doe
+                  role: CUSTOMER
+        '409':
+          description: Email is already in use
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorApiResponse'
+              example:
+                success: false
+                message: Email is already in use
+                data: null
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/auth/login:
+    post:
+      tags:
+        - Authentication
+      summary: Log in and obtain a JWT token
+      description: |
+        Authenticates with email and password.
+        Returns a JWT access token valid for **15 minutes** (`app.jwt.expiration`) and a
+        refresh token valid for **7 days** (`app.jwt.refresh-expiration`).
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              email: contact@acme.com
+              password: "SecurePass123"
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthApiResponse'
+              example:
+                success: true
+                message: Login successful
+                data:
+                  token: eyJhbGciOiJIUzI1NiJ9...
+                  tokenType: Bearer
+                  refreshToken: 550e8400-e29b-41d4-a716-446655440000
+                  userId: 1
+                  email: contact@acme.com
+                  fullName: John Doe
+                  role: CUSTOMER
+        '401':
+          description: Invalid email or password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorApiResponse'
+              example:
+                success: false
+                message: Invalid email or password
+                data: null
+        '403':
+          description: Account is disabled or banned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorApiResponse'
+              examples:
+                disabled:
+                  summary: Account disabled
+                  value:
+                    success: false
+                    message: Account is disabled
+                    data: null
+                banned:
+                  summary: Account banned
+                  value:
+                    success: false
+                    message: Account has been banned
+                    data: null
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/auth/refresh:
+    post:
+      tags:
+        - Authentication
+      summary: Refresh access token
+      description: |
+        Validates the refresh token, issues a **new access token**, and **rotates the refresh token**
+        (the old one is invalidated). Call this when the access token has expired.
+      operationId: refreshToken
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+            example:
+              refreshToken: 550e8400-e29b-41d4-a716-446655440000
+      responses:
+        '200':
+          description: Token refreshed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthApiResponse'
+              example:
+                success: true
+                message: Token refreshed successfully
+                data:
+                  token: eyJhbGciOiJIUzI1NiJ9...
+                  tokenType: Bearer
+                  refreshToken: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+                  userId: 1
+                  email: contact@acme.com
+                  fullName: John Doe
+                  role: CUSTOMER
+        '401':
+          description: Refresh token not found or expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorApiResponse'
+              examples:
+                notFound:
+                  summary: Token not found
+                  value:
+                    success: false
+                    message: Refresh token not found
+                    data: null
+                expired:
+                  summary: Token expired
+                  value:
+                    success: false
+                    message: Refresh token has expired, please log in again
+                    data: null
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /api/auth/logout:
+    post:
+      tags:
+        - Authentication
+      summary: Log out and revoke refresh token
+      description: |
+        Revokes the refresh token, ending the current session.
+        The access token will naturally expire; the client should discard it immediately.
+      operationId: logout
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+            example:
+              refreshToken: 550e8400-e29b-41d4-a716-446655440000
+      responses:
+        '200':
+          description: Logged out successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: Logged out successfully
+                  data:
+                    nullable: true
+                    example: null
+        '401':
+          description: Refresh token not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorApiResponse'
+              example:
+                success: false
+                message: Refresh token not found
+                data: null
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JWT token obtained from `/api/auth/login` or `/api/auth/register`.
+        Paste only the token value — the `Bearer ` prefix is added automatically.
+
+  schemas:
+    LoginRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          example: contact@acme.com
+        password:
+          type: string
+          format: password
+          example: "SecurePass123"
+
+    RegisterRequest:
+      type: object
+      required:
+        - email
+        - password
+        - fullName
+      properties:
+        email:
+          type: string
+          format: email
+          example: contact@acme.com
+        password:
+          type: string
+          format: password
+          minLength: 6
+          example: "SecurePass123"
+        fullName:
+          type: string
+          example: John Doe
+        phone:
+          type: string
+          example: "0901234567"
+        companyName:
+          type: string
+          example: Acme Corporation
+
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+          description: JWT token to use in the Authorization header
+          example: eyJhbGciOiJIUzI1NiJ9...
+        tokenType:
+          type: string
+          example: Bearer
+        refreshToken:
+          type: string
+          description: Opaque token (UUID) used to obtain a new access token via /api/auth/refresh
+          example: 550e8400-e29b-41d4-a716-446655440000
+        userId:
+          type: integer
+          format: int64
+          example: 1
+        email:
+          type: string
+          format: email
+          example: contact@acme.com
+        fullName:
+          type: string
+          example: John Doe
+        role:
+          type: string
+          enum:
+            - ADMIN
+            - CUSTOMER
+          example: CUSTOMER
+
+    RefreshTokenRequest:
+      type: object
+      required:
+        - refreshToken
+      properties:
+        refreshToken:
+          type: string
+          description: The refresh token received from login, register, or a previous refresh call
+          example: 550e8400-e29b-41d4-a716-446655440000
+
+    AuthApiResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Login successful
+        data:
+          $ref: '#/components/schemas/AuthResponse'
+
+    ErrorApiResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        message:
+          type: string
+          example: Invalid email or password
+        data:
+          nullable: true
+          example: null
+
+  responses:
+    InternalServerError:
+      description: Unexpected server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorApiResponse'
+          example:
+            success: false
+            message: An unexpected error occurred
+            data: null
+
+security:
+  - bearerAuth: []

@@ -1,0 +1,26 @@
+package com.fis.OS.dto.response;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+/**
+ * Response returned after successful authentication or registration.
+ *
+ * @author Claude Code
+ */
+@Getter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class AuthResponse {
+
+    private String token;
+    private String tokenType;
+    private String refreshToken;
+    private Long userId;
+    private String email;
+    private String fullName;
+    private String role;
+}
