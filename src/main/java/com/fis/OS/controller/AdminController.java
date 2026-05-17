@@ -1,0 +1,102 @@
+package com.fis.OS.controller;
+
+import com.fis.OS.dto.request.AssignLeadRequest;
+import com.fis.OS.dto.response.ApiResponse;
+import com.fis.OS.dto.response.InvoiceResponse;
+import com.fis.OS.dto.response.ProjectSummaryResponse;
+import com.fis.OS.service.InvoiceService;
+import com.fis.OS.service.ProjectService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+/**
+ * REST controller for admin-only operations on projects and invoices.
+ *
+ * @author Claude Code
+ */
+@RestController
+@RequestMapping("/api/admin")
+@RequiredArgsConstructor
+@Slf4j
+@PreAuthorize("hasRole('ADMIN')")
+public class AdminController {
+
+    private final ProjectService projectService;
+    private final InvoiceService invoiceService;
+
+    /**
+     * Returns all projects in the system.
+     *
+     * @return list of all project summaries wrapped in ApiResponse
+     */
+    @GetMapping("/projects")
+    public ResponseEntity<ApiResponse<List<ProjectSummaryResponse>>> getAllProjects() {
+        log.info("getAllProjects - start");
+        List<ProjectSummaryResponse> projects = projectService.getAllProjects();
+        log.info("getAllProjects - end");
+        return ResponseEntity.ok(ApiResponse.success(projects, "All projects retrieved successfully"));
+    }
+
+    /**
+     * Advances the given project to the next lifecycle stage.
+     *
+     * @param id the project ID
+     * @return updated project summary wrapped in ApiResponse
+     */
+    @PatchMapping("/projects/{id}/stage")
+    public ResponseEntity<ApiResponse<ProjectSummaryResponse>> advanceStage(@PathVariable Long id) {
+        log.info("advanceStage - start");
+        ProjectSummaryResponse project = projectService.advanceStage(id);
+        log.info("advanceStage - end");
+        return ResponseEntity.ok(ApiResponse.success(project, "Project stage advanced successfully"));
+    }
+
+    /**
+     * Assigns a lead to the given project.
+     *
+     * @param id      the project ID
+     * @param request the assign lead request
+     * @return updated project summary wrapped in ApiResponse
+     */
+    @PostMapping("/projects/{id}/lead")
+    public ResponseEntity<ApiResponse<ProjectSummaryResponse>> assignLead(
+            @PathVariable Long id,
+            @RequestBody AssignLeadRequest request) {
+        log.info("assignLead - start");
+        ProjectSummaryResponse project = projectService.assignLead(id, request);
+        log.info("assignLead - end");
+        return ResponseEntity.ok(ApiResponse.success(project, "Lead assigned successfully"));
+    }
+
+    /**
+     * Returns all invoices across all customers.
+     *
+     * @return list of all invoice responses wrapped in ApiResponse
+     */
+    @GetMapping("/invoices")
+    public ResponseEntity<ApiResponse<List<InvoiceResponse>>> getAllInvoices() {
+        log.info("getAllInvoices - start");
+        List<InvoiceResponse> invoices = invoiceService.getAllInvoices();
+        log.info("getAllInvoices - end");
+        return ResponseEntity.ok(ApiResponse.success(invoices, "All invoices retrieved successfully"));
+    }
+
+    /**
+     * Confirms payment receipt for a specific invoice.
+     *
+     * @param id the invoice ID
+     * @return updated invoice response wrapped in ApiResponse
+     */
+    @PatchMapping("/invoices/{id}/confirm")
+    public ResponseEntity<ApiResponse<InvoiceResponse>> confirmPayment(@PathVariable Long id) {
+        log.info("confirmPayment - start");
+        InvoiceResponse invoice = invoiceService.confirmPayment(id);
+        log.info("confirmPayment - end");
+        return ResponseEntity.ok(ApiResponse.success(invoice, "Payment confirmed successfully"));
+    }
+}

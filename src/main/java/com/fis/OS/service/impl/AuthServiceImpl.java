@@ -5,12 +5,14 @@ import com.fis.OS.dto.request.LoginRequest;
 import com.fis.OS.dto.request.RefreshTokenRequest;
 import com.fis.OS.dto.request.RegisterRequest;
 import com.fis.OS.dto.response.AuthResponse;
+import com.fis.OS.entity.NotificationPreference;
 import com.fis.OS.entity.RefreshToken;
 import com.fis.OS.entity.User;
 import com.fis.OS.entity.enums.Role;
 import com.fis.OS.entity.enums.UserStatus;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
+import com.fis.OS.repository.NotificationPreferenceRepository;
 import com.fis.OS.repository.UserRepository;
 import com.fis.OS.service.AuthService;
 import com.fis.OS.service.RefreshTokenService;
@@ -36,6 +38,7 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
+    private final NotificationPreferenceRepository notificationPreferenceRepository;
 
     /**
      * Loads a user by email for Spring Security authentication.
@@ -107,6 +110,13 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
                 .build();
 
         User savedUser = userRepository.save(user);
+
+        // Auto-create default notification preferences for the new user
+        NotificationPreference preference = NotificationPreference.builder()
+                .user(savedUser)
+                .build();
+        notificationPreferenceRepository.save(preference);
+
         String accessToken = jwtService.generateToken(savedUser);
         RefreshToken refreshToken = refreshTokenService.createRefreshToken(savedUser);
         log.info("register - end");

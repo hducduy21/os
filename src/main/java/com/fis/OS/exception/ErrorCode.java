@@ -19,7 +19,15 @@ public enum ErrorCode {
     INVALID_TOKEN("Invalid or expired token", HttpStatus.UNAUTHORIZED),
     REFRESH_TOKEN_NOT_FOUND("Refresh token not found", HttpStatus.UNAUTHORIZED),
     REFRESH_TOKEN_EXPIRED("Refresh token has expired, please log in again", HttpStatus.UNAUTHORIZED),
-    UNAUTHORIZED("Unauthorized access", HttpStatus.UNAUTHORIZED);
+    UNAUTHORIZED("Unauthorized access", HttpStatus.UNAUTHORIZED),
+    PROJECT_NOT_FOUND("Project not found", HttpStatus.NOT_FOUND),
+    PROPOSAL_NOT_FOUND("Proposal not found", HttpStatus.NOT_FOUND),
+    INVOICE_NOT_FOUND("Invoice not found", HttpStatus.NOT_FOUND),
+    NOTIFICATION_NOT_FOUND("Notification not found", HttpStatus.NOT_FOUND),
+    FORBIDDEN_ACCESS("You do not have access to this resource", HttpStatus.FORBIDDEN),
+    INVALID_STAGE_TRANSITION("Invalid project stage transition", HttpStatus.BAD_REQUEST),
+    PAYMENT_ALREADY_PROCESSED("This invoice has already been paid", HttpStatus.CONFLICT),
+    PROJECT_REFERENCE_NOT_FOUND("Reference not found", HttpStatus.NOT_FOUND);
 
     private final String message;
     private final HttpStatus status;

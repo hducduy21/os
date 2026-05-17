@@ -45,6 +45,17 @@ public class User implements UserDetails {
     @Column(name = "company_name")
     private String companyName;
 
+    /** Optional professional title or headline shown on the profile. */
+    @Column(name = "display_title")
+    private String displayTitle;
+
+    /**
+     * HSL hue value (0-359) used to generate a consistent avatar colour.
+     * Derived from the user's email hash and set on first persist.
+     */
+    @Column(name = "avatar_hue")
+    private Integer avatarHue;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private Role role;
@@ -63,6 +74,9 @@ public class User implements UserDetails {
     protected void onCreate() {
         createdAt = LocalDateTime.now();
         updatedAt = LocalDateTime.now();
+        if (avatarHue == null && email != null) {
+            avatarHue = (int) (Math.abs(email.hashCode()) % 360);
+        }
     }
 
     @PreUpdate

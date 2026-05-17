@@ -1,0 +1,82 @@
+package com.fis.OS.controller;
+
+import com.fis.OS.dto.request.NotificationPreferenceRequest;
+import com.fis.OS.dto.request.UpdateProfileRequest;
+import com.fis.OS.dto.response.ApiResponse;
+import com.fis.OS.dto.response.NotificationPreferenceResponse;
+import com.fis.OS.dto.response.UserProfileResponse;
+import com.fis.OS.service.UserService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+/**
+ * REST controller for user profile and notification preference management.
+ *
+ * @author Claude Code
+ */
+@RestController
+@RequestMapping("/api/users")
+@RequiredArgsConstructor
+@Slf4j
+public class UserController {
+
+    private final UserService userService;
+
+    /**
+     * Returns the profile of the currently authenticated user.
+     *
+     * @return user profile response wrapped in ApiResponse
+     */
+    @GetMapping("/me")
+    public ResponseEntity<ApiResponse<UserProfileResponse>> getMyProfile() {
+        log.info("getMyProfile - start");
+        UserProfileResponse profile = userService.getMyProfile();
+        log.info("getMyProfile - end");
+        return ResponseEntity.ok(ApiResponse.success(profile, "Profile retrieved successfully"));
+    }
+
+    /**
+     * Updates the profile of the currently authenticated user.
+     *
+     * @param request fields to update
+     * @return updated user profile response wrapped in ApiResponse
+     */
+    @PutMapping("/me")
+    public ResponseEntity<ApiResponse<UserProfileResponse>> updateProfile(
+            @RequestBody UpdateProfileRequest request) {
+        log.info("updateProfile - start");
+        UserProfileResponse profile = userService.updateProfile(request);
+        log.info("updateProfile - end");
+        return ResponseEntity.ok(ApiResponse.success(profile, "Profile updated successfully"));
+    }
+
+    /**
+     * Returns the notification preferences of the currently authenticated user.
+     *
+     * @return notification preference response wrapped in ApiResponse
+     */
+    @GetMapping("/me/notification-preferences")
+    public ResponseEntity<ApiResponse<NotificationPreferenceResponse>> getNotificationPreferences() {
+        log.info("getNotificationPreferences - start");
+        NotificationPreferenceResponse prefs = userService.getNotificationPreferences();
+        log.info("getNotificationPreferences - end");
+        return ResponseEntity.ok(ApiResponse.success(prefs, "Preferences retrieved successfully"));
+    }
+
+    /**
+     * Updates the notification preferences of the currently authenticated user.
+     *
+     * @param request the new preference values
+     * @return updated notification preference response wrapped in ApiResponse
+     */
+    @PutMapping("/me/notification-preferences")
+    public ResponseEntity<ApiResponse<NotificationPreferenceResponse>> updateNotificationPreferences(
+            @RequestBody NotificationPreferenceRequest request) {
+        log.info("updateNotificationPreferences - start");
+        NotificationPreferenceResponse prefs = userService.updateNotificationPreferences(request);
+        log.info("updateNotificationPreferences - end");
+        return ResponseEntity.ok(ApiResponse.success(prefs, "Preferences updated successfully"));
+    }
+}

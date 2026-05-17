@@ -1,0 +1,46 @@
+package com.fis.OS.service;
+
+import com.fis.OS.dto.response.NotificationResponse;
+import com.fis.OS.entity.User;
+import com.fis.OS.entity.enums.NotificationKind;
+
+import java.util.List;
+
+/**
+ * Service interface for managing in-app notifications.
+ *
+ * @author Claude Code
+ */
+public interface NotificationService {
+
+    /**
+     * Retrieves all notifications for the currently authenticated user, newest first.
+     *
+     * @return list of notification responses
+     */
+    List<NotificationResponse> getMyNotifications();
+
+    /**
+     * Marks a specific notification as read for the currently authenticated user.
+     *
+     * @param id the notification ID
+     * @return the updated notification response
+     */
+    NotificationResponse markAsRead(Long id);
+
+    /**
+     * Marks all notifications for the currently authenticated user as read.
+     */
+    void markAllAsRead();
+
+    /**
+     * Creates and persists a new notification for the given user.
+     *
+     * @param user        the recipient user
+     * @param title       notification title
+     * @param body        notification body text
+     * @param kind        notification category
+     * @param projectName optional denormalised project name for display
+     */
+    void createNotification(User user, String title, String body, NotificationKind kind, String projectName);
+}

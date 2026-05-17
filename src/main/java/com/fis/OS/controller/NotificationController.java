@@ -1,0 +1,65 @@
+package com.fis.OS.controller;
+
+import com.fis.OS.dto.response.ApiResponse;
+import com.fis.OS.dto.response.NotificationResponse;
+import com.fis.OS.service.NotificationService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+/**
+ * REST controller for managing in-app notifications.
+ *
+ * @author Claude Code
+ */
+@RestController
+@RequestMapping("/api/notifications")
+@RequiredArgsConstructor
+@Slf4j
+public class NotificationController {
+
+    private final NotificationService notificationService;
+
+    /**
+     * Returns all notifications for the currently authenticated user.
+     *
+     * @return list of notification responses wrapped in ApiResponse
+     */
+    @GetMapping
+    public ResponseEntity<ApiResponse<List<NotificationResponse>>> getMyNotifications() {
+        log.info("getMyNotifications - start");
+        List<NotificationResponse> notifications = notificationService.getMyNotifications();
+        log.info("getMyNotifications - end");
+        return ResponseEntity.ok(ApiResponse.success(notifications, "Notifications retrieved successfully"));
+    }
+
+    /**
+     * Marks a specific notification as read.
+     *
+     * @param id the notification ID
+     * @return the updated notification response wrapped in ApiResponse
+     */
+    @PatchMapping("/{id}/read")
+    public ResponseEntity<ApiResponse<NotificationResponse>> markAsRead(@PathVariable Long id) {
+        log.info("markAsRead - start");
+        NotificationResponse notification = notificationService.markAsRead(id);
+        log.info("markAsRead - end");
+        return ResponseEntity.ok(ApiResponse.success(notification, "Notification marked as read"));
+    }
+
+    /**
+     * Marks all notifications for the current user as read.
+     *
+     * @return success response with no payload
+     */
+    @PatchMapping("/read-all")
+    public ResponseEntity<ApiResponse<Void>> markAllAsRead() {
+        log.info("markAllAsRead - start");
+        notificationService.markAllAsRead();
+        log.info("markAllAsRead - end");
+        return ResponseEntity.ok(ApiResponse.success(null, "All notifications marked as read"));
+    }
+}

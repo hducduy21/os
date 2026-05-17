@@ -1,0 +1,40 @@
+package com.fis.OS.repository;
+
+import com.fis.OS.entity.Invoice;
+import com.fis.OS.entity.Project;
+import com.fis.OS.entity.User;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.List;
+
+/**
+ * Repository for {@link Invoice} persistence operations.
+ *
+ * @author Claude Code
+ */
+public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
+
+    /**
+     * Finds all invoices belonging to projects owned by the given customer.
+     *
+     * @param customer the customer user
+     * @return list of invoices
+     */
+    List<Invoice> findByProjectCustomer(User customer);
+
+    /**
+     * Finds all invoices for a specific project.
+     *
+     * @param project the project
+     * @return list of invoices for that project
+     */
+    List<Invoice> findByProject(Project project);
+
+    /**
+     * Finds all invoices for projects owned by the given customer, newest first.
+     *
+     * @param customer the customer user
+     * @return list of invoices newest first
+     */
+    List<Invoice> findByProjectCustomerOrderByCreatedAtDesc(User customer);
+}

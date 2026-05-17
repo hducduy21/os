@@ -1,0 +1,129 @@
+package com.fis.OS.service.impl;
+
+import com.fis.OS.dto.response.NotificationResponse;
+import com.fis.OS.entity.Notification;
+import com.fis.OS.entity.User;
+import com.fis.OS.entity.enums.NotificationKind;
+import com.fis.OS.exception.AppException;
+import com.fis.OS.exception.ErrorCode;
+import com.fis.OS.repository.NotificationRepository;
+import com.fis.OS.repository.UserRepository;
+import com.fis.OS.service.NotificationService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+/**
+ * Implementation of {@link NotificationService} for managing in-app notifications.
+ *
+ * @author Claude Code
+ */
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class NotificationServiceImpl implements NotificationService {
+
+    private final NotificationRepository notificationRepository;
+    private final UserRepository userRepository;
+
+    /**
+     * Retrieves all notifications for the currently authenticated user, newest first.
+     *
+     * @return list of notification responses
+     */
+    @Override
+    public List<NotificationResponse> getMyNotifications() {
+        log.info("getMyNotifications - start");
+        User user = getCurrentUser();
+        List<NotificationResponse> result = notificationRepository
+                .findByUserOrderByCreatedAtDesc(user)
+                .stream()
+                .map(this::toResponse)
+                .toList();
+        log.info("getMyNotifications - end");
+        return result;
+    }
+
+    /**
+     * Marks a specific notification as read for the currently authenticated user.
+     *
+     * @param id the notification ID
+     * @return the updated notification response
+     */
+    @Override
+    @Transactional
+    public NotificationResponse markAsRead(Long id) {
+        log.info("markAsRead - start");
+        User user = getCurrentUser();
+        Notification notification = notificationRepository.findById(id)
+                .orElseThrow(() -> new AppException(ErrorCode.NOTIFICATION_NOT_FOUND));
+        if (!notification.getUser().getId().equals(user.getId())) {
+            throw new AppException(ErrorCode.FORBIDDEN_ACCESS);
+        }
+        notification.setRead(true);
+        Notification saved = notificationRepository.save(notification);
+        log.info("markAsRead - end");
+        return toResponse(saved);
+    }
+
+    /**
+     * Marks all notifications for the currently authenticated user as read.
+     */
+    @Override
+    @Transactional
+    public void markAllAsRead() {
+        log.info("markAllAsRead - start");
+        User user = getCurrentUser();
+        List<Notification> unread = notificationRepository.findByUserAndReadFalse(user);
+        unread.forEach(n -> n.setRead(true));
+        notificationRepository.saveAll(unread);
+        log.info("markAllAsRead - end");
+    }
+
+    /**
+     * Creates and persists a new notification for the given user.
+     *
+     * @param user        the recipient user
+     * @param title       notification title
+     * @param body        notification body text
+     * @param kind        notification category
+     * @param projectName optional denormalised project name for display
+     */
+    @Override
+    @Transactional
+    public void createNotification(User user, String title, String body, NotificationKind kind, String projectName) {
+        log.info("createNotification - start");
+        Notification notification = Notification.builder()
+                .user(user)
+                .title(title)
+                .body(body)
+                .kind(kind)
+                .projectName(projectName)
+                .read(false)
+                .build();
+        notificationRepository.save(notification);
+        log.info("createNotification - end");
+    }
+
+    private NotificationResponse toResponse(Notification notification) {
+        return NotificationResponse.builder()
+                .id(notification.getId())
+                .title(notification.getTitle())
+                .body(notification.getBody())
+                .kind(notification.getKind())
+                .projectName(notification.getProjectName())
+                .read(notification.isRead())
+                .createdAt(notification.getCreatedAt())
+                .build();
+    }
+
+    private User getCurrentUser() {
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        return userRepository.findByEmail(email)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+    }
+}
