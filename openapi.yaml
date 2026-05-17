@@ -14,9 +14,19 @@ info:
     ## Roles
     | Role | Description |
     |------|-------------|
-    | `ADMIN` | Internal team members |
-    | `CUSTOMER` | Client businesses ordering a website |
-  version: 1.0.0
+    | `ADMIN` | Internal team members — can manage all projects, upload proposals, confirm payments |
+    | `CUSTOMER` | Client businesses — can order projects, review proposals, pay invoices |
+
+    ## Project lifecycle
+    ```
+    REQUIREMENTS → DESIGN → SIGN_OFF → BUILD → HANDOVER
+    ```
+    Stage transitions are performed by admins via `PATCH /api/admin/projects/{id}/stage`.
+
+    ## Payment model
+    Each project has two invoices: a **50% deposit** created at order time, and a **50% final balance**
+    due after the customer accepts the handover.
+  version: 2.0.0
   contact:
     email: hoangducduybh2002@gmail.com
 
@@ -26,18 +36,35 @@ servers:
 
 tags:
   - name: Authentication
-    description: Register and log in to obtain a JWT token
+    description: Register, log in, refresh token, and log out
+  - name: User
+    description: Profile and notification preferences for the current user
+  - name: Projects
+    description: Order and track website development projects
+  - name: Proposals
+    description: Design proposals uploaded by the team and reviewed by the customer
+  - name: Invoices
+    description: Payment invoices — deposit and final balance milestones
+  - name: Notifications
+    description: In-app notifications for project events
+  - name: Admin
+    description: Admin-only operations — manage projects, assign leads, confirm payments
 
 paths:
+
+  # ─────────────────────────────────────────────────────────────
+  # Authentication
+  # ─────────────────────────────────────────────────────────────
   /api/auth/register:
     post:
-      tags:
-        - Authentication
+      tags: [Authentication]
       summary: Register a new customer account
       description: |
         Creates a new **CUSTOMER** account and returns a JWT token.
-        The account is immediately active after registration.
+        The account is immediately active. A default `NotificationPreference` record
+        is created automatically.
       operationId: register
+      security: []
       requestBody:
         required: true
         content:
@@ -69,28 +96,19 @@ paths:
                   fullName: John Doe
                   role: CUSTOMER
         '409':
-          description: Email is already in use
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorApiResponse'
-              example:
-                success: false
-                message: Email is already in use
-                data: null
+          $ref: '#/components/responses/Conflict'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
   /api/auth/login:
     post:
-      tags:
-        - Authentication
+      tags: [Authentication]
       summary: Log in and obtain a JWT token
       description: |
-        Authenticates with email and password.
-        Returns a JWT access token valid for **15 minutes** (`app.jwt.expiration`) and a
-        refresh token valid for **7 days** (`app.jwt.refresh-expiration`).
+        Authenticates with email and password. Returns a JWT access token valid for
+        **15 minutes** and a refresh token valid for **7 days**.
       operationId: login
+      security: []
       requestBody:
         required: true
         content:
@@ -107,66 +125,28 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthApiResponse'
-              example:
-                success: true
-                message: Login successful
-                data:
-                  token: eyJhbGciOiJIUzI1NiJ9...
-                  tokenType: Bearer
-                  refreshToken: 550e8400-e29b-41d4-a716-446655440000
-                  userId: 1
-                  email: contact@acme.com
-                  fullName: John Doe
-                  role: CUSTOMER
         '401':
-          description: Invalid email or password
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorApiResponse'
-              example:
-                success: false
-                message: Invalid email or password
-                data: null
+          $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Account is disabled or banned
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorApiResponse'
-              examples:
-                disabled:
-                  summary: Account disabled
-                  value:
-                    success: false
-                    message: Account is disabled
-                    data: null
-                banned:
-                  summary: Account banned
-                  value:
-                    success: false
-                    message: Account has been banned
-                    data: null
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
   /api/auth/refresh:
     post:
-      tags:
-        - Authentication
+      tags: [Authentication]
       summary: Refresh access token
       description: |
-        Validates the refresh token, issues a **new access token**, and **rotates the refresh token**
-        (the old one is invalidated). Call this when the access token has expired.
+        Validates the refresh token, issues a new access token, and rotates the
+        refresh token (the old one is invalidated).
       operationId: refreshToken
+      security: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/RefreshTokenRequest'
-            example:
-              refreshToken: 550e8400-e29b-41d4-a716-446655440000
       responses:
         '200':
           description: Token refreshed successfully
@@ -174,102 +154,909 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthApiResponse'
-              example:
-                success: true
-                message: Token refreshed successfully
-                data:
-                  token: eyJhbGciOiJIUzI1NiJ9...
-                  tokenType: Bearer
-                  refreshToken: 7c9e6679-7425-40de-944b-e07fc1f90ae7
-                  userId: 1
-                  email: contact@acme.com
-                  fullName: John Doe
-                  role: CUSTOMER
         '401':
-          description: Refresh token not found or expired
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorApiResponse'
-              examples:
-                notFound:
-                  summary: Token not found
-                  value:
-                    success: false
-                    message: Refresh token not found
-                    data: null
-                expired:
-                  summary: Token expired
-                  value:
-                    success: false
-                    message: Refresh token has expired, please log in again
-                    data: null
+          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
   /api/auth/logout:
     post:
-      tags:
-        - Authentication
+      tags: [Authentication]
       summary: Log out and revoke refresh token
-      description: |
-        Revokes the refresh token, ending the current session.
-        The access token will naturally expire; the client should discard it immediately.
+      description: Revokes the refresh token, ending the current session.
       operationId: logout
+      security: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/RefreshTokenRequest'
-            example:
-              refreshToken: 550e8400-e29b-41d4-a716-446655440000
       responses:
         '200':
           description: Logged out successfully
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  success:
-                    type: boolean
-                    example: true
-                  message:
-                    type: string
-                    example: Logged out successfully
-                  data:
-                    nullable: true
-                    example: null
+                $ref: '#/components/schemas/VoidApiResponse'
         '401':
-          description: Refresh token not found
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ─────────────────────────────────────────────────────────────
+  # User profile
+  # ─────────────────────────────────────────────────────────────
+  /api/users/me:
+    get:
+      tags: [User]
+      summary: Get my profile
+      description: Returns the profile of the currently authenticated user.
+      operationId: getMyProfile
+      responses:
+        '200':
+          description: Profile retrieved successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/UserProfileResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    put:
+      tags: [User]
+      summary: Update my profile
+      description: Updates the profile of the currently authenticated user.
+      operationId: updateProfile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
+            example:
+              fullName: Jane Doe
+              phone: "0909123456"
+              companyName: Acme Corp
+              displayTitle: Head of Marketing
+      responses:
+        '200':
+          description: Profile updated successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/UserProfileResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/users/me/notification-preferences:
+    get:
+      tags: [User]
+      summary: Get notification preferences
+      description: Returns the current user's notification channel preferences.
+      operationId: getNotificationPreferences
+      responses:
+        '200':
+          description: Preferences retrieved successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/NotificationPreferenceResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    put:
+      tags: [User]
+      summary: Update notification preferences
+      description: Updates which events trigger email and/or in-app notifications.
+      operationId: updateNotificationPreferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationPreferenceRequest'
+      responses:
+        '200':
+          description: Preferences updated successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/NotificationPreferenceResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # ─────────────────────────────────────────────────────────────
+  # Projects
+  # ─────────────────────────────────────────────────────────────
+  /api/projects:
+    get:
+      tags: [Projects]
+      summary: List my projects
+      description: Returns all projects belonging to the currently authenticated customer, ordered by creation date descending.
+      operationId: getMyProjects
+      responses:
+        '200':
+          description: Projects retrieved successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ProjectSummaryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Projects]
+      summary: Create a new project order
+      description: |
+        Places a new project order for the currently authenticated customer.
+        Automatically creates:
+        - A unique project code (`FIS-YYYY-NNNN`)
+        - A deposit invoice for 50% of the package price
+        - An initial activity log entry
+      operationId: createProject
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProjectRequest'
+            example:
+              name: Yume Studio · Marketing site
+              type: MARKETING
+              packageType: STANDARD
+              description: We need a clean marketing site with blog and contact form.
+              targetLaunch: "2025-11-12"
+              audience: Vietnamese SMEs
+              features: [CONTACT, BLOG, CMS]
+      responses:
+        '201':
+          description: Project created successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ProjectSummaryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/projects/{id}:
+    get:
+      tags: [Projects]
+      summary: Get project detail
+      description: |
+        Returns full detail for a project. Accessible by the project's customer or any admin.
+        Returns `403` if another customer attempts to access.
+      operationId: getProjectById
+      parameters:
+        - $ref: '#/components/parameters/pathId'
+      responses:
+        '200':
+          description: Project retrieved successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ProjectDetailResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/projects/{id}/activity:
+    get:
+      tags: [Projects]
+      summary: Get project activity log
+      description: Returns the 10 most recent activity entries for a project (newest first).
+      operationId: getProjectActivity
+      parameters:
+        - $ref: '#/components/parameters/pathId'
+      responses:
+        '200':
+          description: Activity retrieved successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ProjectActivityResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/projects/{id}/references:
+    get:
+      tags: [Projects]
+      summary: Get project references
+      description: Returns all uploaded reference files and links attached to a project.
+      operationId: getProjectReferences
+      parameters:
+        - $ref: '#/components/parameters/pathId'
+      responses:
+        '200':
+          description: References retrieved successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ProjectReferenceResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ─────────────────────────────────────────────────────────────
+  # Proposals
+  # ─────────────────────────────────────────────────────────────
+  /api/projects/{projectId}/proposals:
+    get:
+      tags: [Proposals]
+      summary: List proposals for a project
+      description: Returns all design proposals for the project, ordered by version descending.
+      operationId: getProposals
+      parameters:
+        - $ref: '#/components/parameters/pathProjectId'
+      responses:
+        '200':
+          description: Proposals retrieved successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ProposalResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Proposals]
+      summary: Upload a new proposal (admin only)
+      description: |
+        Creates a new versioned design proposal for the project.
+        The version number is auto-incremented from the previous latest version.
+        Requires `ADMIN` role.
+      operationId: createProposal
+      parameters:
+        - $ref: '#/components/parameters/pathProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProposalRequest'
+            example:
+              previewUrl: https://preview.fis.studio/yume-v3/home
+              note: Implemented your brand gradient and enlarged Work tiles as requested.
+      responses:
+        '201':
+          description: Proposal created successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ProposalResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/projects/{projectId}/proposals/{proposalId}:
+    get:
+      tags: [Proposals]
+      summary: Get a specific proposal
+      operationId: getProposal
+      parameters:
+        - $ref: '#/components/parameters/pathProjectId'
+        - $ref: '#/components/parameters/pathProposalId'
+      responses:
+        '200':
+          description: Proposal retrieved successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ProposalResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/projects/{projectId}/proposals/{proposalId}/decision:
+    post:
+      tags: [Proposals]
+      summary: Submit a review decision (customer only)
+      description: |
+        The customer either approves the proposal (moving the project to `SIGN_OFF`) or
+        requests revisions (marking the proposal as `REVISION_REQUESTED`).
+        Requires `CUSTOMER` role.
+      operationId: submitDecision
+      parameters:
+        - $ref: '#/components/parameters/pathProjectId'
+        - $ref: '#/components/parameters/pathProposalId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProposalDecisionRequest'
+            examples:
+              approve:
+                summary: Approve the design
+                value:
+                  decision: approve
+                  comment: Looks great, ready to move forward.
+              revise:
+                summary: Request revisions
+                value:
+                  decision: revise
+                  comment: Can you make the Work tiles larger on desktop?
+      responses:
+        '200':
+          description: Decision submitted successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ProposalResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/projects/{projectId}/proposals/{proposalId}/comments:
+    get:
+      tags: [Proposals]
+      summary: List comments on a proposal
+      description: Returns all comments on the proposal, ordered chronologically.
+      operationId: getComments
+      parameters:
+        - $ref: '#/components/parameters/pathProjectId'
+        - $ref: '#/components/parameters/pathProposalId'
+      responses:
+        '200':
+          description: Comments retrieved successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ProposalCommentResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Proposals]
+      summary: Add a comment to a proposal
+      description: Any authenticated participant (customer or admin) may add a comment.
+      operationId: addComment
+      parameters:
+        - $ref: '#/components/parameters/pathProjectId'
+        - $ref: '#/components/parameters/pathProposalId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddCommentRequest'
+            example:
+              text: Love this direction. Can the Work tiles be a bit larger on desktop?
+      responses:
+        '201':
+          description: Comment added successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ProposalCommentResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ─────────────────────────────────────────────────────────────
+  # Invoices
+  # ─────────────────────────────────────────────────────────────
+  /api/invoices:
+    get:
+      tags: [Invoices]
+      summary: List my invoices
+      description: Returns all invoices for the currently authenticated customer, newest first.
+      operationId: getMyInvoices
+      responses:
+        '200':
+          description: Invoices retrieved successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/InvoiceResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/invoices/stats:
+    get:
+      tags: [Invoices]
+      summary: Get invoice statistics
+      description: |
+        Returns aggregated payment statistics for the current customer:
+        total amount paid, total upcoming (pending) amount, and counts.
+      operationId: getMyInvoiceStats
+      responses:
+        '200':
+          description: Stats retrieved successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/InvoiceStatsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/invoices/{id}/pay:
+    post:
+      tags: [Invoices]
+      summary: Pay an invoice
+      description: |
+        Marks an invoice as **PAID**, records the payment method, updates the project's
+        `paid` balance, and fires a payment notification.
+        If this is the `FINAL_BALANCE` invoice, the project status is set to `COMPLETED`.
+      operationId: payInvoice
+      parameters:
+        - $ref: '#/components/parameters/pathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PayInvoiceRequest'
+            example:
+              paymentMethod: Visa ··4982
+      responses:
+        '200':
+          description: Invoice paid successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/InvoiceResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Invoice has already been paid
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorApiResponse'
               example:
                 success: false
-                message: Refresh token not found
+                message: This invoice has already been paid
                 data: null
-        '500':
-          $ref: '#/components/responses/InternalServerError'
 
+  # ─────────────────────────────────────────────────────────────
+  # Notifications
+  # ─────────────────────────────────────────────────────────────
+  /api/notifications:
+    get:
+      tags: [Notifications]
+      summary: List my notifications
+      description: Returns all in-app notifications for the current user, newest first.
+      operationId: getMyNotifications
+      responses:
+        '200':
+          description: Notifications retrieved successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/NotificationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/notifications/{id}/read:
+    patch:
+      tags: [Notifications]
+      summary: Mark notification as read
+      operationId: markAsRead
+      parameters:
+        - $ref: '#/components/parameters/pathId'
+      responses:
+        '200':
+          description: Notification marked as read
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/NotificationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/notifications/read-all:
+    patch:
+      tags: [Notifications]
+      summary: Mark all notifications as read
+      operationId: markAllAsRead
+      responses:
+        '200':
+          description: All notifications marked as read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoidApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # ─────────────────────────────────────────────────────────────
+  # Admin
+  # ─────────────────────────────────────────────────────────────
+  /api/admin/projects:
+    get:
+      tags: [Admin]
+      summary: List all projects
+      description: Returns every project in the system. Requires `ADMIN` role.
+      operationId: adminGetAllProjects
+      responses:
+        '200':
+          description: All projects retrieved successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ProjectSummaryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/admin/projects/{id}/stage:
+    patch:
+      tags: [Admin]
+      summary: Advance project to next stage
+      description: |
+        Moves the project one step forward in the lifecycle:
+        `REQUIREMENTS → DESIGN → SIGN_OFF → BUILD → HANDOVER`.
+        Cannot advance past `HANDOVER`. Requires `ADMIN` role.
+      operationId: advanceStage
+      parameters:
+        - $ref: '#/components/parameters/pathId'
+      responses:
+        '200':
+          description: Stage advanced successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ProjectSummaryResponse'
+        '400':
+          description: Invalid stage transition (already at HANDOVER)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/admin/projects/{id}/lead:
+    post:
+      tags: [Admin]
+      summary: Assign project lead
+      description: Assigns an admin user as the lead for the project. Requires `ADMIN` role.
+      operationId: assignLead
+      parameters:
+        - $ref: '#/components/parameters/pathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignLeadRequest'
+            example:
+              leadId: 5
+      responses:
+        '200':
+          description: Lead assigned successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ProjectSummaryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/admin/invoices:
+    get:
+      tags: [Admin]
+      summary: List all invoices
+      description: Returns every invoice across all customers. Requires `ADMIN` role.
+      operationId: adminGetAllInvoices
+      responses:
+        '200':
+          description: All invoices retrieved successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/InvoiceResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/admin/invoices/{id}/confirm:
+    patch:
+      tags: [Admin]
+      summary: Confirm offline payment
+      description: |
+        Marks an invoice as **PAID** on behalf of the customer (used for bank transfers
+        or other offline payments). Requires `ADMIN` role.
+      operationId: confirmPayment
+      parameters:
+        - $ref: '#/components/parameters/pathId'
+      responses:
+        '200':
+          description: Payment confirmed successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/InvoiceResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Invoice already paid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorApiResponse'
+
+# ─────────────────────────────────────────────────────────────
+# Components
+# ─────────────────────────────────────────────────────────────
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: |
-        JWT token obtained from `/api/auth/login` or `/api/auth/register`.
-        Paste only the token value — the `Bearer ` prefix is added automatically.
+      description: JWT token from `/api/auth/login` or `/api/auth/register`.
+
+  parameters:
+    pathId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+      description: Resource ID
+    pathProjectId:
+      name: projectId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+      description: Project ID
+    pathProposalId:
+      name: proposalId
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+      description: Proposal ID
 
   schemas:
+
+    # ── Enums ──────────────────────────────────────────────────
+    ProjectType:
+      type: string
+      enum: [MARKETING, ECOMMERCE, WEBAPP, OTHER]
+      description: |
+        - `MARKETING` — Landing pages, about, blog
+        - `ECOMMERCE` — Products, cart, checkout
+        - `WEBAPP` — Auth, dashboard, custom logic
+        - `OTHER` — Custom scope
+
+    PackageType:
+      type: string
+      enum: [STARTER, STANDARD, PREMIUM]
+      description: |
+        - `STARTER` — $990, ~5 days, up to 5 pages
+        - `STANDARD` — $1490, ~7 days, up to 12 pages
+        - `PREMIUM` — $4900, ~14 days, unlimited pages
+
+    ProjectStage:
+      type: string
+      enum: [REQUIREMENTS, DESIGN, SIGN_OFF, BUILD, HANDOVER]
+      description: Current stage in the project lifecycle (in order)
+
+    ProjectStatus:
+      type: string
+      enum: [ACTIVE, COMPLETED, CANCELLED]
+
+    ProjectFeature:
+      type: string
+      enum:
+        - CONTACT
+        - BLOG
+        - CMS
+        - BOOKING
+        - SHOP
+        - AUTH
+        - I18N
+        - ANALYTICS
+        - SEARCH
+        - NEWSLETTER
+
+    ProposalStatus:
+      type: string
+      enum: [PENDING_REVIEW, APPROVED, REVISION_REQUESTED]
+
+    InvoiceKind:
+      type: string
+      enum: [DEPOSIT, FINAL_BALANCE]
+      description: |
+        - `DEPOSIT` — 50% paid upfront at order time
+        - `FINAL_BALANCE` — 50% paid after handover acceptance
+
+    InvoiceStatus:
+      type: string
+      enum: [PENDING, PAID, OVERDUE]
+
+    NotificationKind:
+      type: string
+      enum: [DESIGN, PAYMENT, UPLOAD, GENERAL]
+
+    # ── Requests ───────────────────────────────────────────────
     LoginRequest:
       type: object
-      required:
-        - email
-        - password
+      required: [email, password]
       properties:
         email:
           type: string
@@ -282,10 +1069,7 @@ components:
 
     RegisterRequest:
       type: object
-      required:
-        - email
-        - password
-        - fullName
+      required: [email, password, fullName]
       properties:
         email:
           type: string
@@ -306,19 +1090,149 @@ components:
           type: string
           example: Acme Corporation
 
+    RefreshTokenRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+          description: Opaque UUID refresh token
+          example: 550e8400-e29b-41d4-a716-446655440000
+
+    UpdateProfileRequest:
+      type: object
+      properties:
+        fullName:
+          type: string
+          example: Jane Doe
+        phone:
+          type: string
+          example: "0909123456"
+        companyName:
+          type: string
+          example: Acme Corp
+        displayTitle:
+          type: string
+          example: Head of Marketing
+
+    NotificationPreferenceRequest:
+      type: object
+      properties:
+        proposalReady:
+          type: boolean
+          description: In-app notification when a new proposal is uploaded
+        proposalReadyEmail:
+          type: boolean
+          description: Email notification when a new proposal is uploaded
+        stageChanges:
+          type: boolean
+          description: In-app notification when project stage advances
+        stageChangesEmail:
+          type: boolean
+        paymentReceipts:
+          type: boolean
+          description: In-app notification for payment events
+        paymentReceiptsEmail:
+          type: boolean
+        teamMessages:
+          type: boolean
+          description: In-app notification for messages from the project lead
+        productUpdates:
+          type: boolean
+          description: In-app notification for FIS product news
+        productUpdatesEmail:
+          type: boolean
+
+    CreateProjectRequest:
+      type: object
+      required: [name, type, packageType, description]
+      properties:
+        name:
+          type: string
+          example: Yume Studio · Marketing site
+        type:
+          $ref: '#/components/schemas/ProjectType'
+        packageType:
+          $ref: '#/components/schemas/PackageType'
+        description:
+          type: string
+          example: We need a clean marketing site with blog and contact form.
+        targetLaunch:
+          type: string
+          format: date
+          example: "2025-11-12"
+        audience:
+          type: string
+          example: Vietnamese SMEs, design-curious
+        features:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectFeature'
+          example: [CONTACT, BLOG, CMS]
+
+    CreateProposalRequest:
+      type: object
+      properties:
+        previewUrl:
+          type: string
+          example: https://preview.fis.studio/yume-v3/home
+        note:
+          type: string
+          example: Implemented brand gradient and enlarged Work tiles as requested.
+
+    ProposalDecisionRequest:
+      type: object
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [approve, revise]
+          example: approve
+        comment:
+          type: string
+          nullable: true
+          example: Looks great, ready to move forward.
+
+    AddCommentRequest:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+          example: Love this direction. Can the Work tiles be a bit larger on desktop?
+
+    PayInvoiceRequest:
+      type: object
+      required: [paymentMethod]
+      properties:
+        paymentMethod:
+          type: string
+          example: Visa ··4982
+
+    AssignLeadRequest:
+      type: object
+      required: [leadId]
+      properties:
+        leadId:
+          type: integer
+          format: int64
+          description: User ID of the admin to assign as lead
+          example: 5
+
+    # ── Responses ──────────────────────────────────────────────
     AuthResponse:
       type: object
       properties:
         token:
           type: string
-          description: JWT token to use in the Authorization header
+          description: JWT access token (15 min TTL)
           example: eyJhbGciOiJIUzI1NiJ9...
         tokenType:
           type: string
           example: Bearer
         refreshToken:
           type: string
-          description: Opaque token (UUID) used to obtain a new access token via /api/auth/refresh
+          description: UUID refresh token (7 day TTL)
           example: 550e8400-e29b-41d4-a716-446655440000
         userId:
           type: integer
@@ -333,20 +1247,356 @@ components:
           example: John Doe
         role:
           type: string
-          enum:
-            - ADMIN
-            - CUSTOMER
+          enum: [ADMIN, CUSTOMER]
           example: CUSTOMER
 
-    RefreshTokenRequest:
+    UserProfileResponse:
       type: object
-      required:
-        - refreshToken
       properties:
-        refreshToken:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        email:
           type: string
-          description: The refresh token received from login, register, or a previous refresh call
-          example: 550e8400-e29b-41d4-a716-446655440000
+          format: email
+          example: contact@acme.com
+        fullName:
+          type: string
+          example: John Doe
+        phone:
+          type: string
+          nullable: true
+          example: "0901234567"
+        companyName:
+          type: string
+          nullable: true
+          example: Acme Corporation
+        displayTitle:
+          type: string
+          nullable: true
+          example: Head of Marketing
+        role:
+          type: string
+          enum: [ADMIN, CUSTOMER]
+          example: CUSTOMER
+        avatarHue:
+          type: integer
+          description: HSL hue (0-359) for generating a consistent avatar colour
+          example: 242
+        createdAt:
+          type: string
+          format: date-time
+          example: "2025-10-01T08:00:00"
+
+    NotificationPreferenceResponse:
+      type: object
+      properties:
+        proposalReady:
+          type: boolean
+          example: true
+        proposalReadyEmail:
+          type: boolean
+          example: true
+        stageChanges:
+          type: boolean
+          example: true
+        stageChangesEmail:
+          type: boolean
+          example: true
+        paymentReceipts:
+          type: boolean
+          example: true
+        paymentReceiptsEmail:
+          type: boolean
+          example: true
+        teamMessages:
+          type: boolean
+          example: true
+        productUpdates:
+          type: boolean
+          example: false
+        productUpdatesEmail:
+          type: boolean
+          example: false
+
+    ProjectSummaryResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        code:
+          type: string
+          example: FIS-2025-0001
+        name:
+          type: string
+          example: Yume Studio · Marketing site
+        type:
+          $ref: '#/components/schemas/ProjectType'
+        packageType:
+          $ref: '#/components/schemas/PackageType'
+        stage:
+          $ref: '#/components/schemas/ProjectStage'
+        status:
+          $ref: '#/components/schemas/ProjectStatus'
+        progress:
+          type: integer
+          description: |
+            Overall completion percentage derived from stage:
+            REQUIREMENTS=8, DESIGN=28, SIGN_OFF=52, BUILD=68, HANDOVER=100
+          example: 68
+        price:
+          type: number
+          format: decimal
+          example: 1490.00
+        paid:
+          type: number
+          format: decimal
+          example: 745.00
+        dueDate:
+          type: string
+          format: date
+          nullable: true
+          example: "2025-11-12"
+        leadName:
+          type: string
+          nullable: true
+          example: Tuan Anh
+        customerName:
+          type: string
+          example: John Doe
+        createdAt:
+          type: string
+          format: date-time
+          example: "2025-10-01T08:00:00"
+
+    ProjectDetailResponse:
+      allOf:
+        - $ref: '#/components/schemas/ProjectSummaryResponse'
+        - type: object
+          properties:
+            description:
+              type: string
+              example: We need a clean marketing site with blog and contact form.
+            targetLaunch:
+              type: string
+              format: date
+              nullable: true
+              example: "2025-11-12"
+            audience:
+              type: string
+              nullable: true
+              example: Vietnamese SMEs, design-curious
+            features:
+              type: array
+              items:
+                $ref: '#/components/schemas/ProjectFeature'
+              example: [CONTACT, BLOG, CMS]
+            references:
+              type: array
+              items:
+                $ref: '#/components/schemas/ProjectReferenceResponse'
+            recentActivity:
+              type: array
+              items:
+                $ref: '#/components/schemas/ProjectActivityResponse'
+
+    ProjectReferenceResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        name:
+          type: string
+          example: brand-guide.pdf
+        kind:
+          type: string
+          description: File type or category (e.g. url, pdf, image)
+          example: pdf
+        fileSize:
+          type: string
+          nullable: true
+          example: 2.4 MB
+        url:
+          type: string
+          example: https://storage.fis.studio/refs/brand-guide.pdf
+
+    ProjectActivityResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        actorName:
+          type: string
+          example: Tuan Anh
+        action:
+          type: string
+          example: Stage advanced to DESIGN
+        createdAt:
+          type: string
+          format: date-time
+          example: "2025-10-15T10:30:00"
+
+    ProposalResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 3
+        version:
+          type: integer
+          example: 3
+        status:
+          $ref: '#/components/schemas/ProposalStatus'
+        previewUrl:
+          type: string
+          nullable: true
+          example: https://preview.fis.studio/yume-v3/home
+        note:
+          type: string
+          nullable: true
+          example: Implemented brand gradient and enlarged Work tiles.
+        uploadedByName:
+          type: string
+          example: Mai Le
+        createdAt:
+          type: string
+          format: date-time
+          example: "2025-10-26T09:00:00"
+
+    ProposalCommentResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        authorName:
+          type: string
+          example: Mai Le
+        authorRole:
+          type: string
+          description: Role of the comment author (ADMIN or CUSTOMER)
+          example: ADMIN
+        text:
+          type: string
+          example: Hero now uses your brand purple-cyan gradient.
+        createdAt:
+          type: string
+          format: date-time
+          example: "2025-10-26T09:15:00"
+
+    InvoiceResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        invoiceNumber:
+          type: string
+          example: INV-2025-0142
+        projectName:
+          type: string
+          example: Yume Studio · Marketing site
+        projectCode:
+          type: string
+          example: FIS-2025-0001
+        kind:
+          $ref: '#/components/schemas/InvoiceKind'
+        amount:
+          type: number
+          format: decimal
+          example: 745.00
+        status:
+          $ref: '#/components/schemas/InvoiceStatus'
+        paymentMethod:
+          type: string
+          nullable: true
+          example: Visa ··4982
+        paidAt:
+          type: string
+          format: date-time
+          nullable: true
+          example: "2025-10-24T14:22:00"
+        dueAt:
+          type: string
+          format: date-time
+          nullable: true
+          example: "2025-11-07T00:00:00"
+        createdAt:
+          type: string
+          format: date-time
+          example: "2025-10-01T08:00:00"
+
+    InvoiceStatsResponse:
+      type: object
+      properties:
+        totalPaid:
+          type: number
+          format: decimal
+          description: Sum of all PAID invoices for the customer
+          example: 4685.00
+        upcomingAmount:
+          type: number
+          format: decimal
+          description: Sum of all PENDING invoices
+          example: 3195.00
+        totalInvoices:
+          type: integer
+          description: Total number of invoices
+          example: 6
+        upcomingCount:
+          type: integer
+          description: Number of pending (unpaid) invoices
+          example: 2
+
+    NotificationResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        title:
+          type: string
+          example: Design proposal v3 ready for review
+        body:
+          type: string
+          example: Mai Le uploaded a new version of your design. Click to review and approve.
+        kind:
+          $ref: '#/components/schemas/NotificationKind'
+        projectName:
+          type: string
+          nullable: true
+          example: Yume Studio · Marketing site
+        read:
+          type: boolean
+          example: false
+        createdAt:
+          type: string
+          format: date-time
+          example: "2025-10-26T09:00:00"
+
+    # ── Envelope wrappers ──────────────────────────────────────
+    ApiResponseWrapper:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Operation successful
+        data:
+          description: Payload — type varies by endpoint
 
     AuthApiResponse:
       type: object
@@ -360,6 +1610,19 @@ components:
         data:
           $ref: '#/components/schemas/AuthResponse'
 
+    VoidApiResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Operation successful
+        data:
+          nullable: true
+          example: null
+
     ErrorApiResponse:
       type: object
       properties:
@@ -368,12 +1631,52 @@ components:
           example: false
         message:
           type: string
-          example: Invalid email or password
+          example: Resource not found
         data:
           nullable: true
           example: null
 
   responses:
+    Unauthorized:
+      description: Missing or invalid JWT token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorApiResponse'
+          example:
+            success: false
+            message: Unauthorized access
+            data: null
+    Forbidden:
+      description: Authenticated but insufficient role or ownership
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorApiResponse'
+          example:
+            success: false
+            message: You do not have access to this resource
+            data: null
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorApiResponse'
+          example:
+            success: false
+            message: Project not found
+            data: null
+    Conflict:
+      description: Conflict with existing data
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorApiResponse'
+          example:
+            success: false
+            message: Email is already in use
+            data: null
     InternalServerError:
       description: Unexpected server error
       content:
