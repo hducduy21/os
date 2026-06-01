@@ -1,0 +1,274 @@
+package com.fis.OS.service;
+
+import com.fis.OS.dto.request.NotificationPreferenceRequest;
+import com.fis.OS.dto.request.UpdateProfileRequest;
+import com.fis.OS.dto.response.NotificationPreferenceResponse;
+import com.fis.OS.dto.response.UserProfileResponse;
+import com.fis.OS.entity.NotificationPreference;
+import com.fis.OS.entity.User;
+import com.fis.OS.entity.enums.Role;
+import com.fis.OS.entity.enums.UserStatus;
+import com.fis.OS.exception.AppException;
+import com.fis.OS.exception.ErrorCode;
+import com.fis.OS.repository.NotificationPreferenceRepository;
+import com.fis.OS.repository.UserRepository;
+import com.fis.OS.service.impl.UserServiceImpl;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+
+import java.util.Collections;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+/**
+ * Unit tests for {@link UserServiceImpl}.
+ *
+ * @author Claude Code
+ */
+@ExtendWith(MockitoExtension.class)
+class UserServiceImplTest {
+
+    @Mock
+    private UserRepository userRepository;
+
+    @Mock
+    private NotificationPreferenceRepository notificationPreferenceRepository;
+
+    @InjectMocks
+    private UserServiceImpl userService;
+
+    private static final String EMAIL = "user@example.com";
+
+    @BeforeEach
+    void setUpSecurityContext() {
+        var auth = new UsernamePasswordAuthenticationToken(EMAIL, null, Collections.emptyList());
+        var ctx = SecurityContextHolder.createEmptyContext();
+        ctx.setAuthentication(auth);
+        SecurityContextHolder.setContext(ctx);
+    }
+
+    @AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
+    }
+
+    // -------------------------------------------------------------------------
+    // getMyProfile
+    // -------------------------------------------------------------------------
+
+    @Test
+    void getMyProfile_authenticatedUser_returnsProfile() {
+        User user = buildUser();
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+
+        UserProfileResponse response = userService.getMyProfile();
+
+        assertThat(response.getEmail()).isEqualTo(EMAIL);
+        assertThat(response.getFullName()).isEqualTo("Test User");
+        assertThat(response.getRole()).isEqualTo(Role.CUSTOMER);
+    }
+
+    @Test
+    void getMyProfile_userNotFound_throwsUserNotFound() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> userService.getMyProfile())
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.USER_NOT_FOUND);
+    }
+
+    @Test
+    void getMyProfile_nullAvatarHue_computesFromEmail() {
+        User user = buildUser();
+        user.setAvatarHue(null);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+
+        UserProfileResponse response = userService.getMyProfile();
+
+        assertThat(response.getAvatarHue()).isGreaterThanOrEqualTo(0).isLessThan(360);
+    }
+
+    @Test
+    void getMyProfile_setAvatarHue_usesPersistedValue() {
+        User user = buildUser();
+        user.setAvatarHue(180);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+
+        UserProfileResponse response = userService.getMyProfile();
+
+        assertThat(response.getAvatarHue()).isEqualTo(180);
+    }
+
+    // -------------------------------------------------------------------------
+    // updateProfile
+    // -------------------------------------------------------------------------
+
+    @Test
+    void updateProfile_allFields_updatesAndReturns() {
+        User user = buildUser();
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(userRepository.save(user)).thenReturn(user);
+
+        UpdateProfileRequest req = new UpdateProfileRequest();
+        req.setFullName("New Name");
+        req.setPhone("0999999999");
+        req.setCompanyName("New Corp");
+        req.setDisplayTitle("CEO");
+
+        UserProfileResponse response = userService.updateProfile(req);
+
+        assertThat(user.getFullName()).isEqualTo("New Name");
+        assertThat(user.getPhone()).isEqualTo("0999999999");
+        assertThat(user.getCompanyName()).isEqualTo("New Corp");
+        assertThat(user.getDisplayTitle()).isEqualTo("CEO");
+        verify(userRepository).save(user);
+    }
+
+    @Test
+    void updateProfile_partialFields_onlyUpdatesNonNull() {
+        User user = buildUser();
+        user.setPhone("0111111111");
+        user.setCompanyName("Original Corp");
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(userRepository.save(user)).thenReturn(user);
+
+        UpdateProfileRequest req = new UpdateProfileRequest();
+        req.setFullName("Updated Name");
+        // phone and companyName are null — should not be changed
+
+        userService.updateProfile(req);
+
+        assertThat(user.getPhone()).isEqualTo("0111111111");
+        assertThat(user.getCompanyName()).isEqualTo("Original Corp");
+    }
+
+    @Test
+    void updateProfile_userNotFound_throwsUserNotFound() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> userService.updateProfile(new UpdateProfileRequest()))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.USER_NOT_FOUND);
+    }
+
+    // -------------------------------------------------------------------------
+    // getNotificationPreferences
+    // -------------------------------------------------------------------------
+
+    @Test
+    void getNotificationPreferences_exists_returnsResponse() {
+        User user = buildUser();
+        NotificationPreference pref = buildPreference(user);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(notificationPreferenceRepository.findByUser(user)).thenReturn(Optional.of(pref));
+
+        NotificationPreferenceResponse response = userService.getNotificationPreferences();
+
+        assertThat(response.isProposalReady()).isTrue();
+        assertThat(response.isStageChanges()).isTrue();
+        assertThat(response.isPaymentReceipts()).isTrue();
+        assertThat(response.isTeamMessages()).isTrue();
+        assertThat(response.isProductUpdates()).isFalse();
+    }
+
+    @Test
+    void getNotificationPreferences_preferenceNotFound_throwsUserNotFound() {
+        User user = buildUser();
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(notificationPreferenceRepository.findByUser(user)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> userService.getNotificationPreferences())
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.USER_NOT_FOUND);
+    }
+
+    // -------------------------------------------------------------------------
+    // updateNotificationPreferences
+    // -------------------------------------------------------------------------
+
+    @Test
+    void updateNotificationPreferences_updatesAllFields() {
+        User user = buildUser();
+        NotificationPreference pref = buildPreference(user);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(notificationPreferenceRepository.findByUser(user)).thenReturn(Optional.of(pref));
+        when(notificationPreferenceRepository.save(pref)).thenReturn(pref);
+
+        NotificationPreferenceRequest req = new NotificationPreferenceRequest();
+        req.setProposalReady(false);
+        req.setProposalReadyEmail(false);
+        req.setStageChanges(false);
+        req.setStageChangesEmail(false);
+        req.setPaymentReceipts(false);
+        req.setPaymentReceiptsEmail(false);
+        req.setTeamMessages(false);
+        req.setProductUpdates(true);
+        req.setProductUpdatesEmail(true);
+
+        NotificationPreferenceResponse response = userService.updateNotificationPreferences(req);
+
+        assertThat(pref.isProposalReady()).isFalse();
+        assertThat(pref.isProductUpdates()).isTrue();
+        verify(notificationPreferenceRepository).save(pref);
+    }
+
+    @Test
+    void updateNotificationPreferences_preferenceNotFound_throwsUserNotFound() {
+        User user = buildUser();
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(notificationPreferenceRepository.findByUser(user)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> userService.updateNotificationPreferences(new NotificationPreferenceRequest()))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.USER_NOT_FOUND);
+    }
+
+    // -------------------------------------------------------------------------
+    // Helpers
+    // -------------------------------------------------------------------------
+
+    private User buildUser() {
+        return User.builder()
+                .id(1L)
+                .email(EMAIL)
+                .password("encoded")
+                .fullName("Test User")
+                .phone("0912345678")
+                .companyName("Test Corp")
+                .role(Role.CUSTOMER)
+                .status(UserStatus.ACTIVE)
+                .avatarHue(120)
+                .build();
+    }
+
+    private NotificationPreference buildPreference(User user) {
+        return NotificationPreference.builder()
+                .id(1L)
+                .user(user)
+                .proposalReady(true)
+                .proposalReadyEmail(true)
+                .stageChanges(true)
+                .stageChangesEmail(true)
+                .paymentReceipts(true)
+                .paymentReceiptsEmail(true)
+                .teamMessages(true)
+                .productUpdates(false)
+                .productUpdatesEmail(false)
+                .build();
+    }
+}

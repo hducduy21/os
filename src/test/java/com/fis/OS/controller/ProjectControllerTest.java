@@ -1,0 +1,188 @@
+package com.fis.OS.controller;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fis.OS.dto.request.CreateProjectRequest;
+import com.fis.OS.dto.response.ProjectDetailResponse;
+import com.fis.OS.dto.response.ProjectSummaryResponse;
+import com.fis.OS.entity.enums.*;
+import com.fis.OS.exception.AppException;
+import com.fis.OS.exception.ErrorCode;
+import com.fis.OS.exception.GlobalExceptionHandler;
+import com.fis.OS.repository.ProjectActivityRepository;
+import com.fis.OS.repository.ProjectReferenceRepository;
+import com.fis.OS.repository.ProjectRepository;
+import com.fis.OS.repository.UserRepository;
+import com.fis.OS.service.ProjectService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+/**
+ * Unit tests for {@link ProjectController}.
+ *
+ * @author Claude Code
+ */
+@ExtendWith(MockitoExtension.class)
+class ProjectControllerTest {
+
+    @Mock
+    private ProjectService projectService;
+    @Mock
+    private ProjectRepository projectRepository;
+    @Mock
+    private ProjectReferenceRepository projectReferenceRepository;
+    @Mock
+    private ProjectActivityRepository projectActivityRepository;
+    @Mock
+    private UserRepository userRepository;
+
+    @InjectMocks
+    private ProjectController projectController;
+
+    private MockMvc mockMvc;
+    private final ObjectMapper objectMapper = new ObjectMapper()
+            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+
+    @BeforeEach
+    void setUp() {
+        mockMvc = MockMvcBuilders
+                .standaloneSetup(projectController)
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
+    }
+
+    // -------------------------------------------------------------------------
+    // GET /api/projects
+    // -------------------------------------------------------------------------
+
+    @Test
+    void getMyProjects_returns200WithList() throws Exception {
+        ProjectSummaryResponse summary = buildSummary(1L);
+        when(projectService.getMyProjects()).thenReturn(List.of(summary));
+
+        mockMvc.perform(get("/api/projects"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").value("Projects retrieved successfully"))
+                .andExpect(jsonPath("$.data[0].id").value(1))
+                .andExpect(jsonPath("$.data[0].name").value("Test Project"));
+    }
+
+    @Test
+    void getMyProjects_empty_returns200WithEmptyList() throws Exception {
+        when(projectService.getMyProjects()).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/projects"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").isEmpty());
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /api/projects
+    // -------------------------------------------------------------------------
+
+    @Test
+    void createProject_returns201WithSummary() throws Exception {
+        ProjectSummaryResponse summary = buildSummary(2L);
+        when(projectService.createProject(any())).thenReturn(summary);
+
+        CreateProjectRequest req = new CreateProjectRequest();
+        req.setName("New Project");
+        req.setType(ProjectType.MARKETING);
+        req.setPackageType(PackageType.STARTER);
+
+        mockMvc.perform(post("/api/projects")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").value("Project created successfully"))
+                .andExpect(jsonPath("$.data.id").value(2));
+    }
+
+    // -------------------------------------------------------------------------
+    // GET /api/projects/{id}
+    // -------------------------------------------------------------------------
+
+    @Test
+    void getProjectById_exists_returns200WithDetail() throws Exception {
+        ProjectDetailResponse detail = buildDetail(1L);
+        when(projectService.getProjectById(1L)).thenReturn(detail);
+
+        mockMvc.perform(get("/api/projects/1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").value("Project retrieved successfully"))
+                .andExpect(jsonPath("$.data.id").value(1));
+    }
+
+    @Test
+    void getProjectById_notFound_returns404() throws Exception {
+        when(projectService.getProjectById(99L)).thenThrow(new AppException(ErrorCode.PROJECT_NOT_FOUND));
+
+        mockMvc.perform(get("/api/projects/99"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @Test
+    void getProjectById_forbiddenAccess_returns403() throws Exception {
+        when(projectService.getProjectById(1L)).thenThrow(new AppException(ErrorCode.FORBIDDEN_ACCESS));
+
+        mockMvc.perform(get("/api/projects/1"))
+                .andExpect(status().isForbidden());
+    }
+
+    // -------------------------------------------------------------------------
+    // Helpers
+    // -------------------------------------------------------------------------
+
+    private ProjectSummaryResponse buildSummary(Long id) {
+        return ProjectSummaryResponse.builder()
+                .id(id)
+                .code("FIS-2025-000" + id)
+                .name("Test Project")
+                .type(ProjectType.MARKETING)
+                .packageType(PackageType.STANDARD)
+                .stage(ProjectStage.REQUIREMENTS)
+                .status(ProjectStatus.ACTIVE)
+                .progress(8)
+                .price(new BigDecimal("1490"))
+                .paid(BigDecimal.ZERO)
+                .customerName("Customer")
+                .build();
+    }
+
+    private ProjectDetailResponse buildDetail(Long id) {
+        return ProjectDetailResponse.builder()
+                .id(id)
+                .code("FIS-2025-000" + id)
+                .name("Test Project")
+                .type(ProjectType.MARKETING)
+                .packageType(PackageType.STANDARD)
+                .stage(ProjectStage.REQUIREMENTS)
+                .status(ProjectStatus.ACTIVE)
+                .progress(8)
+                .price(new BigDecimal("1490"))
+                .paid(BigDecimal.ZERO)
+                .customerName("Customer")
+                .description("Test description")
+                .build();
+    }
+}

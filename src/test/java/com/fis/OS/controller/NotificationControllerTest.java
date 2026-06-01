@@ -1,0 +1,138 @@
+package com.fis.OS.controller;
+
+import com.fis.OS.dto.response.NotificationResponse;
+import com.fis.OS.entity.enums.NotificationKind;
+import com.fis.OS.exception.AppException;
+import com.fis.OS.exception.ErrorCode;
+import com.fis.OS.exception.GlobalExceptionHandler;
+import com.fis.OS.service.NotificationService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+
+import java.util.List;
+
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+/**
+ * Unit tests for {@link NotificationController}.
+ *
+ * @author Claude Code
+ */
+@ExtendWith(MockitoExtension.class)
+class NotificationControllerTest {
+
+    @Mock
+    private NotificationService notificationService;
+
+    @InjectMocks
+    private NotificationController notificationController;
+
+    private MockMvc mockMvc;
+
+    @BeforeEach
+    void setUp() {
+        mockMvc = MockMvcBuilders
+                .standaloneSetup(notificationController)
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
+    }
+
+    // -------------------------------------------------------------------------
+    // GET /api/notifications
+    // -------------------------------------------------------------------------
+
+    @Test
+    void getMyNotifications_returns200WithList() throws Exception {
+        NotificationResponse n = buildNotification(1L, false);
+        when(notificationService.getMyNotifications()).thenReturn(List.of(n));
+
+        mockMvc.perform(get("/api/notifications"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").value("Notifications retrieved successfully"))
+                .andExpect(jsonPath("$.data[0].id").value(1))
+                .andExpect(jsonPath("$.data[0].read").value(false));
+    }
+
+    @Test
+    void getMyNotifications_empty_returns200WithEmptyList() throws Exception {
+        when(notificationService.getMyNotifications()).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/notifications"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").isEmpty());
+    }
+
+    // -------------------------------------------------------------------------
+    // PATCH /api/notifications/{id}/read
+    // -------------------------------------------------------------------------
+
+    @Test
+    void markAsRead_returns200WithUpdatedNotification() throws Exception {
+        NotificationResponse n = buildNotification(5L, true);
+        when(notificationService.markAsRead(5L)).thenReturn(n);
+
+        mockMvc.perform(patch("/api/notifications/5/read"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").value("Notification marked as read"))
+                .andExpect(jsonPath("$.data.id").value(5))
+                .andExpect(jsonPath("$.data.read").value(true));
+    }
+
+    @Test
+    void markAsRead_notFound_returns404() throws Exception {
+        when(notificationService.markAsRead(999L))
+                .thenThrow(new AppException(ErrorCode.NOTIFICATION_NOT_FOUND));
+
+        mockMvc.perform(patch("/api/notifications/999/read"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void markAsRead_belongsToOtherUser_returns403() throws Exception {
+        when(notificationService.markAsRead(5L))
+                .thenThrow(new AppException(ErrorCode.FORBIDDEN_ACCESS));
+
+        mockMvc.perform(patch("/api/notifications/5/read"))
+                .andExpect(status().isForbidden());
+    }
+
+    // -------------------------------------------------------------------------
+    // PATCH /api/notifications/read-all
+    // -------------------------------------------------------------------------
+
+    @Test
+    void markAllAsRead_returns200() throws Exception {
+        doNothing().when(notificationService).markAllAsRead();
+
+        mockMvc.perform(patch("/api/notifications/read-all"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").value("All notifications marked as read"));
+    }
+
+    // -------------------------------------------------------------------------
+    // Helpers
+    // -------------------------------------------------------------------------
+
+    private NotificationResponse buildNotification(Long id, boolean read) {
+        return NotificationResponse.builder()
+                .id(id)
+                .title("Test Notification")
+                .body("Notification body")
+                .kind(NotificationKind.PAYMENT)
+                .projectName("Test Project")
+                .read(read)
+                .build();
+    }
+}

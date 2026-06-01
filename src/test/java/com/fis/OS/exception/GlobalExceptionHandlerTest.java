@@ -1,0 +1,189 @@
+package com.fis.OS.exception;
+
+import com.fis.OS.dto.response.ApiResponse;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Unit tests for {@link GlobalExceptionHandler}.
+ *
+ * @author Claude Code
+ */
+@ExtendWith(MockitoExtension.class)
+class GlobalExceptionHandlerTest {
+
+    @InjectMocks
+    private GlobalExceptionHandler handler;
+
+    // -------------------------------------------------------------------------
+    // handleAppException
+    // -------------------------------------------------------------------------
+
+    @Test
+    void handleAppException_userNotFound_returns404() {
+        AppException ex = new AppException(ErrorCode.USER_NOT_FOUND);
+
+        ResponseEntity<ApiResponse<Void>> response = handler.handleAppException(ex);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().isSuccess()).isFalse();
+        assertThat(response.getBody().getMessage()).isEqualTo(ErrorCode.USER_NOT_FOUND.getMessage());
+    }
+
+    @Test
+    void handleAppException_invalidCredentials_returns401() {
+        AppException ex = new AppException(ErrorCode.INVALID_CREDENTIALS);
+
+        ResponseEntity<ApiResponse<Void>> response = handler.handleAppException(ex);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void handleAppException_emailAlreadyExists_returns409() {
+        AppException ex = new AppException(ErrorCode.EMAIL_ALREADY_EXISTS);
+
+        ResponseEntity<ApiResponse<Void>> response = handler.handleAppException(ex);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void handleAppException_accountBanned_returns403() {
+        AppException ex = new AppException(ErrorCode.ACCOUNT_BANNED);
+
+        ResponseEntity<ApiResponse<Void>> response = handler.handleAppException(ex);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void handleAppException_accountDisabled_returns403() {
+        AppException ex = new AppException(ErrorCode.ACCOUNT_DISABLED);
+
+        ResponseEntity<ApiResponse<Void>> response = handler.handleAppException(ex);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void handleAppException_projectNotFound_returns404() {
+        AppException ex = new AppException(ErrorCode.PROJECT_NOT_FOUND);
+
+        ResponseEntity<ApiResponse<Void>> response = handler.handleAppException(ex);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void handleAppException_proposalNotFound_returns404() {
+        AppException ex = new AppException(ErrorCode.PROPOSAL_NOT_FOUND);
+
+        ResponseEntity<ApiResponse<Void>> response = handler.handleAppException(ex);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void handleAppException_invoiceNotFound_returns404() {
+        AppException ex = new AppException(ErrorCode.INVOICE_NOT_FOUND);
+
+        ResponseEntity<ApiResponse<Void>> response = handler.handleAppException(ex);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void handleAppException_notificationNotFound_returns404() {
+        AppException ex = new AppException(ErrorCode.NOTIFICATION_NOT_FOUND);
+
+        ResponseEntity<ApiResponse<Void>> response = handler.handleAppException(ex);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void handleAppException_forbiddenAccess_returns403() {
+        AppException ex = new AppException(ErrorCode.FORBIDDEN_ACCESS);
+
+        ResponseEntity<ApiResponse<Void>> response = handler.handleAppException(ex);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void handleAppException_invalidStageTransition_returns400() {
+        AppException ex = new AppException(ErrorCode.INVALID_STAGE_TRANSITION);
+
+        ResponseEntity<ApiResponse<Void>> response = handler.handleAppException(ex);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void handleAppException_paymentAlreadyProcessed_returns409() {
+        AppException ex = new AppException(ErrorCode.PAYMENT_ALREADY_PROCESSED);
+
+        ResponseEntity<ApiResponse<Void>> response = handler.handleAppException(ex);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void handleAppException_refreshTokenExpired_returns401() {
+        AppException ex = new AppException(ErrorCode.REFRESH_TOKEN_EXPIRED);
+
+        ResponseEntity<ApiResponse<Void>> response = handler.handleAppException(ex);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void handleAppException_bodySuccessFalse() {
+        AppException ex = new AppException(ErrorCode.USER_NOT_FOUND);
+
+        ResponseEntity<ApiResponse<Void>> response = handler.handleAppException(ex);
+
+        assertThat(response.getBody().isSuccess()).isFalse();
+        assertThat(response.getBody().getData()).isNull();
+    }
+
+    // -------------------------------------------------------------------------
+    // handleGenericException
+    // -------------------------------------------------------------------------
+
+    @Test
+    void handleGenericException_returns500() {
+        Exception ex = new RuntimeException("Unexpected error");
+
+        ResponseEntity<ApiResponse<Void>> response = handler.handleGenericException(ex);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+
+    @Test
+    void handleGenericException_bodySuccessFalseWithGenericMessage() {
+        Exception ex = new NullPointerException("null pointer");
+
+        ResponseEntity<ApiResponse<Void>> response = handler.handleGenericException(ex);
+
+        assertThat(response.getBody().isSuccess()).isFalse();
+        assertThat(response.getBody().getMessage()).isEqualTo("An unexpected error occurred");
+    }
+
+    @Test
+    void handleGenericException_anyException_alwaysReturns500() {
+        ResponseEntity<ApiResponse<Void>> r1 = handler.handleGenericException(new IllegalArgumentException("bad arg"));
+        ResponseEntity<ApiResponse<Void>> r2 = handler.handleGenericException(new IllegalStateException("bad state"));
+
+        assertThat(r1.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+        assertThat(r2.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+}

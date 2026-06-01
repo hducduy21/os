@@ -1,0 +1,28 @@
+spring:
+  application:
+    name: OS
+  datasource:
+    url: jdbc:postgresql://localhost:5432/os_db
+    username: postgres
+    password: postgres
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+
+server:
+  port: 8080
+
+app:
+  cors:
+    allowed-origins: http://localhost:5173
+  jwt:
+    # Replace with a secure random 256-bit value in production
+    secret: 5a7134743777217a25432a462d4a614e645267556b58703273357538782f413f
+    expiration: 900000
+    refresh-expiration: 604800000
