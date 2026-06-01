@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <include file="migrations/001-create-users.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/002-create-projects.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/003-create-project-features.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/004-create-proposals.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/005-create-proposal-comments.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/006-create-invoices.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/007-create-notifications.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/008-create-notification-preferences.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/009-create-project-activities.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/010-create-project-references.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/011-create-refresh-tokens.xml" relativeToChangelogFile="true"/>
+
+</databaseChangeLog>
