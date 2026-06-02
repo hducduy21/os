@@ -31,4 +31,6 @@ public class CreateProjectRequest {
     private LocalDate targetLaunch;
     private String audience;
     private Set<ProjectFeature> features;
+    private Set<String> targetCountries;
+    private String inspirationUrl;
 }

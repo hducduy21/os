@@ -17,5 +17,6 @@
     <include file="migrations/010-create-project-references.xml" relativeToChangelogFile="true"/>
     <include file="migrations/011-create-refresh-tokens.xml" relativeToChangelogFile="true"/>
     <include file="migrations/012-add-project-domain-market.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/013-add-project-inspiration-countries.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

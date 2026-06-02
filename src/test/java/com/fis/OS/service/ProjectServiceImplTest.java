@@ -479,6 +479,8 @@ class ProjectServiceImplTest {
                 .paid(BigDecimal.ZERO)
                 .customer(customer)
                 .features(Set.of())
+                .targetCountries(Set.of("VN", "US"))
+                .inspirationUrl("https://example.com")
                 .build();
     }
 
@@ -493,6 +495,8 @@ class ProjectServiceImplTest {
         req.setTargetLaunch(LocalDate.now().plusMonths(3));
         req.setAudience("SMEs");
         req.setFeatures(Set.of(ProjectFeature.CONTACT));
+        req.setTargetCountries(Set.of("VN", "US"));
+        req.setInspirationUrl("https://example.com");
         return req;
     }
 }

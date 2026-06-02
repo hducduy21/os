@@ -116,6 +116,8 @@ public class ProjectServiceImpl implements ProjectService {
                 .targetLaunch(request.getTargetLaunch())
                 .audience(request.getAudience())
                 .features(request.getFeatures() != null ? request.getFeatures() : new java.util.HashSet<>())
+                .targetCountries(request.getTargetCountries() != null ? request.getTargetCountries() : new java.util.HashSet<>())
+                .inspirationUrl(request.getInspirationUrl())
                 .stage(ProjectStage.REQUIREMENTS)
                 .status(ProjectStatus.ACTIVE)
                 .price(price)
@@ -297,6 +299,8 @@ public class ProjectServiceImpl implements ProjectService {
                 .targetLaunch(project.getTargetLaunch())
                 .audience(project.getAudience())
                 .features(project.getFeatures())
+                .targetCountries(project.getTargetCountries())
+                .inspirationUrl(project.getInspirationUrl())
                 .references(references)
                 .recentActivity(activities)
                 .build();

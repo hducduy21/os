@@ -52,6 +52,8 @@ public class ProjectDetailResponse {
     private LocalDate targetLaunch;
     private String audience;
     private Set<ProjectFeature> features;
+    private Set<String> targetCountries;
+    private String inspirationUrl;
     private List<ProjectReferenceResponse> references;
     private List<ProjectActivityResponse> recentActivity;
 }

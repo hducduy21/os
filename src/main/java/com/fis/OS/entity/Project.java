@@ -64,6 +64,20 @@ public class Project {
     @Builder.Default
     private Set<ProjectFeature> features = new HashSet<>();
 
+    /**
+     * ISO 3166-1 alpha-2 country codes the site targets, or {@code "INTERNATIONAL"}
+     * when the project is not restricted to a specific region.
+     */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "project_target_countries", joinColumns = @JoinColumn(name = "project_id"))
+    @Column(name = "country", length = 20)
+    @Builder.Default
+    private Set<String> targetCountries = new HashSet<>();
+
+    /** URL of an existing website the customer wants to use as a reference or inspiration. */
+    @Column(name = "inspiration_url", length = 2048)
+    private String inspirationUrl;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     @Builder.Default
