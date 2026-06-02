@@ -27,6 +27,8 @@ public class ProjectDetailResponse {
     private String code;
     private String name;
     private ProjectType type;
+    private ProjectDomain domain;
+    private ProjectMarket market;
     private PackageType packageType;
     private ProjectStage stage;
     private ProjectStatus status;

@@ -469,7 +469,9 @@ class ProjectServiceImplTest {
                 .id(id)
                 .code("FIS-2025-0001")
                 .name("Test Project")
-                .type(ProjectType.MARKETING)
+                .type(ProjectType.SAAS)
+                .domain(ProjectDomain.TECHNOLOGY)
+                .market(ProjectMarket.B2B)
                 .packageType(PackageType.STANDARD)
                 .stage(stage)
                 .status(ProjectStatus.ACTIVE)
@@ -483,7 +485,9 @@ class ProjectServiceImplTest {
     private CreateProjectRequest buildCreateRequest(PackageType packageType) {
         CreateProjectRequest req = new CreateProjectRequest();
         req.setName("New Project");
-        req.setType(ProjectType.MARKETING);
+        req.setType(ProjectType.SAAS);
+        req.setDomain(ProjectDomain.TECHNOLOGY);
+        req.setMarket(ProjectMarket.B2B);
         req.setPackageType(packageType);
         req.setDescription("A test project");
         req.setTargetLaunch(LocalDate.now().plusMonths(3));

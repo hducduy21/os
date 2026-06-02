@@ -43,6 +43,12 @@ public class Project {
     @Column(name = "package_type", nullable = false)
     private PackageType packageType;
 
+    @Enumerated(EnumType.STRING)
+    private ProjectDomain domain;
+
+    @Enumerated(EnumType.STRING)
+    private ProjectMarket market;
+
     @Column(columnDefinition = "TEXT")
     private String description;
 

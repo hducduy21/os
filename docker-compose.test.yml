@@ -1,0 +1,21 @@
+services:
+  os-test-db:
+    image: postgres:16-alpine
+    container_name: os_test_db
+    environment:
+      POSTGRES_DB: os_test_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5433:5432"
+    volumes:
+      - os_test_db_data:/var/lib/postgresql/data
+      - ./docker/test:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d os_test_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  os_test_db_data:

@@ -1,7 +1,9 @@
 package com.fis.OS.dto.request;
 
 import com.fis.OS.entity.enums.PackageType;
+import com.fis.OS.entity.enums.ProjectDomain;
 import com.fis.OS.entity.enums.ProjectFeature;
+import com.fis.OS.entity.enums.ProjectMarket;
 import com.fis.OS.entity.enums.ProjectType;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -22,6 +24,8 @@ public class CreateProjectRequest {
 
     private String name;
     private ProjectType type;
+    private ProjectDomain domain;
+    private ProjectMarket market;
     private PackageType packageType;
     private String description;
     private LocalDate targetLaunch;
