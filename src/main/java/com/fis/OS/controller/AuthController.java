@@ -1,11 +1,13 @@
 package com.fis.OS.controller;
 
+import com.fis.OS.dto.request.GoogleAuthRequest;
 import com.fis.OS.dto.request.LoginRequest;
 import com.fis.OS.dto.request.RefreshTokenRequest;
 import com.fis.OS.dto.request.RegisterRequest;
 import com.fis.OS.dto.response.ApiResponse;
 import com.fis.OS.dto.response.AuthResponse;
 import com.fis.OS.service.AuthService;
+import com.fis.OS.service.GoogleAuthService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -25,6 +27,22 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final AuthService authService;
+    private final GoogleAuthService googleAuthService;
+
+    /**
+     * Authenticates or registers a user via Google OAuth2 authorization code flow.
+     * The frontend handles the Google consent screen and sends the resulting code here.
+     *
+     * @param request the authorization code and the redirect URI used by the frontend
+     * @return 200 with JWT and refresh tokens on success
+     */
+    @PostMapping("/google")
+    public ResponseEntity<ApiResponse<AuthResponse>> googleAuth(@RequestBody GoogleAuthRequest request) {
+        log.info("googleAuth - start");
+        AuthResponse response = googleAuthService.googleAuth(request);
+        log.info("googleAuth - end");
+        return ResponseEntity.ok(ApiResponse.success(response, "Google authentication successful"));
+    }
 
     /**
      * Authenticates a user and returns JWT and refresh tokens.

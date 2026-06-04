@@ -1,21 +1,34 @@
 spring:
   application:
     name: OS
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 120MB
   datasource:
-    url: jdbc:postgresql://localhost:5433/os_test_db
+    url: jdbc:postgresql://localhost:5432/os_db
     username: postgres
     password: postgres
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
-      ddl-auto: none
+      ddl-auto: validate
     show-sql: true
     properties:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
         format_sql: true
   liquibase:
-    enabled: false
+    enabled: true
+    change-log: classpath:db/changelog/db.changelog-master.xml
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: ${GOOGLE_CLIENT_ID:your-google-client-id}
+            client-secret: ${GOOGLE_CLIENT_SECRET:your-google-client-secret}
+            scope: email, profile
 
 server:
   port: 8080
@@ -24,6 +37,14 @@ app:
   cors:
     allowed-origins: http://localhost:5173
   jwt:
+    # Replace with a secure random 256-bit value in production
     secret: 5a7134743777217a25432a462d4a614e645267556b58703273357538782f413f
     expiration: 900000
     refresh-expiration: 604800000
+  r2:
+    account-id: ${R2_ACCOUNT_ID}
+    access-key: ${R2_ACCESS_KEY}
+    secret-key: ${R2_SECRET_KEY}
+    bucket: ${R2_BUCKET}
+    # Optional: public CDN / bucket URL — required for getPublicUrl()
+    public-url: ${R2_PUBLIC_URL:}

@@ -1,45 +1,28 @@
 package com.fis.OS.service;
 
-import com.fis.OS.entity.RefreshToken;
 import com.fis.OS.entity.User;
 
-import java.util.Optional;
-
 /**
- * Contract for refresh token lifecycle management.
+ * Contract for stateless JWT refresh token operations.
  *
  * @author Claude Code
  */
 public interface RefreshTokenService {
 
     /**
-     * Creates a new refresh token for the user, replacing any existing one.
+     * Generates a JWT refresh token for the given user.
      *
      * @param user the user to issue a token for
-     * @return the persisted refresh token
+     * @return a signed JWT refresh token string
      */
-    RefreshToken createRefreshToken(User user);
+    String createRefreshToken(User user);
 
     /**
-     * Asserts that the token has not expired. Deletes and throws if it has.
+     * Validates the refresh token signature and expiry, then returns the owning user.
+     * Throws {@link com.fis.OS.exception.AppException} on invalid, expired, or wrong-type tokens.
      *
-     * @param token the refresh token to check
-     * @return the same token if still valid
+     * @param token the JWT refresh token string
+     * @return the user identified by the token
      */
-    RefreshToken verifyExpiration(RefreshToken token);
-
-    /**
-     * Looks up a refresh token by its string value.
-     *
-     * @param token the token string
-     * @return an Optional containing the token if found
-     */
-    Optional<RefreshToken> findByToken(String token);
-
-    /**
-     * Deletes all refresh tokens for the given user (logout / revoke).
-     *
-     * @param user the user whose tokens should be revoked
-     */
-    void deleteByUser(User user);
+    User validateRefreshToken(String token);
 }

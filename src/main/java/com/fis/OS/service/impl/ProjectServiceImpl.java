@@ -12,17 +12,21 @@ import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.*;
 import com.fis.OS.service.ProjectService;
+import com.fis.OS.service.StorageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.math.BigDecimal;
-import java.time.LocalDate;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.Year;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Implementation of {@link ProjectService} for project lifecycle management.
@@ -38,11 +42,18 @@ public class ProjectServiceImpl implements ProjectService {
     private static final BigDecimal PRICE_STANDARD = new BigDecimal("1490");
     private static final BigDecimal PRICE_PREMIUM = new BigDecimal("4900");
 
+    private static final long MAX_FILE_SIZE = 20 * 1024 * 1024L; // 20 MB
+    private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
+            "image/png", "image/jpeg", "application/pdf"
+    );
+    private static final Duration PRESIGNED_URL_TTL = Duration.ofHours(1);
+
     private final ProjectRepository projectRepository;
     private final ProjectReferenceRepository projectReferenceRepository;
     private final ProjectActivityRepository projectActivityRepository;
     private final InvoiceRepository invoiceRepository;
     private final UserRepository userRepository;
+    private final StorageService storageService;
 
     /**
      * Returns a list of projects belonging to the currently authenticated customer.
@@ -95,14 +106,16 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     /**
-     * Creates a new project for the currently authenticated customer and auto-creates a deposit invoice.
+     * Creates a new project for the currently authenticated customer, uploads any reference files to R2,
+     * and auto-creates a deposit invoice.
      *
      * @param request project creation details
+     * @param files   optional reference files (PNG, JPG, PDF — max 20 MB each)
      * @return summary of the created project
      */
     @Override
     @Transactional
-    public ProjectSummaryResponse createProject(CreateProjectRequest request) {
+    public ProjectSummaryResponse createProject(CreateProjectRequest request, List<MultipartFile> files) {
         log.info("createProject - start");
         User customer = getCurrentUser();
         BigDecimal price = resolvePrice(request.getPackageType());
@@ -118,6 +131,8 @@ public class ProjectServiceImpl implements ProjectService {
                 .features(request.getFeatures() != null ? request.getFeatures() : new java.util.HashSet<>())
                 .targetCountries(request.getTargetCountries() != null ? request.getTargetCountries() : new java.util.HashSet<>())
                 .inspirationUrl(request.getInspirationUrl())
+                .currentWebsiteUrl(request.getCurrentWebsiteUrl())
+                .complexity(request.getComplexity())
                 .stage(ProjectStage.REQUIREMENTS)
                 .status(ProjectStatus.ACTIVE)
                 .price(price)
@@ -128,6 +143,11 @@ public class ProjectServiceImpl implements ProjectService {
         // Generate project code after save (ID is now available)
         saved.setCode(generateProjectCode(saved.getId()));
         saved = projectRepository.save(saved);
+
+        // Upload and persist reference files
+        if (files != null && !files.isEmpty()) {
+            uploadReferences(saved, files);
+        }
 
         // Auto-create deposit invoice (50% of package price)
         createDepositInvoice(saved, price);
@@ -206,6 +226,50 @@ public class ProjectServiceImpl implements ProjectService {
     // -------------------------------------------------------------------------
     // Private helpers
     // -------------------------------------------------------------------------
+
+    private void uploadReferences(Project project, List<MultipartFile> files) {
+        for (MultipartFile file : files) {
+            if (file.isEmpty()) continue;
+            validateFile(file);
+            try {
+                String key = storageService.upload(file, "references");
+                ProjectReference ref = ProjectReference.builder()
+                        .project(project)
+                        .name(file.getOriginalFilename() != null ? file.getOriginalFilename() : key)
+                        .kind(resolveKind(file.getContentType()))
+                        .fileSize(formatFileSize(file.getSize()))
+                        .url(key)
+                        .build();
+                projectReferenceRepository.save(ref);
+            } catch (IOException e) {
+                log.error("uploadReferences - failed to upload file: {}", file.getOriginalFilename(), e);
+                throw new AppException(ErrorCode.FILE_UPLOAD_FAILED);
+            }
+        }
+    }
+
+    private void validateFile(MultipartFile file) {
+        if (file.getSize() > MAX_FILE_SIZE) {
+            throw new AppException(ErrorCode.FILE_TOO_LARGE);
+        }
+        String contentType = file.getContentType();
+        if (contentType == null || !ALLOWED_CONTENT_TYPES.contains(contentType)) {
+            throw new AppException(ErrorCode.INVALID_FILE_TYPE);
+        }
+    }
+
+    private String resolveKind(String contentType) {
+        if (contentType == null) return "file";
+        if (contentType.startsWith("image/")) return "image";
+        if (contentType.equals("application/pdf")) return "pdf";
+        return "file";
+    }
+
+    private String formatFileSize(long bytes) {
+        if (bytes < 1024) return bytes + " B";
+        if (bytes < 1024 * 1024) return String.format("%.1f KB", bytes / 1024.0);
+        return String.format("%.1f MB", bytes / (1024.0 * 1024));
+    }
 
     private BigDecimal resolvePrice(PackageType packageType) {
         return switch (packageType) {
@@ -301,18 +365,22 @@ public class ProjectServiceImpl implements ProjectService {
                 .features(project.getFeatures())
                 .targetCountries(project.getTargetCountries())
                 .inspirationUrl(project.getInspirationUrl())
+                .currentWebsiteUrl(project.getCurrentWebsiteUrl())
+                .complexity(project.getComplexity())
                 .references(references)
                 .recentActivity(activities)
                 .build();
     }
 
     private ProjectReferenceResponse toReferenceResponse(ProjectReference ref) {
+        // url column stores the R2 object key; generate a short-lived presigned URL for the client
+        String url = storageService.getPresignedUrl(ref.getUrl(), PRESIGNED_URL_TTL);
         return ProjectReferenceResponse.builder()
                 .id(ref.getId())
                 .name(ref.getName())
                 .kind(ref.getKind())
                 .fileSize(ref.getFileSize())
-                .url(ref.getUrl())
+                .url(url)
                 .build();
     }
 

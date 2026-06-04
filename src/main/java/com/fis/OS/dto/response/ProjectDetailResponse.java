@@ -54,6 +54,8 @@ public class ProjectDetailResponse {
     private Set<ProjectFeature> features;
     private Set<String> targetCountries;
     private String inspirationUrl;
+    private String currentWebsiteUrl;
+    private ProjectComplexity complexity;
     private List<ProjectReferenceResponse> references;
     private List<ProjectActivityResponse> recentActivity;
 }

@@ -14,9 +14,11 @@ import com.fis.OS.service.ProjectService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -52,15 +54,19 @@ public class ProjectController {
 
     /**
      * Creates a new project for the currently authenticated customer.
+     * Accepts {@code multipart/form-data}: a JSON {@code data} part and an optional {@code files} part
+     * containing reference attachments (PNG, JPG, PDF — max 20 MB each).
      *
-     * @param request project creation details
+     * @param request project creation details (JSON part named {@code data})
+     * @param files   optional reference files (part named {@code files})
      * @return the created project summary wrapped in ApiResponse with 201 status
      */
-    @PostMapping
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<ProjectSummaryResponse>> createProject(
-            @RequestBody CreateProjectRequest request) {
+            @RequestPart("data") CreateProjectRequest request,
+            @RequestPart(value = "files", required = false) List<MultipartFile> files) {
         log.info("createProject - start");
-        ProjectSummaryResponse project = projectService.createProject(request);
+        ProjectSummaryResponse project = projectService.createProject(request, files);
         log.info("createProject - end");
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(project, "Project created successfully"));

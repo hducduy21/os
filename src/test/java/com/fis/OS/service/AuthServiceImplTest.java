@@ -6,7 +6,6 @@ import com.fis.OS.dto.request.RefreshTokenRequest;
 import com.fis.OS.dto.request.RegisterRequest;
 import com.fis.OS.dto.response.AuthResponse;
 import com.fis.OS.entity.NotificationPreference;
-import com.fis.OS.entity.RefreshToken;
 import com.fis.OS.entity.User;
 import com.fis.OS.entity.enums.Role;
 import com.fis.OS.entity.enums.UserStatus;
@@ -23,7 +22,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -88,17 +86,16 @@ class AuthServiceImplTest {
     void login_validCredentials_returnsAuthResponse() {
         User user = buildUser(1L, "alice@example.com", UserStatus.ACTIVE);
         LoginRequest req = loginRequest("alice@example.com", "password");
-        RefreshToken refreshToken = buildRefreshToken(user);
 
         when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("password", "encoded")).thenReturn(true);
         when(jwtService.generateToken(user)).thenReturn("access-token");
-        when(refreshTokenService.createRefreshToken(user)).thenReturn(refreshToken);
+        when(refreshTokenService.createRefreshToken(user)).thenReturn("refresh-jwt");
 
         AuthResponse response = authService.login(req);
 
         assertThat(response.getToken()).isEqualTo("access-token");
-        assertThat(response.getRefreshToken()).isEqualTo("refresh-uuid");
+        assertThat(response.getRefreshToken()).isEqualTo("refresh-jwt");
         assertThat(response.getEmail()).isEqualTo("alice@example.com");
         assertThat(response.getRole()).isEqualTo("CUSTOMER");
         assertThat(response.getTokenType()).isEqualTo("Bearer");
@@ -158,7 +155,6 @@ class AuthServiceImplTest {
     void register_newEmail_createsUserAndReturnsAuthResponse() {
         RegisterRequest req = registerRequest("bob@example.com", "pw");
         User savedUser = buildUser(2L, "bob@example.com", UserStatus.ACTIVE);
-        RefreshToken refreshToken = buildRefreshToken(savedUser);
 
         when(userRepository.existsByEmail("bob@example.com")).thenReturn(false);
         when(passwordEncoder.encode("pw")).thenReturn("hashed");
@@ -166,7 +162,7 @@ class AuthServiceImplTest {
         when(notificationPreferenceRepository.save(any(NotificationPreference.class)))
                 .thenReturn(NotificationPreference.builder().user(savedUser).build());
         when(jwtService.generateToken(savedUser)).thenReturn("access-token");
-        when(refreshTokenService.createRefreshToken(savedUser)).thenReturn(refreshToken);
+        when(refreshTokenService.createRefreshToken(savedUser)).thenReturn("refresh-jwt");
 
         AuthResponse response = authService.register(req);
 
@@ -200,8 +196,7 @@ class AuthServiceImplTest {
         });
         when(notificationPreferenceRepository.save(any())).thenReturn(null);
         when(jwtService.generateToken(any(User.class))).thenReturn("token");
-        when(refreshTokenService.createRefreshToken(any(User.class))).thenReturn(
-                buildRefreshToken(buildUser(3L, "new@example.com", UserStatus.ACTIVE)));
+        when(refreshTokenService.createRefreshToken(any(User.class))).thenReturn("refresh-jwt");
 
         authService.register(req);
     }
@@ -213,31 +208,25 @@ class AuthServiceImplTest {
     @Test
     void refreshToken_validToken_returnsNewAuthResponse() {
         User user = buildUser(1L, "alice@example.com", UserStatus.ACTIVE);
-        RefreshToken oldToken = buildRefreshToken(user);
-        RefreshToken newToken = RefreshToken.builder()
-                .token("new-refresh-token")
-                .user(user)
-                .expiryDate(LocalDateTime.now().plusDays(7))
-                .build();
         RefreshTokenRequest req = new RefreshTokenRequest();
-        req.setRefreshToken("refresh-uuid");
+        req.setRefreshToken("old-refresh-jwt");
 
-        when(refreshTokenService.findByToken("refresh-uuid")).thenReturn(Optional.of(oldToken));
-        when(refreshTokenService.verifyExpiration(oldToken)).thenReturn(oldToken);
+        when(refreshTokenService.validateRefreshToken("old-refresh-jwt")).thenReturn(user);
         when(jwtService.generateToken(user)).thenReturn("new-access-token");
-        when(refreshTokenService.createRefreshToken(user)).thenReturn(newToken);
+        when(refreshTokenService.createRefreshToken(user)).thenReturn("new-refresh-jwt");
 
         AuthResponse response = authService.refreshToken(req);
 
         assertThat(response.getToken()).isEqualTo("new-access-token");
-        assertThat(response.getRefreshToken()).isEqualTo("new-refresh-token");
+        assertThat(response.getRefreshToken()).isEqualTo("new-refresh-jwt");
     }
 
     @Test
-    void refreshToken_tokenNotFound_throwsRefreshTokenNotFound() {
+    void refreshToken_invalidToken_throwsFromService() {
         RefreshTokenRequest req = new RefreshTokenRequest();
-        req.setRefreshToken("unknown");
-        when(refreshTokenService.findByToken("unknown")).thenReturn(Optional.empty());
+        req.setRefreshToken("bad-token");
+        when(refreshTokenService.validateRefreshToken("bad-token"))
+                .thenThrow(new AppException(ErrorCode.REFRESH_TOKEN_NOT_FOUND));
 
         assertThatThrownBy(() -> authService.refreshToken(req))
                 .isInstanceOf(AppException.class)
@@ -250,24 +239,24 @@ class AuthServiceImplTest {
     // -------------------------------------------------------------------------
 
     @Test
-    void logout_validToken_deletesUserTokens() {
+    void logout_validToken_completesWithoutError() {
         User user = buildUser(1L, "alice@example.com", UserStatus.ACTIVE);
-        RefreshToken token = buildRefreshToken(user);
         RefreshTokenRequest req = new RefreshTokenRequest();
-        req.setRefreshToken("refresh-uuid");
+        req.setRefreshToken("refresh-jwt");
 
-        when(refreshTokenService.findByToken("refresh-uuid")).thenReturn(Optional.of(token));
+        when(refreshTokenService.validateRefreshToken("refresh-jwt")).thenReturn(user);
 
         authService.logout(req);
 
-        verify(refreshTokenService).deleteByUser(user);
+        verify(refreshTokenService).validateRefreshToken("refresh-jwt");
     }
 
     @Test
-    void logout_tokenNotFound_throwsRefreshTokenNotFound() {
+    void logout_invalidToken_throwsFromService() {
         RefreshTokenRequest req = new RefreshTokenRequest();
         req.setRefreshToken("missing");
-        when(refreshTokenService.findByToken("missing")).thenReturn(Optional.empty());
+        when(refreshTokenService.validateRefreshToken("missing"))
+                .thenThrow(new AppException(ErrorCode.REFRESH_TOKEN_NOT_FOUND));
 
         assertThatThrownBy(() -> authService.logout(req))
                 .isInstanceOf(AppException.class)
@@ -287,15 +276,6 @@ class AuthServiceImplTest {
                 .fullName("Test User")
                 .role(Role.CUSTOMER)
                 .status(status)
-                .build();
-    }
-
-    private RefreshToken buildRefreshToken(User user) {
-        return RefreshToken.builder()
-                .id(1L)
-                .token("refresh-uuid")
-                .user(user)
-                .expiryDate(LocalDateTime.now().plusDays(7))
                 .build();
     }
 

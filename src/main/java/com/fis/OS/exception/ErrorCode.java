@@ -27,7 +27,12 @@ public enum ErrorCode {
     FORBIDDEN_ACCESS("You do not have access to this resource", HttpStatus.FORBIDDEN),
     INVALID_STAGE_TRANSITION("Invalid project stage transition", HttpStatus.BAD_REQUEST),
     PAYMENT_ALREADY_PROCESSED("This invoice has already been paid", HttpStatus.CONFLICT),
-    PROJECT_REFERENCE_NOT_FOUND("Reference not found", HttpStatus.NOT_FOUND);
+    PROJECT_REFERENCE_NOT_FOUND("Reference not found", HttpStatus.NOT_FOUND),
+    FILE_UPLOAD_FAILED("Failed to upload file", HttpStatus.INTERNAL_SERVER_ERROR),
+    STORAGE_PUBLIC_URL_NOT_CONFIGURED("Public URL is not configured for this bucket", HttpStatus.INTERNAL_SERVER_ERROR),
+    INVALID_FILE_TYPE("Only PNG, JPG, and PDF files are allowed", HttpStatus.BAD_REQUEST),
+    FILE_TOO_LARGE("File size must not exceed 20 MB", HttpStatus.BAD_REQUEST),
+    GOOGLE_AUTH_FAILED("Google authentication failed", HttpStatus.UNAUTHORIZED);
 
     private final String message;
     private final HttpStatus status;

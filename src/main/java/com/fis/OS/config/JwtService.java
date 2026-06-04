@@ -29,6 +29,9 @@ public class JwtService {
     @Value("${app.jwt.expiration}")
     private long jwtExpiration;
 
+    @Value("${app.jwt.refresh-expiration}")
+    private long jwtRefreshExpiration;
+
     /**
      * Generates a JWT token for the given user with no extra claims.
      *
@@ -60,6 +63,37 @@ public class JwtService {
                 .compact();
         log.info("generateToken with claims - end");
         return token;
+    }
+
+    /**
+     * Generates a JWT refresh token for the given user with a {@code type: "refresh"} claim.
+     *
+     * @param userDetails the authenticated user
+     * @return a signed JWT refresh token string
+     */
+    public String generateRefreshToken(UserDetails userDetails) {
+        log.info("generateRefreshToken - start");
+        Map<String, Object> claims = new HashMap<>();
+        claims.put("type", "refresh");
+        String token = Jwts.builder()
+                .claims(claims)
+                .subject(userDetails.getUsername())
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + jwtRefreshExpiration))
+                .signWith(getSigningKey())
+                .compact();
+        log.info("generateRefreshToken - end");
+        return token;
+    }
+
+    /**
+     * Returns true if the token carries the {@code type: "refresh"} claim.
+     *
+     * @param token the JWT to inspect
+     * @return true when the token is a refresh token
+     */
+    public boolean isRefreshToken(String token) {
+        return "refresh".equals(extractClaim(token, claims -> claims.get("type", String.class)));
     }
 
     /**

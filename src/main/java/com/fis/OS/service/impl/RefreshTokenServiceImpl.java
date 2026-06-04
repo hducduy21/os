@@ -1,24 +1,19 @@
 package com.fis.OS.service.impl;
 
-import com.fis.OS.entity.RefreshToken;
+import com.fis.OS.config.JwtService;
 import com.fis.OS.entity.User;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
-import com.fis.OS.repository.RefreshTokenRepository;
+import com.fis.OS.repository.UserRepository;
 import com.fis.OS.service.RefreshTokenService;
+import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
-import java.time.Duration;
-import java.time.LocalDateTime;
-import java.util.Optional;
-import java.util.UUID;
 
 /**
- * Manages the lifecycle of persisted refresh tokens.
+ * Manages stateless JWT refresh token lifecycle. Tokens are signed JWTs — nothing is persisted.
  *
  * @author Claude Code
  */
@@ -27,74 +22,47 @@ import java.util.UUID;
 @Slf4j
 public class RefreshTokenServiceImpl implements RefreshTokenService {
 
-    @Value("${app.jwt.refresh-expiration}")
-    private long refreshExpiration;
-
-    private final RefreshTokenRepository refreshTokenRepository;
+    private final JwtService jwtService;
+    private final UserRepository userRepository;
 
     /**
-     * Creates a refresh token for the user, first deleting any existing token to enforce
-     * one active session per user.
+     * Generates a JWT refresh token for the given user.
      *
      * @param user the user to issue a token for
-     * @return the persisted refresh token
+     * @return a signed JWT refresh token string
      */
     @Override
-    @Transactional
-    public RefreshToken createRefreshToken(User user) {
+    public String createRefreshToken(User user) {
         log.info("createRefreshToken - start");
-        refreshTokenRepository.deleteByUser(user);
-
-        RefreshToken refreshToken = RefreshToken.builder()
-                .token(UUID.randomUUID().toString())
-                .user(user)
-                .expiryDate(LocalDateTime.now().plus(Duration.ofMillis(refreshExpiration)))
-                .build();
-
-        RefreshToken saved = refreshTokenRepository.save(refreshToken);
+        String token = jwtService.generateRefreshToken(user);
         log.info("createRefreshToken - end");
-        return saved;
-    }
-
-    /**
-     * Verifies the token is not expired. Deletes it and throws if it is.
-     *
-     * @param token the refresh token to verify
-     * @return the same token when valid
-     */
-    @Override
-    @Transactional
-    public RefreshToken verifyExpiration(RefreshToken token) {
-        log.info("verifyExpiration - start");
-        if (token.isExpired()) {
-            refreshTokenRepository.delete(token);
-            throw new AppException(ErrorCode.REFRESH_TOKEN_EXPIRED);
-        }
-        log.info("verifyExpiration - end");
         return token;
     }
 
     /**
-     * Looks up a refresh token by its string value.
+     * Validates the refresh token's signature, expiry, and type claim, then returns the owning user.
      *
-     * @param token the token string to search for
-     * @return an Optional containing the token if found
+     * @param token the JWT refresh token string
+     * @return the user identified by the token
      */
     @Override
-    public Optional<RefreshToken> findByToken(String token) {
-        return refreshTokenRepository.findByToken(token);
-    }
-
-    /**
-     * Deletes all refresh tokens for the given user.
-     *
-     * @param user the user whose tokens should be deleted
-     */
-    @Override
-    @Transactional
-    public void deleteByUser(User user) {
-        log.info("deleteByUser - start");
-        refreshTokenRepository.deleteByUser(user);
-        log.info("deleteByUser - end");
+    public User validateRefreshToken(String token) {
+        log.info("validateRefreshToken - start");
+        try {
+            if (!jwtService.isRefreshToken(token)) {
+                throw new AppException(ErrorCode.INVALID_TOKEN);
+            }
+            String email = jwtService.extractUsername(token);
+            User user = userRepository.findByEmail(email)
+                    .orElseThrow(() -> new AppException(ErrorCode.REFRESH_TOKEN_NOT_FOUND));
+            log.info("validateRefreshToken - end");
+            return user;
+        } catch (AppException e) {
+            throw e;
+        } catch (ExpiredJwtException e) {
+            throw new AppException(ErrorCode.REFRESH_TOKEN_EXPIRED);
+        } catch (JwtException e) {
+            throw new AppException(ErrorCode.INVALID_TOKEN);
+        }
     }
 }

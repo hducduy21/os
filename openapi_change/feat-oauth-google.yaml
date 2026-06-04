@@ -1,0 +1,215 @@
+openapi: 3.0.3
+info:
+  title: FIS Ordering System — Google OAuth2 Endpoint
+  description: |
+    Documents the new `POST /api/auth/google` endpoint added for Google OAuth2 sign-in.
+
+    ## Frontend Integration Flow
+
+    1. **FE opens the Google consent screen** using the Google OAuth2 authorization URL:
+       ```
+       https://accounts.google.com/o/oauth2/v2/auth
+         ?client_id=<GOOGLE_CLIENT_ID>
+         &redirect_uri=<YOUR_FRONTEND_CALLBACK_URL>
+         &response_type=code
+         &scope=email%20profile
+         &access_type=offline
+       ```
+
+    2. **Google redirects** the user back to `<YOUR_FRONTEND_CALLBACK_URL>?code=<authorization_code>`.
+
+    3. **FE extracts the `code`** from the query string.
+
+    4. **FE calls `POST /api/auth/google`** (this endpoint) with the code and the exact same
+       `redirect_uri` used in step 1.
+
+    5. **BE exchanges the code** with Google, fetches the user's email and name,
+       auto-registers new users (CUSTOMER role), and returns the same `AuthResponse` as
+       the regular login endpoint.
+
+    6. **FE stores `token` and `refreshToken`** exactly as it would after a regular login.
+
+    ## Notes
+    - `redirectUri` in the request body **must exactly match** what was used when opening
+      the Google consent window. Google validates this server-side during code exchange.
+    - New users are automatically registered on first Google login — no separate registration step.
+    - Banned or disabled accounts receive `401`/`403` errors the same as regular login.
+    - Both `token` (access JWT) and `refreshToken` are standard JWTs — use `POST /api/auth/refresh`
+      to rotate them as normal.
+
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8080
+    description: Local development server
+
+tags:
+  - name: Authentication
+    description: OAuth2 Google sign-in
+
+paths:
+  /api/auth/google:
+    post:
+      tags: [Authentication]
+      summary: Sign in / register with Google
+      description: |
+        Accepts the Google OAuth2 **authorization code** obtained by the frontend and
+        exchanges it with Google to authenticate the user.
+
+        - If the email is **new**, a CUSTOMER account is created automatically.
+        - If the email **already exists** (from a previous Google or password login), the
+          existing account is used.
+        - Returns the same token shape as `POST /api/auth/login`.
+      operationId: googleAuth
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoogleAuthRequest'
+            examples:
+              local_dev:
+                summary: Local development
+                value:
+                  code: "4/0AX4XfWh..."
+                  redirectUri: "http://localhost:5173/auth/callback"
+              production:
+                summary: Production
+                value:
+                  code: "4/0AX4XfWh..."
+                  redirectUri: "https://your-domain.com/auth/callback"
+      responses:
+        '200':
+          description: Google authentication successful — returns JWT and refresh token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthApiResponse'
+              example:
+                success: true
+                message: Google authentication successful
+                data:
+                  token: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyQGdtYWlsLmNvbSIsImlhdCI6MTc0ODk4MDAwMCwiZXhwIjoxNzQ4OTgwOTAwfQ.abc123
+                  tokenType: Bearer
+                  refreshToken: eyJhbGciOiJIUzI1NiJ9.eyJ0eXBlIjoicmVmcmVzaCIsInN1YiI6InVzZXJAZ21haWwuY29tIiwiaWF0IjoxNzQ4OTgwMDAwLCJleHAiOjE3NDk1ODQ4MDB9.xyz789
+                  userId: 42
+                  email: user@gmail.com
+                  fullName: John Doe
+                  role: CUSTOMER
+        '401':
+          description: |
+            Google code exchange failed — code is invalid, already used, or expired.
+            Also returned when the account is banned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                google_failed:
+                  summary: Invalid or expired authorization code
+                  value:
+                    success: false
+                    message: Google authentication failed
+                    data: null
+                account_banned:
+                  summary: Account is banned
+                  value:
+                    success: false
+                    message: Account has been banned
+                    data: null
+        '403':
+          description: Account exists but is disabled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                message: Account is disabled
+                data: null
+        '500':
+          description: Unexpected server error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+
+    GoogleAuthRequest:
+      type: object
+      required:
+        - code
+        - redirectUri
+      properties:
+        code:
+          type: string
+          description: |
+            The authorization code returned by Google in the callback URL query string
+            (`?code=...`). Codes are single-use and expire quickly (~10 minutes).
+          example: "4/0AX4XfWh_example_code"
+        redirectUri:
+          type: string
+          format: uri
+          description: |
+            The exact redirect URI that was passed to Google when opening the consent window.
+            Must be registered in Google Cloud Console under "Authorized redirect URIs".
+            Google validates this during code exchange — any mismatch causes a 401.
+          example: "http://localhost:5173/auth/callback"
+
+    AuthApiResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Google authentication successful
+        data:
+          $ref: '#/components/schemas/AuthResponse'
+
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+          description: JWT access token. Valid for **15 minutes**. Send in `Authorization: Bearer <token>` header.
+          example: eyJhbGciOiJIUzI1NiJ9...
+        tokenType:
+          type: string
+          example: Bearer
+        refreshToken:
+          type: string
+          description: JWT refresh token. Valid for **7 days**. Use `POST /api/auth/refresh` to rotate.
+          example: eyJhbGciOiJIUzI1NiJ9...
+        userId:
+          type: integer
+          format: int64
+          example: 42
+        email:
+          type: string
+          format: email
+          example: user@gmail.com
+        fullName:
+          type: string
+          example: John Doe
+        role:
+          type: string
+          enum: [CUSTOMER, ADMIN]
+          example: CUSTOMER
+
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        message:
+          type: string
+          example: Google authentication failed
+        data:
+          nullable: true
+          example: null

@@ -1,6 +1,7 @@
 package com.fis.OS.dto.request;
 
 import com.fis.OS.entity.enums.PackageType;
+import com.fis.OS.entity.enums.ProjectComplexity;
 import com.fis.OS.entity.enums.ProjectDomain;
 import com.fis.OS.entity.enums.ProjectFeature;
 import com.fis.OS.entity.enums.ProjectMarket;
@@ -33,4 +34,6 @@ public class CreateProjectRequest {
     private Set<ProjectFeature> features;
     private Set<String> targetCountries;
     private String inspirationUrl;
+    private String currentWebsiteUrl;
+    private ProjectComplexity complexity;
 }

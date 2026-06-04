@@ -1,27 +1,25 @@
 package com.fis.OS.service;
 
-import com.fis.OS.entity.RefreshToken;
+import com.fis.OS.config.JwtService;
 import com.fis.OS.entity.User;
 import com.fis.OS.entity.enums.Role;
 import com.fis.OS.entity.enums.UserStatus;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
-import com.fis.OS.repository.RefreshTokenRepository;
+import com.fis.OS.repository.UserRepository;
 import com.fis.OS.service.impl.RefreshTokenServiceImpl;
-import org.junit.jupiter.api.BeforeEach;
+import io.jsonwebtoken.ExpiredJwtException;
+import io.jsonwebtoken.JwtException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
-import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 /**
@@ -33,118 +31,85 @@ import static org.mockito.Mockito.*;
 class RefreshTokenServiceImplTest {
 
     @Mock
-    private RefreshTokenRepository refreshTokenRepository;
+    private JwtService jwtService;
+
+    @Mock
+    private UserRepository userRepository;
 
     @InjectMocks
     private RefreshTokenServiceImpl refreshTokenService;
-
-    @BeforeEach
-    void setUp() {
-        ReflectionTestUtils.setField(refreshTokenService, "refreshExpiration", 604_800_000L);
-    }
 
     // -------------------------------------------------------------------------
     // createRefreshToken
     // -------------------------------------------------------------------------
 
     @Test
-    void createRefreshToken_deletesExistingTokenAndSavesNew() {
+    void createRefreshToken_delegatesToJwtService() {
         User user = buildUser();
-        RefreshToken saved = buildToken(user, LocalDateTime.now().plusDays(7));
-        doNothing().when(refreshTokenRepository).deleteByUser(user);
-        when(refreshTokenRepository.save(any())).thenReturn(saved);
+        when(jwtService.generateRefreshToken(user)).thenReturn("jwt-refresh-token");
 
-        RefreshToken result = refreshTokenService.createRefreshToken(user);
+        String result = refreshTokenService.createRefreshToken(user);
 
-        verify(refreshTokenRepository).deleteByUser(user);
-        verify(refreshTokenRepository).save(any(RefreshToken.class));
-        assertThat(result).isNotNull();
-    }
-
-    @Test
-    void createRefreshToken_tokenIsUuidFormat() {
-        User user = buildUser();
-        when(refreshTokenRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-
-        RefreshToken result = refreshTokenService.createRefreshToken(user);
-
-        assertThat(result.getToken()).matches(
-                "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
-    }
-
-    @Test
-    void createRefreshToken_expiryDateIsInFuture() {
-        User user = buildUser();
-        when(refreshTokenRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-
-        RefreshToken result = refreshTokenService.createRefreshToken(user);
-
-        assertThat(result.getExpiryDate()).isAfter(LocalDateTime.now());
+        verify(jwtService).generateRefreshToken(user);
+        assertThat(result).isEqualTo("jwt-refresh-token");
     }
 
     // -------------------------------------------------------------------------
-    // verifyExpiration
+    // validateRefreshToken
     // -------------------------------------------------------------------------
 
     @Test
-    void verifyExpiration_validToken_returnsToken() {
+    void validateRefreshToken_validToken_returnsUser() {
         User user = buildUser();
-        RefreshToken token = buildToken(user, LocalDateTime.now().plusDays(7));
+        when(jwtService.isRefreshToken("valid-token")).thenReturn(true);
+        when(jwtService.extractUsername("valid-token")).thenReturn("user@example.com");
+        when(userRepository.findByEmail("user@example.com")).thenReturn(Optional.of(user));
 
-        RefreshToken result = refreshTokenService.verifyExpiration(token);
+        User result = refreshTokenService.validateRefreshToken("valid-token");
 
-        assertThat(result).isSameAs(token);
-        verify(refreshTokenRepository, never()).delete(any());
+        assertThat(result).isSameAs(user);
     }
 
     @Test
-    void verifyExpiration_expiredToken_deletesAndThrows() {
-        User user = buildUser();
-        RefreshToken token = buildToken(user, LocalDateTime.now().minusDays(1));
+    void validateRefreshToken_notRefreshType_throwsInvalidToken() {
+        when(jwtService.isRefreshToken("access-token")).thenReturn(false);
 
-        assertThatThrownBy(() -> refreshTokenService.verifyExpiration(token))
+        assertThatThrownBy(() -> refreshTokenService.validateRefreshToken("access-token"))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.INVALID_TOKEN);
+    }
+
+    @Test
+    void validateRefreshToken_expiredToken_throwsRefreshTokenExpired() {
+        when(jwtService.isRefreshToken("expired-token")).thenThrow(ExpiredJwtException.class);
+
+        assertThatThrownBy(() -> refreshTokenService.validateRefreshToken("expired-token"))
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode())
                 .isEqualTo(ErrorCode.REFRESH_TOKEN_EXPIRED);
-
-        verify(refreshTokenRepository).delete(token);
-    }
-
-    // -------------------------------------------------------------------------
-    // findByToken
-    // -------------------------------------------------------------------------
-
-    @Test
-    void findByToken_existingToken_returnsOptionalWithToken() {
-        User user = buildUser();
-        RefreshToken token = buildToken(user, LocalDateTime.now().plusDays(7));
-        when(refreshTokenRepository.findByToken("abc-token")).thenReturn(Optional.of(token));
-
-        Optional<RefreshToken> result = refreshTokenService.findByToken("abc-token");
-
-        assertThat(result).isPresent().contains(token);
     }
 
     @Test
-    void findByToken_missingToken_returnsEmpty() {
-        when(refreshTokenRepository.findByToken("missing")).thenReturn(Optional.empty());
+    void validateRefreshToken_malformedToken_throwsInvalidToken() {
+        when(jwtService.isRefreshToken("bad-token")).thenThrow(JwtException.class);
 
-        Optional<RefreshToken> result = refreshTokenService.findByToken("missing");
-
-        assertThat(result).isEmpty();
+        assertThatThrownBy(() -> refreshTokenService.validateRefreshToken("bad-token"))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.INVALID_TOKEN);
     }
 
-    // -------------------------------------------------------------------------
-    // deleteByUser
-    // -------------------------------------------------------------------------
-
     @Test
-    void deleteByUser_invokesRepository() {
-        User user = buildUser();
+    void validateRefreshToken_userNotFound_throwsRefreshTokenNotFound() {
+        when(jwtService.isRefreshToken("orphan-token")).thenReturn(true);
+        when(jwtService.extractUsername("orphan-token")).thenReturn("ghost@example.com");
+        when(userRepository.findByEmail("ghost@example.com")).thenReturn(Optional.empty());
 
-        refreshTokenService.deleteByUser(user);
-
-        verify(refreshTokenRepository).deleteByUser(user);
+        assertThatThrownBy(() -> refreshTokenService.validateRefreshToken("orphan-token"))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.REFRESH_TOKEN_NOT_FOUND);
     }
 
     // -------------------------------------------------------------------------
@@ -158,15 +123,6 @@ class RefreshTokenServiceImplTest {
                 .password("encoded")
                 .role(Role.CUSTOMER)
                 .status(UserStatus.ACTIVE)
-                .build();
-    }
-
-    private RefreshToken buildToken(User user, LocalDateTime expiry) {
-        return RefreshToken.builder()
-                .id(1L)
-                .token("test-uuid-token")
-                .user(user)
-                .expiryDate(expiry)
                 .build();
     }
 }

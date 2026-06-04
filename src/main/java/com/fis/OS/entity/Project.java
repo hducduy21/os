@@ -78,6 +78,13 @@ public class Project {
     @Column(name = "inspiration_url", length = 2048)
     private String inspirationUrl;
 
+    /** URL of the customer's current live website, if this is a redesign project. */
+    @Column(name = "current_website_url", length = 2048)
+    private String currentWebsiteUrl;
+
+    @Enumerated(EnumType.STRING)
+    private ProjectComplexity complexity;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     @Builder.Default

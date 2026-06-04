@@ -318,25 +318,40 @@ paths:
         - A unique project code (`FIS-YYYY-NNNN`)
         - A deposit invoice for 50% of the package price
         - An initial activity log entry
+
+        The request uses `multipart/form-data` with two parts:
+        - **`data`** — JSON blob (`Content-Type: application/json`) containing project details.
+        - **`files`** — optional one or more reference files (PNG, JPG, PDF — max 20 MB each).
+
+        **Frontend example (Axios / fetch):**
+        ```js
+        const form = new FormData();
+        form.append('data', new Blob([JSON.stringify(payload)], { type: 'application/json' }));
+        files.forEach(f => form.append('files', f));
+        await axios.post('/api/projects', form);
+        ```
       operationId: createProject
       requestBody:
         required: true
         content:
-          application/json:
+          multipart/form-data:
             schema:
-              $ref: '#/components/schemas/CreateProjectRequest'
-            example:
-              name: Yume Studio · Marketing site
-              type: MARKETING
-              domain: RETAIL
-              market: B2C
-              packageType: STANDARD
-              description: We need a clean marketing site with blog and contact form.
-              targetLaunch: "2025-11-12"
-              audience: Vietnamese SMEs
-              features: [CONTACT, BLOG, CMS, NEWSLETTER]
-              targetCountries: ["VN", "US"]
-              inspirationUrl: https://stripe.com
+              type: object
+              required: [data]
+              properties:
+                data:
+                  $ref: '#/components/schemas/CreateProjectRequest'
+                files:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
+                  description: |
+                    Optional reference files attached to the project (brand guides, logos, inspiration).
+                    Accepted: PNG, JPG, PDF — max 20 MB per file, max 6 files per request.
+            encoding:
+              data:
+                contentType: application/json
       responses:
         '201':
           description: Project created successfully
@@ -349,6 +364,15 @@ paths:
                     properties:
                       data:
                         $ref: '#/components/schemas/ProjectSummaryResponse'
+        '400':
+          description: |
+            Bad request — one of:
+            - `INVALID_FILE_TYPE` — file is not PNG, JPG, or PDF
+            - `FILE_TOO_LARGE` — file exceeds 20 MB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorApiResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -414,7 +438,9 @@ paths:
     get:
       tags: [Projects]
       summary: Get project references
-      description: Returns all uploaded reference files and links attached to a project.
+      description: |
+        Returns all uploaded reference files attached to a project.
+        Each `url` field is a pre-signed R2 download link valid for **1 hour**.
       operationId: getProjectReferences
       parameters:
         - $ref: '#/components/parameters/pathId'
@@ -1046,6 +1072,15 @@ components:
       enum: [HEALTHCARE, FINANCE, EDUCATION, RETAIL, TECHNOLOGY, REAL_ESTATE, FOOD_BEVERAGE, ENTERTAINMENT, LOGISTICS, OTHER]
       description: Industry vertical the project belongs to
 
+    ProjectComplexity:
+      type: string
+      enum: [SIMPLE, MODERATE, COMPLEX, ENTERPRISE]
+      description: |
+        - `SIMPLE` — Few pages, minimal logic, standard layout
+        - `MODERATE` — Multiple sections, some integrations, moderate custom logic
+        - `COMPLEX` — Many features, custom workflows, non-trivial integrations
+        - `ENTERPRISE` — Large-scale platform with advanced architecture requirements
+
     ProjectMarket:
       type: string
       enum: [B2B, B2C, B2B2C, D2C, INTERNAL]
@@ -1276,6 +1311,14 @@ components:
           nullable: true
           description: URL of an existing website the customer wants to use as a reference or design inspiration.
           example: https://stripe.com
+        currentWebsiteUrl:
+          type: string
+          format: uri
+          nullable: true
+          description: URL of the customer's current live website if this is a redesign project.
+          example: https://old.yumestudio.vn
+        complexity:
+          $ref: '#/components/schemas/ProjectComplexity'
 
     CreateProposalRequest:
       type: object
@@ -1517,6 +1560,14 @@ components:
               nullable: true
               description: Reference/inspiration website URL provided by the customer.
               example: https://stripe.com
+            currentWebsiteUrl:
+              type: string
+              format: uri
+              nullable: true
+              description: Customer's current live website URL, present when this is a redesign project.
+              example: https://old.yumestudio.vn
+            complexity:
+              $ref: '#/components/schemas/ProjectComplexity'
             references:
               type: array
               items:
@@ -1546,7 +1597,11 @@ components:
           example: 2.4 MB
         url:
           type: string
-          example: https://storage.fis.studio/refs/brand-guide.pdf
+          description: |
+            Pre-signed download URL for the file, valid for **1 hour** from the time the response
+            was generated. Clients should not cache or store this URL; re-fetch the project/references
+            to get a fresh link when needed.
+          example: https://abc123.r2.cloudflarestorage.com/references/uuid.pdf?X-Amz-Signature=...
 
     ProjectActivityResponse:
       type: object

@@ -6,7 +6,6 @@ import com.fis.OS.dto.request.RefreshTokenRequest;
 import com.fis.OS.dto.request.RegisterRequest;
 import com.fis.OS.dto.response.AuthResponse;
 import com.fis.OS.entity.NotificationPreference;
-import com.fis.OS.entity.RefreshToken;
 import com.fis.OS.entity.User;
 import com.fis.OS.entity.enums.Role;
 import com.fis.OS.entity.enums.UserStatus;
@@ -81,9 +80,9 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
         }
 
         String accessToken = jwtService.generateToken(user);
-        RefreshToken refreshToken = refreshTokenService.createRefreshToken(user);
+        String refreshToken = refreshTokenService.createRefreshToken(user);
         log.info("login - end");
-        return buildAuthResponse(accessToken, refreshToken.getToken(), user);
+        return buildAuthResponse(accessToken, refreshToken, user);
     }
 
     /**
@@ -118,9 +117,9 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
         notificationPreferenceRepository.save(preference);
 
         String accessToken = jwtService.generateToken(savedUser);
-        RefreshToken refreshToken = refreshTokenService.createRefreshToken(savedUser);
+        String refreshToken = refreshTokenService.createRefreshToken(savedUser);
         log.info("register - end");
-        return buildAuthResponse(accessToken, refreshToken.getToken(), savedUser);
+        return buildAuthResponse(accessToken, refreshToken, savedUser);
     }
 
     /**
@@ -132,16 +131,11 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
     @Override
     public AuthResponse refreshToken(RefreshTokenRequest request) {
         log.info("refreshToken - start");
-        RefreshToken refreshToken = refreshTokenService.findByToken(request.getRefreshToken())
-                .orElseThrow(() -> new AppException(ErrorCode.REFRESH_TOKEN_NOT_FOUND));
-
-        refreshTokenService.verifyExpiration(refreshToken);
-
-        User user = refreshToken.getUser();
+        User user = refreshTokenService.validateRefreshToken(request.getRefreshToken());
         String newAccessToken = jwtService.generateToken(user);
-        RefreshToken newRefreshToken = refreshTokenService.createRefreshToken(user);
+        String newRefreshToken = refreshTokenService.createRefreshToken(user);
         log.info("refreshToken - end");
-        return buildAuthResponse(newAccessToken, newRefreshToken.getToken(), user);
+        return buildAuthResponse(newAccessToken, newRefreshToken, user);
     }
 
     /**
@@ -152,9 +146,9 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
     @Override
     public void logout(RefreshTokenRequest request) {
         log.info("logout - start");
-        RefreshToken refreshToken = refreshTokenService.findByToken(request.getRefreshToken())
-                .orElseThrow(() -> new AppException(ErrorCode.REFRESH_TOKEN_NOT_FOUND));
-        refreshTokenService.deleteByUser(refreshToken.getUser());
+        // Validate the token is a legitimate refresh JWT before acknowledging logout.
+        // Tokens are stateless; the client is responsible for discarding them.
+        refreshTokenService.validateRefreshToken(request.getRefreshToken());
         log.info("logout - end");
     }
 

@@ -4,6 +4,7 @@ import com.fis.OS.dto.request.AssignLeadRequest;
 import com.fis.OS.dto.request.CreateProjectRequest;
 import com.fis.OS.dto.response.ProjectDetailResponse;
 import com.fis.OS.dto.response.ProjectSummaryResponse;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -31,12 +32,14 @@ public interface ProjectService {
     ProjectDetailResponse getProjectById(Long id);
 
     /**
-     * Creates a new project for the currently authenticated customer and auto-creates a deposit invoice.
+     * Creates a new project for the currently authenticated customer, uploads any reference files to R2,
+     * and auto-creates a deposit invoice.
      *
      * @param request project creation details
+     * @param files   optional reference files (PNG, JPG, PDF — max 20 MB each)
      * @return summary of the created project
      */
-    ProjectSummaryResponse createProject(CreateProjectRequest request);
+    ProjectSummaryResponse createProject(CreateProjectRequest request, List<MultipartFile> files);
 
     /**
      * Advances the project to the next stage (admin only).

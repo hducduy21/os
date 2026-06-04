@@ -1,0 +1,142 @@
+package com.fis.OS.service.impl;
+
+import com.fis.OS.config.JwtService;
+import com.fis.OS.dto.request.GoogleAuthRequest;
+import com.fis.OS.dto.response.AuthResponse;
+import com.fis.OS.entity.NotificationPreference;
+import com.fis.OS.entity.User;
+import com.fis.OS.entity.enums.Role;
+import com.fis.OS.entity.enums.UserStatus;
+import com.fis.OS.exception.AppException;
+import com.fis.OS.exception.ErrorCode;
+import com.fis.OS.repository.NotificationPreferenceRepository;
+import com.fis.OS.repository.UserRepository;
+import com.fis.OS.service.GoogleAuthService;
+import com.fis.OS.service.RefreshTokenService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.client.endpoint.OAuth2AuthorizationCodeGrantRequest;
+import org.springframework.security.oauth2.client.endpoint.RestClientAuthorizationCodeTokenResponseClient;
+import org.springframework.security.oauth2.client.registration.ClientRegistration;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserService;
+import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
+import org.springframework.security.oauth2.core.endpoint.OAuth2AccessTokenResponse;
+import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationExchange;
+import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
+import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationResponse;
+import org.springframework.security.oauth2.core.user.OAuth2User;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.UUID;
+
+/**
+ * Handles the server-side leg of the Google OAuth2 authorization code flow.
+ * The frontend obtains the code and sends it here; this service exchanges it for user info.
+ *
+ * @author Claude Code
+ */
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class GoogleAuthServiceImpl implements GoogleAuthService {
+
+    private final ClientRegistrationRepository clientRegistrationRepository;
+    private final UserRepository userRepository;
+    private final NotificationPreferenceRepository notificationPreferenceRepository;
+    private final JwtService jwtService;
+    private final RefreshTokenService refreshTokenService;
+    private final PasswordEncoder passwordEncoder;
+
+    private final RestClientAuthorizationCodeTokenResponseClient tokenResponseClient =
+            new RestClientAuthorizationCodeTokenResponseClient();
+    private final DefaultOAuth2UserService oAuth2UserService = new DefaultOAuth2UserService();
+
+    /**
+     * Exchanges the Google authorization code for user info, then issues our own JWT tokens.
+     * New users are automatically registered with CUSTOMER role on first login.
+     *
+     * @param request the authorization code and redirect URI sent by the frontend
+     * @return access and refresh tokens along with user details
+     */
+    @Override
+    @Transactional
+    public AuthResponse googleAuth(GoogleAuthRequest request) {
+        log.info("googleAuth - start");
+
+        ClientRegistration registration = clientRegistrationRepository.findByRegistrationId("google");
+
+        // Build the authorization exchange — state must be consistent between request and response
+        String state = UUID.randomUUID().toString();
+        OAuth2AuthorizationRequest authorizationRequest = OAuth2AuthorizationRequest
+                .authorizationCode()
+                .clientId(registration.getClientId())
+                .authorizationUri(registration.getProviderDetails().getAuthorizationUri())
+                .redirectUri(request.getRedirectUri())
+                .scopes(registration.getScopes())
+                .state(state)
+                .build();
+
+        OAuth2AuthorizationResponse authorizationResponse = OAuth2AuthorizationResponse
+                .success(request.getCode())
+                .redirectUri(request.getRedirectUri())
+                .state(state)
+                .build();
+
+        OAuth2AccessTokenResponse tokenResponse;
+        OAuth2User oAuth2User;
+        try {
+            tokenResponse = tokenResponseClient.getTokenResponse(
+                    new OAuth2AuthorizationCodeGrantRequest(
+                            registration,
+                            new OAuth2AuthorizationExchange(authorizationRequest, authorizationResponse)));
+
+            oAuth2User = oAuth2UserService.loadUser(
+                    new OAuth2UserRequest(registration, tokenResponse.getAccessToken()));
+        } catch (OAuth2AuthorizationException | OAuth2AuthenticationException e) {
+            log.error("googleAuth - Google OAuth2 exchange failed: {}", e.getMessage());
+            throw new AppException(ErrorCode.GOOGLE_AUTH_FAILED);
+        }
+
+        String email = oAuth2User.getAttribute("email");
+        String name = oAuth2User.getAttribute("name");
+
+        User user = userRepository.findByEmail(email).orElseGet(() -> {
+            User newUser = User.builder()
+                    .email(email)
+                    .fullName(name != null ? name : email)
+                    .password(passwordEncoder.encode(UUID.randomUUID().toString()))
+                    .role(Role.CUSTOMER)
+                    .status(UserStatus.ACTIVE)
+                    .build();
+            User saved = userRepository.save(newUser);
+            notificationPreferenceRepository.save(NotificationPreference.builder().user(saved).build());
+            return saved;
+        });
+
+        if (user.getStatus() == UserStatus.BANNED) {
+            throw new AppException(ErrorCode.ACCOUNT_BANNED);
+        }
+        if (user.getStatus() != UserStatus.ACTIVE) {
+            throw new AppException(ErrorCode.ACCOUNT_DISABLED);
+        }
+
+        String accessToken = jwtService.generateToken(user);
+        String refreshToken = refreshTokenService.createRefreshToken(user);
+
+        log.info("googleAuth - end");
+        return AuthResponse.builder()
+                .token(accessToken)
+                .tokenType("Bearer")
+                .refreshToken(refreshToken)
+                .userId(user.getId())
+                .email(user.getEmail())
+                .fullName(user.getFullName())
+                .role(user.getRole().name())
+                .build();
+    }
+}
