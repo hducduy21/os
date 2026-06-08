@@ -1,8 +1,5 @@
 package com.fis.OS.dto.response;
 
-import com.fis.OS.entity.enums.PackageType;
-import com.fis.OS.entity.enums.ProjectDomain;
-import com.fis.OS.entity.enums.ProjectMarket;
 import com.fis.OS.entity.enums.ProjectStage;
 import com.fis.OS.entity.enums.ProjectStatus;
 import com.fis.OS.entity.enums.ProjectType;
@@ -30,15 +27,16 @@ public class ProjectSummaryResponse {
     private String code;
     private String name;
     private ProjectType type;
-    private ProjectDomain domain;
-    private ProjectMarket market;
-    private PackageType packageType;
     private ProjectStage stage;
     private ProjectStatus status;
 
     /** Overall progress percentage derived from the current stage. */
     private int progress;
 
+    /** Customer's stated budget. */
+    private BigDecimal budget;
+
+    /** Admin-quoted price; null until admin reviews and sets it. */
     private BigDecimal price;
     private BigDecimal paid;
     private LocalDate dueDate;

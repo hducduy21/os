@@ -16,4 +16,11 @@ public class GoogleAuthRequest {
 
     /** The exact redirect URI the frontend used when initiating the OAuth flow. */
     private String redirectUri;
+
+    /**
+     * Required for first-time Google sign-ups. Must be {@code true} — the user agrees to the
+     * Personal Data Processing Policy (Nghị định 13/2023/NĐ-CP) before an account is created.
+     * Ignored for returning users.
+     */
+    private boolean privacyPolicyAccepted;
 }

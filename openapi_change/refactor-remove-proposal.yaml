@@ -1,0 +1,281 @@
+openapi: 3.0.3
+info:
+  title: FIS Ordering System — Remove Design & Proposal Stage + Add Project Links
+  description: |
+    Documents the breaking changes introduced when the **Design & Proposal** step was
+    removed from the project lifecycle and merged into a unified **Design & Development &
+    Deployment** (`BUILD`) phase. A new endpoint was added to let customers and admins
+    attach design, documentation, repository, and meeting links to a project.
+
+    ## Summary of Changes
+
+    ### 1. Project lifecycle restructured (4 stages instead of 5)
+
+    **Before:**
+    ```
+    REQUIREMENTS → DESIGN → SIGN_OFF → BUILD → HANDOVER
+    ```
+    **After:**
+    ```
+    REQUIREMENTS → SIGN_OFF → BUILD → HANDOVER
+    ```
+
+    - `DESIGN` stage removed — design work is now part of the `BUILD` phase.
+    - `SIGN_OFF` moved earlier: customer confirms requirements **before** build work begins.
+    - Progress percentages updated:
+
+      | Stage        | Old % | New % |
+      |--------------|-------|-------|
+      | REQUIREMENTS |  8    |  10   |
+      | DESIGN       | 28    | —     |
+      | SIGN_OFF     | 52    |  30   |
+      | BUILD        | 68    |  75   |
+      | HANDOVER     | 100   | 100   |
+
+    ### 2. `NotificationKind.DESIGN` renamed to `BUILD`
+
+    The `DESIGN` notification category has been renamed to `BUILD` to reflect the merged phase.
+
+    ### 3. New endpoint `PATCH /api/projects/{id}/links`
+
+    Both the project's customer and any admin can now attach a **Figma design link**,
+    a **documentation link** (Notion, Confluence, etc.), a **repository link**
+    (GitHub, GitLab, etc.), and/or a **meeting link** (Google Meet, Zoom, etc.) to a
+    project at any time. The request is partial-update: omit a field to leave its current
+    value unchanged.
+
+    ### Migration notes
+    - Any client storing or comparing `ProjectStage.DESIGN` must be updated to use `BUILD`.
+    - Any client storing or comparing `NotificationKind.DESIGN` must be updated to use `BUILD`.
+    - Stage-transition UIs that showed 5 steps now show 4.
+
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8080
+    description: Local development server
+
+tags:
+  - name: Projects
+    description: Project lifecycle and link management
+
+paths:
+  /api/projects/{id}/links:
+    patch:
+      tags: [Projects]
+      summary: Update design and documentation links
+      description: |
+        Updates the design link (e.g. Figma) and/or the documentation link (e.g. Notion,
+        Confluence) for a project.
+
+        - Accessible by the project's **customer** or any **admin**.
+        - **Partial update** — only fields present (non-null) in the request body are applied.
+          Omit a field to leave its current value unchanged.
+        - Logs a `Project links updated` activity entry.
+      operationId: updateProjectLinks
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+          description: Project ID
+          example: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProjectLinksRequest'
+            examples:
+              setDesignLink:
+                summary: Set only the Figma link
+                value:
+                  designLink: https://www.figma.com/file/abc123/yume-studio
+              setDocsLink:
+                summary: Set only the documentation link
+                value:
+                  documentsLink: https://yumestudio.notion.site/project-docs
+              setRepoLink:
+                summary: Set only the repo link
+                value:
+                  repoLink: https://github.com/yumestudio/marketing-site
+              setMeetingLink:
+                summary: Set only the meeting link
+                value:
+                  meetingLink: https://meet.google.com/abc-defg-hij
+              setAll:
+                summary: Set all four links at once
+                value:
+                  designLink: https://www.figma.com/file/abc123/yume-studio
+                  documentsLink: https://yumestudio.notion.site/project-docs
+                  repoLink: https://github.com/yumestudio/marketing-site
+                  meetingLink: https://meet.google.com/abc-defg-hij
+      responses:
+        '200':
+          description: Project links updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectDetailApiResponse'
+              example:
+                success: true
+                message: Project links updated successfully
+                data:
+                  id: 1
+                  designLink: https://www.figma.com/file/abc123/yume-studio
+                  documentsLink: https://yumestudio.notion.site/project-docs
+        '401':
+          description: Missing or invalid JWT token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Caller is not the project owner or an admin
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                message: You do not have access to this resource
+                data: null
+        '404':
+          description: Project not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                message: Project not found
+                data: null
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+
+    # ── Changed enums ─────────────────────────────────────────────
+
+    ProjectStage:
+      type: string
+      enum: [REQUIREMENTS, SIGN_OFF, BUILD, HANDOVER]
+      description: |
+        **Changed:** `DESIGN` removed; `SIGN_OFF` moved before `BUILD`.
+
+        - `REQUIREMENTS` (10%) — Customer describes their needs and goals
+        - `SIGN_OFF` (30%) — Customer approves requirements and scope before work begins
+        - `BUILD` (75%) — Team designs, develops, and deploys in one unified phase
+        - `HANDOVER` (100%) — Product delivered with documentation and usage guides
+
+    NotificationKind:
+      type: string
+      enum: [BUILD, PAYMENT, UPLOAD, GENERAL]
+      description: |
+        **Changed:** `DESIGN` renamed to `BUILD`.
+
+        - `BUILD` — Notifications related to the design & development phase (formerly `DESIGN`)
+        - `PAYMENT` — Payment and invoice events
+        - `UPLOAD` — File upload events
+        - `GENERAL` — General platform notifications
+
+    # ── New request schema ────────────────────────────────────────
+
+    UpdateProjectLinksRequest:
+      type: object
+      description: |
+        Partial-update request for a project's design, documentation, repository, and meeting links.
+        Only non-null fields are applied — omit a field to leave its current value unchanged.
+      properties:
+        designLink:
+          type: string
+          format: uri
+          nullable: true
+          description: Link to the design workspace (e.g. Figma).
+          example: https://www.figma.com/file/abc123/yume-studio
+        documentsLink:
+          type: string
+          format: uri
+          nullable: true
+          description: Link to the project documentation (e.g. Notion, Confluence).
+          example: https://yumestudio.notion.site/project-docs
+        repoLink:
+          type: string
+          format: uri
+          nullable: true
+          description: Link to the source code repository (e.g. GitHub, GitLab).
+          example: https://github.com/yumestudio/marketing-site
+        meetingLink:
+          type: string
+          format: uri
+          nullable: true
+          description: Link to the meeting workspace (e.g. Google Meet, Zoom).
+          example: https://meet.google.com/abc-defg-hij
+
+    # ── Updated response schema (new fields only) ─────────────────
+
+    ProjectDetailResponsePatch:
+      type: object
+      description: |
+        Four new fields added to `ProjectDetailResponse`.
+      properties:
+        designLink:
+          type: string
+          format: uri
+          nullable: true
+          description: Link to the design workspace (e.g. Figma). Set by customer or admin.
+          example: https://www.figma.com/file/abc123/yume-studio
+        documentsLink:
+          type: string
+          format: uri
+          nullable: true
+          description: Link to the project documentation (e.g. Notion, Confluence). Set by customer or admin.
+          example: https://yumestudio.notion.site/project-docs
+        repoLink:
+          type: string
+          format: uri
+          nullable: true
+          description: Link to the source code repository (e.g. GitHub, GitLab). Set by customer or admin.
+          example: https://github.com/yumestudio/marketing-site
+        meetingLink:
+          type: string
+          format: uri
+          nullable: true
+          description: Link to the meeting workspace (e.g. Google Meet, Zoom). Set by customer or admin.
+          example: https://meet.google.com/abc-defg-hij
+
+    # ── Envelope wrappers ─────────────────────────────────────────
+
+    ProjectDetailApiResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Project links updated successfully
+        data:
+          $ref: '#/components/schemas/ProjectDetailResponsePatch'
+
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        message:
+          type: string
+          example: Project not found
+        data:
+          nullable: true
+          example: null

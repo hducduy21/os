@@ -23,6 +23,8 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
+
 /**
  * Handles authentication flows and implements {@link UserDetailsService} for Spring Security.
  *
@@ -94,10 +96,15 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
     @Override
     public AuthResponse register(RegisterRequest request) {
         log.info("register - start");
+        if (!request.isPrivacyPolicyAccepted()) {
+            throw new AppException(ErrorCode.PRIVACY_POLICY_NOT_ACCEPTED);
+        }
+
         if (userRepository.existsByEmail(request.getEmail())) {
             throw new AppException(ErrorCode.EMAIL_ALREADY_EXISTS);
         }
 
+        LocalDateTime now = LocalDateTime.now();
         User user = User.builder()
                 .email(request.getEmail())
                 .password(passwordEncoder.encode(request.getPassword()))
@@ -106,6 +113,8 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
                 .companyName(request.getCompanyName())
                 .role(Role.CUSTOMER)
                 .status(UserStatus.ACTIVE)
+                .privacyPolicyAccepted(true)
+                .privacyPolicyAcceptedAt(now)
                 .build();
 
         User savedUser = userRepository.save(user);

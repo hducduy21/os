@@ -11,10 +11,9 @@ The FIS project aims to build a web platform that allows customers to easily ord
 ## 3. Order Process
 
 1. **Requirements gathering** — The customer describes their needs, goals, and desired website features.
-2. **Design & Proposal** — The team designs the UI/UX and presents a demo for the customer to review.
-3. **Confirmation & Sign-off** — The customer approves the design before development begins.
-4. **Development & Deployment** — The technical team fully implements the approved design.
-5. **Handover** — The completed product is delivered along with documentation and usage guides.
+2. **Confirmation & Sign-off** — The customer approves the requirements and scope before work begins.
+3. **Design & Development & Deployment** — The team designs the UI/UX, implements the solution, and deploys it in one unified phase.
+4. **Handover** — The completed product is delivered along with documentation and usage guides.
 
 ## 4. Add-on Services
 

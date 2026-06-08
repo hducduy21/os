@@ -100,16 +100,19 @@ class ProjectControllerTest {
     @Test
     void createProject_returns201WithSummary() throws Exception {
         ProjectSummaryResponse summary = buildSummary(2L);
-        when(projectService.createProject(any())).thenReturn(summary);
+        when(projectService.createProject(any(), any())).thenReturn(summary);
 
         CreateProjectRequest req = new CreateProjectRequest();
         req.setName("New Project");
-        req.setType(ProjectType.MARKETING);
-        req.setPackageType(PackageType.STARTER);
+        req.setType(ProjectType.WEBSITE);
+        req.setBudget(new java.math.BigDecimal("2000"));
 
-        mockMvc.perform(post("/api/projects")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(req)))
+        String reqJson = objectMapper.writeValueAsString(req);
+        org.springframework.mock.web.MockMultipartFile dataPart =
+                new org.springframework.mock.web.MockMultipartFile("data", "", "application/json", reqJson.getBytes());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .multipart("/api/projects").file(dataPart))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.message").value("Project created successfully"))
@@ -158,12 +161,11 @@ class ProjectControllerTest {
                 .id(id)
                 .code("FIS-2025-000" + id)
                 .name("Test Project")
-                .type(ProjectType.MARKETING)
-                .packageType(PackageType.STANDARD)
+                .type(ProjectType.WEBSITE)
                 .stage(ProjectStage.REQUIREMENTS)
                 .status(ProjectStatus.ACTIVE)
                 .progress(8)
-                .price(new BigDecimal("1490"))
+                .budget(new BigDecimal("2000"))
                 .paid(BigDecimal.ZERO)
                 .customerName("Customer")
                 .build();
@@ -174,12 +176,11 @@ class ProjectControllerTest {
                 .id(id)
                 .code("FIS-2025-000" + id)
                 .name("Test Project")
-                .type(ProjectType.MARKETING)
-                .packageType(PackageType.STANDARD)
+                .type(ProjectType.WEBSITE)
                 .stage(ProjectStage.REQUIREMENTS)
                 .status(ProjectStatus.ACTIVE)
                 .progress(8)
-                .price(new BigDecimal("1490"))
+                .budget(new BigDecimal("2000"))
                 .paid(BigDecimal.ZERO)
                 .customerName("Customer")
                 .description("Test description")

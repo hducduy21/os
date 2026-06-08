@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- Add entity / legal info columns -->
+    <changeSet id="016-add-entity-columns" author="Claude Code">
+        <addColumn tableName="projects">
+            <column name="entity_type" type="VARCHAR(50)"/>
+            <column name="entity_name" type="VARCHAR(200)"/>
+            <column name="entity_phone" type="VARCHAR(20)"/>
+            <column name="entity_email" type="VARCHAR(254)"/>
+            <column name="entity_address" type="VARCHAR(500)"/>
+            <column name="entity_tax_id" type="VARCHAR(50)"/>
+            <column name="entity_timezone" type="VARCHAR(100)"/>
+        </addColumn>
+    </changeSet>
+
+    <!-- Add timeline, budget currency, style, and collab columns -->
+    <changeSet id="016-add-collab-columns" author="Claude Code">
+        <addColumn tableName="projects">
+            <column name="timeline" type="VARCHAR(20)"/>
+            <column name="budget_currency" type="VARCHAR(10)" defaultValue="VND"/>
+            <column name="style_description" type="TEXT"/>
+            <column name="style_reference_url" type="VARCHAR(2048)"/>
+            <column name="expected_users" type="VARCHAR(500)"/>
+            <column name="contract_type" type="VARCHAR(30)"/>
+            <column name="nda" type="BOOLEAN" defaultValueBoolean="false"/>
+        </addColumn>
+    </changeSet>
+
+    <!-- Drop columns removed by the new flow -->
+    <changeSet id="016-drop-old-project-columns" author="Claude Code">
+        <dropColumn tableName="projects" columnName="domain"/>
+        <dropColumn tableName="projects" columnName="market"/>
+        <dropColumn tableName="projects" columnName="target_launch"/>
+        <dropColumn tableName="projects" columnName="audience"/>
+        <dropColumn tableName="projects" columnName="inspiration_url"/>
+        <dropColumn tableName="projects" columnName="complexity"/>
+    </changeSet>
+
+    <!-- Drop the target countries collection table (replaced by entity info) -->
+    <changeSet id="016-drop-project-target-countries" author="Claude Code">
+        <dropTable tableName="project_target_countries"/>
+    </changeSet>
+
+</databaseChangeLog>

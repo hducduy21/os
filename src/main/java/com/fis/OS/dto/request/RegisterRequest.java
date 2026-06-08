@@ -17,4 +17,10 @@ public class RegisterRequest {
     private String fullName;
     private String phone;
     private String companyName;
+
+    /**
+     * Must be {@code true} — the user explicitly agrees to the Personal Data Processing Policy
+     * (Nghị định 13/2023/NĐ-CP) before an account can be created.
+     */
+    private boolean privacyPolicyAccepted;
 }

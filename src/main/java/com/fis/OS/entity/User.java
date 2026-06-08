@@ -64,6 +64,17 @@ public class User implements UserDetails {
     @Column(nullable = false)
     private UserStatus status;
 
+    /**
+     * Whether the user has accepted the Personal Data Processing Policy (Nghị định 13/2023/NĐ-CP).
+     * Must be {@code true} before account creation is permitted.
+     */
+    @Column(name = "privacy_policy_accepted", nullable = false)
+    private boolean privacyPolicyAccepted;
+
+    /** Timestamp at which the user accepted the Personal Data Processing Policy. */
+    @Column(name = "privacy_policy_accepted_at")
+    private LocalDateTime privacyPolicyAcceptedAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

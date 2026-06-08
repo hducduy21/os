@@ -39,23 +39,8 @@ public class Project {
     @Column(nullable = false)
     private ProjectType type;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "package_type", nullable = false)
-    private PackageType packageType;
-
-    @Enumerated(EnumType.STRING)
-    private ProjectDomain domain;
-
-    @Enumerated(EnumType.STRING)
-    private ProjectMarket market;
-
     @Column(columnDefinition = "TEXT")
     private String description;
-
-    @Column(name = "target_launch")
-    private LocalDate targetLaunch;
-
-    private String audience;
 
     @ElementCollection(targetClass = ProjectFeature.class, fetch = FetchType.EAGER)
     @CollectionTable(name = "project_features", joinColumns = @JoinColumn(name = "project_id"))
@@ -64,26 +49,89 @@ public class Project {
     @Builder.Default
     private Set<ProjectFeature> features = new HashSet<>();
 
-    /**
-     * ISO 3166-1 alpha-2 country codes the site targets, or {@code "INTERNATIONAL"}
-     * when the project is not restricted to a specific region.
-     */
-    @ElementCollection(fetch = FetchType.EAGER)
-    @CollectionTable(name = "project_target_countries", joinColumns = @JoinColumn(name = "project_id"))
-    @Column(name = "country", length = 20)
-    @Builder.Default
-    private Set<String> targetCountries = new HashSet<>();
-
-    /** URL of an existing website the customer wants to use as a reference or inspiration. */
-    @Column(name = "inspiration_url", length = 2048)
-    private String inspirationUrl;
-
     /** URL of the customer's current live website, if this is a redesign project. */
     @Column(name = "current_website_url", length = 2048)
     private String currentWebsiteUrl;
 
+    // ── Entity / legal info ───────────────────────────────────────────────────
+
     @Enumerated(EnumType.STRING)
-    private ProjectComplexity complexity;
+    @Column(name = "entity_type", length = 50)
+    private EntityType entityType;
+
+    @Column(name = "entity_name", length = 200)
+    private String entityName;
+
+    @Column(name = "entity_phone", length = 20)
+    private String entityPhone;
+
+    @Column(name = "entity_email", length = 254)
+    private String entityEmail;
+
+    @Column(name = "entity_address", length = 500)
+    private String entityAddress;
+
+    @Column(name = "entity_tax_id", length = 50)
+    private String entityTaxId;
+
+    @Column(name = "entity_timezone", length = 100)
+    private String entityTimezone;
+
+    // ── Timeline & budget ─────────────────────────────────────────────────────
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "timeline", length = 20)
+    private ProjectTimeline timeline;
+
+    /** Customer's stated budget at project submission. */
+    @Column(precision = 12, scale = 2)
+    private BigDecimal budget;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "budget_currency", length = 10)
+    @Builder.Default
+    private BudgetCurrency budgetCurrency = BudgetCurrency.VND;
+
+    // ── Style & detail ────────────────────────────────────────────────────────
+
+    @Column(name = "style_description", columnDefinition = "TEXT")
+    private String styleDescription;
+
+    @Column(name = "style_reference_url", length = 2048)
+    private String styleReferenceUrl;
+
+    @Column(name = "expected_users", length = 500)
+    private String expectedUsers;
+
+    // ── Collab ────────────────────────────────────────────────────────────────
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "contract_type", length = 30)
+    private ProjectContractType contractType;
+
+    @Column(name = "nda")
+    @Builder.Default
+    private Boolean nda = false;
+
+    // ── Design & docs links ───────────────────────────────────────────────────
+
+    /** Link to the design workspace, e.g. a Figma file URL. */
+    @Column(name = "design_link", length = 2048)
+    private String designLink;
+
+    /** Link to the project documentation, e.g. a Notion or Confluence page URL. */
+    @Column(name = "documents_link", length = 2048)
+    private String documentsLink;
+
+    /** Link to the source code repository, e.g. a GitHub or GitLab repo URL. */
+    @Column(name = "repo_link", length = 2048)
+    private String repoLink;
+
+    /** Link to the meeting workspace, e.g. a Google Meet or Zoom room URL. */
+    @Column(name = "meeting_link", length = 2048)
+    private String meetingLink;
+
+    // ── Lifecycle ─────────────────────────────────────────────────────────────
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -95,6 +143,7 @@ public class Project {
     @Builder.Default
     private ProjectStatus status = ProjectStatus.ACTIVE;
 
+    /** Final price quoted by admin after reviewing the project. */
     @Column(precision = 12, scale = 2)
     private BigDecimal price;
 

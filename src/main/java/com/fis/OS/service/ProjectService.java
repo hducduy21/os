@@ -2,7 +2,10 @@ package com.fis.OS.service;
 
 import com.fis.OS.dto.request.AssignLeadRequest;
 import com.fis.OS.dto.request.CreateProjectRequest;
+import com.fis.OS.dto.request.SetPriceRequest;
+import com.fis.OS.dto.request.UpdateProjectLinksRequest;
 import com.fis.OS.dto.response.ProjectDetailResponse;
+import com.fis.OS.dto.response.ProjectReferenceResponse;
 import com.fis.OS.dto.response.ProjectSummaryResponse;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -64,4 +67,43 @@ public interface ProjectService {
      * @return list of all project summaries
      */
     List<ProjectSummaryResponse> getAllProjects();
+
+    /**
+     * Sets the quoted price on a project (admin only) and auto-creates a 50% deposit invoice.
+     *
+     * @param projectId the project ID
+     * @param request   the price to set
+     * @return updated project summary
+     */
+    ProjectSummaryResponse setPrice(Long projectId, SetPriceRequest request);
+
+    /**
+     * Returns all reference files for a project, with presigned download URLs.
+     * Throws FORBIDDEN_ACCESS if the caller is not the project's customer or an admin.
+     *
+     * @param projectId the project ID
+     * @return list of reference responses with presigned URLs
+     */
+    List<ProjectReferenceResponse> getProjectReferences(Long projectId);
+
+    /**
+     * Returns a single reference file for a project, with a presigned download URL.
+     * Throws FORBIDDEN_ACCESS if the caller is not the project's customer or an admin.
+     * Throws PROJECT_REFERENCE_NOT_FOUND if the reference does not exist in this project.
+     *
+     * @param projectId   the project ID
+     * @param referenceId the reference ID
+     * @return the reference response with a presigned URL
+     */
+    ProjectReferenceResponse getProjectReference(Long projectId, Long referenceId);
+
+    /**
+     * Updates the design and/or documentation links for a project.
+     * Both the project's customer and any admin may call this.
+     *
+     * @param projectId the project ID
+     * @param request   the new link values (null fields are ignored)
+     * @return updated project detail response
+     */
+    ProjectDetailResponse updateProjectLinks(Long projectId, UpdateProjectLinksRequest request);
 }

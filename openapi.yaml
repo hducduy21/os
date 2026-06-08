@@ -19,14 +19,17 @@ info:
 
     ## Project lifecycle
     ```
-    REQUIREMENTS → DESIGN → SIGN_OFF → BUILD → HANDOVER
+    REQUIREMENTS → SIGN_OFF → BUILD → HANDOVER
     ```
     Stage transitions are performed by admins via `PATCH /api/admin/projects/{id}/stage`.
 
     ## Payment model
-    Each project has two invoices: a **50% deposit** created at order time, and a **50% final balance**
-    due after the customer accepts the handover.
-  version: 2.0.0
+    Pricing is negotiated after submission:
+    1. Customer creates a project and optionally provides a **budget**.
+    2. Admin reviews the submission and sets a **quoted price** via `PATCH /api/admin/projects/{id}/price`.
+    3. Setting the price auto-creates a **50% deposit invoice**; a **50% final balance** invoice
+       is issued after the customer accepts the handover.
+  version: 2.2.0
   contact:
     email: hoangducduybh2002@gmail.com
 
@@ -316,8 +319,11 @@ paths:
         Places a new project order for the currently authenticated customer.
         Automatically creates:
         - A unique project code (`FIS-YYYY-NNNN`)
-        - A deposit invoice for 50% of the package price
         - An initial activity log entry
+
+        No invoice is generated at this point — admin reviews the submission and sets
+        the price separately via `PATCH /api/admin/projects/{id}/price`, which triggers
+        the deposit invoice.
 
         The request uses `multipart/form-data` with two parts:
         - **`data`** — JSON blob (`Content-Type: application/json`) containing project details.
@@ -434,13 +440,78 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/projects/{id}/links:
+    patch:
+      tags: [Projects]
+      summary: Update design and documentation links
+      description: |
+        Updates the design link (e.g. Figma), documentation link (e.g. Notion, Confluence),
+        repository link (e.g. GitHub, GitLab), and/or meeting link (e.g. Google Meet, Zoom)
+        for a project. Both the project's customer and any admin may call this endpoint.
+
+        Only fields present in the request body are applied — omit a field to leave its current
+        value unchanged.
+      operationId: updateProjectLinks
+      parameters:
+        - $ref: '#/components/parameters/pathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProjectLinksRequest'
+            examples:
+              setDesignLink:
+                summary: Set only the Figma link
+                value:
+                  designLink: https://www.figma.com/file/abc123/yume-studio
+              setDocsLink:
+                summary: Set only the documentation link
+                value:
+                  documentsLink: https://yumestudio.notion.site/project-docs
+              setRepoLink:
+                summary: Set only the repo link
+                value:
+                  repoLink: https://github.com/yumestudio/marketing-site
+              setMeetingLink:
+                summary: Set only the meeting link
+                value:
+                  meetingLink: https://meet.google.com/abc-defg-hij
+              setAll:
+                summary: Set all four links at once
+                value:
+                  designLink: https://www.figma.com/file/abc123/yume-studio
+                  documentsLink: https://yumestudio.notion.site/project-docs
+                  repoLink: https://github.com/yumestudio/marketing-site
+                  meetingLink: https://meet.google.com/abc-defg-hij
+      responses:
+        '200':
+          description: Project links updated successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ProjectDetailResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /api/projects/{id}/references:
     get:
       tags: [Projects]
-      summary: Get project references
+      summary: Get all reference files for a project
       description: |
-        Returns all uploaded reference files attached to a project.
-        Each `url` field is a pre-signed R2 download link valid for **1 hour**.
+        Returns metadata and presigned download URLs for all reference files attached to a project.
+
+        Each `url` is a pre-signed R2 link valid for **1 hour** from the time of the response.
+        Do **not** cache or hardcode these URLs — call this endpoint again when a fresh link is needed.
       operationId: getProjectReferences
       parameters:
         - $ref: '#/components/parameters/pathId'
@@ -458,6 +529,45 @@ paths:
                         type: array
                         items:
                           $ref: '#/components/schemas/ProjectReferenceResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/projects/{id}/references/{referenceId}:
+    get:
+      tags: [Projects]
+      summary: Get a single reference file
+      description: |
+        Returns metadata and a presigned download URL for one specific reference file.
+
+        The `url` is a pre-signed R2 link valid for **1 hour** from the time of the response.
+        Do **not** cache or hardcode this URL — call this endpoint again when a fresh link is needed.
+      operationId: getProjectReference
+      parameters:
+        - $ref: '#/components/parameters/pathId'
+        - name: referenceId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+          description: ID of the reference file
+          example: 7
+      responses:
+        '200':
+          description: Reference retrieved successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ProjectReferenceResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -562,8 +672,8 @@ paths:
       tags: [Proposals]
       summary: Submit a review decision (customer only)
       description: |
-        The customer either approves the proposal (moving the project to `SIGN_OFF`) or
-        requests revisions (marking the proposal as `REVISION_REQUESTED`).
+        The customer either approves the proposal (marking it as `APPROVED`) or
+        requests revisions (marking it as `REVISION_REQUESTED`).
         Requires `CUSTOMER` role.
       operationId: submitDecision
       parameters:
@@ -859,7 +969,7 @@ paths:
       summary: Advance project to next stage
       description: |
         Moves the project one step forward in the lifecycle:
-        `REQUIREMENTS → DESIGN → SIGN_OFF → BUILD → HANDOVER`.
+        `REQUIREMENTS → SIGN_OFF → BUILD → HANDOVER`.
         Cannot advance past `HANDOVER`. Requires `ADMIN` role.
       operationId: advanceStage
       parameters:
@@ -908,6 +1018,48 @@ paths:
       responses:
         '200':
           description: Lead assigned successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ProjectSummaryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/admin/projects/{id}/price:
+    patch:
+      tags: [Admin]
+      summary: Set quoted price for a project
+      description: |
+        Admin reviews the customer's submission and sets the official quoted price.
+        This action:
+        - Saves the price on the project record
+        - Auto-creates a **50% deposit invoice** (`DEPOSIT`) due in 14 days
+        - Logs a `Price set to <amount>` activity entry
+
+        Requires `ADMIN` role.
+      operationId: setPrice
+      parameters:
+        - $ref: '#/components/parameters/pathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetPriceRequest'
+            example:
+              price: 3000.00
+      responses:
+        '200':
+          description: Price set successfully
           content:
             application/json:
               schema:
@@ -1067,42 +1219,53 @@ components:
         - `API_BACKEND` — API-only or headless backend (no customer-facing UI)
         - `OTHER` — Custom scope
 
-    ProjectDomain:
+    EntityType:
       type: string
-      enum: [HEALTHCARE, FINANCE, EDUCATION, RETAIL, TECHNOLOGY, REAL_ESTATE, FOOD_BEVERAGE, ENTERTAINMENT, LOGISTICS, OTHER]
-      description: Industry vertical the project belongs to
-
-    ProjectComplexity:
-      type: string
-      enum: [SIMPLE, MODERATE, COMPLEX, ENTERPRISE]
+      enum: [individual, shop, store, restaurant, household, sole, small, medium, large]
       description: |
-        - `SIMPLE` — Few pages, minimal logic, standard layout
-        - `MODERATE` — Multiple sections, some integrations, moderate custom logic
-        - `COMPLEX` — Many features, custom workflows, non-trivial integrations
-        - `ENTERPRISE` — Large-scale platform with advanced architecture requirements
+        Legal or organisational type of the project owner:
+        - `individual` — Freelancer or private individual
+        - `shop` — Online shop / digital-only business
+        - `store` — Physical store or service venue
+        - `restaurant` — Restaurant, café, F&B establishment
+        - `household` — Sole-proprietor household business (hộ kinh doanh)
+        - `sole` — Single-member company (DN 1 thành viên)
+        - `small` — Small enterprise < 100 employees
+        - `medium` — Medium enterprise 100–1 000 employees
+        - `large` — Large enterprise > 1 000 employees
 
-    ProjectMarket:
+    BudgetCurrency:
       type: string
-      enum: [B2B, B2C, B2B2C, D2C, INTERNAL]
-      description: |
-        - `B2B` — Business-to-business; customers are other companies
-        - `B2C` — Business-to-consumer; customers are individual end-users
-        - `B2B2C` — Platform serves both businesses and consumers
-        - `D2C` — Direct-to-consumer; brand sells without intermediaries
-        - `INTERNAL` — Used solely within the commissioning organisation
+      enum: [VND, USD, EUR, SGD, AUD]
+      description: Currency for the project budget field
 
-    PackageType:
+    ProjectTimeline:
       type: string
-      enum: [STARTER, STANDARD, PREMIUM]
+      enum: [URGENT, FLEX, LONG_TERM]
       description: |
-        - `STARTER` — $990, ~5 days, up to 5 pages
-        - `STANDARD` — $1490, ~7 days, up to 12 pages
-        - `PREMIUM` — $4900, ~14 days, unlimited pages
+        Customer's expected delivery urgency:
+        - `URGENT` — Must be completed in less than 10 days
+        - `FLEX` — No fixed deadline — flexible timeline
+        - `LONG_TERM` — Ongoing or continuous development
+
+    ProjectContractType:
+      type: string
+      enum: [FIXED_PRICE, TIME_MATERIAL, RETAINER]
+      description: |
+        Preferred commercial arrangement:
+        - `FIXED_PRICE` — Single agreed price for the full scope
+        - `TIME_MATERIAL` — Pay per hour/day worked (coming soon)
+        - `RETAINER` — Fixed monthly retainer (coming soon)
 
     ProjectStage:
       type: string
-      enum: [REQUIREMENTS, DESIGN, SIGN_OFF, BUILD, HANDOVER]
-      description: Current stage in the project lifecycle (in order)
+      enum: [REQUIREMENTS, SIGN_OFF, BUILD, HANDOVER]
+      description: |
+        Current stage in the project lifecycle (in order):
+        - `REQUIREMENTS` — Customer describes their needs and goals
+        - `SIGN_OFF` — Customer approves requirements and scope before work begins
+        - `BUILD` — Team designs, develops, and deploys in one unified phase
+        - `HANDOVER` — Product delivered with documentation and usage guides
 
     ProjectStatus:
       type: string
@@ -1165,7 +1328,7 @@ components:
       type: string
       enum: [DEPOSIT, FINAL_BALANCE]
       description: |
-        - `DEPOSIT` — 50% paid upfront at order time
+        - `DEPOSIT` — 50% of the quoted price; created when admin sets the price
         - `FINAL_BALANCE` — 50% paid after handover acceptance
 
     InvoiceStatus:
@@ -1174,7 +1337,7 @@ components:
 
     NotificationKind:
       type: string
-      enum: [DESIGN, PAYMENT, UPLOAD, GENERAL]
+      enum: [BUILD, PAYMENT, UPLOAD, GENERAL]
 
     # ── Requests ───────────────────────────────────────────────
     LoginRequest:
@@ -1268,57 +1431,89 @@ components:
 
     CreateProjectRequest:
       type: object
-      required: [name, type, packageType, description]
+      required: [entityType, entityName, entityPhone, name, type, description, timeline, contractType]
       properties:
+        # Step 1: Entity / legal info
+        entityType:
+          $ref: '#/components/schemas/EntityType'
+        entityName:
+          type: string
+          description: Full legal name of the individual, shop, or company.
+          example: Yume Studio Co., Ltd.
+        entityPhone:
+          type: string
+          description: Contact phone in E.164 format.
+          example: "+84901234567"
+        entityAddress:
+          type: string
+          nullable: true
+          example: 12 Nguyen Hue, District 1, HCMC
+        entityEmail:
+          type: string
+          format: email
+          nullable: true
+          example: contact@yumestudio.vn
+        entityTaxId:
+          type: string
+          nullable: true
+          example: "0123456789"
+        entityTimezone:
+          type: string
+          nullable: true
+          example: Asia/Ho_Chi_Minh
+        # Step 2: General project info
         name:
           type: string
           example: Yume Studio · Marketing site
         type:
           $ref: '#/components/schemas/ProjectType'
-        domain:
-          $ref: '#/components/schemas/ProjectDomain'
-        market:
-          $ref: '#/components/schemas/ProjectMarket'
-        packageType:
-          $ref: '#/components/schemas/PackageType'
         description:
           type: string
+          description: Description of current business operations and desired outcome.
           example: We need a clean marketing site with blog and contact form.
-        targetLaunch:
-          type: string
-          format: date
-          example: "2025-11-12"
-        audience:
-          type: string
-          example: Vietnamese SMEs, design-curious
-        features:
-          type: array
-          items:
-            $ref: '#/components/schemas/ProjectFeature'
-          example: [CONTACT, BLOG, CMS]
-        targetCountries:
-          type: array
-          items:
-            type: string
-          description: |
-            ISO 3166-1 alpha-2 country codes (e.g. `"VN"`, `"US"`) the site targets,
-            or `["INTERNATIONAL"]` when not restricted to a specific region.
-            Leave empty if unknown at order time.
-          example: ["VN", "US"]
-        inspirationUrl:
-          type: string
-          format: uri
+        timeline:
+          $ref: '#/components/schemas/ProjectTimeline'
+        budget:
+          type: number
+          format: decimal
           nullable: true
-          description: URL of an existing website the customer wants to use as a reference or design inspiration.
-          example: https://stripe.com
+          description: Customer's estimated budget. Team confirms the official price separately.
+          example: 2000.00
+        budgetCurrency:
+          $ref: '#/components/schemas/BudgetCurrency'
+        # Step 3: Project details (optional)
         currentWebsiteUrl:
           type: string
           format: uri
           nullable: true
           description: URL of the customer's current live website if this is a redesign project.
           example: https://old.yumestudio.vn
-        complexity:
-          $ref: '#/components/schemas/ProjectComplexity'
+        styleDescription:
+          type: string
+          nullable: true
+          example: Clean and minimal, inspired by Stripe and Linear.
+        styleReferenceUrl:
+          type: string
+          format: uri
+          nullable: true
+          example: https://stripe.com
+        features:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectFeature'
+          example: [CONTACT, BLOG, CMS]
+        expectedUsers:
+          type: string
+          nullable: true
+          description: Expected number of concurrent or monthly users.
+          example: "~5 000 monthly visitors"
+        # Step 4: Collab
+        contractType:
+          $ref: '#/components/schemas/ProjectContractType'
+        nda:
+          type: boolean
+          default: false
+          description: When true, the team will send an NDA before discussing the project.
 
     CreateProposalRequest:
       type: object
@@ -1368,6 +1563,47 @@ components:
           format: int64
           description: User ID of the admin to assign as lead
           example: 5
+
+    SetPriceRequest:
+      type: object
+      required: [price]
+      properties:
+        price:
+          type: number
+          format: decimal
+          description: The admin-quoted price for the project. A 50% deposit invoice is auto-created upon setting this.
+          example: 3000.00
+
+    UpdateProjectLinksRequest:
+      type: object
+      description: |
+        Updates the design, documentation, and/or repository links for a project.
+        Only fields that are present (non-null) are applied — omit a field to leave it unchanged.
+      properties:
+        designLink:
+          type: string
+          format: uri
+          nullable: true
+          description: Link to the design workspace (e.g. Figma).
+          example: https://www.figma.com/file/abc123/yume-studio
+        documentsLink:
+          type: string
+          format: uri
+          nullable: true
+          description: Link to the project documentation (e.g. Notion, Confluence).
+          example: https://yumestudio.notion.site/project-docs
+        repoLink:
+          type: string
+          format: uri
+          nullable: true
+          description: Link to the source code repository (e.g. GitHub, GitLab).
+          example: https://github.com/yumestudio/marketing-site
+        meetingLink:
+          type: string
+          format: uri
+          nullable: true
+          description: Link to the meeting workspace (e.g. Google Meet, Zoom).
+          example: https://meet.google.com/abc-defg-hij
 
     # ── Responses ──────────────────────────────────────────────
     AuthResponse:
@@ -1485,12 +1721,6 @@ components:
           example: Yume Studio · Marketing site
         type:
           $ref: '#/components/schemas/ProjectType'
-        domain:
-          $ref: '#/components/schemas/ProjectDomain'
-        market:
-          $ref: '#/components/schemas/ProjectMarket'
-        packageType:
-          $ref: '#/components/schemas/PackageType'
         stage:
           $ref: '#/components/schemas/ProjectStage'
         status:
@@ -1499,16 +1729,24 @@ components:
           type: integer
           description: |
             Overall completion percentage derived from stage:
-            REQUIREMENTS=8, DESIGN=28, SIGN_OFF=52, BUILD=68, HANDOVER=100
-          example: 68
+            REQUIREMENTS=10, SIGN_OFF=30, BUILD=75, HANDOVER=100
+          example: 75
+        budget:
+          type: number
+          format: decimal
+          nullable: true
+          description: Customer's stated budget at submission time. Null if not provided.
+          example: 2000.00
         price:
           type: number
           format: decimal
-          example: 1490.00
+          nullable: true
+          description: Admin-quoted price. Null until admin reviews and sets it via `PATCH /api/admin/projects/{id}/price`.
+          example: 3000.00
         paid:
           type: number
           format: decimal
-          example: 745.00
+          example: 0.00
         dueDate:
           type: string
           format: date
@@ -1531,43 +1769,20 @@ components:
         - $ref: '#/components/schemas/ProjectSummaryResponse'
         - type: object
           properties:
+            # Project description & features
             description:
               type: string
               example: We need a clean marketing site with blog and contact form.
-            targetLaunch:
-              type: string
-              format: date
-              nullable: true
-              example: "2025-11-12"
-            audience:
-              type: string
-              nullable: true
-              example: Vietnamese SMEs, design-curious
             features:
               type: array
               items:
                 $ref: '#/components/schemas/ProjectFeature'
               example: [CONTACT, BLOG, CMS]
-            targetCountries:
-              type: array
-              items:
-                type: string
-              description: ISO 3166-1 alpha-2 codes or `"INTERNATIONAL"`.
-              example: ["VN", "US"]
-            inspirationUrl:
-              type: string
-              format: uri
-              nullable: true
-              description: Reference/inspiration website URL provided by the customer.
-              example: https://stripe.com
             currentWebsiteUrl:
               type: string
               format: uri
               nullable: true
-              description: Customer's current live website URL, present when this is a redesign project.
               example: https://old.yumestudio.vn
-            complexity:
-              $ref: '#/components/schemas/ProjectComplexity'
             references:
               type: array
               items:
@@ -1576,6 +1791,85 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/ProjectActivityResponse'
+            # Entity / legal info
+            entityType:
+              $ref: '#/components/schemas/EntityType'
+            entityName:
+              type: string
+              nullable: true
+              example: Yume Studio Co., Ltd.
+            entityPhone:
+              type: string
+              nullable: true
+              example: "+84901234567"
+            entityEmail:
+              type: string
+              format: email
+              nullable: true
+              example: contact@yumestudio.vn
+            entityAddress:
+              type: string
+              nullable: true
+              example: 12 Nguyen Hue, District 1, HCMC
+            entityTaxId:
+              type: string
+              nullable: true
+              example: "0123456789"
+            entityTimezone:
+              type: string
+              nullable: true
+              example: Asia/Ho_Chi_Minh
+            # Timeline & budget
+            timeline:
+              $ref: '#/components/schemas/ProjectTimeline'
+            budgetCurrency:
+              $ref: '#/components/schemas/BudgetCurrency'
+            # Style & detail
+            styleDescription:
+              type: string
+              nullable: true
+              example: Clean and minimal, inspired by Stripe and Linear.
+            styleReferenceUrl:
+              type: string
+              format: uri
+              nullable: true
+              example: https://stripe.com
+            expectedUsers:
+              type: string
+              nullable: true
+              example: "~5 000 monthly visitors"
+            # Collab
+            contractType:
+              $ref: '#/components/schemas/ProjectContractType'
+            nda:
+              type: boolean
+              nullable: true
+              example: false
+            # Design & docs links
+            designLink:
+              type: string
+              format: uri
+              nullable: true
+              description: Link to the design workspace (e.g. Figma). Set by customer or admin.
+              example: https://www.figma.com/file/abc123/yume-studio
+            documentsLink:
+              type: string
+              format: uri
+              nullable: true
+              description: Link to the project documentation (e.g. Notion, Confluence). Set by customer or admin.
+              example: https://yumestudio.notion.site/project-docs
+            repoLink:
+              type: string
+              format: uri
+              nullable: true
+              description: Link to the source code repository (e.g. GitHub, GitLab). Set by customer or admin.
+              example: https://github.com/yumestudio/marketing-site
+            meetingLink:
+              type: string
+              format: uri
+              nullable: true
+              description: Link to the meeting workspace (e.g. Google Meet, Zoom). Set by customer or admin.
+              example: https://meet.google.com/abc-defg-hij
 
     ProjectReferenceResponse:
       type: object
@@ -1615,7 +1909,7 @@ components:
           example: Tuan Anh
         action:
           type: string
-          example: Stage advanced to DESIGN
+          example: Stage advanced to SIGN_OFF
         createdAt:
           type: string
           format: date-time

@@ -19,5 +19,11 @@
     <include file="migrations/012-add-project-domain-market.xml" relativeToChangelogFile="true"/>
     <include file="migrations/013-add-project-inspiration-countries.xml" relativeToChangelogFile="true"/>
     <include file="migrations/014-add-project-complexity-current-website.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/015-add-budget-remove-package-type.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/016-add-entity-collab-fields.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/017-add-privacy-policy-consent.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/018-add-project-links.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/019-add-project-repo-link.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/020-add-project-meeting-link.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

@@ -1,6 +1,7 @@
 package com.fis.OS.service.impl;
 
 import com.fis.OS.dto.request.NotificationPreferenceRequest;
+import com.fis.OS.dto.request.PrivacyPolicyConsentRequest;
 import com.fis.OS.dto.request.UpdateProfileRequest;
 import com.fis.OS.dto.response.NotificationPreferenceResponse;
 import com.fis.OS.dto.response.UserProfileResponse;
@@ -16,6 +17,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
 
 /**
  * Implementation of {@link UserService} for user profile and preference management.
@@ -115,6 +118,26 @@ public class UserServiceImpl implements UserService {
         return toPreferenceResponse(saved);
     }
 
+    /**
+     * Accepts or withdraws the currently authenticated user's consent to the Personal Data
+     * Processing Policy (Nghị định 13/2023/NĐ-CP). When withdrawn, the acceptance timestamp
+     * is cleared.
+     *
+     * @param request whether consent is granted or withdrawn
+     * @return updated user profile response reflecting the new consent state
+     */
+    @Override
+    @Transactional
+    public UserProfileResponse updatePrivacyPolicyConsent(PrivacyPolicyConsentRequest request) {
+        log.info("updatePrivacyPolicyConsent - start");
+        User user = getCurrentUser();
+        user.setPrivacyPolicyAccepted(request.isAccepted());
+        user.setPrivacyPolicyAcceptedAt(request.isAccepted() ? LocalDateTime.now() : null);
+        User saved = userRepository.save(user);
+        log.info("updatePrivacyPolicyConsent - end");
+        return toProfileResponse(saved);
+    }
+
     private UserProfileResponse toProfileResponse(User user) {
         int hue = user.getAvatarHue() != null ? user.getAvatarHue()
                 : (int) (Math.abs(user.getEmail().hashCode()) % 360);
@@ -127,6 +150,8 @@ public class UserServiceImpl implements UserService {
                 .displayTitle(user.getDisplayTitle())
                 .role(user.getRole())
                 .avatarHue(hue)
+                .privacyPolicyAccepted(user.isPrivacyPolicyAccepted())
+                .privacyPolicyAcceptedAt(user.getPrivacyPolicyAcceptedAt())
                 .createdAt(user.getCreatedAt())
                 .build();
     }

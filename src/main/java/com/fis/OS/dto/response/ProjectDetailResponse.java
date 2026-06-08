@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Full project detail response including description, features, references, and recent activity.
+ * Full project detail response including entity/legal info, collab fields, references, and activity.
  *
  * @author Claude Code
  */
@@ -27,15 +27,16 @@ public class ProjectDetailResponse {
     private String code;
     private String name;
     private ProjectType type;
-    private ProjectDomain domain;
-    private ProjectMarket market;
-    private PackageType packageType;
     private ProjectStage stage;
     private ProjectStatus status;
 
     /** Overall progress percentage derived from the current stage. */
     private int progress;
 
+    /** Customer's stated budget. */
+    private BigDecimal budget;
+
+    /** Admin-quoted price; null until admin reviews and sets it. */
     private BigDecimal price;
     private BigDecimal paid;
     private LocalDate dueDate;
@@ -47,15 +48,44 @@ public class ProjectDetailResponse {
     /** Full name of the project's customer. */
     private String customerName;
 
-    // Extended fields
+    // ── Extended: project description & features ──────────────────────────────
+
     private String description;
-    private LocalDate targetLaunch;
-    private String audience;
     private Set<ProjectFeature> features;
-    private Set<String> targetCountries;
-    private String inspirationUrl;
     private String currentWebsiteUrl;
-    private ProjectComplexity complexity;
     private List<ProjectReferenceResponse> references;
     private List<ProjectActivityResponse> recentActivity;
+
+    // ── Extended: entity / legal info ─────────────────────────────────────────
+
+    private EntityType entityType;
+    private String entityName;
+    private String entityPhone;
+    private String entityEmail;
+    private String entityAddress;
+    private String entityTaxId;
+    private String entityTimezone;
+
+    // ── Extended: timeline & budget ───────────────────────────────────────────
+
+    private ProjectTimeline timeline;
+    private BudgetCurrency budgetCurrency;
+
+    // ── Extended: style & detail ──────────────────────────────────────────────
+
+    private String styleDescription;
+    private String styleReferenceUrl;
+    private String expectedUsers;
+
+    // ── Extended: collab ──────────────────────────────────────────────────────
+
+    private ProjectContractType contractType;
+    private Boolean nda;
+
+    // ── Design & docs links ───────────────────────────────────────────────────
+
+    private String designLink;
+    private String documentsLink;
+    private String repoLink;
+    private String meetingLink;
 }

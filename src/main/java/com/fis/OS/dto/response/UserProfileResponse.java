@@ -30,5 +30,11 @@ public class UserProfileResponse {
     /** HSL hue (0-359) for avatar colour generation. */
     private int avatarHue;
 
+    /** Whether the user has accepted the Personal Data Processing Policy (Nghị định 13/2023/NĐ-CP). */
+    private boolean privacyPolicyAccepted;
+
+    /** Timestamp at which the user last accepted or withdrew consent for the policy. */
+    private LocalDateTime privacyPolicyAcceptedAt;
+
     private LocalDateTime createdAt;
 }

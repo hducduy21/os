@@ -1,6 +1,7 @@
 package com.fis.OS.service;
 
 import com.fis.OS.dto.request.NotificationPreferenceRequest;
+import com.fis.OS.dto.request.PrivacyPolicyConsentRequest;
 import com.fis.OS.dto.request.UpdateProfileRequest;
 import com.fis.OS.dto.response.NotificationPreferenceResponse;
 import com.fis.OS.dto.response.UserProfileResponse;
@@ -41,4 +42,13 @@ public interface UserService {
      * @return updated notification preference response
      */
     NotificationPreferenceResponse updateNotificationPreferences(NotificationPreferenceRequest request);
+
+    /**
+     * Accepts or withdraws the currently authenticated user's consent to the Personal Data
+     * Processing Policy (Nghị định 13/2023/NĐ-CP).
+     *
+     * @param request whether consent is granted ({@code true}) or withdrawn ({@code false})
+     * @return updated user profile response reflecting the new consent state
+     */
+    UserProfileResponse updatePrivacyPolicyConsent(PrivacyPolicyConsentRequest request);
 }

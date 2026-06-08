@@ -1,6 +1,7 @@
 package com.fis.OS.controller;
 
 import com.fis.OS.dto.request.AssignLeadRequest;
+import com.fis.OS.dto.request.SetPriceRequest;
 import com.fis.OS.dto.response.ApiResponse;
 import com.fis.OS.dto.response.InvoiceResponse;
 import com.fis.OS.dto.response.ProjectSummaryResponse;
@@ -71,6 +72,23 @@ public class AdminController {
         ProjectSummaryResponse project = projectService.assignLead(id, request);
         log.info("assignLead - end");
         return ResponseEntity.ok(ApiResponse.success(project, "Lead assigned successfully"));
+    }
+
+    /**
+     * Sets the quoted price on a project and creates a 50% deposit invoice.
+     *
+     * @param id      the project ID
+     * @param request the price to set
+     * @return updated project summary wrapped in ApiResponse
+     */
+    @PatchMapping("/projects/{id}/price")
+    public ResponseEntity<ApiResponse<ProjectSummaryResponse>> setPrice(
+            @PathVariable Long id,
+            @RequestBody SetPriceRequest request) {
+        log.info("setPrice - start");
+        ProjectSummaryResponse project = projectService.setPrice(id, request);
+        log.info("setPrice - end");
+        return ResponseEntity.ok(ApiResponse.success(project, "Price set successfully"));
     }
 
     /**

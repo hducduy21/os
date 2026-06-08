@@ -6,7 +6,7 @@ package com.fis.OS.entity.enums;
  * @author Claude Code
  */
 public enum NotificationKind {
-    DESIGN,
+    BUILD,
     PAYMENT,
     UPLOAD,
     GENERAL

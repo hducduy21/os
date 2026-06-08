@@ -2,6 +2,8 @@ package com.fis.OS.service.impl;
 
 import com.fis.OS.dto.request.AssignLeadRequest;
 import com.fis.OS.dto.request.CreateProjectRequest;
+import com.fis.OS.dto.request.SetPriceRequest;
+import com.fis.OS.dto.request.UpdateProjectLinksRequest;
 import com.fis.OS.dto.response.ProjectActivityResponse;
 import com.fis.OS.dto.response.ProjectDetailResponse;
 import com.fis.OS.dto.response.ProjectReferenceResponse;
@@ -37,10 +39,6 @@ import java.util.Set;
 @RequiredArgsConstructor
 @Slf4j
 public class ProjectServiceImpl implements ProjectService {
-
-    private static final BigDecimal PRICE_STARTER = new BigDecimal("990");
-    private static final BigDecimal PRICE_STANDARD = new BigDecimal("1490");
-    private static final BigDecimal PRICE_PREMIUM = new BigDecimal("4900");
 
     private static final long MAX_FILE_SIZE = 20 * 1024 * 1024L; // 20 MB
     private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
@@ -84,11 +82,7 @@ public class ProjectServiceImpl implements ProjectService {
         log.info("getProjectById - start");
         User user = getCurrentUser();
         Project project = findProjectById(id);
-        boolean isAdmin = user.getRole() == Role.ADMIN;
-        boolean isCustomer = project.getCustomer().getId().equals(user.getId());
-        if (!isAdmin && !isCustomer) {
-            throw new AppException(ErrorCode.FORBIDDEN_ACCESS);
-        }
+        checkAccess(user, project);
         List<ProjectReferenceResponse> references = projectReferenceRepository
                 .findByProject(project)
                 .stream()
@@ -106,10 +100,10 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     /**
-     * Creates a new project for the currently authenticated customer, uploads any reference files to R2,
-     * and auto-creates a deposit invoice.
+     * Creates a new project for the currently authenticated customer and uploads any reference files to R2.
+     * No invoice is generated at this point — admin reviews the submission and sets the price separately.
      *
-     * @param request project creation details
+     * @param request project creation details including optional budget
      * @param files   optional reference files (PNG, JPG, PDF — max 20 MB each)
      * @return summary of the created project
      */
@@ -117,25 +111,33 @@ public class ProjectServiceImpl implements ProjectService {
     @Transactional
     public ProjectSummaryResponse createProject(CreateProjectRequest request, List<MultipartFile> files) {
         log.info("createProject - start");
+        if (request.getContractType() != null && request.getContractType() != ProjectContractType.FIXED_PRICE) {
+            throw new AppException(ErrorCode.INVALID_CONTRACT_TYPE);
+        }
         User customer = getCurrentUser();
-        BigDecimal price = resolvePrice(request.getPackageType());
         Project project = Project.builder()
                 .name(request.getName())
                 .type(request.getType())
-                .domain(request.getDomain())
-                .market(request.getMarket())
-                .packageType(request.getPackageType())
                 .description(request.getDescription())
-                .targetLaunch(request.getTargetLaunch())
-                .audience(request.getAudience())
                 .features(request.getFeatures() != null ? request.getFeatures() : new java.util.HashSet<>())
-                .targetCountries(request.getTargetCountries() != null ? request.getTargetCountries() : new java.util.HashSet<>())
-                .inspirationUrl(request.getInspirationUrl())
                 .currentWebsiteUrl(request.getCurrentWebsiteUrl())
-                .complexity(request.getComplexity())
+                .entityType(request.getEntityType())
+                .entityName(request.getEntityName())
+                .entityPhone(request.getEntityPhone())
+                .entityEmail(request.getEntityEmail())
+                .entityAddress(request.getEntityAddress())
+                .entityTaxId(request.getEntityTaxId())
+                .entityTimezone(request.getEntityTimezone())
+                .timeline(request.getTimeline())
+                .budget(request.getBudget())
+                .budgetCurrency(request.getBudgetCurrency() != null ? request.getBudgetCurrency() : BudgetCurrency.VND)
+                .styleDescription(request.getStyleDescription())
+                .styleReferenceUrl(request.getStyleReferenceUrl())
+                .expectedUsers(request.getExpectedUsers())
+                .contractType(request.getContractType())
+                .nda(request.isNda())
                 .stage(ProjectStage.REQUIREMENTS)
                 .status(ProjectStatus.ACTIVE)
-                .price(price)
                 .paid(BigDecimal.ZERO)
                 .customer(customer)
                 .build();
@@ -149,13 +151,30 @@ public class ProjectServiceImpl implements ProjectService {
             uploadReferences(saved, files);
         }
 
-        // Auto-create deposit invoice (50% of package price)
-        createDepositInvoice(saved, price);
-
-        // Log initial activity
         logActivity(saved, customer, "Project created");
 
         log.info("createProject - end");
+        return toSummary(saved);
+    }
+
+    /**
+     * Sets the quoted price on a project and auto-creates a 50% deposit invoice (admin only).
+     *
+     * @param projectId the project ID
+     * @param request   the price to set
+     * @return updated project summary
+     */
+    @Override
+    @Transactional
+    public ProjectSummaryResponse setPrice(Long projectId, SetPriceRequest request) {
+        log.info("setPrice - start");
+        User admin = getCurrentUser();
+        Project project = findProjectById(projectId);
+        project.setPrice(request.getPrice());
+        Project saved = projectRepository.save(project);
+        createDepositInvoice(saved, request.getPrice());
+        logActivity(saved, admin, "Price set to " + request.getPrice());
+        log.info("setPrice - end");
         return toSummary(saved);
     }
 
@@ -207,6 +226,41 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     /**
+     * {@inheritDoc}
+     */
+    @Override
+    public List<ProjectReferenceResponse> getProjectReferences(Long projectId) {
+        log.info("getProjectReferences - start");
+        User user = getCurrentUser();
+        Project project = findProjectById(projectId);
+        checkAccess(user, project);
+        List<ProjectReferenceResponse> result = projectReferenceRepository
+                .findByProject(project)
+                .stream()
+                .map(this::toReferenceResponse)
+                .toList();
+        log.info("getProjectReferences - end");
+        return result;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public ProjectReferenceResponse getProjectReference(Long projectId, Long referenceId) {
+        log.info("getProjectReference - start");
+        User user = getCurrentUser();
+        Project project = findProjectById(projectId);
+        checkAccess(user, project);
+        ProjectReference ref = projectReferenceRepository
+                .findByIdAndProject(referenceId, project)
+                .orElseThrow(() -> new AppException(ErrorCode.PROJECT_REFERENCE_NOT_FOUND));
+        ProjectReferenceResponse result = toReferenceResponse(ref);
+        log.info("getProjectReference - end");
+        return result;
+    }
+
+    /**
      * Returns all projects in the system (admin only).
      *
      * @return list of all project summaries
@@ -223,6 +277,50 @@ public class ProjectServiceImpl implements ProjectService {
         return result;
     }
 
+    /**
+     * Updates the design and/or documentation links for a project.
+     * Both the project's customer and any admin may call this.
+     *
+     * @param projectId the project ID
+     * @param request   the new link values (null fields are ignored)
+     * @return updated project detail response
+     */
+    @Override
+    @Transactional
+    public ProjectDetailResponse updateProjectLinks(Long projectId, UpdateProjectLinksRequest request) {
+        log.info("updateProjectLinks - start");
+        User user = getCurrentUser();
+        Project project = findProjectById(projectId);
+        checkAccess(user, project);
+        if (request.getDesignLink() != null) {
+            project.setDesignLink(request.getDesignLink());
+        }
+        if (request.getDocumentsLink() != null) {
+            project.setDocumentsLink(request.getDocumentsLink());
+        }
+        if (request.getRepoLink() != null) {
+            project.setRepoLink(request.getRepoLink());
+        }
+        if (request.getMeetingLink() != null) {
+            project.setMeetingLink(request.getMeetingLink());
+        }
+        Project saved = projectRepository.save(project);
+        logActivity(saved, user, "Project links updated");
+        List<ProjectReferenceResponse> references = projectReferenceRepository
+                .findByProject(saved)
+                .stream()
+                .map(this::toReferenceResponse)
+                .toList();
+        List<ProjectActivityResponse> activities = projectActivityRepository
+                .findByProjectOrderByCreatedAtDesc(saved)
+                .stream()
+                .limit(10)
+                .map(this::toActivityResponse)
+                .toList();
+        log.info("updateProjectLinks - end");
+        return toDetail(saved, references, activities);
+    }
+
     // -------------------------------------------------------------------------
     // Private helpers
     // -------------------------------------------------------------------------
@@ -232,7 +330,7 @@ public class ProjectServiceImpl implements ProjectService {
             if (file.isEmpty()) continue;
             validateFile(file);
             try {
-                String key = storageService.upload(file, "references");
+                String key = storageService.upload(file, "fis/" + project.getId() + "/reference");
                 ProjectReference ref = ProjectReference.builder()
                         .project(project)
                         .name(file.getOriginalFilename() != null ? file.getOriginalFilename() : key)
@@ -269,14 +367,6 @@ public class ProjectServiceImpl implements ProjectService {
         if (bytes < 1024) return bytes + " B";
         if (bytes < 1024 * 1024) return String.format("%.1f KB", bytes / 1024.0);
         return String.format("%.1f MB", bytes / (1024.0 * 1024));
-    }
-
-    private BigDecimal resolvePrice(PackageType packageType) {
-        return switch (packageType) {
-            case STARTER -> PRICE_STARTER;
-            case STANDARD -> PRICE_STANDARD;
-            case PREMIUM -> PRICE_PREMIUM;
-        };
     }
 
     private String generateProjectCode(Long id) {
@@ -318,18 +408,24 @@ public class ProjectServiceImpl implements ProjectService {
                 .orElseThrow(() -> new AppException(ErrorCode.PROJECT_NOT_FOUND));
     }
 
+    private void checkAccess(User user, Project project) {
+        boolean isAdmin = user.getRole() == Role.ADMIN;
+        boolean isCustomer = project.getCustomer().getId().equals(user.getId());
+        if (!isAdmin && !isCustomer) {
+            throw new AppException(ErrorCode.FORBIDDEN_ACCESS);
+        }
+    }
+
     private ProjectSummaryResponse toSummary(Project project) {
         return ProjectSummaryResponse.builder()
                 .id(project.getId())
                 .code(project.getCode())
                 .name(project.getName())
                 .type(project.getType())
-                .domain(project.getDomain())
-                .market(project.getMarket())
-                .packageType(project.getPackageType())
                 .stage(project.getStage())
                 .status(project.getStatus())
                 .progress(project.getStage().getProgress())
+                .budget(project.getBudget())
                 .price(project.getPrice())
                 .paid(project.getPaid())
                 .dueDate(project.getDueDate())
@@ -347,12 +443,10 @@ public class ProjectServiceImpl implements ProjectService {
                 .code(project.getCode())
                 .name(project.getName())
                 .type(project.getType())
-                .domain(project.getDomain())
-                .market(project.getMarket())
-                .packageType(project.getPackageType())
                 .stage(project.getStage())
                 .status(project.getStatus())
                 .progress(project.getStage().getProgress())
+                .budget(project.getBudget())
                 .price(project.getPrice())
                 .paid(project.getPaid())
                 .dueDate(project.getDueDate())
@@ -360,13 +454,26 @@ public class ProjectServiceImpl implements ProjectService {
                 .leadName(project.getLead() != null ? project.getLead().getFullName() : null)
                 .customerName(project.getCustomer().getFullName())
                 .description(project.getDescription())
-                .targetLaunch(project.getTargetLaunch())
-                .audience(project.getAudience())
                 .features(project.getFeatures())
-                .targetCountries(project.getTargetCountries())
-                .inspirationUrl(project.getInspirationUrl())
                 .currentWebsiteUrl(project.getCurrentWebsiteUrl())
-                .complexity(project.getComplexity())
+                .entityType(project.getEntityType())
+                .entityName(project.getEntityName())
+                .entityPhone(project.getEntityPhone())
+                .entityEmail(project.getEntityEmail())
+                .entityAddress(project.getEntityAddress())
+                .entityTaxId(project.getEntityTaxId())
+                .entityTimezone(project.getEntityTimezone())
+                .timeline(project.getTimeline())
+                .budgetCurrency(project.getBudgetCurrency())
+                .styleDescription(project.getStyleDescription())
+                .styleReferenceUrl(project.getStyleReferenceUrl())
+                .expectedUsers(project.getExpectedUsers())
+                .contractType(project.getContractType())
+                .nda(project.getNda())
+                .designLink(project.getDesignLink())
+                .documentsLink(project.getDocumentsLink())
+                .repoLink(project.getRepoLink())
+                .meetingLink(project.getMeetingLink())
                 .references(references)
                 .recentActivity(activities)
                 .build();

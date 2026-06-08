@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="015-add-budget-to-projects" author="Claude Code">
+        <addColumn tableName="projects">
+            <column name="budget" type="DECIMAL(12, 2)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="015-drop-package-type-from-projects" author="Claude Code">
+        <dropColumn tableName="projects" columnName="package_type"/>
+    </changeSet>
+
+</databaseChangeLog>

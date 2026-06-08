@@ -32,6 +32,7 @@ import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
@@ -106,12 +107,18 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
         String name = oAuth2User.getAttribute("name");
 
         User user = userRepository.findByEmail(email).orElseGet(() -> {
+            if (!request.isPrivacyPolicyAccepted()) {
+                throw new AppException(ErrorCode.PRIVACY_POLICY_NOT_ACCEPTED);
+            }
+            LocalDateTime now = LocalDateTime.now();
             User newUser = User.builder()
                     .email(email)
                     .fullName(name != null ? name : email)
                     .password(passwordEncoder.encode(UUID.randomUUID().toString()))
                     .role(Role.CUSTOMER)
                     .status(UserStatus.ACTIVE)
+                    .privacyPolicyAccepted(true)
+                    .privacyPolicyAcceptedAt(now)
                     .build();
             User saved = userRepository.save(newUser);
             notificationPreferenceRepository.save(NotificationPreference.builder().user(saved).build());

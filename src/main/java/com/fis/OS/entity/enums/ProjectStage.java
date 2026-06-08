@@ -9,10 +9,9 @@ package com.fis.OS.entity.enums;
 public enum ProjectStage {
 
     REQUIREMENTS(0),
-    DESIGN(1),
-    SIGN_OFF(2),
-    BUILD(3),
-    HANDOVER(4);
+    SIGN_OFF(1),
+    BUILD(2),
+    HANDOVER(3);
 
     private final int order;
 
@@ -32,14 +31,13 @@ public enum ProjectStage {
     /**
      * Returns the percentage of overall project progress represented by this stage.
      *
-     * @return progress percentage (8, 28, 52, 68, or 100)
+     * @return progress percentage (10, 30, 75, or 100)
      */
     public int getProgress() {
         return switch (this) {
-            case REQUIREMENTS -> 8;
-            case DESIGN -> 28;
-            case SIGN_OFF -> 52;
-            case BUILD -> 68;
+            case REQUIREMENTS -> 10;
+            case SIGN_OFF -> 30;
+            case BUILD -> 75;
             case HANDOVER -> 100;
         };
     }

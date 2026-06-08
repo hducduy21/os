@@ -1,9 +1,9 @@
 package com.fis.OS.controller;
 
 import com.fis.OS.dto.request.CreateProjectRequest;
+import com.fis.OS.dto.request.UpdateProjectLinksRequest;
 import com.fis.OS.dto.response.*;
 import com.fis.OS.repository.ProjectActivityRepository;
-import com.fis.OS.repository.ProjectReferenceRepository;
 import com.fis.OS.repository.ProjectRepository;
 import com.fis.OS.repository.UserRepository;
 import com.fis.OS.entity.Project;
@@ -35,7 +35,6 @@ public class ProjectController {
 
     private final ProjectService projectService;
     private final ProjectRepository projectRepository;
-    private final ProjectReferenceRepository projectReferenceRepository;
     private final ProjectActivityRepository projectActivityRepository;
     private final UserRepository userRepository;
 
@@ -98,7 +97,14 @@ public class ProjectController {
         log.info("getProjectActivity - start");
         Project project = projectRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.PROJECT_NOT_FOUND));
-        checkProjectAccess(project);
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+        boolean isAdmin = user.getRole() == com.fis.OS.entity.enums.Role.ADMIN;
+        boolean isCustomer = project.getCustomer().getId().equals(user.getId());
+        if (!isAdmin && !isCustomer) {
+            throw new AppException(ErrorCode.FORBIDDEN_ACCESS);
+        }
         List<ProjectActivityResponse> activities = projectActivityRepository
                 .findByProjectOrderByCreatedAtDesc(project)
                 .stream()
@@ -114,7 +120,25 @@ public class ProjectController {
     }
 
     /**
-     * Returns all reference attachments for a specific project.
+     * Updates the design and/or documentation links for a project.
+     * Accessible by the project's customer and any admin.
+     *
+     * @param id      the project ID
+     * @param request the new link values
+     * @return updated project detail wrapped in ApiResponse
+     */
+    @PatchMapping("/{id}/links")
+    public ResponseEntity<ApiResponse<ProjectDetailResponse>> updateProjectLinks(
+            @PathVariable Long id,
+            @RequestBody UpdateProjectLinksRequest request) {
+        log.info("updateProjectLinks - start");
+        ProjectDetailResponse project = projectService.updateProjectLinks(id, request);
+        log.info("updateProjectLinks - end");
+        return ResponseEntity.ok(ApiResponse.success(project, "Project links updated successfully"));
+    }
+
+    /**
+     * Returns all reference attachments for a specific project, with presigned download URLs.
      *
      * @param id the project ID
      * @return list of reference responses wrapped in ApiResponse
@@ -123,32 +147,25 @@ public class ProjectController {
     public ResponseEntity<ApiResponse<List<ProjectReferenceResponse>>> getProjectReferences(
             @PathVariable Long id) {
         log.info("getProjectReferences - start");
-        Project project = projectRepository.findById(id)
-                .orElseThrow(() -> new AppException(ErrorCode.PROJECT_NOT_FOUND));
-        checkProjectAccess(project);
-        List<ProjectReferenceResponse> references = projectReferenceRepository
-                .findByProject(project)
-                .stream()
-                .map(r -> ProjectReferenceResponse.builder()
-                        .id(r.getId())
-                        .name(r.getName())
-                        .kind(r.getKind())
-                        .fileSize(r.getFileSize())
-                        .url(r.getUrl())
-                        .build())
-                .toList();
+        List<ProjectReferenceResponse> references = projectService.getProjectReferences(id);
         log.info("getProjectReferences - end");
         return ResponseEntity.ok(ApiResponse.success(references, "References retrieved successfully"));
     }
 
-    private void checkProjectAccess(Project project) {
-        String email = SecurityContextHolder.getContext().getAuthentication().getName();
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
-        boolean isAdmin = user.getRole() == com.fis.OS.entity.enums.Role.ADMIN;
-        boolean isCustomer = project.getCustomer().getId().equals(user.getId());
-        if (!isAdmin && !isCustomer) {
-            throw new AppException(ErrorCode.FORBIDDEN_ACCESS);
-        }
+    /**
+     * Returns a single reference attachment for a project, with a presigned download URL.
+     *
+     * @param id          the project ID
+     * @param referenceId the reference ID
+     * @return the reference response wrapped in ApiResponse
+     */
+    @GetMapping("/{id}/references/{referenceId}")
+    public ResponseEntity<ApiResponse<ProjectReferenceResponse>> getProjectReference(
+            @PathVariable Long id,
+            @PathVariable Long referenceId) {
+        log.info("getProjectReference - start");
+        ProjectReferenceResponse reference = projectService.getProjectReference(id, referenceId);
+        log.info("getProjectReference - end");
+        return ResponseEntity.ok(ApiResponse.success(reference, "Reference retrieved successfully"));
     }
 }

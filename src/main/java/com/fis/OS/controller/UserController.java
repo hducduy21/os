@@ -1,6 +1,7 @@
 package com.fis.OS.controller;
 
 import com.fis.OS.dto.request.NotificationPreferenceRequest;
+import com.fis.OS.dto.request.PrivacyPolicyConsentRequest;
 import com.fis.OS.dto.request.UpdateProfileRequest;
 import com.fis.OS.dto.response.ApiResponse;
 import com.fis.OS.dto.response.NotificationPreferenceResponse;
@@ -78,5 +79,21 @@ public class UserController {
         NotificationPreferenceResponse prefs = userService.updateNotificationPreferences(request);
         log.info("updateNotificationPreferences - end");
         return ResponseEntity.ok(ApiResponse.success(prefs, "Preferences updated successfully"));
+    }
+
+    /**
+     * Accepts or withdraws the currently authenticated user's consent to the Personal Data
+     * Processing Policy (Nghị định 13/2023/NĐ-CP).
+     *
+     * @param request {@code {"accepted": true}} to consent, {@code {"accepted": false}} to withdraw
+     * @return updated user profile reflecting the new consent state
+     */
+    @PatchMapping("/me/privacy-policy-consent")
+    public ResponseEntity<ApiResponse<UserProfileResponse>> updatePrivacyPolicyConsent(
+            @RequestBody PrivacyPolicyConsentRequest request) {
+        log.info("updatePrivacyPolicyConsent - start");
+        UserProfileResponse profile = userService.updatePrivacyPolicyConsent(request);
+        log.info("updatePrivacyPolicyConsent - end");
+        return ResponseEntity.ok(ApiResponse.success(profile, "Privacy policy consent updated successfully"));
     }
 }

@@ -2,6 +2,7 @@ package com.fis.OS.service;
 
 import com.fis.OS.dto.request.AssignLeadRequest;
 import com.fis.OS.dto.request.CreateProjectRequest;
+import com.fis.OS.dto.request.SetPriceRequest;
 import com.fis.OS.dto.response.ProjectDetailResponse;
 import com.fis.OS.dto.response.ProjectSummaryResponse;
 import com.fis.OS.entity.*;
@@ -21,7 +22,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
@@ -106,7 +106,7 @@ class ProjectServiceImplTest {
 
     @Test
     void getProjectById_customerOwnsProject_returnsDetail() {
-        Project project = buildProject(1L, ProjectStage.DESIGN);
+        Project project = buildProject(1L, ProjectStage.SIGN_OFF);
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
         when(projectRepository.findById(1L)).thenReturn(Optional.of(project));
         when(projectReferenceRepository.findByProject(project)).thenReturn(Collections.emptyList());
@@ -116,7 +116,7 @@ class ProjectServiceImplTest {
         ProjectDetailResponse result = projectService.getProjectById(1L);
 
         assertThat(result.getId()).isEqualTo(1L);
-        assertThat(result.getStage()).isEqualTo(ProjectStage.DESIGN);
+        assertThat(result.getStage()).isEqualTo(ProjectStage.SIGN_OFF);
     }
 
     @Test
@@ -172,103 +172,59 @@ class ProjectServiceImplTest {
     // -------------------------------------------------------------------------
 
     @Test
-    void createProject_starter_createsWithPrice990() {
-        CreateProjectRequest req = buildCreateRequest(PackageType.STARTER);
+    void createProject_storesBudget() {
+        CreateProjectRequest req = buildCreateRequest();
+        req.setBudget(new BigDecimal("2000"));
         Project saved = buildProject(1L, ProjectStage.REQUIREMENTS);
-        saved.setPrice(new BigDecimal("990"));
+        saved.setBudget(new BigDecimal("2000"));
 
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
         when(projectRepository.save(any(Project.class))).thenReturn(saved);
-        when(invoiceRepository.count()).thenReturn(0L);
-        when(invoiceRepository.save(any(Invoice.class))).thenReturn(new Invoice());
         when(projectActivityRepository.save(any(ProjectActivity.class))).thenReturn(new ProjectActivity());
 
-        ProjectSummaryResponse result = projectService.createProject(req);
+        ProjectSummaryResponse result = projectService.createProject(req, null);
 
-        assertThat(result.getPrice()).isEqualByComparingTo("990");
-    }
-
-    @Test
-    void createProject_standard_createsWithPrice1490() {
-        CreateProjectRequest req = buildCreateRequest(PackageType.STANDARD);
-        Project saved = buildProject(1L, ProjectStage.REQUIREMENTS);
-        saved.setPrice(new BigDecimal("1490"));
-
-        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
-        when(projectRepository.save(any(Project.class))).thenReturn(saved);
-        when(invoiceRepository.count()).thenReturn(0L);
-        when(invoiceRepository.save(any(Invoice.class))).thenReturn(new Invoice());
-        when(projectActivityRepository.save(any(ProjectActivity.class))).thenReturn(new ProjectActivity());
-
-        ProjectSummaryResponse result = projectService.createProject(req);
-
-        assertThat(result.getPrice()).isEqualByComparingTo("1490");
-    }
-
-    @Test
-    void createProject_premium_createsWithPrice4900() {
-        CreateProjectRequest req = buildCreateRequest(PackageType.PREMIUM);
-        Project saved = buildProject(1L, ProjectStage.REQUIREMENTS);
-        saved.setPrice(new BigDecimal("4900"));
-
-        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
-        when(projectRepository.save(any(Project.class))).thenReturn(saved);
-        when(invoiceRepository.count()).thenReturn(0L);
-        when(invoiceRepository.save(any(Invoice.class))).thenReturn(new Invoice());
-        when(projectActivityRepository.save(any(ProjectActivity.class))).thenReturn(new ProjectActivity());
-
-        ProjectSummaryResponse result = projectService.createProject(req);
-
-        assertThat(result.getPrice()).isEqualByComparingTo("4900");
+        assertThat(result.getBudget()).isEqualByComparingTo("2000");
     }
 
     @Test
     void createProject_savesProjectTwice_firstForId_secondForCode() {
-        CreateProjectRequest req = buildCreateRequest(PackageType.STARTER);
+        CreateProjectRequest req = buildCreateRequest();
         Project saved = buildProject(5L, ProjectStage.REQUIREMENTS);
-        saved.setPrice(new BigDecimal("990"));
 
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
         when(projectRepository.save(any(Project.class))).thenReturn(saved);
-        when(invoiceRepository.count()).thenReturn(0L);
-        when(invoiceRepository.save(any(Invoice.class))).thenReturn(new Invoice());
         when(projectActivityRepository.save(any(ProjectActivity.class))).thenReturn(new ProjectActivity());
 
-        projectService.createProject(req);
+        projectService.createProject(req, null);
 
         verify(projectRepository, times(2)).save(any(Project.class));
     }
 
     @Test
-    void createProject_savesDepositInvoice() {
-        CreateProjectRequest req = buildCreateRequest(PackageType.STANDARD);
+    void createProject_doesNotCreateInvoice() {
+        CreateProjectRequest req = buildCreateRequest();
         Project saved = buildProject(1L, ProjectStage.REQUIREMENTS);
-        saved.setPrice(new BigDecimal("1490"));
 
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
         when(projectRepository.save(any(Project.class))).thenReturn(saved);
-        when(invoiceRepository.count()).thenReturn(0L);
-        when(invoiceRepository.save(any(Invoice.class))).thenReturn(new Invoice());
         when(projectActivityRepository.save(any(ProjectActivity.class))).thenReturn(new ProjectActivity());
 
-        projectService.createProject(req);
+        projectService.createProject(req, null);
 
-        verify(invoiceRepository).save(argThat(inv -> inv.getKind() == InvoiceKind.DEPOSIT));
+        verify(invoiceRepository, never()).save(any(Invoice.class));
     }
 
     @Test
     void createProject_logsInitialActivity() {
-        CreateProjectRequest req = buildCreateRequest(PackageType.STARTER);
+        CreateProjectRequest req = buildCreateRequest();
         Project saved = buildProject(1L, ProjectStage.REQUIREMENTS);
-        saved.setPrice(new BigDecimal("990"));
 
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
         when(projectRepository.save(any(Project.class))).thenReturn(saved);
-        when(invoiceRepository.count()).thenReturn(0L);
-        when(invoiceRepository.save(any(Invoice.class))).thenReturn(new Invoice());
         when(projectActivityRepository.save(any(ProjectActivity.class))).thenReturn(new ProjectActivity());
 
-        projectService.createProject(req);
+        projectService.createProject(req, null);
 
         verify(projectActivityRepository).save(argThat(a -> "Project created".equals(a.getAction())));
     }
@@ -278,7 +234,7 @@ class ProjectServiceImplTest {
     // -------------------------------------------------------------------------
 
     @Test
-    void advanceStage_fromRequirements_advancesToDesign() {
+    void advanceStage_fromRequirements_advancesToSignOff() {
         Project project = buildProject(1L, ProjectStage.REQUIREMENTS);
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
         when(projectRepository.findById(1L)).thenReturn(Optional.of(project));
@@ -287,12 +243,12 @@ class ProjectServiceImplTest {
 
         ProjectSummaryResponse result = projectService.advanceStage(1L);
 
-        assertThat(result.getStage()).isEqualTo(ProjectStage.DESIGN);
+        assertThat(result.getStage()).isEqualTo(ProjectStage.SIGN_OFF);
     }
 
     @Test
-    void advanceStage_fromDesign_advancesToSignOff() {
-        Project project = buildProject(1L, ProjectStage.DESIGN);
+    void advanceStage_fromSignOff_advancesToBuild() {
+        Project project = buildProject(1L, ProjectStage.SIGN_OFF);
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
         when(projectRepository.findById(1L)).thenReturn(Optional.of(project));
         when(projectRepository.save(project)).thenReturn(project);
@@ -300,7 +256,7 @@ class ProjectServiceImplTest {
 
         ProjectSummaryResponse result = projectService.advanceStage(1L);
 
-        assertThat(result.getStage()).isEqualTo(ProjectStage.SIGN_OFF);
+        assertThat(result.getStage()).isEqualTo(ProjectStage.BUILD);
     }
 
     @Test
@@ -469,34 +425,92 @@ class ProjectServiceImplTest {
                 .id(id)
                 .code("FIS-2025-0001")
                 .name("Test Project")
-                .type(ProjectType.SAAS)
-                .domain(ProjectDomain.TECHNOLOGY)
-                .market(ProjectMarket.B2B)
-                .packageType(PackageType.STANDARD)
+                .type(ProjectType.WEBSITE)
+                .entityType(EntityType.small)
+                .entityName("Test Company")
+                .entityPhone("+84901234567")
+                .timeline(ProjectTimeline.FLEX)
+                .contractType(ProjectContractType.FIXED_PRICE)
                 .stage(stage)
                 .status(ProjectStatus.ACTIVE)
-                .price(new BigDecimal("1490"))
+                .budget(new BigDecimal("2000"))
+                .budgetCurrency(BudgetCurrency.VND)
+                .nda(false)
                 .paid(BigDecimal.ZERO)
                 .customer(customer)
                 .features(Set.of())
-                .targetCountries(Set.of("VN", "US"))
-                .inspirationUrl("https://example.com")
                 .build();
     }
 
-    private CreateProjectRequest buildCreateRequest(PackageType packageType) {
+    private CreateProjectRequest buildCreateRequest() {
         CreateProjectRequest req = new CreateProjectRequest();
         req.setName("New Project");
-        req.setType(ProjectType.SAAS);
-        req.setDomain(ProjectDomain.TECHNOLOGY);
-        req.setMarket(ProjectMarket.B2B);
-        req.setPackageType(packageType);
+        req.setType(ProjectType.WEBSITE);
         req.setDescription("A test project");
-        req.setTargetLaunch(LocalDate.now().plusMonths(3));
-        req.setAudience("SMEs");
+        req.setEntityType(EntityType.small);
+        req.setEntityName("Test Company");
+        req.setEntityPhone("+84901234567");
+        req.setTimeline(ProjectTimeline.FLEX);
         req.setFeatures(Set.of(ProjectFeature.CONTACT));
-        req.setTargetCountries(Set.of("VN", "US"));
-        req.setInspirationUrl("https://example.com");
+        req.setBudget(new BigDecimal("2000"));
+        req.setContractType(ProjectContractType.FIXED_PRICE);
         return req;
+    }
+
+    // -------------------------------------------------------------------------
+    // setPrice
+    // -------------------------------------------------------------------------
+
+    @Test
+    void setPrice_setsProjectPriceAndCreatesDepositInvoice() {
+        Project project = buildProject(1L, ProjectStage.REQUIREMENTS);
+        SetPriceRequest req = new SetPriceRequest();
+        req.setPrice(new BigDecimal("3000"));
+
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findById(1L)).thenReturn(Optional.of(project));
+        when(projectRepository.save(project)).thenReturn(project);
+        when(invoiceRepository.count()).thenReturn(0L);
+        when(invoiceRepository.save(any(Invoice.class))).thenReturn(new Invoice());
+        when(projectActivityRepository.save(any(ProjectActivity.class))).thenReturn(new ProjectActivity());
+
+        ProjectSummaryResponse result = projectService.setPrice(1L, req);
+
+        verify(invoiceRepository).save(argThat(inv ->
+                inv.getKind() == InvoiceKind.DEPOSIT
+                && inv.getAmount().compareTo(new BigDecimal("1500")) == 0));
+    }
+
+    @Test
+    void setPrice_projectNotFound_throwsProjectNotFound() {
+        SetPriceRequest req = new SetPriceRequest();
+        req.setPrice(new BigDecimal("1000"));
+
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> projectService.setPrice(99L, req))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.PROJECT_NOT_FOUND);
+    }
+
+    @Test
+    void setPrice_logsActivity() {
+        Project project = buildProject(1L, ProjectStage.REQUIREMENTS);
+        SetPriceRequest req = new SetPriceRequest();
+        req.setPrice(new BigDecimal("1500"));
+
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findById(1L)).thenReturn(Optional.of(project));
+        when(projectRepository.save(project)).thenReturn(project);
+        when(invoiceRepository.count()).thenReturn(0L);
+        when(invoiceRepository.save(any(Invoice.class))).thenReturn(new Invoice());
+        when(projectActivityRepository.save(any(ProjectActivity.class))).thenReturn(new ProjectActivity());
+
+        projectService.setPrice(1L, req);
+
+        verify(projectActivityRepository).save(argThat(a ->
+                a.getAction().contains("Price set to")));
     }
 }
