@@ -5,6 +5,7 @@ import com.fis.OS.dto.response.InvoiceResponse;
 import com.fis.OS.dto.response.InvoiceStatsResponse;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Service interface for invoice management and payment processing.
@@ -34,7 +35,7 @@ public interface InvoiceService {
      * @param request   payment details including the payment method
      * @return the updated invoice response
      */
-    InvoiceResponse payInvoice(Long invoiceId, PayInvoiceRequest request);
+    InvoiceResponse payInvoice(UUID invoiceId, PayInvoiceRequest request);
 
     /**
      * Returns all invoices across all customers (admin only).
@@ -49,5 +50,5 @@ public interface InvoiceService {
      * @param invoiceId the invoice ID
      * @return the updated invoice response
      */
-    InvoiceResponse confirmPayment(Long invoiceId);
+    InvoiceResponse confirmPayment(UUID invoiceId);
 }

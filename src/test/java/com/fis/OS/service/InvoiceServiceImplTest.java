@@ -23,6 +23,7 @@ import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -52,12 +53,16 @@ class InvoiceServiceImplTest {
     private InvoiceServiceImpl invoiceService;
 
     private static final String EMAIL = "customer@example.com";
+    private static final UUID INVOICE_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    private static final UUID INVOICE_ID_2 = UUID.fromString("22222222-2222-2222-2222-222222222222");
+    private static final UUID INVOICE_ID_NOT_FOUND = UUID.fromString("99999999-9999-9999-9999-999999999999");
+
     private User customer;
     private Project project;
 
     @BeforeEach
     void setUp() {
-        customer = buildUser(1L, EMAIL, Role.CUSTOMER);
+        customer = buildUser(EMAIL, Role.CUSTOMER);
         project = buildProject();
         var auth = new UsernamePasswordAuthenticationToken(EMAIL, null, Collections.emptyList());
         var ctx = SecurityContextHolder.createEmptyContext();
@@ -76,7 +81,7 @@ class InvoiceServiceImplTest {
 
     @Test
     void getMyInvoices_returnsMappedInvoices() {
-        Invoice inv = buildInvoice(1L, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
+        Invoice inv = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
         when(invoiceRepository.findByProjectCustomerOrderByCreatedAtDesc(customer))
                 .thenReturn(List.of(inv));
@@ -104,8 +109,8 @@ class InvoiceServiceImplTest {
 
     @Test
     void getMyInvoiceStats_allPaid_correctTotalPaid() {
-        Invoice i1 = buildInvoice(1L, InvoiceKind.DEPOSIT, InvoiceStatus.PAID, new BigDecimal("495"));
-        Invoice i2 = buildInvoice(2L, InvoiceKind.FINAL_BALANCE, InvoiceStatus.PAID, new BigDecimal("995"));
+        Invoice i1 = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PAID, new BigDecimal("495"));
+        Invoice i2 = buildInvoice(INVOICE_ID_2, InvoiceKind.FINAL_BALANCE, InvoiceStatus.PAID, new BigDecimal("995"));
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
         when(invoiceRepository.findByProjectCustomer(customer)).thenReturn(List.of(i1, i2));
 
@@ -119,8 +124,8 @@ class InvoiceServiceImplTest {
 
     @Test
     void getMyInvoiceStats_mixedStatus_correctCalculation() {
-        Invoice paid = buildInvoice(1L, InvoiceKind.DEPOSIT, InvoiceStatus.PAID, new BigDecimal("495"));
-        Invoice pending = buildInvoice(2L, InvoiceKind.FINAL_BALANCE, InvoiceStatus.PENDING, new BigDecimal("995"));
+        Invoice paid = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PAID, new BigDecimal("495"));
+        Invoice pending = buildInvoice(INVOICE_ID_2, InvoiceKind.FINAL_BALANCE, InvoiceStatus.PENDING, new BigDecimal("995"));
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
         when(invoiceRepository.findByProjectCustomer(customer)).thenReturn(List.of(paid, pending));
 
@@ -149,17 +154,17 @@ class InvoiceServiceImplTest {
 
     @Test
     void payInvoice_pendingInvoice_marksAsPaid() {
-        Invoice invoice = buildInvoice(1L, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
         PayInvoiceRequest req = new PayInvoiceRequest();
         req.setPaymentMethod("bank_transfer");
 
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
-        when(invoiceRepository.findById(1L)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
         when(invoiceRepository.save(invoice)).thenReturn(invoice);
         when(projectRepository.save(project)).thenReturn(project);
         when(projectActivityRepository.save(any())).thenReturn(new ProjectActivity());
 
-        InvoiceResponse result = invoiceService.payInvoice(1L, req);
+        invoiceService.payInvoice(INVOICE_ID, req);
 
         assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.PAID);
         assertThat(invoice.getPaymentMethod()).isEqualTo("bank_transfer");
@@ -168,48 +173,48 @@ class InvoiceServiceImplTest {
 
     @Test
     void payInvoice_depositInvoice_updatesProjectPaid() {
-        Invoice invoice = buildInvoice(1L, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
         project.setPaid(BigDecimal.ZERO);
         PayInvoiceRequest req = new PayInvoiceRequest();
         req.setPaymentMethod("credit_card");
 
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
-        when(invoiceRepository.findById(1L)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
         when(invoiceRepository.save(invoice)).thenReturn(invoice);
         when(projectRepository.save(project)).thenReturn(project);
         when(projectActivityRepository.save(any())).thenReturn(new ProjectActivity());
 
-        invoiceService.payInvoice(1L, req);
+        invoiceService.payInvoice(INVOICE_ID, req);
 
         assertThat(project.getPaid()).isEqualByComparingTo("495");
     }
 
     @Test
     void payInvoice_finalBalanceInvoice_marksProjectCompleted() {
-        Invoice invoice = buildInvoice(1L, InvoiceKind.FINAL_BALANCE, InvoiceStatus.PENDING, new BigDecimal("995"));
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.FINAL_BALANCE, InvoiceStatus.PENDING, new BigDecimal("995"));
         project.setPaid(new BigDecimal("495"));
         PayInvoiceRequest req = new PayInvoiceRequest();
         req.setPaymentMethod("bank_transfer");
 
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
-        when(invoiceRepository.findById(1L)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
         when(invoiceRepository.save(invoice)).thenReturn(invoice);
         when(projectRepository.save(project)).thenReturn(project);
         when(projectActivityRepository.save(any())).thenReturn(new ProjectActivity());
 
-        invoiceService.payInvoice(1L, req);
+        invoiceService.payInvoice(INVOICE_ID, req);
 
         assertThat(project.getStatus()).isEqualTo(ProjectStatus.COMPLETED);
     }
 
     @Test
     void payInvoice_alreadyPaid_throwsPaymentAlreadyProcessed() {
-        Invoice invoice = buildInvoice(1L, InvoiceKind.DEPOSIT, InvoiceStatus.PAID, new BigDecimal("495"));
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PAID, new BigDecimal("495"));
 
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
-        when(invoiceRepository.findById(1L)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
 
-        assertThatThrownBy(() -> invoiceService.payInvoice(1L, new PayInvoiceRequest()))
+        assertThatThrownBy(() -> invoiceService.payInvoice(INVOICE_ID, new PayInvoiceRequest()))
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode())
                 .isEqualTo(ErrorCode.PAYMENT_ALREADY_PROCESSED);
@@ -218,9 +223,9 @@ class InvoiceServiceImplTest {
     @Test
     void payInvoice_notFound_throwsInvoiceNotFound() {
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
-        when(invoiceRepository.findById(999L)).thenReturn(Optional.empty());
+        when(invoiceRepository.findById(INVOICE_ID_NOT_FOUND)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> invoiceService.payInvoice(999L, new PayInvoiceRequest()))
+        assertThatThrownBy(() -> invoiceService.payInvoice(INVOICE_ID_NOT_FOUND, new PayInvoiceRequest()))
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode())
                 .isEqualTo(ErrorCode.INVOICE_NOT_FOUND);
@@ -228,17 +233,17 @@ class InvoiceServiceImplTest {
 
     @Test
     void payInvoice_sendsNotificationToUser() {
-        Invoice invoice = buildInvoice(1L, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
         PayInvoiceRequest req = new PayInvoiceRequest();
         req.setPaymentMethod("bank_transfer");
 
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
-        when(invoiceRepository.findById(1L)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
         when(invoiceRepository.save(invoice)).thenReturn(invoice);
         when(projectRepository.save(project)).thenReturn(project);
         when(projectActivityRepository.save(any())).thenReturn(new ProjectActivity());
 
-        invoiceService.payInvoice(1L, req);
+        invoiceService.payInvoice(INVOICE_ID, req);
 
         verify(notificationService).createNotification(
                 eq(customer), any(), any(), eq(NotificationKind.PAYMENT), any());
@@ -250,8 +255,8 @@ class InvoiceServiceImplTest {
 
     @Test
     void getAllInvoices_returnsAllInvoices() {
-        Invoice i1 = buildInvoice(1L, InvoiceKind.DEPOSIT, InvoiceStatus.PAID, new BigDecimal("495"));
-        Invoice i2 = buildInvoice(2L, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("745"));
+        Invoice i1 = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PAID, new BigDecimal("495"));
+        Invoice i2 = buildInvoice(INVOICE_ID_2, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("745"));
         when(invoiceRepository.findAll()).thenReturn(List.of(i1, i2));
 
         List<InvoiceResponse> result = invoiceService.getAllInvoices();
@@ -265,20 +270,20 @@ class InvoiceServiceImplTest {
 
     @Test
     void confirmPayment_pendingInvoice_marksAsPaid() {
-        Invoice invoice = buildInvoice(1L, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
-        User admin = buildUser(2L, "admin@example.com", Role.ADMIN);
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
+        User admin = buildUser("admin@example.com", Role.ADMIN);
         var auth = new UsernamePasswordAuthenticationToken("admin@example.com", null, Collections.emptyList());
         var ctx = SecurityContextHolder.createEmptyContext();
         ctx.setAuthentication(auth);
         SecurityContextHolder.setContext(ctx);
 
         when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
-        when(invoiceRepository.findById(1L)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
         when(invoiceRepository.save(invoice)).thenReturn(invoice);
         when(projectRepository.save(project)).thenReturn(project);
         when(projectActivityRepository.save(any())).thenReturn(new ProjectActivity());
 
-        InvoiceResponse result = invoiceService.confirmPayment(1L);
+        invoiceService.confirmPayment(INVOICE_ID);
 
         assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.PAID);
         assertThat(invoice.getPaidAt()).isNotNull();
@@ -286,17 +291,17 @@ class InvoiceServiceImplTest {
 
     @Test
     void confirmPayment_alreadyPaid_throwsPaymentAlreadyProcessed() {
-        Invoice invoice = buildInvoice(1L, InvoiceKind.DEPOSIT, InvoiceStatus.PAID, new BigDecimal("495"));
-        User admin = buildUser(2L, "admin@example.com", Role.ADMIN);
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PAID, new BigDecimal("495"));
+        User admin = buildUser("admin@example.com", Role.ADMIN);
         var auth = new UsernamePasswordAuthenticationToken("admin@example.com", null, Collections.emptyList());
         var ctx = SecurityContextHolder.createEmptyContext();
         ctx.setAuthentication(auth);
         SecurityContextHolder.setContext(ctx);
 
         when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
-        when(invoiceRepository.findById(1L)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
 
-        assertThatThrownBy(() -> invoiceService.confirmPayment(1L))
+        assertThatThrownBy(() -> invoiceService.confirmPayment(INVOICE_ID))
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode())
                 .isEqualTo(ErrorCode.PAYMENT_ALREADY_PROCESSED);
@@ -304,20 +309,20 @@ class InvoiceServiceImplTest {
 
     @Test
     void confirmPayment_sendsNotificationToCustomer() {
-        Invoice invoice = buildInvoice(1L, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
-        User admin = buildUser(2L, "admin@example.com", Role.ADMIN);
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
+        User admin = buildUser("admin@example.com", Role.ADMIN);
         var auth = new UsernamePasswordAuthenticationToken("admin@example.com", null, Collections.emptyList());
         var ctx = SecurityContextHolder.createEmptyContext();
         ctx.setAuthentication(auth);
         SecurityContextHolder.setContext(ctx);
 
         when(userRepository.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
-        when(invoiceRepository.findById(1L)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
         when(invoiceRepository.save(invoice)).thenReturn(invoice);
         when(projectRepository.save(project)).thenReturn(project);
         when(projectActivityRepository.save(any())).thenReturn(new ProjectActivity());
 
-        invoiceService.confirmPayment(1L);
+        invoiceService.confirmPayment(INVOICE_ID);
 
         verify(notificationService).createNotification(
                 eq(customer), any(), any(), eq(NotificationKind.PAYMENT), any());
@@ -327,11 +332,11 @@ class InvoiceServiceImplTest {
     // Helpers
     // -------------------------------------------------------------------------
 
-    private User buildUser(Long id, String email, Role role) {
+    private User buildUser(String email, Role role) {
         return User.builder()
-                .id(id)
+                .id(UUID.randomUUID())
                 .email(email)
-                .fullName("User " + id)
+                .fullName("User Name")
                 .role(role)
                 .status(UserStatus.ACTIVE)
                 .build();
@@ -339,7 +344,7 @@ class InvoiceServiceImplTest {
 
     private Project buildProject() {
         return Project.builder()
-                .id(1L)
+                .id(UUID.randomUUID())
                 .code("FIS-2025-0001")
                 .name("Test Project")
                 .type(ProjectType.WEBSITE)
@@ -351,10 +356,10 @@ class InvoiceServiceImplTest {
                 .build();
     }
 
-    private Invoice buildInvoice(Long id, InvoiceKind kind, InvoiceStatus status, BigDecimal amount) {
+    private Invoice buildInvoice(UUID id, InvoiceKind kind, InvoiceStatus status, BigDecimal amount) {
         return Invoice.builder()
                 .id(id)
-                .invoiceNumber("INV-2025-" + String.format("%04d", id))
+                .invoiceNumber("INV-2025-0001")
                 .project(project)
                 .kind(kind)
                 .amount(amount)

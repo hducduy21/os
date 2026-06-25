@@ -5,13 +5,14 @@ import com.fis.OS.entity.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Repository for {@link Notification} persistence operations.
  *
  * @author Claude Code
  */
-public interface NotificationRepository extends JpaRepository<Notification, Long> {
+public interface NotificationRepository extends JpaRepository<Notification, UUID> {
 
     /**
      * Finds all notifications for a user ordered by creation time descending.

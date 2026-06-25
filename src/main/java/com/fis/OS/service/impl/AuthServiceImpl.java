@@ -14,6 +14,7 @@ import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.NotificationPreferenceRepository;
 import com.fis.OS.repository.UserRepository;
 import com.fis.OS.service.AuthService;
+import com.fis.OS.service.ChatService;
 import com.fis.OS.service.RefreshTokenService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -40,6 +41,7 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
     private final NotificationPreferenceRepository notificationPreferenceRepository;
+    private final ChatService chatService;
 
     /**
      * Loads a user by email for Spring Security authentication.
@@ -96,10 +98,6 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
     @Override
     public AuthResponse register(RegisterRequest request) {
         log.info("register - start");
-        if (!request.isPrivacyPolicyAccepted()) {
-            throw new AppException(ErrorCode.PRIVACY_POLICY_NOT_ACCEPTED);
-        }
-
         if (userRepository.existsByEmail(request.getEmail())) {
             throw new AppException(ErrorCode.EMAIL_ALREADY_EXISTS);
         }
@@ -113,17 +111,14 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
                 .companyName(request.getCompanyName())
                 .role(Role.CUSTOMER)
                 .status(UserStatus.ACTIVE)
-                .privacyPolicyAccepted(true)
-                .privacyPolicyAcceptedAt(now)
+                .privacyPolicyAccepted(request.isPrivacyPolicyAccepted())
+                .privacyPolicyAcceptedAt(request.isPrivacyPolicyAccepted() ? now : null)
                 .build();
 
         User savedUser = userRepository.save(user);
 
-        // Auto-create default notification preferences for the new user
-        NotificationPreference preference = NotificationPreference.builder()
-                .user(savedUser)
-                .build();
-        notificationPreferenceRepository.save(preference);
+        notificationPreferenceRepository.save(NotificationPreference.builder().user(savedUser).build());
+        chatService.createSupportChannel(savedUser);
 
         String accessToken = jwtService.generateToken(savedUser);
         String refreshToken = refreshTokenService.createRefreshToken(savedUser);

@@ -11,6 +11,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Represents a registered user — either a team member (ADMIN) or a client business (CUSTOMER).
@@ -27,8 +28,8 @@ import java.util.List;
 public class User implements UserDetails {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
 
     @Column(unique = true, nullable = false)
     private String email;
@@ -55,6 +56,10 @@ public class User implements UserDetails {
      */
     @Column(name = "avatar_hue")
     private Integer avatarHue;
+
+    /** R2 object key of the user's uploaded avatar image, e.g. {@code users/avts/<userId>.png}. */
+    @Column(name = "avatar_key")
+    private String avatarKey;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

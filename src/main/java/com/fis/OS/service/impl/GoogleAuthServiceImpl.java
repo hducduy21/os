@@ -11,6 +11,7 @@ import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.NotificationPreferenceRepository;
 import com.fis.OS.repository.UserRepository;
+import com.fis.OS.service.ChatService;
 import com.fis.OS.service.GoogleAuthService;
 import com.fis.OS.service.RefreshTokenService;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +34,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -52,6 +54,7 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
     private final PasswordEncoder passwordEncoder;
+    private final ChatService chatService;
 
     private final RestClientAuthorizationCodeTokenResponseClient tokenResponseClient =
             new RestClientAuthorizationCodeTokenResponseClient();
@@ -106,10 +109,10 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
         String email = oAuth2User.getAttribute("email");
         String name = oAuth2User.getAttribute("name");
 
-        User user = userRepository.findByEmail(email).orElseGet(() -> {
-            if (!request.isPrivacyPolicyAccepted()) {
-                throw new AppException(ErrorCode.PRIVACY_POLICY_NOT_ACCEPTED);
-            }
+        Optional<User> existingUser = userRepository.findByEmail(email);
+        User user;
+        boolean isNewUser = existingUser.isEmpty();
+        if (isNewUser) {
             LocalDateTime now = LocalDateTime.now();
             User newUser = User.builder()
                     .email(email)
@@ -117,13 +120,15 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
                     .password(passwordEncoder.encode(UUID.randomUUID().toString()))
                     .role(Role.CUSTOMER)
                     .status(UserStatus.ACTIVE)
-                    .privacyPolicyAccepted(true)
-                    .privacyPolicyAcceptedAt(now)
+                    .privacyPolicyAccepted(request.isPrivacyPolicyAccepted())
+                    .privacyPolicyAcceptedAt(request.isPrivacyPolicyAccepted() ? now : null)
                     .build();
-            User saved = userRepository.save(newUser);
-            notificationPreferenceRepository.save(NotificationPreference.builder().user(saved).build());
-            return saved;
-        });
+            user = userRepository.save(newUser);
+            notificationPreferenceRepository.save(NotificationPreference.builder().user(user).build());
+            chatService.createSupportChannel(user);
+        } else {
+            user = existingUser.get();
+        }
 
         if (user.getStatus() == UserStatus.BANNED) {
             throw new AppException(ErrorCode.ACCOUNT_BANNED);

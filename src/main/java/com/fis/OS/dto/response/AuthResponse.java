@@ -19,7 +19,7 @@ public class AuthResponse {
     private String token;
     private String tokenType;
     private String refreshToken;
-    private Long userId;
+    private java.util.UUID userId;
     private String email;
     private String fullName;
     private String role;

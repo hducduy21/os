@@ -2,6 +2,7 @@ package com.fis.OS.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import java.util.UUID;
 
 /**
  * Stores a user's notification channel preferences for different event categories.
@@ -19,8 +20,8 @@ import lombok.*;
 public class NotificationPreference {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
 
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", unique = true, nullable = false)

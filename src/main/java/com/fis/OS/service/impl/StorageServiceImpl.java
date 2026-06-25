@@ -8,15 +8,16 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import software.amazon.awssdk.core.ResponseBytes;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
-import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 
 import java.io.IOException;
-import java.time.Duration;
+import java.util.Base64;
 import java.util.UUID;
 
 /**
@@ -30,7 +31,6 @@ import java.util.UUID;
 public class StorageServiceImpl implements StorageService {
 
     private final S3Client r2Client;
-    private final S3Presigner r2Presigner;
     private final R2Properties r2Properties;
 
     /**
@@ -53,6 +53,27 @@ public class StorageServiceImpl implements StorageService {
         );
 
         log.info("upload - end: key={}", key);
+        return key;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public String uploadWithKey(MultipartFile file, String key) throws IOException {
+        log.info("uploadWithKey - start: key={}, originalFilename={}", key, file.getOriginalFilename());
+
+        r2Client.putObject(
+                PutObjectRequest.builder()
+                        .bucket(r2Properties.getBucket())
+                        .key(key)
+                        .contentType(file.getContentType())
+                        .contentLength(file.getSize())
+                        .build(),
+                RequestBody.fromInputStream(file.getInputStream(), file.getSize())
+        );
+
+        log.info("uploadWithKey - end: key={}", key);
         return key;
     }
 
@@ -89,20 +110,38 @@ public class StorageServiceImpl implements StorageService {
      * {@inheritDoc}
      */
     @Override
-    public String getPresignedUrl(String key, Duration expiry) {
-        log.info("getPresignedUrl - start: key={}, expiry={}", key, expiry);
+    public String getObjectAsBase64(String key) {
+        log.info("getObjectAsBase64 - start: key={}", key);
 
-        String url = r2Presigner.presignGetObject(
-                GetObjectPresignRequest.builder()
-                        .signatureDuration(expiry)
-                        .getObjectRequest(req -> req
-                                .bucket(r2Properties.getBucket())
-                                .key(key))
+        byte[] bytes = r2Client.getObjectAsBytes(
+                GetObjectRequest.builder()
+                        .bucket(r2Properties.getBucket())
+                        .key(key)
                         .build()
-        ).url().toString();
+        ).asByteArray();
+        String content = Base64.getEncoder().encodeToString(bytes);
 
-        log.info("getPresignedUrl - end: key={}", key);
-        return url;
+        log.info("getObjectAsBase64 - end: key={}", key);
+        return content;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public StoredObject getObject(String key) {
+        log.info("getObject - start: key={}", key);
+
+        ResponseBytes<GetObjectResponse> response = r2Client.getObjectAsBytes(
+                GetObjectRequest.builder()
+                        .bucket(r2Properties.getBucket())
+                        .key(key)
+                        .build()
+        );
+        StoredObject result = new StoredObject(response.asByteArray(), response.response().contentType());
+
+        log.info("getObject - end: key={}", key);
+        return result;
     }
 
     private String getExtension(MultipartFile file) {

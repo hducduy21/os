@@ -68,6 +68,7 @@ public class SecurityConfig {
                         }))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
+                        .requestMatchers("/ws/**").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().authenticated()
@@ -105,7 +106,9 @@ public class SecurityConfig {
         config.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/**", config);
+        // Only apply to API paths — WebSocket/SockJS paths handle their own CORS via
+        // WebSocketConfig.setAllowedOriginPatterns to avoid duplicate response headers.
+        source.registerCorsConfiguration("/api/**", config);
         return source;
     }
 

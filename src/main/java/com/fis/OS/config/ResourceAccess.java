@@ -1,0 +1,114 @@
+package com.fis.OS.config;
+
+import com.fis.OS.entity.User;
+import com.fis.OS.entity.enums.Role;
+import com.fis.OS.repository.ChatChannelMemberRepository;
+import com.fis.OS.repository.InvoiceRepository;
+import com.fis.OS.repository.NotificationRepository;
+import com.fis.OS.repository.ProjectRepository;
+import com.fis.OS.repository.ProposalRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Component;
+
+import java.util.UUID;
+
+/**
+ * SpEL helper exposing per-resource ownership checks for {@code @PreAuthorize} expressions.
+ * Path-based rules in {@link SecurityConfig} and {@code hasRole(...)} can only express
+ * coarse-grained access; this bean answers the finer-grained "does this resource belong
+ * to the caller" question that drives functional (method-level) authorization.
+ *
+ * @author Claude Code
+ */
+@Component("resourceAccess")
+@RequiredArgsConstructor
+public class ResourceAccess {
+
+    private final ProjectRepository projectRepository;
+    private final ProposalRepository proposalRepository;
+    private final InvoiceRepository invoiceRepository;
+    private final ChatChannelMemberRepository channelMemberRepository;
+    private final NotificationRepository notificationRepository;
+
+    /**
+     * True if the caller is an admin, or the customer who owns the given project.
+     *
+     * @param projectId      the project ID
+     * @param authentication the current authentication
+     * @return whether access is allowed
+     */
+    public boolean canAccessProject(UUID projectId, Authentication authentication) {
+        User user = principal(authentication);
+        if (user == null) return false;
+        if (user.getRole() == Role.ADMIN) return true;
+        return projectRepository.findById(projectId)
+                .map(project -> project.getCustomer().getId().equals(user.getId()))
+                .orElse(false);
+    }
+
+    /**
+     * True if the caller can access the project, and the given proposal belongs to it.
+     *
+     * @param projectId      the project ID
+     * @param proposalId     the proposal ID
+     * @param authentication the current authentication
+     * @return whether access is allowed
+     */
+    public boolean canAccessProposal(UUID projectId, UUID proposalId, Authentication authentication) {
+        if (!canAccessProject(projectId, authentication)) return false;
+        return proposalRepository.findById(proposalId)
+                .map(proposal -> proposal.getProject().getId().equals(projectId))
+                .orElse(false);
+    }
+
+    /**
+     * True if the caller is the customer who owns the project the invoice belongs to.
+     *
+     * @param invoiceId      the invoice ID
+     * @param authentication the current authentication
+     * @return whether access is allowed
+     */
+    public boolean isInvoiceOwner(UUID invoiceId, Authentication authentication) {
+        User user = principal(authentication);
+        if (user == null) return false;
+        return invoiceRepository.findById(invoiceId)
+                .map(invoice -> invoice.getProject().getCustomer().getId().equals(user.getId()))
+                .orElse(false);
+    }
+
+    /**
+     * True if the caller is a member of the given chat channel.
+     *
+     * @param channelId      the chat channel ID
+     * @param authentication the current authentication
+     * @return whether access is allowed
+     */
+    public boolean isChannelMember(UUID channelId, Authentication authentication) {
+        User user = principal(authentication);
+        if (user == null) return false;
+        return channelMemberRepository.existsByChannelIdAndUserEmail(channelId, user.getEmail());
+    }
+
+    /**
+     * True if the caller owns the given notification.
+     *
+     * @param notificationId the notification ID
+     * @param authentication the current authentication
+     * @return whether access is allowed
+     */
+    public boolean isNotificationOwner(UUID notificationId, Authentication authentication) {
+        User user = principal(authentication);
+        if (user == null) return false;
+        return notificationRepository.findById(notificationId)
+                .map(notification -> notification.getUser().getId().equals(user.getId()))
+                .orElse(false);
+    }
+
+    private User principal(Authentication authentication) {
+        if (authentication == null || !(authentication.getPrincipal() instanceof User user)) {
+            return null;
+        }
+        return user;
+    }
+}

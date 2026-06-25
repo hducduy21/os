@@ -3,7 +3,6 @@ package com.fis.OS.service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.time.Duration;
 
 /**
  * Abstraction over the Cloudflare R2 object storage.
@@ -23,6 +22,17 @@ public interface StorageService {
     String upload(MultipartFile file, String folder) throws IOException;
 
     /**
+     * Uploads a multipart file to R2 under an explicit, caller-provided key, overwriting any
+     * existing object at that key.
+     *
+     * @param file the file to upload
+     * @param key  the exact object key to store the file under
+     * @return the object key stored in R2 (same as {@code key})
+     * @throws IOException if the file input stream cannot be read
+     */
+    String uploadWithKey(MultipartFile file, String key) throws IOException;
+
+    /**
      * Deletes an object from R2.
      *
      * @param key the object key to delete
@@ -39,11 +49,28 @@ public interface StorageService {
     String getPublicUrl(String key);
 
     /**
-     * Generates a pre-signed GET URL that is valid for the specified duration.
+     * Downloads an object from R2 and returns its content as a Base64-encoded string.
      *
-     * @param key    the object key
-     * @param expiry how long the URL should remain valid
-     * @return the presigned URL string
+     * @param key the object key
+     * @return the Base64-encoded object content
      */
-    String getPresignedUrl(String key, Duration expiry);
+    String getObjectAsBase64(String key);
+
+    /**
+     * Downloads an object from R2 and returns its raw bytes along with its stored content type.
+     *
+     * @param key the object key
+     * @return the object's raw bytes and content type
+     */
+    StoredObject getObject(String key);
+
+    /**
+     * Raw object bytes paired with the content type stored in R2, suitable for streaming
+     * directly back in an HTTP response.
+     *
+     * @param content     the raw object bytes
+     * @param contentType the MIME type stored on the R2 object
+     */
+    record StoredObject(byte[] content, String contentType) {
+    }
 }

@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -49,6 +50,12 @@ class AdminControllerTest {
     private MockMvc mockMvc;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    private static final UUID PROJECT_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    private static final UUID PROJECT_ID_99 = UUID.fromString("99999999-9999-9999-9999-999999999999");
+    private static final UUID INVOICE_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
+    private static final UUID INVOICE_ID_999 = UUID.fromString("ffffffff-ffff-ffff-ffff-ffffffffffff");
+    private static final UUID LEAD_ID = UUID.fromString("33333333-3333-3333-3333-333333333333");
+
     @BeforeEach
     void setUp() {
         mockMvc = MockMvcBuilders
@@ -63,14 +70,14 @@ class AdminControllerTest {
 
     @Test
     void getAllProjects_returns200WithList() throws Exception {
-        ProjectSummaryResponse p = buildSummary(1L);
+        ProjectSummaryResponse p = buildSummary(PROJECT_ID);
         when(projectService.getAllProjects()).thenReturn(List.of(p));
 
         mockMvc.perform(get("/api/admin/projects"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.message").value("All projects retrieved successfully"))
-                .andExpect(jsonPath("$.data[0].id").value(1));
+                .andExpect(jsonPath("$.data[0].id").value(PROJECT_ID.toString()));
     }
 
     @Test
@@ -88,10 +95,10 @@ class AdminControllerTest {
 
     @Test
     void advanceStage_returns200WithUpdatedProject() throws Exception {
-        ProjectSummaryResponse updated = buildSummary(1L);
-        when(projectService.advanceStage(1L)).thenReturn(updated);
+        ProjectSummaryResponse updated = buildSummary(PROJECT_ID);
+        when(projectService.advanceStage(PROJECT_ID)).thenReturn(updated);
 
-        mockMvc.perform(patch("/api/admin/projects/1/stage"))
+        mockMvc.perform(patch("/api/admin/projects/" + PROJECT_ID + "/stage"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.message").value("Project stage advanced successfully"));
@@ -99,20 +106,20 @@ class AdminControllerTest {
 
     @Test
     void advanceStage_atFinalStage_returns400() throws Exception {
-        when(projectService.advanceStage(1L))
+        when(projectService.advanceStage(PROJECT_ID))
                 .thenThrow(new AppException(ErrorCode.INVALID_STAGE_TRANSITION));
 
-        mockMvc.perform(patch("/api/admin/projects/1/stage"))
+        mockMvc.perform(patch("/api/admin/projects/" + PROJECT_ID + "/stage"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false));
     }
 
     @Test
     void advanceStage_projectNotFound_returns404() throws Exception {
-        when(projectService.advanceStage(99L))
+        when(projectService.advanceStage(PROJECT_ID_99))
                 .thenThrow(new AppException(ErrorCode.PROJECT_NOT_FOUND));
 
-        mockMvc.perform(patch("/api/admin/projects/99/stage"))
+        mockMvc.perform(patch("/api/admin/projects/" + PROJECT_ID_99 + "/stage"))
                 .andExpect(status().isNotFound());
     }
 
@@ -122,13 +129,13 @@ class AdminControllerTest {
 
     @Test
     void assignLead_returns200WithUpdatedProject() throws Exception {
-        ProjectSummaryResponse updated = buildSummary(1L);
-        when(projectService.assignLead(eq(1L), any())).thenReturn(updated);
+        ProjectSummaryResponse updated = buildSummary(PROJECT_ID);
+        when(projectService.assignLead(eq(PROJECT_ID), any())).thenReturn(updated);
 
         AssignLeadRequest req = new AssignLeadRequest();
-        req.setLeadId(10L);
+        req.setLeadId(LEAD_ID);
 
-        mockMvc.perform(post("/api/admin/projects/1/lead")
+        mockMvc.perform(post("/api/admin/projects/" + PROJECT_ID + "/lead")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isOk())
@@ -138,13 +145,13 @@ class AdminControllerTest {
 
     @Test
     void assignLead_leadNotFound_returns404() throws Exception {
-        when(projectService.assignLead(eq(1L), any()))
+        when(projectService.assignLead(eq(PROJECT_ID), any()))
                 .thenThrow(new AppException(ErrorCode.USER_NOT_FOUND));
 
         AssignLeadRequest req = new AssignLeadRequest();
-        req.setLeadId(99L);
+        req.setLeadId(LEAD_ID);
 
-        mockMvc.perform(post("/api/admin/projects/1/lead")
+        mockMvc.perform(post("/api/admin/projects/" + PROJECT_ID + "/lead")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isNotFound());
@@ -156,14 +163,14 @@ class AdminControllerTest {
 
     @Test
     void getAllInvoices_returns200WithList() throws Exception {
-        InvoiceResponse invoice = buildInvoiceResponse(1L);
+        InvoiceResponse invoice = buildInvoiceResponse(INVOICE_ID);
         when(invoiceService.getAllInvoices()).thenReturn(List.of(invoice));
 
         mockMvc.perform(get("/api/admin/invoices"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.message").value("All invoices retrieved successfully"))
-                .andExpect(jsonPath("$.data[0].id").value(1));
+                .andExpect(jsonPath("$.data[0].id").value(INVOICE_ID.toString()));
     }
 
     // -------------------------------------------------------------------------
@@ -172,10 +179,10 @@ class AdminControllerTest {
 
     @Test
     void confirmPayment_returns200WithConfirmedInvoice() throws Exception {
-        InvoiceResponse invoice = buildInvoiceResponse(1L);
-        when(invoiceService.confirmPayment(1L)).thenReturn(invoice);
+        InvoiceResponse invoice = buildInvoiceResponse(INVOICE_ID);
+        when(invoiceService.confirmPayment(INVOICE_ID)).thenReturn(invoice);
 
-        mockMvc.perform(patch("/api/admin/invoices/1/confirm"))
+        mockMvc.perform(patch("/api/admin/invoices/" + INVOICE_ID + "/confirm"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.message").value("Payment confirmed successfully"));
@@ -183,19 +190,19 @@ class AdminControllerTest {
 
     @Test
     void confirmPayment_alreadyPaid_returns409() throws Exception {
-        when(invoiceService.confirmPayment(1L))
+        when(invoiceService.confirmPayment(INVOICE_ID))
                 .thenThrow(new AppException(ErrorCode.PAYMENT_ALREADY_PROCESSED));
 
-        mockMvc.perform(patch("/api/admin/invoices/1/confirm"))
+        mockMvc.perform(patch("/api/admin/invoices/" + INVOICE_ID + "/confirm"))
                 .andExpect(status().isConflict());
     }
 
     @Test
     void confirmPayment_invoiceNotFound_returns404() throws Exception {
-        when(invoiceService.confirmPayment(999L))
+        when(invoiceService.confirmPayment(INVOICE_ID_999))
                 .thenThrow(new AppException(ErrorCode.INVOICE_NOT_FOUND));
 
-        mockMvc.perform(patch("/api/admin/invoices/999/confirm"))
+        mockMvc.perform(patch("/api/admin/invoices/" + INVOICE_ID_999 + "/confirm"))
                 .andExpect(status().isNotFound());
     }
 
@@ -203,10 +210,10 @@ class AdminControllerTest {
     // Helpers
     // -------------------------------------------------------------------------
 
-    private ProjectSummaryResponse buildSummary(Long id) {
+    private ProjectSummaryResponse buildSummary(UUID id) {
         return ProjectSummaryResponse.builder()
                 .id(id)
-                .code("FIS-2025-000" + id)
+                .code("FIS-2025-0001")
                 .name("Test Project")
                 .type(ProjectType.WEBSITE)
                 .stage(ProjectStage.REQUIREMENTS)
@@ -218,10 +225,10 @@ class AdminControllerTest {
                 .build();
     }
 
-    private InvoiceResponse buildInvoiceResponse(Long id) {
+    private InvoiceResponse buildInvoiceResponse(UUID id) {
         return InvoiceResponse.builder()
                 .id(id)
-                .invoiceNumber("INV-2025-" + String.format("%04d", id))
+                .invoiceNumber("INV-2025-0001")
                 .projectName("Test Project")
                 .projectCode("FIS-2025-0001")
                 .kind(InvoiceKind.DEPOSIT)

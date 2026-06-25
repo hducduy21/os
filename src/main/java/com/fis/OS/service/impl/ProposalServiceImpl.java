@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Implementation of {@link ProposalService} for managing project proposals and review workflow.
@@ -42,7 +43,7 @@ public class ProposalServiceImpl implements ProposalService {
      * @return list of proposal responses
      */
     @Override
-    public List<ProposalResponse> getProposalsForProject(Long projectId) {
+    public List<ProposalResponse> getProposalsForProject(UUID projectId) {
         log.info("getProposalsForProject - start");
         Project project = findProjectById(projectId);
         List<ProposalResponse> result = proposalRepository
@@ -62,7 +63,7 @@ public class ProposalServiceImpl implements ProposalService {
      * @return the proposal response
      */
     @Override
-    public ProposalResponse getProposalById(Long projectId, Long proposalId) {
+    public ProposalResponse getProposalById(UUID projectId, UUID proposalId) {
         log.info("getProposalById - start");
         findProjectById(projectId);
         Proposal proposal = findProposalById(proposalId);
@@ -80,7 +81,7 @@ public class ProposalServiceImpl implements ProposalService {
      */
     @Override
     @Transactional
-    public ProposalResponse createProposal(Long projectId, CreateProposalRequest request) {
+    public ProposalResponse createProposal(UUID projectId, CreateProposalRequest request) {
         log.info("createProposal - start");
         User admin = getCurrentUser();
         Project project = findProjectById(projectId);
@@ -113,7 +114,7 @@ public class ProposalServiceImpl implements ProposalService {
      */
     @Override
     @Transactional
-    public ProposalResponse submitDecision(Long projectId, Long proposalId, ProposalDecisionRequest request) {
+    public ProposalResponse submitDecision(UUID projectId, UUID proposalId, ProposalDecisionRequest request) {
         log.info("submitDecision - start");
         User customer = getCurrentUser();
         findProjectById(projectId);
@@ -145,7 +146,7 @@ public class ProposalServiceImpl implements ProposalService {
      * @return list of comment responses
      */
     @Override
-    public List<ProposalCommentResponse> getComments(Long projectId, Long proposalId) {
+    public List<ProposalCommentResponse> getComments(UUID projectId, UUID proposalId) {
         log.info("getComments - start");
         findProjectById(projectId);
         Proposal proposal = findProposalById(proposalId);
@@ -168,7 +169,7 @@ public class ProposalServiceImpl implements ProposalService {
      */
     @Override
     @Transactional
-    public ProposalCommentResponse addComment(Long projectId, Long proposalId, AddCommentRequest request) {
+    public ProposalCommentResponse addComment(UUID projectId, UUID proposalId, AddCommentRequest request) {
         log.info("addComment - start");
         User user = getCurrentUser();
         findProjectById(projectId);
@@ -187,12 +188,12 @@ public class ProposalServiceImpl implements ProposalService {
     // Private helpers
     // -------------------------------------------------------------------------
 
-    private Project findProjectById(Long id) {
+    private Project findProjectById(UUID id) {
         return projectRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.PROJECT_NOT_FOUND));
     }
 
-    private Proposal findProposalById(Long id) {
+    private Proposal findProposalById(UUID id) {
         return proposalRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.PROPOSAL_NOT_FOUND));
     }

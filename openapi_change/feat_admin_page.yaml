@@ -1,0 +1,423 @@
+openapi: 3.0.3
+info:
+  title: FIS Ordering System — Admin Console Endpoints
+  description: |
+    Documents the new endpoints and schema additions added to support the Admin Console
+    (dashboard overview, projects pipeline, clients roster, and payments screens).
+
+    ## Summary of Changes
+
+    ### 1. New endpoint `GET /api/admin/dashboard`
+
+    Returns aggregated KPIs, a pipeline count per lifecycle stage, the list of projects
+    currently needing attention, and the 10 most recent activity entries across all
+    projects — everything the dashboard overview screen renders in a single call.
+
+    ### 2. New endpoint `GET /api/admin/clients`
+
+    Returns every customer account with aggregated project and spend statistics
+    (project count, active project count, lifetime value, and the list of their projects)
+    for the clients roster screen.
+
+    ### 3. New computed field `flag` on `ProjectSummaryResponse` / `ProjectDetailResponse`
+
+    A server-computed (never persisted) attention flag surfaced on the projects pipeline
+    and dashboard "needs attention" panel:
+    - `OVERDUE` — past `dueDate` and not yet completed/cancelled
+    - `UNPAID` — price quoted but no payment received yet
+    - `REVIEW` — currently at the `SIGN_OFF` stage, awaiting customer confirmation
+    - `null` — no attention needed
+
+    Priority when multiple conditions match: `OVERDUE` > `UNPAID` > `REVIEW`.
+
+    ### 4. New field `customerAvatarHue` on `ProjectSummaryResponse` / `ProjectDetailResponse`
+
+    Exposes the customer's existing `avatarHue` so the admin UI can render a consistent
+    avatar colour per client without an extra lookup.
+
+    ### 5. New field `customerName` on `InvoiceResponse`
+
+    The admin payments screen groups invoices by client; this avoids requiring a separate
+    project lookup to display the client name next to each invoice row.
+
+    ### Migration notes
+    - All five changes are additive — existing clients of `GET /api/admin/projects`,
+      `GET /api/projects`, `GET /api/projects/{id}`, and `GET /api/admin/invoices` /
+      `GET /api/invoices` keep working unchanged and simply receive the new fields.
+
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8080
+    description: Local development server
+
+tags:
+  - name: Admin
+    description: Admin-only operations — dashboard overview, projects, clients, payments
+
+paths:
+  /api/admin/dashboard:
+    get:
+      tags: [Admin]
+      summary: Get admin dashboard overview
+      description: |
+        Returns aggregated statistics and feeds for the admin dashboard overview screen:
+        revenue KPIs, pipeline counts by stage, projects needing attention, and the 10 most
+        recent activity entries across all projects. Requires `ADMIN` role.
+      operationId: adminGetDashboard
+      responses:
+        '200':
+          description: Dashboard retrieved successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AdminDashboardResponse'
+              example:
+                success: true
+                message: Dashboard retrieved successfully
+                data:
+                  collectedAmount: 11075.00
+                  totalValue: 20460.00
+                  outstandingAmount: 9385.00
+                  activeProjectCount: 6
+                  totalProjectCount: 7
+                  attentionCount: 3
+                  reviewCount: 1
+                  clientCount: 7
+                  activeClientCount: 6
+                  pipelineCounts:
+                    REQUIREMENTS: 1
+                    SIGN_OFF: 2
+                    BUILD: 3
+                    HANDOVER: 1
+                  needsAttention: []
+                  recentActivity: []
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/admin/clients:
+    get:
+      tags: [Admin]
+      summary: List all clients
+      description: |
+        Returns every customer account with aggregated project and spend statistics
+        (project count, active project count, lifetime value, and a list of their projects).
+        Requires `ADMIN` role.
+      operationId: adminGetAllClients
+      responses:
+        '200':
+          description: All clients retrieved successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ClientSummaryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+components:
+  schemas:
+
+    AdminDashboardResponse:
+      type: object
+      properties:
+        collectedAmount:
+          type: number
+          format: decimal
+          description: Total amount collected (sum of `paid`) across all projects.
+          example: 11075.00
+        totalValue:
+          type: number
+          format: decimal
+          description: Total quoted value (sum of `price`, ignoring projects not yet quoted).
+          example: 20460.00
+        outstandingAmount:
+          type: number
+          format: decimal
+          description: "`totalValue` minus `collectedAmount`."
+          example: 9385.00
+        activeProjectCount:
+          type: integer
+          example: 6
+        totalProjectCount:
+          type: integer
+          example: 7
+        attentionCount:
+          type: integer
+          description: Number of projects carrying any attention flag.
+          example: 3
+        reviewCount:
+          type: integer
+          description: Number of projects flagged as pending customer sign-off review.
+          example: 1
+        clientCount:
+          type: integer
+          example: 7
+        activeClientCount:
+          type: integer
+          example: 6
+        pipelineCounts:
+          type: object
+          description: Count of projects currently in each lifecycle stage.
+          additionalProperties:
+            type: integer
+          example:
+            REQUIREMENTS: 1
+            SIGN_OFF: 2
+            BUILD: 3
+            HANDOVER: 1
+        needsAttention:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectSummaryResponse'
+        recentActivity:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminActivityResponse'
+
+    AdminActivityResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        actorName:
+          type: string
+          example: Tuan Anh
+        projectName:
+          type: string
+          example: Yume Studio · Marketing site
+        action:
+          type: string
+          example: Stage advanced to SIGN_OFF
+        createdAt:
+          type: string
+          format: date-time
+          example: "2025-10-15T10:30:00"
+
+    ClientSummaryResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 18
+        fullName:
+          type: string
+          example: Linh Pham
+        companyName:
+          type: string
+          nullable: true
+          example: Yume Studio
+        email:
+          type: string
+          format: email
+          example: linh@yumestudio.vn
+        avatarHue:
+          type: integer
+          example: 280
+        status:
+          type: string
+          enum: [ACTIVE, INACTIVE, BANNED]
+          example: ACTIVE
+        createdAt:
+          type: string
+          format: date-time
+          example: "2024-03-01T08:00:00"
+        projectCount:
+          type: integer
+          example: 1
+        activeProjectCount:
+          type: integer
+          example: 1
+        totalPaid:
+          type: number
+          format: decimal
+          description: Lifetime value — sum of `paid` across all of this client's projects.
+          example: 745.00
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClientProjectResponse'
+
+    ClientProjectResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 14
+        name:
+          type: string
+          example: Trang marketing
+        stage:
+          type: string
+          enum: [REQUIREMENTS, SIGN_OFF, BUILD, HANDOVER]
+          example: BUILD
+
+    ProjectFlag:
+      type: string
+      nullable: true
+      description: |
+        Computed attention flag, derived server-side — never stored. Priority when multiple
+        conditions match: `OVERDUE` > `UNPAID` > `REVIEW`.
+      enum:
+        - REVIEW
+        - OVERDUE
+        - UNPAID
+      example: REVIEW
+
+    # Existing schema — shown here with the two new fields added by this change
+    ProjectSummaryResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        code:
+          type: string
+        name:
+          type: string
+        stage:
+          type: string
+          enum: [REQUIREMENTS, SIGN_OFF, BUILD, HANDOVER]
+        status:
+          type: string
+          enum: [ACTIVE, COMPLETED, CANCELLED]
+        progress:
+          type: integer
+        budget:
+          type: number
+          format: decimal
+          nullable: true
+        price:
+          type: number
+          format: decimal
+          nullable: true
+        paid:
+          type: number
+          format: decimal
+        dueDate:
+          type: string
+          format: date
+          nullable: true
+        leadName:
+          type: string
+          nullable: true
+        customerName:
+          type: string
+        customerAvatarHue:
+          type: integer
+          description: NEW — HSL hue (0-359) for the customer's avatar colour.
+          example: 210
+        flag:
+          allOf:
+            - $ref: '#/components/schemas/ProjectFlag'
+          description: NEW — computed attention flag.
+        createdAt:
+          type: string
+          format: date-time
+
+    # Existing schema — shown here with the new customerName field added by this change
+    InvoiceResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        invoiceNumber:
+          type: string
+        projectName:
+          type: string
+        projectCode:
+          type: string
+        customerName:
+          type: string
+          description: NEW — full name of the project's customer.
+          example: John Doe
+        kind:
+          type: string
+          enum: [DEPOSIT, FINAL_BALANCE]
+        amount:
+          type: number
+          format: decimal
+        status:
+          type: string
+          enum: [PENDING, PAID, OVERDUE]
+        paymentMethod:
+          type: string
+          nullable: true
+        paidAt:
+          type: string
+          format: date-time
+          nullable: true
+        dueAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    ApiResponseWrapper:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Operation successful
+        data:
+          description: Payload — type varies by endpoint
+
+    ErrorApiResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        message:
+          type: string
+          example: Resource not found
+        data:
+          nullable: true
+          example: null
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid JWT token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorApiResponse'
+          example:
+            success: false
+            message: Unauthorized access
+            data: null
+    Forbidden:
+      description: Authenticated but insufficient role or ownership
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorApiResponse'
+          example:
+            success: false
+            message: You do not have access to this resource
+            data: null

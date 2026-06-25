@@ -6,11 +6,16 @@ import com.fis.OS.dto.request.UpdateProfileRequest;
 import com.fis.OS.dto.response.ApiResponse;
 import com.fis.OS.dto.response.NotificationPreferenceResponse;
 import com.fis.OS.dto.response.UserProfileResponse;
+import com.fis.OS.service.StorageService.StoredObject;
 import com.fis.OS.service.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.UUID;
 
 /**
  * REST controller for user profile and notification preference management.
@@ -95,5 +100,38 @@ public class UserController {
         UserProfileResponse profile = userService.updatePrivacyPolicyConsent(request);
         log.info("updatePrivacyPolicyConsent - end");
         return ResponseEntity.ok(ApiResponse.success(profile, "Privacy policy consent updated successfully"));
+    }
+
+    /**
+     * Uploads the avatar image of the currently authenticated user, replacing any previously
+     * stored avatar. The image is stored in R2 under {@code users/avts/<userId>.png}.
+     *
+     * @param file the avatar image (PNG or JPG, max 5 MB), sent as multipart part {@code file}
+     * @return updated user profile response with the new avatar URL
+     */
+    @PostMapping(value = "/me/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<UserProfileResponse>> uploadAvatar(
+            @RequestPart("file") MultipartFile file) {
+        log.info("uploadAvatar - start");
+        UserProfileResponse profile = userService.uploadAvatar(file);
+        log.info("uploadAvatar - end");
+        return ResponseEntity.ok(ApiResponse.success(profile, "Avatar uploaded successfully"));
+    }
+
+    /**
+     * Returns the raw avatar image of the given user, for direct display (e.g. an
+     * {@code <img>} tag pointed at this endpoint).
+     *
+     * @param id the ID of the user whose avatar is requested
+     * @return the avatar image bytes with the matching {@code Content-Type}
+     */
+    @GetMapping("/{id}/avatar")
+    public ResponseEntity<byte[]> getAvatar(@PathVariable UUID id) {
+        log.info("getAvatar - start");
+        StoredObject avatar = userService.getAvatar(id);
+        log.info("getAvatar - end");
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(avatar.contentType()))
+                .body(avatar.content());
     }
 }

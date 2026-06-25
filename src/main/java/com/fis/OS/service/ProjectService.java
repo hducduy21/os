@@ -10,6 +10,7 @@ import com.fis.OS.dto.response.ProjectSummaryResponse;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Service interface for project lifecycle management.
@@ -32,7 +33,7 @@ public interface ProjectService {
      * @param id the project ID
      * @return full project detail response
      */
-    ProjectDetailResponse getProjectById(Long id);
+    ProjectDetailResponse getProjectById(UUID id);
 
     /**
      * Creates a new project for the currently authenticated customer, uploads any reference files to R2,
@@ -50,7 +51,7 @@ public interface ProjectService {
      * @param projectId the project ID
      * @return updated project summary
      */
-    ProjectSummaryResponse advanceStage(Long projectId);
+    ProjectSummaryResponse advanceStage(UUID projectId);
 
     /**
      * Assigns a new lead to the project (admin only).
@@ -59,7 +60,7 @@ public interface ProjectService {
      * @param request   the assign lead request containing the lead's user ID
      * @return updated project summary
      */
-    ProjectSummaryResponse assignLead(Long projectId, AssignLeadRequest request);
+    ProjectSummaryResponse assignLead(UUID projectId, AssignLeadRequest request);
 
     /**
      * Returns all projects in the system (admin only).
@@ -75,27 +76,41 @@ public interface ProjectService {
      * @param request   the price to set
      * @return updated project summary
      */
-    ProjectSummaryResponse setPrice(Long projectId, SetPriceRequest request);
+    ProjectSummaryResponse setPrice(UUID projectId, SetPriceRequest request);
 
     /**
-     * Returns all reference files for a project, with presigned download URLs.
+     * Returns all reference files for a project. Each item's url is a relative link to the
+     * single-reference endpoint, not a direct R2 link.
      * Throws FORBIDDEN_ACCESS if the caller is not the project's customer or an admin.
      *
      * @param projectId the project ID
-     * @return list of reference responses with presigned URLs
+     * @return list of reference responses
      */
-    List<ProjectReferenceResponse> getProjectReferences(Long projectId);
+    List<ProjectReferenceResponse> getProjectReferences(UUID projectId);
 
     /**
-     * Returns a single reference file for a project, with a presigned download URL.
+     * Returns a single reference file for a project, with its content Base64-encoded inline.
      * Throws FORBIDDEN_ACCESS if the caller is not the project's customer or an admin.
      * Throws PROJECT_REFERENCE_NOT_FOUND if the reference does not exist in this project.
      *
      * @param projectId   the project ID
      * @param referenceId the reference ID
-     * @return the reference response with a presigned URL
+     * @return the reference response with Base64-encoded content
      */
-    ProjectReferenceResponse getProjectReference(Long projectId, Long referenceId);
+    ProjectReferenceResponse getProjectReference(UUID projectId, UUID referenceId);
+
+    /**
+     * Uploads one or more reference files to an existing project and persists them as
+     * {@code ProjectReference} attachments. Each item's url is a relative link to the
+     * single-reference endpoint, not a direct R2 link.
+     * Throws FORBIDDEN_ACCESS if the caller is not the project's customer or an admin.
+     * Throws NO_FILES_PROVIDED if {@code files} is null or empty.
+     *
+     * @param projectId the project ID
+     * @param files     the reference files to upload (PNG, JPG, PDF — max 20 MB each)
+     * @return the newly added reference responses
+     */
+    List<ProjectReferenceResponse> addProjectReferences(UUID projectId, List<MultipartFile> files);
 
     /**
      * Updates the design and/or documentation links for a project.
@@ -105,5 +120,5 @@ public interface ProjectService {
      * @param request   the new link values (null fields are ignored)
      * @return updated project detail response
      */
-    ProjectDetailResponse updateProjectLinks(Long projectId, UpdateProjectLinksRequest request);
+    ProjectDetailResponse updateProjectLinks(UUID projectId, UpdateProjectLinksRequest request);
 }

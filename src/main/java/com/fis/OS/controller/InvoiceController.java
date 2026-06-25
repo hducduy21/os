@@ -8,9 +8,11 @@ import com.fis.OS.service.InvoiceService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * REST controller for invoice management and payment operations.
@@ -59,8 +61,9 @@ public class InvoiceController {
      * @return updated invoice response wrapped in ApiResponse
      */
     @PostMapping("/{id}/pay")
+    @PreAuthorize("@resourceAccess.isInvoiceOwner(#id, authentication)")
     public ResponseEntity<ApiResponse<InvoiceResponse>> payInvoice(
-            @PathVariable Long id,
+            @PathVariable UUID id,
             @RequestBody PayInvoiceRequest request) {
         log.info("payInvoice - start");
         InvoiceResponse invoice = invoiceService.payInvoice(id, request);

@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -47,6 +48,9 @@ class InvoiceControllerTest {
     private MockMvc mockMvc;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    private static final UUID INVOICE_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    private static final UUID INVOICE_ID_NOT_FOUND = UUID.fromString("99999999-9999-9999-9999-999999999999");
+
     @BeforeEach
     void setUp() {
         mockMvc = MockMvcBuilders
@@ -61,14 +65,14 @@ class InvoiceControllerTest {
 
     @Test
     void getMyInvoices_returns200WithList() throws Exception {
-        InvoiceResponse invoice = buildInvoiceResponse(1L, InvoiceStatus.PENDING);
+        InvoiceResponse invoice = buildInvoiceResponse(INVOICE_ID, InvoiceStatus.PENDING);
         when(invoiceService.getMyInvoices()).thenReturn(List.of(invoice));
 
         mockMvc.perform(get("/api/invoices"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.message").value("Invoices retrieved successfully"))
-                .andExpect(jsonPath("$.data[0].id").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(INVOICE_ID.toString()))
                 .andExpect(jsonPath("$.data[0].invoiceNumber").value("INV-2025-0001"));
     }
 
@@ -109,13 +113,13 @@ class InvoiceControllerTest {
 
     @Test
     void payInvoice_returns200WithUpdatedInvoice() throws Exception {
-        InvoiceResponse invoice = buildInvoiceResponse(1L, InvoiceStatus.PAID);
-        when(invoiceService.payInvoice(eq(1L), any())).thenReturn(invoice);
+        InvoiceResponse invoice = buildInvoiceResponse(INVOICE_ID, InvoiceStatus.PAID);
+        when(invoiceService.payInvoice(eq(INVOICE_ID), any())).thenReturn(invoice);
 
         PayInvoiceRequest req = new PayInvoiceRequest();
         req.setPaymentMethod("bank_transfer");
 
-        mockMvc.perform(post("/api/invoices/1/pay")
+        mockMvc.perform(post("/api/invoices/" + INVOICE_ID + "/pay")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isOk())
@@ -126,13 +130,13 @@ class InvoiceControllerTest {
 
     @Test
     void payInvoice_alreadyPaid_returns409() throws Exception {
-        when(invoiceService.payInvoice(eq(1L), any()))
+        when(invoiceService.payInvoice(eq(INVOICE_ID), any()))
                 .thenThrow(new AppException(ErrorCode.PAYMENT_ALREADY_PROCESSED));
 
         PayInvoiceRequest req = new PayInvoiceRequest();
         req.setPaymentMethod("bank_transfer");
 
-        mockMvc.perform(post("/api/invoices/1/pay")
+        mockMvc.perform(post("/api/invoices/" + INVOICE_ID + "/pay")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isConflict())
@@ -141,12 +145,12 @@ class InvoiceControllerTest {
 
     @Test
     void payInvoice_notFound_returns404() throws Exception {
-        when(invoiceService.payInvoice(eq(999L), any()))
+        when(invoiceService.payInvoice(eq(INVOICE_ID_NOT_FOUND), any()))
                 .thenThrow(new AppException(ErrorCode.INVOICE_NOT_FOUND));
 
         PayInvoiceRequest req = new PayInvoiceRequest();
 
-        mockMvc.perform(post("/api/invoices/999/pay")
+        mockMvc.perform(post("/api/invoices/" + INVOICE_ID_NOT_FOUND + "/pay")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isNotFound());
@@ -156,10 +160,10 @@ class InvoiceControllerTest {
     // Helpers
     // -------------------------------------------------------------------------
 
-    private InvoiceResponse buildInvoiceResponse(Long id, InvoiceStatus status) {
+    private InvoiceResponse buildInvoiceResponse(UUID id, InvoiceStatus status) {
         return InvoiceResponse.builder()
                 .id(id)
-                .invoiceNumber("INV-2025-" + String.format("%04d", id))
+                .invoiceNumber("INV-2025-0001")
                 .projectName("Test Project")
                 .projectCode("FIS-2025-0001")
                 .kind(InvoiceKind.DEPOSIT)

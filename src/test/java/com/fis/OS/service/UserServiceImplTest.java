@@ -244,7 +244,7 @@ class UserServiceImplTest {
 
     private User buildUser() {
         return User.builder()
-                .id(1L)
+                .id(java.util.UUID.randomUUID())
                 .email(EMAIL)
                 .password("encoded")
                 .fullName("Test User")
@@ -258,7 +258,7 @@ class UserServiceImplTest {
 
     private NotificationPreference buildPreference(User user) {
         return NotificationPreference.builder()
-                .id(1L)
+                .id(java.util.UUID.randomUUID())
                 .user(user)
                 .proposalReady(true)
                 .proposalReadyEmail(true)

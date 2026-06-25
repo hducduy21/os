@@ -5,13 +5,14 @@ import com.fis.OS.entity.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Repository for {@link NotificationPreference} persistence operations.
  *
  * @author Claude Code
  */
-public interface NotificationPreferenceRepository extends JpaRepository<NotificationPreference, Long> {
+public interface NotificationPreferenceRepository extends JpaRepository<NotificationPreference, UUID> {
 
     /**
      * Finds the notification preference record for the given user.

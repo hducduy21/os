@@ -15,6 +15,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * REST controller for managing project proposals and their review workflow.
@@ -36,8 +37,9 @@ public class ProposalController {
      * @return list of proposal responses wrapped in ApiResponse
      */
     @GetMapping
+    @PreAuthorize("@resourceAccess.canAccessProject(#projectId, authentication)")
     public ResponseEntity<ApiResponse<List<ProposalResponse>>> getProposals(
-            @PathVariable Long projectId) {
+            @PathVariable UUID projectId) {
         log.info("getProposals - start");
         List<ProposalResponse> proposals = proposalService.getProposalsForProject(projectId);
         log.info("getProposals - end");
@@ -54,7 +56,7 @@ public class ProposalController {
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<ProposalResponse>> createProposal(
-            @PathVariable Long projectId,
+            @PathVariable UUID projectId,
             @RequestBody CreateProposalRequest request) {
         log.info("createProposal - start");
         ProposalResponse proposal = proposalService.createProposal(projectId, request);
@@ -71,9 +73,10 @@ public class ProposalController {
      * @return the proposal response wrapped in ApiResponse
      */
     @GetMapping("/{proposalId}")
+    @PreAuthorize("@resourceAccess.canAccessProposal(#projectId, #proposalId, authentication)")
     public ResponseEntity<ApiResponse<ProposalResponse>> getProposal(
-            @PathVariable Long projectId,
-            @PathVariable Long proposalId) {
+            @PathVariable UUID projectId,
+            @PathVariable UUID proposalId) {
         log.info("getProposal - start");
         ProposalResponse proposal = proposalService.getProposalById(projectId, proposalId);
         log.info("getProposal - end");
@@ -89,10 +92,10 @@ public class ProposalController {
      * @return the updated proposal wrapped in ApiResponse
      */
     @PostMapping("/{proposalId}/decision")
-    @PreAuthorize("hasRole('CUSTOMER')")
+    @PreAuthorize("hasRole('CUSTOMER') and @resourceAccess.canAccessProposal(#projectId, #proposalId, authentication)")
     public ResponseEntity<ApiResponse<ProposalResponse>> submitDecision(
-            @PathVariable Long projectId,
-            @PathVariable Long proposalId,
+            @PathVariable UUID projectId,
+            @PathVariable UUID proposalId,
             @RequestBody ProposalDecisionRequest request) {
         log.info("submitDecision - start");
         ProposalResponse proposal = proposalService.submitDecision(projectId, proposalId, request);
@@ -108,9 +111,10 @@ public class ProposalController {
      * @return list of comment responses wrapped in ApiResponse
      */
     @GetMapping("/{proposalId}/comments")
+    @PreAuthorize("@resourceAccess.canAccessProposal(#projectId, #proposalId, authentication)")
     public ResponseEntity<ApiResponse<List<ProposalCommentResponse>>> getComments(
-            @PathVariable Long projectId,
-            @PathVariable Long proposalId) {
+            @PathVariable UUID projectId,
+            @PathVariable UUID proposalId) {
         log.info("getComments - start");
         List<ProposalCommentResponse> comments = proposalService.getComments(projectId, proposalId);
         log.info("getComments - end");
@@ -126,9 +130,10 @@ public class ProposalController {
      * @return the created comment wrapped in ApiResponse with 201 status
      */
     @PostMapping("/{proposalId}/comments")
+    @PreAuthorize("@resourceAccess.canAccessProposal(#projectId, #proposalId, authentication)")
     public ResponseEntity<ApiResponse<ProposalCommentResponse>> addComment(
-            @PathVariable Long projectId,
-            @PathVariable Long proposalId,
+            @PathVariable UUID projectId,
+            @PathVariable UUID proposalId,
             @RequestBody AddCommentRequest request) {
         log.info("addComment - start");
         ProposalCommentResponse comment = proposalService.addComment(projectId, proposalId, request);

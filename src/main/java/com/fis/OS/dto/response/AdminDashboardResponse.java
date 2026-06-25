@@ -1,0 +1,59 @@
+package com.fis.OS.dto.response;
+
+import com.fis.OS.entity.enums.ProjectStage;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Aggregated statistics and feeds shown on the admin dashboard overview screen.
+ *
+ * @author Claude Code
+ */
+@Getter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class AdminDashboardResponse {
+
+    /** Total amount collected (sum of {@code paid}) across all projects. */
+    private BigDecimal collectedAmount;
+
+    /** Total quoted value (sum of {@code price}, ignoring projects not yet quoted). */
+    private BigDecimal totalValue;
+
+    /** {@code totalValue} minus {@code collectedAmount}. */
+    private BigDecimal outstandingAmount;
+
+    /** Number of projects with status ACTIVE. */
+    private int activeProjectCount;
+
+    /** Total number of projects regardless of status. */
+    private int totalProjectCount;
+
+    /** Number of projects carrying any attention flag (overdue, unpaid, or pending review). */
+    private int attentionCount;
+
+    /** Number of projects flagged as pending customer sign-off review. */
+    private int reviewCount;
+
+    /** Total number of customer accounts. */
+    private int clientCount;
+
+    /** Number of customer accounts with an ACTIVE status. */
+    private int activeClientCount;
+
+    /** Count of projects currently in each lifecycle stage. */
+    private Map<ProjectStage, Long> pipelineCounts;
+
+    /** Projects currently carrying an attention flag, for the "needs attention" panel. */
+    private List<ProjectSummaryResponse> needsAttention;
+
+    /** The 10 most recent activity entries across all projects. */
+    private List<AdminActivityResponse> recentActivity;
+}

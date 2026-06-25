@@ -18,7 +18,7 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class ProjectActivityResponse {
 
-    private Long id;
+    private java.util.UUID id;
     private String actorName;
     private String action;
     private LocalDateTime createdAt;

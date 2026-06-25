@@ -16,9 +16,10 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class ProjectReferenceResponse {
 
-    private Long id;
+    private java.util.UUID id;
     private String name;
     private String kind;
     private String fileSize;
     private String url;
+    private String content;
 }

@@ -19,7 +19,7 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class ProposalResponse {
 
-    private Long id;
+    private java.util.UUID id;
     private Integer version;
     private ProposalStatus status;
     private String previewUrl;

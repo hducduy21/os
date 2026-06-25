@@ -25,5 +25,11 @@
     <include file="migrations/018-add-project-links.xml" relativeToChangelogFile="true"/>
     <include file="migrations/019-add-project-repo-link.xml" relativeToChangelogFile="true"/>
     <include file="migrations/020-add-project-meeting-link.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/021-create-chat-channels.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/022-create-chat-channel-members.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/023-create-chat-messages.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/024-convert-ids-to-uuid.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/025-add-last-read-at-chat-member.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/026-add-user-avatar-key.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

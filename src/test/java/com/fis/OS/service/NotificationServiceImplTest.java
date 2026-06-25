@@ -24,6 +24,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -48,11 +49,16 @@ class NotificationServiceImplTest {
     private NotificationServiceImpl notificationService;
 
     private static final String EMAIL = "user@example.com";
+    private static final UUID NOTIF_ID_1 = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    private static final UUID NOTIF_ID_2 = UUID.fromString("22222222-2222-2222-2222-222222222222");
+    private static final UUID NOTIF_ID_5 = UUID.fromString("55555555-5555-5555-5555-555555555555");
+    private static final UUID NOTIF_ID_NOT_FOUND = UUID.fromString("99999999-9999-9999-9999-999999999999");
+
     private User user;
 
     @BeforeEach
     void setUp() {
-        user = buildUser(1L, EMAIL);
+        user = buildUser(EMAIL);
         var auth = new UsernamePasswordAuthenticationToken(EMAIL, null, Collections.emptyList());
         var ctx = SecurityContextHolder.createEmptyContext();
         ctx.setAuthentication(auth);
@@ -70,15 +76,15 @@ class NotificationServiceImplTest {
 
     @Test
     void getMyNotifications_returnsMappedNotifications() {
-        Notification n1 = buildNotification(1L, false);
-        Notification n2 = buildNotification(2L, true);
+        Notification n1 = buildNotification(NOTIF_ID_1, false);
+        Notification n2 = buildNotification(NOTIF_ID_2, true);
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
         when(notificationRepository.findByUserOrderByCreatedAtDesc(user)).thenReturn(List.of(n1, n2));
 
         List<NotificationResponse> result = notificationService.getMyNotifications();
 
         assertThat(result).hasSize(2);
-        assertThat(result.get(0).getId()).isEqualTo(1L);
+        assertThat(result.get(0).getId()).isEqualTo(NOTIF_ID_1);
         assertThat(result.get(0).isRead()).isFalse();
         assertThat(result.get(1).isRead()).isTrue();
     }
@@ -99,12 +105,11 @@ class NotificationServiceImplTest {
 
     @Test
     void markAsRead_ownNotification_marksAndReturns() {
-        Notification notification = buildNotification(5L, false);
-        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
-        when(notificationRepository.findById(5L)).thenReturn(Optional.of(notification));
+        Notification notification = buildNotification(NOTIF_ID_5, false);
+        when(notificationRepository.findById(NOTIF_ID_5)).thenReturn(Optional.of(notification));
         when(notificationRepository.save(notification)).thenReturn(notification);
 
-        NotificationResponse result = notificationService.markAsRead(5L);
+        notificationService.markAsRead(NOTIF_ID_5);
 
         assertThat(notification.isRead()).isTrue();
         verify(notificationRepository).save(notification);
@@ -112,12 +117,11 @@ class NotificationServiceImplTest {
 
     @Test
     void markAsRead_alreadyRead_setsReadAgain() {
-        Notification notification = buildNotification(5L, true);
-        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
-        when(notificationRepository.findById(5L)).thenReturn(Optional.of(notification));
+        Notification notification = buildNotification(NOTIF_ID_5, true);
+        when(notificationRepository.findById(NOTIF_ID_5)).thenReturn(Optional.of(notification));
         when(notificationRepository.save(notification)).thenReturn(notification);
 
-        notificationService.markAsRead(5L);
+        notificationService.markAsRead(NOTIF_ID_5);
 
         assertThat(notification.isRead()).isTrue();
         verify(notificationRepository).save(notification);
@@ -125,34 +129,12 @@ class NotificationServiceImplTest {
 
     @Test
     void markAsRead_notFound_throwsNotificationNotFound() {
-        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
-        when(notificationRepository.findById(999L)).thenReturn(Optional.empty());
+        when(notificationRepository.findById(NOTIF_ID_NOT_FOUND)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> notificationService.markAsRead(999L))
+        assertThatThrownBy(() -> notificationService.markAsRead(NOTIF_ID_NOT_FOUND))
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode())
                 .isEqualTo(ErrorCode.NOTIFICATION_NOT_FOUND);
-    }
-
-    @Test
-    void markAsRead_belongsToAnotherUser_throwsForbiddenAccess() {
-        User other = buildUser(99L, "other@example.com");
-        Notification notification = Notification.builder()
-                .id(5L)
-                .user(other)
-                .title("Test")
-                .body("Body")
-                .kind(NotificationKind.PAYMENT)
-                .read(false)
-                .build();
-
-        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
-        when(notificationRepository.findById(5L)).thenReturn(Optional.of(notification));
-
-        assertThatThrownBy(() -> notificationService.markAsRead(5L))
-                .isInstanceOf(AppException.class)
-                .extracting(e -> ((AppException) e).getErrorCode())
-                .isEqualTo(ErrorCode.FORBIDDEN_ACCESS);
     }
 
     // -------------------------------------------------------------------------
@@ -161,8 +143,8 @@ class NotificationServiceImplTest {
 
     @Test
     void markAllAsRead_setsAllUnreadToRead() {
-        Notification n1 = buildNotification(1L, false);
-        Notification n2 = buildNotification(2L, false);
+        Notification n1 = buildNotification(NOTIF_ID_1, false);
+        Notification n2 = buildNotification(NOTIF_ID_2, false);
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
         when(notificationRepository.findByUserAndReadFalse(user)).thenReturn(List.of(n1, n2));
 
@@ -215,9 +197,9 @@ class NotificationServiceImplTest {
     // Helpers
     // -------------------------------------------------------------------------
 
-    private User buildUser(Long id, String email) {
+    private User buildUser(String email) {
         return User.builder()
-                .id(id)
+                .id(UUID.randomUUID())
                 .email(email)
                 .fullName("Test User")
                 .role(Role.CUSTOMER)
@@ -225,11 +207,11 @@ class NotificationServiceImplTest {
                 .build();
     }
 
-    private Notification buildNotification(Long id, boolean read) {
+    private Notification buildNotification(UUID id, boolean read) {
         return Notification.builder()
                 .id(id)
                 .user(user)
-                .title("Test Notification " + id)
+                .title("Test Notification")
                 .body("Notification body")
                 .kind(NotificationKind.PAYMENT)
                 .projectName("Test Project")

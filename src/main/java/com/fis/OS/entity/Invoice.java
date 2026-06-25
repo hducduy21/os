@@ -3,6 +3,7 @@ package com.fis.OS.entity;
 import com.fis.OS.entity.enums.InvoiceKind;
 import com.fis.OS.entity.enums.InvoiceStatus;
 import jakarta.persistence.*;
+import java.util.UUID;
 import lombok.*;
 
 import java.math.BigDecimal;
@@ -23,8 +24,8 @@ import java.time.LocalDateTime;
 public class Invoice {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
 
     /** Human-readable unique invoice number, e.g. "INV-2025-0001". */
     @Column(name = "invoice_number", unique = true)

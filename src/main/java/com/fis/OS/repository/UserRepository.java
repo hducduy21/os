@@ -1,16 +1,19 @@
 package com.fis.OS.repository;
 
 import com.fis.OS.entity.User;
+import com.fis.OS.entity.enums.Role;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Repository for {@link User} persistence operations.
  *
  * @author Claude Code
  */
-public interface UserRepository extends JpaRepository<User, Long> {
+public interface UserRepository extends JpaRepository<User, UUID> {
 
     /**
      * Finds a user by their email address.
@@ -27,4 +30,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
      * @return true if a user with this email exists
      */
     boolean existsByEmail(String email);
+
+    List<User> findByRole(Role role);
 }

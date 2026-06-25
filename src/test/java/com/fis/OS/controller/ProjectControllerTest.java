@@ -26,6 +26,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -59,6 +60,10 @@ class ProjectControllerTest {
     private final ObjectMapper objectMapper = new ObjectMapper()
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
 
+    private static final UUID PROJECT_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    private static final UUID PROJECT_ID_2 = UUID.fromString("22222222-2222-2222-2222-222222222222");
+    private static final UUID PROJECT_ID_NOT_FOUND = UUID.fromString("99999999-9999-9999-9999-999999999999");
+
     @BeforeEach
     void setUp() {
         mockMvc = MockMvcBuilders
@@ -73,14 +78,14 @@ class ProjectControllerTest {
 
     @Test
     void getMyProjects_returns200WithList() throws Exception {
-        ProjectSummaryResponse summary = buildSummary(1L);
+        ProjectSummaryResponse summary = buildSummary(PROJECT_ID);
         when(projectService.getMyProjects()).thenReturn(List.of(summary));
 
         mockMvc.perform(get("/api/projects"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.message").value("Projects retrieved successfully"))
-                .andExpect(jsonPath("$.data[0].id").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(PROJECT_ID.toString()))
                 .andExpect(jsonPath("$.data[0].name").value("Test Project"));
     }
 
@@ -99,7 +104,7 @@ class ProjectControllerTest {
 
     @Test
     void createProject_returns201WithSummary() throws Exception {
-        ProjectSummaryResponse summary = buildSummary(2L);
+        ProjectSummaryResponse summary = buildSummary(PROJECT_ID_2);
         when(projectService.createProject(any(), any())).thenReturn(summary);
 
         CreateProjectRequest req = new CreateProjectRequest();
@@ -116,7 +121,7 @@ class ProjectControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.message").value("Project created successfully"))
-                .andExpect(jsonPath("$.data.id").value(2));
+                .andExpect(jsonPath("$.data.id").value(PROJECT_ID_2.toString()));
     }
 
     // -------------------------------------------------------------------------
@@ -125,30 +130,32 @@ class ProjectControllerTest {
 
     @Test
     void getProjectById_exists_returns200WithDetail() throws Exception {
-        ProjectDetailResponse detail = buildDetail(1L);
-        when(projectService.getProjectById(1L)).thenReturn(detail);
+        ProjectDetailResponse detail = buildDetail(PROJECT_ID);
+        when(projectService.getProjectById(PROJECT_ID)).thenReturn(detail);
 
-        mockMvc.perform(get("/api/projects/1"))
+        mockMvc.perform(get("/api/projects/" + PROJECT_ID))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.message").value("Project retrieved successfully"))
-                .andExpect(jsonPath("$.data.id").value(1));
+                .andExpect(jsonPath("$.data.id").value(PROJECT_ID.toString()));
     }
 
     @Test
     void getProjectById_notFound_returns404() throws Exception {
-        when(projectService.getProjectById(99L)).thenThrow(new AppException(ErrorCode.PROJECT_NOT_FOUND));
+        when(projectService.getProjectById(PROJECT_ID_NOT_FOUND))
+                .thenThrow(new AppException(ErrorCode.PROJECT_NOT_FOUND));
 
-        mockMvc.perform(get("/api/projects/99"))
+        mockMvc.perform(get("/api/projects/" + PROJECT_ID_NOT_FOUND))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.success").value(false));
     }
 
     @Test
     void getProjectById_forbiddenAccess_returns403() throws Exception {
-        when(projectService.getProjectById(1L)).thenThrow(new AppException(ErrorCode.FORBIDDEN_ACCESS));
+        when(projectService.getProjectById(PROJECT_ID))
+                .thenThrow(new AppException(ErrorCode.FORBIDDEN_ACCESS));
 
-        mockMvc.perform(get("/api/projects/1"))
+        mockMvc.perform(get("/api/projects/" + PROJECT_ID))
                 .andExpect(status().isForbidden());
     }
 
@@ -156,10 +163,10 @@ class ProjectControllerTest {
     // Helpers
     // -------------------------------------------------------------------------
 
-    private ProjectSummaryResponse buildSummary(Long id) {
+    private ProjectSummaryResponse buildSummary(UUID id) {
         return ProjectSummaryResponse.builder()
                 .id(id)
-                .code("FIS-2025-000" + id)
+                .code("FIS-2025-0001")
                 .name("Test Project")
                 .type(ProjectType.WEBSITE)
                 .stage(ProjectStage.REQUIREMENTS)
@@ -171,10 +178,10 @@ class ProjectControllerTest {
                 .build();
     }
 
-    private ProjectDetailResponse buildDetail(Long id) {
+    private ProjectDetailResponse buildDetail(UUID id) {
         return ProjectDetailResponse.builder()
                 .id(id)
-                .code("FIS-2025-000" + id)
+                .code("FIS-2025-0001")
                 .name("Test Project")
                 .type(ProjectType.WEBSITE)
                 .stage(ProjectStage.REQUIREMENTS)

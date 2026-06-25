@@ -1,0 +1,381 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        Convert all BIGINT primary keys and foreign keys to UUID.
+        Strategy:
+          1. Add new UUID columns to every table
+          2. Populate UUIDs (gen_random_uuid()) for each row
+          3. Populate FK UUID columns via JOIN from parent tables
+          4. Drop FK constraints, unique constraints, and old integer columns
+          5. Rename UUID columns to their final names
+          6. Add PK, FK, and unique constraints on the new UUID columns
+        Tables processed in dependency order to satisfy referential integrity.
+    -->
+
+    <changeSet id="024-convert-ids-to-uuid" author="Claude Code" dbms="postgresql">
+        <sql splitStatements="true" endDelimiter=";">
+
+            -- ================================================================
+            -- PHASE 1: Add new UUID PK columns and generate values
+            -- ================================================================
+
+            ALTER TABLE users           ADD COLUMN new_id UUID DEFAULT gen_random_uuid() NOT NULL;
+            ALTER TABLE projects        ADD COLUMN new_id UUID DEFAULT gen_random_uuid() NOT NULL;
+            ALTER TABLE proposals       ADD COLUMN new_id UUID DEFAULT gen_random_uuid() NOT NULL;
+            ALTER TABLE proposal_comments ADD COLUMN new_id UUID DEFAULT gen_random_uuid() NOT NULL;
+            ALTER TABLE invoices         ADD COLUMN new_id UUID DEFAULT gen_random_uuid() NOT NULL;
+            ALTER TABLE notifications    ADD COLUMN new_id UUID DEFAULT gen_random_uuid() NOT NULL;
+            ALTER TABLE notification_preferences ADD COLUMN new_id UUID DEFAULT gen_random_uuid() NOT NULL;
+            ALTER TABLE project_activities      ADD COLUMN new_id UUID DEFAULT gen_random_uuid() NOT NULL;
+            ALTER TABLE project_references      ADD COLUMN new_id UUID DEFAULT gen_random_uuid() NOT NULL;
+            ALTER TABLE refresh_tokens          ADD COLUMN new_id UUID DEFAULT gen_random_uuid() NOT NULL;
+            ALTER TABLE chat_channels           ADD COLUMN new_id UUID DEFAULT gen_random_uuid() NOT NULL;
+            ALTER TABLE chat_channel_members    ADD COLUMN new_id UUID DEFAULT gen_random_uuid() NOT NULL;
+            ALTER TABLE chat_messages           ADD COLUMN new_id UUID DEFAULT gen_random_uuid() NOT NULL;
+
+            -- ================================================================
+            -- PHASE 2: Add new UUID FK columns to child tables
+            -- ================================================================
+
+            -- projects FK columns
+            ALTER TABLE projects ADD COLUMN new_customer_id UUID;
+            ALTER TABLE projects ADD COLUMN new_lead_id UUID;
+
+            -- project_features FK column
+            ALTER TABLE project_features ADD COLUMN new_project_id UUID;
+
+            -- proposals FK columns
+            ALTER TABLE proposals ADD COLUMN new_project_id UUID;
+            ALTER TABLE proposals ADD COLUMN new_uploaded_by UUID;
+
+            -- proposal_comments FK columns
+            ALTER TABLE proposal_comments ADD COLUMN new_proposal_id UUID;
+            ALTER TABLE proposal_comments ADD COLUMN new_author_id UUID;
+
+            -- invoices FK column
+            ALTER TABLE invoices ADD COLUMN new_project_id UUID;
+
+            -- notifications FK column
+            ALTER TABLE notifications ADD COLUMN new_user_id UUID;
+
+            -- notification_preferences FK column
+            ALTER TABLE notification_preferences ADD COLUMN new_user_id UUID;
+
+            -- project_activities FK columns
+            ALTER TABLE project_activities ADD COLUMN new_project_id UUID;
+            ALTER TABLE project_activities ADD COLUMN new_actor_id UUID;
+
+            -- project_references FK column
+            ALTER TABLE project_references ADD COLUMN new_project_id UUID;
+
+            -- refresh_tokens FK column
+            ALTER TABLE refresh_tokens ADD COLUMN new_user_id UUID;
+
+            -- chat_channels FK column
+            ALTER TABLE chat_channels ADD COLUMN new_project_id UUID;
+
+            -- chat_channel_members FK columns
+            ALTER TABLE chat_channel_members ADD COLUMN new_channel_id UUID;
+            ALTER TABLE chat_channel_members ADD COLUMN new_user_id UUID;
+
+            -- chat_messages FK columns
+            ALTER TABLE chat_messages ADD COLUMN new_channel_id UUID;
+            ALTER TABLE chat_messages ADD COLUMN new_sender_id UUID;
+
+            -- ================================================================
+            -- PHASE 3: Populate FK UUID columns via JOINs
+            -- ================================================================
+
+            -- projects → users
+            UPDATE projects p SET new_customer_id = u.new_id FROM users u WHERE p.customer_id = u.id;
+            UPDATE projects p SET new_lead_id = u.new_id FROM users u WHERE p.lead_id = u.id;
+
+            -- project_features → projects
+            UPDATE project_features pf SET new_project_id = p.new_id FROM projects p WHERE pf.project_id = p.id;
+
+            -- proposals → projects, users
+            UPDATE proposals pr SET new_project_id = p.new_id FROM projects p WHERE pr.project_id = p.id;
+            UPDATE proposals pr SET new_uploaded_by = u.new_id FROM users u WHERE pr.uploaded_by = u.id;
+
+            -- proposal_comments → proposals, users
+            UPDATE proposal_comments pc SET new_proposal_id = pr.new_id FROM proposals pr WHERE pc.proposal_id = pr.id;
+            UPDATE proposal_comments pc SET new_author_id = u.new_id FROM users u WHERE pc.author_id = u.id;
+
+            -- invoices → projects
+            UPDATE invoices i SET new_project_id = p.new_id FROM projects p WHERE i.project_id = p.id;
+
+            -- notifications → users
+            UPDATE notifications n SET new_user_id = u.new_id FROM users u WHERE n.user_id = u.id;
+
+            -- notification_preferences → users
+            UPDATE notification_preferences np SET new_user_id = u.new_id FROM users u WHERE np.user_id = u.id;
+
+            -- project_activities → projects, users
+            UPDATE project_activities pa SET new_project_id = p.new_id FROM projects p WHERE pa.project_id = p.id;
+            UPDATE project_activities pa SET new_actor_id = u.new_id FROM users u WHERE pa.actor_id = u.id;
+
+            -- project_references → projects
+            UPDATE project_references pr SET new_project_id = p.new_id FROM projects p WHERE pr.project_id = p.id;
+
+            -- refresh_tokens → users
+            UPDATE refresh_tokens rt SET new_user_id = u.new_id FROM users u WHERE rt.user_id = u.id;
+
+            -- chat_channels → projects (nullable)
+            UPDATE chat_channels cc SET new_project_id = p.new_id FROM projects p WHERE cc.project_id = p.id;
+
+            -- chat_channel_members → chat_channels, users
+            UPDATE chat_channel_members ccm SET new_channel_id = cc.new_id FROM chat_channels cc WHERE ccm.channel_id = cc.id;
+            UPDATE chat_channel_members ccm SET new_user_id = u.new_id FROM users u WHERE ccm.user_id = u.id;
+
+            -- chat_messages → chat_channels, users
+            UPDATE chat_messages cm SET new_channel_id = cc.new_id FROM chat_channels cc WHERE cm.channel_id = cc.id;
+            UPDATE chat_messages cm SET new_sender_id = u.new_id FROM users u WHERE cm.sender_id = u.id;
+
+            -- ================================================================
+            -- PHASE 4: Drop FK constraints, indexes, and unique constraints
+            -- ================================================================
+
+            ALTER TABLE projects              DROP CONSTRAINT IF EXISTS fk_projects_customer;
+            ALTER TABLE projects              DROP CONSTRAINT IF EXISTS fk_projects_lead;
+            ALTER TABLE project_features      DROP CONSTRAINT IF EXISTS fk_project_features_project;
+            ALTER TABLE proposals             DROP CONSTRAINT IF EXISTS fk_proposals_project;
+            ALTER TABLE proposals             DROP CONSTRAINT IF EXISTS fk_proposals_uploaded_by;
+            ALTER TABLE proposal_comments     DROP CONSTRAINT IF EXISTS fk_proposal_comments_proposal;
+            ALTER TABLE proposal_comments     DROP CONSTRAINT IF EXISTS fk_proposal_comments_author;
+            ALTER TABLE invoices              DROP CONSTRAINT IF EXISTS fk_invoices_project;
+            ALTER TABLE notifications         DROP CONSTRAINT IF EXISTS fk_notifications_user;
+            ALTER TABLE notification_preferences DROP CONSTRAINT IF EXISTS fk_notification_preferences_user;
+            ALTER TABLE project_activities    DROP CONSTRAINT IF EXISTS fk_project_activities_project;
+            ALTER TABLE project_activities    DROP CONSTRAINT IF EXISTS fk_project_activities_actor;
+            ALTER TABLE project_references    DROP CONSTRAINT IF EXISTS fk_project_references_project;
+            ALTER TABLE refresh_tokens        DROP CONSTRAINT IF EXISTS fk_refresh_tokens_user;
+            ALTER TABLE chat_channels         DROP CONSTRAINT IF EXISTS fk_chat_channels_project;
+            ALTER TABLE chat_channel_members  DROP CONSTRAINT IF EXISTS fk_chat_members_channel;
+            ALTER TABLE chat_channel_members  DROP CONSTRAINT IF EXISTS fk_chat_members_user;
+            ALTER TABLE chat_channel_members  DROP CONSTRAINT IF EXISTS uk_chat_channel_members;
+            ALTER TABLE chat_messages         DROP CONSTRAINT IF EXISTS fk_chat_messages_channel;
+            ALTER TABLE chat_messages         DROP CONSTRAINT IF EXISTS fk_chat_messages_sender;
+
+            -- Drop index on chat_messages channel
+            DROP INDEX IF EXISTS idx_chat_messages_channel_created;
+
+            -- notification_preferences user_id unique constraint (added inline in migration 008)
+            ALTER TABLE notification_preferences DROP CONSTRAINT IF EXISTS notification_preferences_user_id_key;
+
+            -- ================================================================
+            -- PHASE 5: Drop old integer PK and FK columns
+            -- ================================================================
+
+            -- users
+            ALTER TABLE users DROP CONSTRAINT IF EXISTS users_pkey;
+            ALTER TABLE users DROP COLUMN id;
+
+            -- projects
+            ALTER TABLE projects DROP CONSTRAINT IF EXISTS projects_pkey;
+            ALTER TABLE projects DROP COLUMN id;
+            ALTER TABLE projects DROP COLUMN customer_id;
+            ALTER TABLE projects DROP COLUMN lead_id;
+
+            -- project_features
+            ALTER TABLE project_features DROP COLUMN project_id;
+
+            -- proposals
+            ALTER TABLE proposals DROP CONSTRAINT IF EXISTS proposals_pkey;
+            ALTER TABLE proposals DROP COLUMN id;
+            ALTER TABLE proposals DROP COLUMN project_id;
+            ALTER TABLE proposals DROP COLUMN uploaded_by;
+
+            -- proposal_comments
+            ALTER TABLE proposal_comments DROP CONSTRAINT IF EXISTS proposal_comments_pkey;
+            ALTER TABLE proposal_comments DROP COLUMN id;
+            ALTER TABLE proposal_comments DROP COLUMN proposal_id;
+            ALTER TABLE proposal_comments DROP COLUMN author_id;
+
+            -- invoices
+            ALTER TABLE invoices DROP CONSTRAINT IF EXISTS invoices_pkey;
+            ALTER TABLE invoices DROP COLUMN id;
+            ALTER TABLE invoices DROP COLUMN project_id;
+
+            -- notifications
+            ALTER TABLE notifications DROP CONSTRAINT IF EXISTS notifications_pkey;
+            ALTER TABLE notifications DROP COLUMN id;
+            ALTER TABLE notifications DROP COLUMN user_id;
+
+            -- notification_preferences
+            ALTER TABLE notification_preferences DROP CONSTRAINT IF EXISTS notification_preferences_pkey;
+            ALTER TABLE notification_preferences DROP COLUMN id;
+            ALTER TABLE notification_preferences DROP COLUMN user_id;
+
+            -- project_activities
+            ALTER TABLE project_activities DROP CONSTRAINT IF EXISTS project_activities_pkey;
+            ALTER TABLE project_activities DROP COLUMN id;
+            ALTER TABLE project_activities DROP COLUMN project_id;
+            ALTER TABLE project_activities DROP COLUMN actor_id;
+
+            -- project_references
+            ALTER TABLE project_references DROP CONSTRAINT IF EXISTS project_references_pkey;
+            ALTER TABLE project_references DROP COLUMN id;
+            ALTER TABLE project_references DROP COLUMN project_id;
+
+            -- refresh_tokens
+            ALTER TABLE refresh_tokens DROP CONSTRAINT IF EXISTS refresh_tokens_pkey;
+            ALTER TABLE refresh_tokens DROP COLUMN id;
+            ALTER TABLE refresh_tokens DROP COLUMN user_id;
+
+            -- chat_channels
+            ALTER TABLE chat_channels DROP CONSTRAINT IF EXISTS chat_channels_pkey;
+            ALTER TABLE chat_channels DROP COLUMN id;
+            ALTER TABLE chat_channels DROP COLUMN project_id;
+
+            -- chat_channel_members
+            ALTER TABLE chat_channel_members DROP CONSTRAINT IF EXISTS chat_channel_members_pkey;
+            ALTER TABLE chat_channel_members DROP COLUMN id;
+            ALTER TABLE chat_channel_members DROP COLUMN channel_id;
+            ALTER TABLE chat_channel_members DROP COLUMN user_id;
+
+            -- chat_messages
+            ALTER TABLE chat_messages DROP CONSTRAINT IF EXISTS chat_messages_pkey;
+            ALTER TABLE chat_messages DROP COLUMN id;
+            ALTER TABLE chat_messages DROP COLUMN channel_id;
+            ALTER TABLE chat_messages DROP COLUMN sender_id;
+
+            -- ================================================================
+            -- PHASE 6: Rename new UUID columns to final names
+            -- ================================================================
+
+            ALTER TABLE users                    RENAME COLUMN new_id TO id;
+            ALTER TABLE projects                 RENAME COLUMN new_id TO id;
+            ALTER TABLE projects                 RENAME COLUMN new_customer_id TO customer_id;
+            ALTER TABLE projects                 RENAME COLUMN new_lead_id TO lead_id;
+            ALTER TABLE project_features         RENAME COLUMN new_project_id TO project_id;
+            ALTER TABLE proposals                RENAME COLUMN new_id TO id;
+            ALTER TABLE proposals                RENAME COLUMN new_project_id TO project_id;
+            ALTER TABLE proposals                RENAME COLUMN new_uploaded_by TO uploaded_by;
+            ALTER TABLE proposal_comments        RENAME COLUMN new_id TO id;
+            ALTER TABLE proposal_comments        RENAME COLUMN new_proposal_id TO proposal_id;
+            ALTER TABLE proposal_comments        RENAME COLUMN new_author_id TO author_id;
+            ALTER TABLE invoices                 RENAME COLUMN new_id TO id;
+            ALTER TABLE invoices                 RENAME COLUMN new_project_id TO project_id;
+            ALTER TABLE notifications            RENAME COLUMN new_id TO id;
+            ALTER TABLE notifications            RENAME COLUMN new_user_id TO user_id;
+            ALTER TABLE notification_preferences RENAME COLUMN new_id TO id;
+            ALTER TABLE notification_preferences RENAME COLUMN new_user_id TO user_id;
+            ALTER TABLE project_activities       RENAME COLUMN new_id TO id;
+            ALTER TABLE project_activities       RENAME COLUMN new_project_id TO project_id;
+            ALTER TABLE project_activities       RENAME COLUMN new_actor_id TO actor_id;
+            ALTER TABLE project_references       RENAME COLUMN new_id TO id;
+            ALTER TABLE project_references       RENAME COLUMN new_project_id TO project_id;
+            ALTER TABLE refresh_tokens           RENAME COLUMN new_id TO id;
+            ALTER TABLE refresh_tokens           RENAME COLUMN new_user_id TO user_id;
+            ALTER TABLE chat_channels            RENAME COLUMN new_id TO id;
+            ALTER TABLE chat_channels            RENAME COLUMN new_project_id TO project_id;
+            ALTER TABLE chat_channel_members     RENAME COLUMN new_id TO id;
+            ALTER TABLE chat_channel_members     RENAME COLUMN new_channel_id TO channel_id;
+            ALTER TABLE chat_channel_members     RENAME COLUMN new_user_id TO user_id;
+            ALTER TABLE chat_messages            RENAME COLUMN new_id TO id;
+            ALTER TABLE chat_messages            RENAME COLUMN new_channel_id TO channel_id;
+            ALTER TABLE chat_messages            RENAME COLUMN new_sender_id TO sender_id;
+
+            -- ================================================================
+            -- PHASE 7: Add NOT NULL constraints on FK columns and PK/FK
+            -- ================================================================
+
+            ALTER TABLE projects                 ALTER COLUMN customer_id SET NOT NULL;
+            ALTER TABLE project_features         ALTER COLUMN project_id SET NOT NULL;
+            ALTER TABLE proposals                ALTER COLUMN project_id SET NOT NULL;
+            ALTER TABLE proposals                ALTER COLUMN uploaded_by SET NOT NULL;
+            ALTER TABLE proposal_comments        ALTER COLUMN proposal_id SET NOT NULL;
+            ALTER TABLE proposal_comments        ALTER COLUMN author_id SET NOT NULL;
+            ALTER TABLE invoices                 ALTER COLUMN project_id SET NOT NULL;
+            ALTER TABLE notifications            ALTER COLUMN user_id SET NOT NULL;
+            ALTER TABLE notification_preferences ALTER COLUMN user_id SET NOT NULL;
+            ALTER TABLE project_activities       ALTER COLUMN project_id SET NOT NULL;
+            ALTER TABLE project_activities       ALTER COLUMN actor_id SET NOT NULL;
+            ALTER TABLE project_references       ALTER COLUMN project_id SET NOT NULL;
+            ALTER TABLE refresh_tokens           ALTER COLUMN user_id SET NOT NULL;
+            ALTER TABLE chat_channel_members     ALTER COLUMN channel_id SET NOT NULL;
+            ALTER TABLE chat_channel_members     ALTER COLUMN user_id SET NOT NULL;
+            ALTER TABLE chat_messages            ALTER COLUMN channel_id SET NOT NULL;
+            ALTER TABLE chat_messages            ALTER COLUMN sender_id SET NOT NULL;
+
+            -- ================================================================
+            -- PHASE 8: Add PK constraints
+            -- ================================================================
+
+            ALTER TABLE users                    ADD PRIMARY KEY (id);
+            ALTER TABLE projects                 ADD PRIMARY KEY (id);
+            ALTER TABLE proposals                ADD PRIMARY KEY (id);
+            ALTER TABLE proposal_comments        ADD PRIMARY KEY (id);
+            ALTER TABLE invoices                 ADD PRIMARY KEY (id);
+            ALTER TABLE notifications            ADD PRIMARY KEY (id);
+            ALTER TABLE notification_preferences ADD PRIMARY KEY (id);
+            ALTER TABLE project_activities       ADD PRIMARY KEY (id);
+            ALTER TABLE project_references       ADD PRIMARY KEY (id);
+            ALTER TABLE refresh_tokens           ADD PRIMARY KEY (id);
+            ALTER TABLE chat_channels            ADD PRIMARY KEY (id);
+            ALTER TABLE chat_channel_members     ADD PRIMARY KEY (id);
+            ALTER TABLE chat_messages            ADD PRIMARY KEY (id);
+
+            -- ================================================================
+            -- PHASE 9: Add FK constraints
+            -- ================================================================
+
+            ALTER TABLE projects ADD CONSTRAINT fk_projects_customer
+                FOREIGN KEY (customer_id) REFERENCES users(id);
+            ALTER TABLE projects ADD CONSTRAINT fk_projects_lead
+                FOREIGN KEY (lead_id) REFERENCES users(id);
+            ALTER TABLE project_features ADD CONSTRAINT fk_project_features_project
+                FOREIGN KEY (project_id) REFERENCES projects(id);
+            ALTER TABLE proposals ADD CONSTRAINT fk_proposals_project
+                FOREIGN KEY (project_id) REFERENCES projects(id);
+            ALTER TABLE proposals ADD CONSTRAINT fk_proposals_uploaded_by
+                FOREIGN KEY (uploaded_by) REFERENCES users(id);
+            ALTER TABLE proposal_comments ADD CONSTRAINT fk_proposal_comments_proposal
+                FOREIGN KEY (proposal_id) REFERENCES proposals(id);
+            ALTER TABLE proposal_comments ADD CONSTRAINT fk_proposal_comments_author
+                FOREIGN KEY (author_id) REFERENCES users(id);
+            ALTER TABLE invoices ADD CONSTRAINT fk_invoices_project
+                FOREIGN KEY (project_id) REFERENCES projects(id);
+            ALTER TABLE notifications ADD CONSTRAINT fk_notifications_user
+                FOREIGN KEY (user_id) REFERENCES users(id);
+            ALTER TABLE notification_preferences ADD CONSTRAINT fk_notification_preferences_user
+                FOREIGN KEY (user_id) REFERENCES users(id);
+            ALTER TABLE project_activities ADD CONSTRAINT fk_project_activities_project
+                FOREIGN KEY (project_id) REFERENCES projects(id);
+            ALTER TABLE project_activities ADD CONSTRAINT fk_project_activities_actor
+                FOREIGN KEY (actor_id) REFERENCES users(id);
+            ALTER TABLE project_references ADD CONSTRAINT fk_project_references_project
+                FOREIGN KEY (project_id) REFERENCES projects(id);
+            ALTER TABLE refresh_tokens ADD CONSTRAINT fk_refresh_tokens_user
+                FOREIGN KEY (user_id) REFERENCES users(id);
+            ALTER TABLE chat_channels ADD CONSTRAINT fk_chat_channels_project
+                FOREIGN KEY (project_id) REFERENCES projects(id);
+            ALTER TABLE chat_channel_members ADD CONSTRAINT fk_chat_members_channel
+                FOREIGN KEY (channel_id) REFERENCES chat_channels(id);
+            ALTER TABLE chat_channel_members ADD CONSTRAINT fk_chat_members_user
+                FOREIGN KEY (user_id) REFERENCES users(id);
+            ALTER TABLE chat_messages ADD CONSTRAINT fk_chat_messages_channel
+                FOREIGN KEY (channel_id) REFERENCES chat_channels(id);
+            ALTER TABLE chat_messages ADD CONSTRAINT fk_chat_messages_sender
+                FOREIGN KEY (sender_id) REFERENCES users(id);
+
+            -- ================================================================
+            -- PHASE 10: Restore unique constraints and indexes
+            -- ================================================================
+
+            ALTER TABLE notification_preferences
+                ADD CONSTRAINT notification_preferences_user_id_key UNIQUE (user_id);
+            ALTER TABLE chat_channel_members
+                ADD CONSTRAINT uk_chat_channel_members UNIQUE (channel_id, user_id);
+            CREATE INDEX idx_chat_messages_channel_created
+                ON chat_messages (channel_id, created_at);
+
+        </sql>
+    </changeSet>
+
+</databaseChangeLog>

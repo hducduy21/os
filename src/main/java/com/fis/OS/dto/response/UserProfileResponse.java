@@ -19,7 +19,7 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class UserProfileResponse {
 
-    private Long id;
+    private java.util.UUID id;
     private String email;
     private String fullName;
     private String phone;
@@ -29,6 +29,9 @@ public class UserProfileResponse {
 
     /** HSL hue (0-359) for avatar colour generation. */
     private int avatarHue;
+
+    /** Public URL of the user's uploaded avatar image, or {@code null} if none has been set. */
+    private String avatarUrl;
 
     /** Whether the user has accepted the Personal Data Processing Policy (Nghị định 13/2023/NĐ-CP). */
     private boolean privacyPolicyAccepted;

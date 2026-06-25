@@ -2,9 +2,12 @@ package com.fis.OS.controller;
 
 import com.fis.OS.dto.request.AssignLeadRequest;
 import com.fis.OS.dto.request.SetPriceRequest;
+import com.fis.OS.dto.response.AdminDashboardResponse;
 import com.fis.OS.dto.response.ApiResponse;
+import com.fis.OS.dto.response.ClientSummaryResponse;
 import com.fis.OS.dto.response.InvoiceResponse;
 import com.fis.OS.dto.response.ProjectSummaryResponse;
+import com.fis.OS.service.AdminService;
 import com.fis.OS.service.InvoiceService;
 import com.fis.OS.service.ProjectService;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +17,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * REST controller for admin-only operations on projects and invoices.
@@ -29,6 +33,33 @@ public class AdminController {
 
     private final ProjectService projectService;
     private final InvoiceService invoiceService;
+    private final AdminService adminService;
+
+    /**
+     * Returns aggregated statistics and feeds for the admin dashboard overview screen.
+     *
+     * @return the admin dashboard response wrapped in ApiResponse
+     */
+    @GetMapping("/dashboard")
+    public ResponseEntity<ApiResponse<AdminDashboardResponse>> getDashboard() {
+        log.info("getDashboard - start");
+        AdminDashboardResponse dashboard = adminService.getDashboard();
+        log.info("getDashboard - end");
+        return ResponseEntity.ok(ApiResponse.success(dashboard, "Dashboard retrieved successfully"));
+    }
+
+    /**
+     * Returns every customer account with aggregated project and spend statistics.
+     *
+     * @return list of client summaries wrapped in ApiResponse
+     */
+    @GetMapping("/clients")
+    public ResponseEntity<ApiResponse<List<ClientSummaryResponse>>> getAllClients() {
+        log.info("getAllClients - start");
+        List<ClientSummaryResponse> clients = adminService.getAllClients();
+        log.info("getAllClients - end");
+        return ResponseEntity.ok(ApiResponse.success(clients, "Clients retrieved successfully"));
+    }
 
     /**
      * Returns all projects in the system.
@@ -50,7 +81,7 @@ public class AdminController {
      * @return updated project summary wrapped in ApiResponse
      */
     @PatchMapping("/projects/{id}/stage")
-    public ResponseEntity<ApiResponse<ProjectSummaryResponse>> advanceStage(@PathVariable Long id) {
+    public ResponseEntity<ApiResponse<ProjectSummaryResponse>> advanceStage(@PathVariable UUID id) {
         log.info("advanceStage - start");
         ProjectSummaryResponse project = projectService.advanceStage(id);
         log.info("advanceStage - end");
@@ -66,7 +97,7 @@ public class AdminController {
      */
     @PostMapping("/projects/{id}/lead")
     public ResponseEntity<ApiResponse<ProjectSummaryResponse>> assignLead(
-            @PathVariable Long id,
+            @PathVariable UUID id,
             @RequestBody AssignLeadRequest request) {
         log.info("assignLead - start");
         ProjectSummaryResponse project = projectService.assignLead(id, request);
@@ -83,7 +114,7 @@ public class AdminController {
      */
     @PatchMapping("/projects/{id}/price")
     public ResponseEntity<ApiResponse<ProjectSummaryResponse>> setPrice(
-            @PathVariable Long id,
+            @PathVariable UUID id,
             @RequestBody SetPriceRequest request) {
         log.info("setPrice - start");
         ProjectSummaryResponse project = projectService.setPrice(id, request);
@@ -111,7 +142,7 @@ public class AdminController {
      * @return updated invoice response wrapped in ApiResponse
      */
     @PatchMapping("/invoices/{id}/confirm")
-    public ResponseEntity<ApiResponse<InvoiceResponse>> confirmPayment(@PathVariable Long id) {
+    public ResponseEntity<ApiResponse<InvoiceResponse>> confirmPayment(@PathVariable UUID id) {
         log.info("confirmPayment - start");
         InvoiceResponse invoice = invoiceService.confirmPayment(id);
         log.info("confirmPayment - end");

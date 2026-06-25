@@ -118,7 +118,7 @@ class RefreshTokenServiceImplTest {
 
     private User buildUser() {
         return User.builder()
-                .id(1L)
+                .id(java.util.UUID.randomUUID())
                 .email("user@example.com")
                 .password("encoded")
                 .role(Role.CUSTOMER)

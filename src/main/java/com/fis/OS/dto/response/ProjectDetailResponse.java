@@ -23,7 +23,7 @@ import java.util.Set;
 @AllArgsConstructor
 public class ProjectDetailResponse {
 
-    private Long id;
+    private java.util.UUID id;
     private String code;
     private String name;
     private ProjectType type;
@@ -47,6 +47,12 @@ public class ProjectDetailResponse {
 
     /** Full name of the project's customer. */
     private String customerName;
+
+    /** HSL hue (0-359) for the customer's avatar colour. */
+    private int customerAvatarHue;
+
+    /** Computed attention flag (e.g. overdue, unpaid, pending review), or null if none applies. */
+    private ProjectFlag flag;
 
     // ── Extended: project description & features ──────────────────────────────
 

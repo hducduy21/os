@@ -5,6 +5,7 @@ import com.fis.OS.entity.User;
 import com.fis.OS.entity.enums.NotificationKind;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Service interface for managing in-app notifications.
@@ -26,7 +27,7 @@ public interface NotificationService {
      * @param id the notification ID
      * @return the updated notification response
      */
-    NotificationResponse markAsRead(Long id);
+    NotificationResponse markAsRead(UUID id);
 
     /**
      * Marks all notifications for the currently authenticated user as read.

@@ -23,6 +23,7 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -62,7 +63,7 @@ class AuthServiceImplTest {
 
     @Test
     void loadUserByUsername_existingEmail_returnsUserDetails() {
-        User user = buildUser(1L, "alice@example.com", UserStatus.ACTIVE);
+        User user = buildUser(UUID.randomUUID(), "alice@example.com", UserStatus.ACTIVE);
         when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user));
 
         var result = authService.loadUserByUsername("alice@example.com");
@@ -84,7 +85,7 @@ class AuthServiceImplTest {
 
     @Test
     void login_validCredentials_returnsAuthResponse() {
-        User user = buildUser(1L, "alice@example.com", UserStatus.ACTIVE);
+        User user = buildUser(UUID.randomUUID(), "alice@example.com", UserStatus.ACTIVE);
         LoginRequest req = loginRequest("alice@example.com", "password");
 
         when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user));
@@ -113,7 +114,7 @@ class AuthServiceImplTest {
 
     @Test
     void login_wrongPassword_throwsInvalidCredentials() {
-        User user = buildUser(1L, "alice@example.com", UserStatus.ACTIVE);
+        User user = buildUser(UUID.randomUUID(), "alice@example.com", UserStatus.ACTIVE);
         when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("wrong", "encoded")).thenReturn(false);
 
@@ -125,7 +126,7 @@ class AuthServiceImplTest {
 
     @Test
     void login_bannedAccount_throwsAccountBanned() {
-        User user = buildUser(1L, "alice@example.com", UserStatus.BANNED);
+        User user = buildUser(UUID.randomUUID(), "alice@example.com", UserStatus.BANNED);
         when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("pw", "encoded")).thenReturn(true);
 
@@ -137,7 +138,7 @@ class AuthServiceImplTest {
 
     @Test
     void login_inactiveAccount_throwsAccountDisabled() {
-        User user = buildUser(1L, "alice@example.com", UserStatus.INACTIVE);
+        User user = buildUser(UUID.randomUUID(), "alice@example.com", UserStatus.INACTIVE);
         when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("pw", "encoded")).thenReturn(true);
 
@@ -154,7 +155,7 @@ class AuthServiceImplTest {
     @Test
     void register_newEmail_createsUserAndReturnsAuthResponse() {
         RegisterRequest req = registerRequest("bob@example.com", "pw");
-        User savedUser = buildUser(2L, "bob@example.com", UserStatus.ACTIVE);
+        User savedUser = buildUser(UUID.randomUUID(), "bob@example.com", UserStatus.ACTIVE);
 
         when(userRepository.existsByEmail("bob@example.com")).thenReturn(false);
         when(passwordEncoder.encode("pw")).thenReturn("hashed");
@@ -192,7 +193,7 @@ class AuthServiceImplTest {
             User u = inv.getArgument(0);
             assertThat(u.getRole()).isEqualTo(Role.CUSTOMER);
             assertThat(u.getStatus()).isEqualTo(UserStatus.ACTIVE);
-            return buildUser(3L, "new@example.com", UserStatus.ACTIVE);
+            return buildUser(UUID.randomUUID(), "new@example.com", UserStatus.ACTIVE);
         });
         when(notificationPreferenceRepository.save(any())).thenReturn(null);
         when(jwtService.generateToken(any(User.class))).thenReturn("token");
@@ -207,7 +208,7 @@ class AuthServiceImplTest {
 
     @Test
     void refreshToken_validToken_returnsNewAuthResponse() {
-        User user = buildUser(1L, "alice@example.com", UserStatus.ACTIVE);
+        User user = buildUser(UUID.randomUUID(), "alice@example.com", UserStatus.ACTIVE);
         RefreshTokenRequest req = new RefreshTokenRequest();
         req.setRefreshToken("old-refresh-jwt");
 
@@ -240,7 +241,7 @@ class AuthServiceImplTest {
 
     @Test
     void logout_validToken_completesWithoutError() {
-        User user = buildUser(1L, "alice@example.com", UserStatus.ACTIVE);
+        User user = buildUser(UUID.randomUUID(), "alice@example.com", UserStatus.ACTIVE);
         RefreshTokenRequest req = new RefreshTokenRequest();
         req.setRefreshToken("refresh-jwt");
 
@@ -268,7 +269,7 @@ class AuthServiceImplTest {
     // Helpers
     // -------------------------------------------------------------------------
 
-    private User buildUser(Long id, String email, UserStatus status) {
+    private User buildUser(UUID id, String email, UserStatus status) {
         return User.builder()
                 .id(id)
                 .email(email)

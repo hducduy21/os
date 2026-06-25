@@ -19,7 +19,7 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class NotificationResponse {
 
-    private Long id;
+    private java.util.UUID id;
     private String title;
     private String body;
     private NotificationKind kind;

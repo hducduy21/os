@@ -3,6 +3,7 @@ package com.fis.OS.entity;
 import com.fis.OS.entity.enums.ProposalStatus;
 import jakarta.persistence.*;
 import lombok.*;
+import java.util.UUID;
 
 import java.time.LocalDateTime;
 
@@ -22,8 +23,8 @@ import java.time.LocalDateTime;
 public class Proposal {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "project_id", nullable = false)

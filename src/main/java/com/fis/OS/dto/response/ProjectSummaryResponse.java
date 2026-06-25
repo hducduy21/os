@@ -1,5 +1,6 @@
 package com.fis.OS.dto.response;
 
+import com.fis.OS.entity.enums.ProjectFlag;
 import com.fis.OS.entity.enums.ProjectStage;
 import com.fis.OS.entity.enums.ProjectStatus;
 import com.fis.OS.entity.enums.ProjectType;
@@ -23,7 +24,7 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class ProjectSummaryResponse {
 
-    private Long id;
+    private java.util.UUID id;
     private String code;
     private String name;
     private ProjectType type;
@@ -47,4 +48,10 @@ public class ProjectSummaryResponse {
 
     /** Full name of the project's customer. */
     private String customerName;
+
+    /** HSL hue (0-359) for the customer's avatar colour. */
+    private int customerAvatarHue;
+
+    /** Computed attention flag (e.g. overdue, unpaid, pending review), or null if none applies. */
+    private ProjectFlag flag;
 }

@@ -32,9 +32,14 @@ public enum ErrorCode {
     STORAGE_PUBLIC_URL_NOT_CONFIGURED("Public URL is not configured for this bucket", HttpStatus.INTERNAL_SERVER_ERROR),
     INVALID_FILE_TYPE("Only PNG, JPG, and PDF files are allowed", HttpStatus.BAD_REQUEST),
     FILE_TOO_LARGE("File size must not exceed 20 MB", HttpStatus.BAD_REQUEST),
+    INVALID_AVATAR_FILE_TYPE("Only PNG and JPG images are allowed", HttpStatus.BAD_REQUEST),
+    AVATAR_TOO_LARGE("Avatar size must not exceed 5 MB", HttpStatus.BAD_REQUEST),
+    AVATAR_NOT_FOUND("This user has not set an avatar", HttpStatus.NOT_FOUND),
     GOOGLE_AUTH_FAILED("Google authentication failed", HttpStatus.UNAUTHORIZED),
     INVALID_CONTRACT_TYPE("This contract type is not yet available", HttpStatus.BAD_REQUEST),
-    PRIVACY_POLICY_NOT_ACCEPTED("You must accept the Personal Data Processing Policy to register", HttpStatus.BAD_REQUEST);
+    PRIVACY_POLICY_NOT_ACCEPTED("You must accept the Personal Data Processing Policy to register", HttpStatus.BAD_REQUEST),
+    CHANNEL_NOT_FOUND("Chat channel not found", HttpStatus.NOT_FOUND),
+    NO_FILES_PROVIDED("At least one file must be provided", HttpStatus.BAD_REQUEST);
 
     private final String message;
     private final HttpStatus status;

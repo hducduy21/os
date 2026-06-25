@@ -18,7 +18,7 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class ProposalCommentResponse {
 
-    private Long id;
+    private java.util.UUID id;
     private String authorName;
 
     /** The author's role as a string (e.g. "ADMIN" or "CUSTOMER"). */

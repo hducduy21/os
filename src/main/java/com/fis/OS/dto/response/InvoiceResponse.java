@@ -21,10 +21,13 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class InvoiceResponse {
 
-    private Long id;
+    private java.util.UUID id;
     private String invoiceNumber;
     private String projectName;
     private String projectCode;
+
+    /** Full name of the project's customer. */
+    private String customerName;
     private InvoiceKind kind;
     private BigDecimal amount;
     private InvoiceStatus status;

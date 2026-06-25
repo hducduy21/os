@@ -15,5 +15,5 @@ import lombok.Setter;
 public class AssignLeadRequest {
 
     /** ID of the user to assign as the project lead. */
-    private Long leadId;
+    private java.util.UUID leadId;
 }

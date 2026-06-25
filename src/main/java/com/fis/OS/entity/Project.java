@@ -3,6 +3,7 @@ package com.fis.OS.entity;
 import com.fis.OS.entity.enums.*;
 import jakarta.persistence.*;
 import lombok.*;
+import java.util.UUID;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -25,8 +26,8 @@ import java.util.Set;
 public class Project {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
 
     /** Human-readable unique identifier, e.g. "FIS-2025-0001". */
     @Column(unique = true)

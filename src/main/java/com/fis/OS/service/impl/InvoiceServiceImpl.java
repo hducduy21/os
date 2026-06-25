@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Implementation of {@link InvoiceService} for invoice management and payment processing.
@@ -96,7 +97,7 @@ public class InvoiceServiceImpl implements InvoiceService {
      */
     @Override
     @Transactional
-    public InvoiceResponse payInvoice(Long invoiceId, PayInvoiceRequest request) {
+    public InvoiceResponse payInvoice(UUID invoiceId, PayInvoiceRequest request) {
         log.info("payInvoice - start");
         User user = getCurrentUser();
         Invoice invoice = findInvoiceById(invoiceId);
@@ -153,7 +154,7 @@ public class InvoiceServiceImpl implements InvoiceService {
      */
     @Override
     @Transactional
-    public InvoiceResponse confirmPayment(Long invoiceId) {
+    public InvoiceResponse confirmPayment(UUID invoiceId) {
         log.info("confirmPayment - start");
         User admin = getCurrentUser();
         Invoice invoice = findInvoiceById(invoiceId);
@@ -189,7 +190,7 @@ public class InvoiceServiceImpl implements InvoiceService {
     // Private helpers
     // -------------------------------------------------------------------------
 
-    private Invoice findInvoiceById(Long id) {
+    private Invoice findInvoiceById(UUID id) {
         return invoiceRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.INVOICE_NOT_FOUND));
     }
@@ -210,6 +211,7 @@ public class InvoiceServiceImpl implements InvoiceService {
                 .invoiceNumber(invoice.getInvoiceNumber())
                 .projectName(project.getName())
                 .projectCode(project.getCode())
+                .customerName(project.getCustomer().getFullName())
                 .kind(invoice.getKind())
                 .amount(invoice.getAmount())
                 .status(invoice.getStatus())

@@ -11,14 +11,20 @@ import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.NotificationPreferenceRepository;
 import com.fis.OS.repository.UserRepository;
+import com.fis.OS.service.StorageService;
+import com.fis.OS.service.StorageService.StoredObject;
 import com.fis.OS.service.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.time.LocalDateTime;
+import java.util.Set;
+import java.util.UUID;
 
 /**
  * Implementation of {@link UserService} for user profile and preference management.
@@ -30,8 +36,12 @@ import java.time.LocalDateTime;
 @Slf4j
 public class UserServiceImpl implements UserService {
 
+    private static final long MAX_AVATAR_SIZE = 5 * 1024 * 1024L; // 5 MB
+    private static final Set<String> ALLOWED_AVATAR_CONTENT_TYPES = Set.of("image/png", "image/jpeg");
+
     private final UserRepository userRepository;
     private final NotificationPreferenceRepository notificationPreferenceRepository;
+    private final StorageService storageService;
 
     /**
      * Returns the profile of the currently authenticated user.
@@ -138,9 +148,70 @@ public class UserServiceImpl implements UserService {
         return toProfileResponse(saved);
     }
 
+    /**
+     * Uploads and stores the avatar image of the currently authenticated user, replacing any
+     * previously stored avatar. The image is stored at the fixed key
+     * {@code users/avts/<userId>.png}, overwriting any existing object.
+     *
+     * @param file the avatar image (PNG or JPG, max 5 MB)
+     * @return updated user profile response with the new avatar URL
+     */
+    @Override
+    @Transactional
+    public UserProfileResponse uploadAvatar(MultipartFile file) {
+        log.info("uploadAvatar - start");
+        validateAvatar(file);
+        User user = getCurrentUser();
+        String key = "users/avts/" + user.getId() + ".png";
+        try {
+            storageService.uploadWithKey(file, key);
+        } catch (IOException e) {
+            log.error("uploadAvatar - failed to upload file for userId={}", user.getId(), e);
+            throw new AppException(ErrorCode.FILE_UPLOAD_FAILED);
+        }
+        user.setAvatarKey(key);
+        User saved = userRepository.save(user);
+        log.info("uploadAvatar - end: key={}", key);
+        return toProfileResponse(saved);
+    }
+
+    /**
+     * Returns the raw avatar image bytes and content type for the given user, for direct
+     * display (e.g. an {@code <img>} tag pointed at the avatar endpoint).
+     *
+     * @param userId the ID of the user whose avatar is requested
+     * @return the avatar's raw bytes and content type
+     */
+    @Override
+    public StoredObject getAvatar(UUID userId) {
+        log.info("getAvatar - start: userId={}", userId);
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+        if (user.getAvatarKey() == null) {
+            throw new AppException(ErrorCode.AVATAR_NOT_FOUND);
+        }
+        StoredObject avatar = storageService.getObject(user.getAvatarKey());
+        log.info("getAvatar - end: userId={}", userId);
+        return avatar;
+    }
+
+    private void validateAvatar(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new AppException(ErrorCode.NO_FILES_PROVIDED);
+        }
+        if (file.getSize() > MAX_AVATAR_SIZE) {
+            throw new AppException(ErrorCode.AVATAR_TOO_LARGE);
+        }
+        String contentType = file.getContentType();
+        if (contentType == null || !ALLOWED_AVATAR_CONTENT_TYPES.contains(contentType)) {
+            throw new AppException(ErrorCode.INVALID_AVATAR_FILE_TYPE);
+        }
+    }
+
     private UserProfileResponse toProfileResponse(User user) {
         int hue = user.getAvatarHue() != null ? user.getAvatarHue()
                 : (int) (Math.abs(user.getEmail().hashCode()) % 360);
+        String avatarUrl = user.getAvatarKey() != null ? storageService.getPublicUrl(user.getAvatarKey()) : null;
         return UserProfileResponse.builder()
                 .id(user.getId())
                 .email(user.getEmail())
@@ -150,6 +221,7 @@ public class UserServiceImpl implements UserService {
                 .displayTitle(user.getDisplayTitle())
                 .role(user.getRole())
                 .avatarHue(hue)
+                .avatarUrl(avatarUrl)
                 .privacyPolicyAccepted(user.isPrivacyPolicyAccepted())
                 .privacyPolicyAcceptedAt(user.getPrivacyPolicyAcceptedAt())
                 .createdAt(user.getCreatedAt())

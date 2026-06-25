@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.util.List;
+import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -47,6 +48,13 @@ class ProposalControllerTest {
     private MockMvc mockMvc;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    private static final UUID PROJECT_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    private static final UUID PROJECT_ID_NOT_FOUND = UUID.fromString("99999999-9999-9999-9999-999999999999");
+    private static final UUID PROPOSAL_ID = UUID.fromString("55555555-5555-5555-5555-555555555555");
+    private static final UUID PROPOSAL_ID_2 = UUID.fromString("22222222-2222-2222-2222-222222222222");
+    private static final UUID PROPOSAL_ID_NOT_FOUND = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+    private static final UUID COMMENT_ID = UUID.fromString("cccccccc-cccc-cccc-cccc-cccccccccccc");
+
     @BeforeEach
     void setUp() {
         mockMvc = MockMvcBuilders
@@ -61,23 +69,23 @@ class ProposalControllerTest {
 
     @Test
     void getProposals_returns200WithList() throws Exception {
-        ProposalResponse p = buildProposalResponse(1L, 1, ProposalStatus.PENDING_REVIEW);
-        when(proposalService.getProposalsForProject(1L)).thenReturn(List.of(p));
+        ProposalResponse p = buildProposalResponse(PROPOSAL_ID, 1, ProposalStatus.PENDING_REVIEW);
+        when(proposalService.getProposalsForProject(PROJECT_ID)).thenReturn(List.of(p));
 
-        mockMvc.perform(get("/api/projects/1/proposals"))
+        mockMvc.perform(get("/api/projects/" + PROJECT_ID + "/proposals"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.message").value("Proposals retrieved successfully"))
-                .andExpect(jsonPath("$.data[0].id").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(PROPOSAL_ID.toString()))
                 .andExpect(jsonPath("$.data[0].version").value(1));
     }
 
     @Test
     void getProposals_projectNotFound_returns404() throws Exception {
-        when(proposalService.getProposalsForProject(99L))
+        when(proposalService.getProposalsForProject(PROJECT_ID_NOT_FOUND))
                 .thenThrow(new AppException(ErrorCode.PROJECT_NOT_FOUND));
 
-        mockMvc.perform(get("/api/projects/99/proposals"))
+        mockMvc.perform(get("/api/projects/" + PROJECT_ID_NOT_FOUND + "/proposals"))
                 .andExpect(status().isNotFound());
     }
 
@@ -87,14 +95,14 @@ class ProposalControllerTest {
 
     @Test
     void createProposal_returns201WithProposal() throws Exception {
-        ProposalResponse p = buildProposalResponse(2L, 1, ProposalStatus.PENDING_REVIEW);
-        when(proposalService.createProposal(eq(1L), any())).thenReturn(p);
+        ProposalResponse p = buildProposalResponse(PROPOSAL_ID_2, 1, ProposalStatus.PENDING_REVIEW);
+        when(proposalService.createProposal(eq(PROJECT_ID), any())).thenReturn(p);
 
         CreateProposalRequest req = new CreateProposalRequest();
         req.setNote("First design");
         req.setPreviewUrl("https://figma.com/design");
 
-        mockMvc.perform(post("/api/projects/1/proposals")
+        mockMvc.perform(post("/api/projects/" + PROJECT_ID + "/proposals")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isCreated())
@@ -108,21 +116,21 @@ class ProposalControllerTest {
 
     @Test
     void getProposal_returns200WithProposal() throws Exception {
-        ProposalResponse p = buildProposalResponse(5L, 2, ProposalStatus.APPROVED);
-        when(proposalService.getProposalById(1L, 5L)).thenReturn(p);
+        ProposalResponse p = buildProposalResponse(PROPOSAL_ID, 2, ProposalStatus.APPROVED);
+        when(proposalService.getProposalById(PROJECT_ID, PROPOSAL_ID)).thenReturn(p);
 
-        mockMvc.perform(get("/api/projects/1/proposals/5"))
+        mockMvc.perform(get("/api/projects/" + PROJECT_ID + "/proposals/" + PROPOSAL_ID))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.id").value(5))
+                .andExpect(jsonPath("$.data.id").value(PROPOSAL_ID.toString()))
                 .andExpect(jsonPath("$.data.status").value("APPROVED"));
     }
 
     @Test
     void getProposal_notFound_returns404() throws Exception {
-        when(proposalService.getProposalById(1L, 999L))
+        when(proposalService.getProposalById(PROJECT_ID, PROPOSAL_ID_NOT_FOUND))
                 .thenThrow(new AppException(ErrorCode.PROPOSAL_NOT_FOUND));
 
-        mockMvc.perform(get("/api/projects/1/proposals/999"))
+        mockMvc.perform(get("/api/projects/" + PROJECT_ID + "/proposals/" + PROPOSAL_ID_NOT_FOUND))
                 .andExpect(status().isNotFound());
     }
 
@@ -132,13 +140,13 @@ class ProposalControllerTest {
 
     @Test
     void submitDecision_returns200WithUpdatedProposal() throws Exception {
-        ProposalResponse p = buildProposalResponse(5L, 1, ProposalStatus.APPROVED);
-        when(proposalService.submitDecision(eq(1L), eq(5L), any())).thenReturn(p);
+        ProposalResponse p = buildProposalResponse(PROPOSAL_ID, 1, ProposalStatus.APPROVED);
+        when(proposalService.submitDecision(eq(PROJECT_ID), eq(PROPOSAL_ID), any())).thenReturn(p);
 
         ProposalDecisionRequest req = new ProposalDecisionRequest();
         req.setDecision("approve");
 
-        mockMvc.perform(post("/api/projects/1/proposals/5/decision")
+        mockMvc.perform(post("/api/projects/" + PROJECT_ID + "/proposals/" + PROPOSAL_ID + "/decision")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isOk())
@@ -152,10 +160,10 @@ class ProposalControllerTest {
 
     @Test
     void getComments_returns200WithList() throws Exception {
-        ProposalCommentResponse comment = buildCommentResponse(1L, "Great design!");
-        when(proposalService.getComments(1L, 5L)).thenReturn(List.of(comment));
+        ProposalCommentResponse comment = buildCommentResponse(COMMENT_ID, "Great design!");
+        when(proposalService.getComments(PROJECT_ID, PROPOSAL_ID)).thenReturn(List.of(comment));
 
-        mockMvc.perform(get("/api/projects/1/proposals/5/comments"))
+        mockMvc.perform(get("/api/projects/" + PROJECT_ID + "/proposals/" + PROPOSAL_ID + "/comments"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].text").value("Great design!"));
     }
@@ -166,13 +174,13 @@ class ProposalControllerTest {
 
     @Test
     void addComment_returns201WithComment() throws Exception {
-        ProposalCommentResponse comment = buildCommentResponse(10L, "Please adjust colors");
-        when(proposalService.addComment(eq(1L), eq(5L), any())).thenReturn(comment);
+        ProposalCommentResponse comment = buildCommentResponse(COMMENT_ID, "Please adjust colors");
+        when(proposalService.addComment(eq(PROJECT_ID), eq(PROPOSAL_ID), any())).thenReturn(comment);
 
         AddCommentRequest req = new AddCommentRequest();
         req.setText("Please adjust colors");
 
-        mockMvc.perform(post("/api/projects/1/proposals/5/comments")
+        mockMvc.perform(post("/api/projects/" + PROJECT_ID + "/proposals/" + PROPOSAL_ID + "/comments")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isCreated())
@@ -184,7 +192,7 @@ class ProposalControllerTest {
     // Helpers
     // -------------------------------------------------------------------------
 
-    private ProposalResponse buildProposalResponse(Long id, int version, ProposalStatus status) {
+    private ProposalResponse buildProposalResponse(UUID id, int version, ProposalStatus status) {
         return ProposalResponse.builder()
                 .id(id)
                 .version(version)
@@ -195,7 +203,7 @@ class ProposalControllerTest {
                 .build();
     }
 
-    private ProposalCommentResponse buildCommentResponse(Long id, String text) {
+    private ProposalCommentResponse buildCommentResponse(UUID id, String text) {
         return ProposalCommentResponse.builder()
                 .id(id)
                 .authorName("Test User")

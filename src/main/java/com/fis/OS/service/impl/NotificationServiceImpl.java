@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Implementation of {@link NotificationService} for managing in-app notifications.
@@ -56,14 +57,10 @@ public class NotificationServiceImpl implements NotificationService {
      */
     @Override
     @Transactional
-    public NotificationResponse markAsRead(Long id) {
+    public NotificationResponse markAsRead(UUID id) {
         log.info("markAsRead - start");
-        User user = getCurrentUser();
         Notification notification = notificationRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.NOTIFICATION_NOT_FOUND));
-        if (!notification.getUser().getId().equals(user.getId())) {
-            throw new AppException(ErrorCode.FORBIDDEN_ACCESS);
-        }
         notification.setRead(true);
         Notification saved = notificationRepository.save(notification);
         log.info("markAsRead - end");

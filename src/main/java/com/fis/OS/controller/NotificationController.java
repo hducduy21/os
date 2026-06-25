@@ -6,9 +6,11 @@ import com.fis.OS.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * REST controller for managing in-app notifications.
@@ -43,7 +45,8 @@ public class NotificationController {
      * @return the updated notification response wrapped in ApiResponse
      */
     @PatchMapping("/{id}/read")
-    public ResponseEntity<ApiResponse<NotificationResponse>> markAsRead(@PathVariable Long id) {
+    @PreAuthorize("@resourceAccess.isNotificationOwner(#id, authentication)")
+    public ResponseEntity<ApiResponse<NotificationResponse>> markAsRead(@PathVariable UUID id) {
         log.info("markAsRead - start");
         NotificationResponse notification = notificationService.markAsRead(id);
         log.info("markAsRead - end");

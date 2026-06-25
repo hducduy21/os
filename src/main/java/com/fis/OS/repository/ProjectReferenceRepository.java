@@ -6,13 +6,14 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Repository for {@link ProjectReference} persistence operations.
  *
  * @author Claude Code
  */
-public interface ProjectReferenceRepository extends JpaRepository<ProjectReference, Long> {
+public interface ProjectReferenceRepository extends JpaRepository<ProjectReference, UUID> {
 
     /**
      * Finds all reference attachments associated with the given project.
@@ -29,5 +30,5 @@ public interface ProjectReferenceRepository extends JpaRepository<ProjectReferen
      * @param project the owning project
      * @return the matching reference, or empty if not found or belongs to a different project
      */
-    Optional<ProjectReference> findByIdAndProject(Long id, Project project);
+    Optional<ProjectReference> findByIdAndProject(UUID id, Project project);
 }

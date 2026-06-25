@@ -29,7 +29,7 @@ info:
     2. Admin reviews the submission and sets a **quoted price** via `PATCH /api/admin/projects/{id}/price`.
     3. Setting the price auto-creates a **50% deposit invoice**; a **50% final balance** invoice
        is issued after the customer accepts the handover.
-  version: 2.2.0
+  version: 2.4.0
   contact:
     email: hoangducduybh2002@gmail.com
 
@@ -240,6 +240,99 @@ paths:
                         $ref: '#/components/schemas/UserProfileResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
+
+  /api/users/me/avatar:
+    post:
+      tags: [User]
+      summary: Upload my avatar
+      description: |
+        Uploads the avatar image of the currently authenticated user, replacing any
+        previously stored avatar. Accepted: PNG, JPG — max 5 MB. Stored in R2 under
+        `users/avts/<userId>.png`.
+
+        **Frontend example (Axios / fetch):**
+        ```js
+        const form = new FormData();
+        form.append('file', avatarFile);
+        await axios.post('/api/users/me/avatar', form);
+        ```
+      operationId: uploadAvatar
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: The avatar image file (PNG or JPG, max 5 MB).
+      responses:
+        '200':
+          description: Avatar uploaded successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/UserProfileResponse'
+        '400':
+          description: |
+            Bad request — one of:
+            - `NO_FILES_PROVIDED` — no file was attached to the request
+            - `INVALID_AVATAR_FILE_TYPE` — file is not PNG or JPG
+            - `AVATAR_TOO_LARGE` — file exceeds 5 MB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseWrapper'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/users/{id}/avatar:
+    get:
+      tags: [User]
+      summary: Get a user's avatar image
+      description: |
+        Returns the raw avatar image bytes for the given user, with the matching
+        `Content-Type` header (`image/png` or `image/jpeg`) — suitable for use directly as
+        an `<img>` `src`. Accessible to any authenticated user.
+
+        **Frontend example:**
+        ```html
+        <img src="/api/users/3f1c2a9e-.../avatar" />
+        ```
+      operationId: getAvatar
+      parameters:
+        - $ref: '#/components/parameters/pathId'
+      responses:
+        '200':
+          description: Avatar image bytes
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: |
+            Not found — one of:
+            - `USER_NOT_FOUND` — no user with this ID exists
+            - `AVATAR_NOT_FOUND` — this user has not uploaded an avatar
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseWrapper'
 
   /api/users/me/notification-preferences:
     get:
@@ -508,10 +601,11 @@ paths:
       tags: [Projects]
       summary: Get all reference files for a project
       description: |
-        Returns metadata and presigned download URLs for all reference files attached to a project.
+        Returns metadata for all reference files attached to a project.
 
-        Each `url` is a pre-signed R2 link valid for **1 hour** from the time of the response.
-        Do **not** cache or hardcode these URLs — call this endpoint again when a fresh link is needed.
+        Each item's `url` is a relative link back to this API's single-reference endpoint
+        (`/api/projects/{id}/references/{referenceId}`) — **not** a direct R2 link. Resolve
+        that endpoint to retrieve the actual file content.
       operationId: getProjectReferences
       parameters:
         - $ref: '#/components/parameters/pathId'
@@ -536,15 +630,82 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+    post:
+      tags: [Projects]
+      summary: Upload reference files to a project
+      description: |
+        Uploads one or more reference files (a multi-file selection, or every file from a
+        folder picker) to an existing project's references. Accessible by the project's
+        customer and any admin.
+
+        Returns only the newly added references — call `GET /api/projects/{id}/references`
+        to fetch the full list. Accepted: PNG, JPG, PDF — max 20 MB per file, max 6 files
+        per request.
+
+        **Frontend example (Axios / fetch):**
+        ```js
+        const form = new FormData();
+        files.forEach(f => form.append('files', f));
+        await axios.post(`/api/projects/${projectId}/references`, form);
+        ```
+      operationId: addProjectReferences
+      parameters:
+        - $ref: '#/components/parameters/pathId'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [files]
+              properties:
+                files:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
+                  description: One or more reference files to attach to the project.
+      responses:
+        '201':
+          description: References uploaded successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ProjectReferenceResponse'
+        '400':
+          description: |
+            Bad request — one of:
+            - `NO_FILES_PROVIDED` — no files were attached to the request
+            - `INVALID_FILE_TYPE` — file is not PNG, JPG, or PDF
+            - `FILE_TOO_LARGE` — file exceeds 20 MB
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseWrapper'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /api/projects/{id}/references/{referenceId}:
     get:
       tags: [Projects]
       summary: Get a single reference file
       description: |
-        Returns metadata and a presigned download URL for one specific reference file.
+        Returns metadata and the file content for one specific reference file.
 
-        The `url` is a pre-signed R2 link valid for **1 hour** from the time of the response.
-        Do **not** cache or hardcode this URL — call this endpoint again when a fresh link is needed.
+        The file is downloaded from R2 on the server and returned inline as a Base64-encoded
+        string in `content`. No R2 URL is exposed by this endpoint — `url` is omitted from
+        the response.
       operationId: getProjectReference
       parameters:
         - $ref: '#/components/parameters/pathId'
@@ -938,6 +1099,32 @@ paths:
   # ─────────────────────────────────────────────────────────────
   # Admin
   # ─────────────────────────────────────────────────────────────
+  /api/admin/dashboard:
+    get:
+      tags: [Admin]
+      summary: Get admin dashboard overview
+      description: |
+        Returns aggregated statistics and feeds for the admin dashboard overview screen:
+        revenue KPIs, pipeline counts by stage, projects needing attention, and the 10 most
+        recent activity entries across all projects. Requires `ADMIN` role.
+      operationId: adminGetDashboard
+      responses:
+        '200':
+          description: Dashboard retrieved successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AdminDashboardResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /api/admin/projects:
     get:
       tags: [Admin]
@@ -1075,6 +1262,34 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+
+  /api/admin/clients:
+    get:
+      tags: [Admin]
+      summary: List all clients
+      description: |
+        Returns every customer account with aggregated project and spend statistics
+        (project count, active project count, lifetime value, and a list of their projects).
+        Requires `ADMIN` role.
+      operationId: adminGetAllClients
+      responses:
+        '200':
+          description: All clients retrieved successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/ClientSummaryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /api/admin/invoices:
     get:
@@ -1270,6 +1485,11 @@ components:
     ProjectStatus:
       type: string
       enum: [ACTIVE, COMPLETED, CANCELLED]
+
+    UserStatus:
+      type: string
+      description: Lifecycle status of a user account.
+      enum: [ACTIVE, INACTIVE, BANNED]
 
     ProjectFeature:
       type: string
@@ -1670,6 +1890,11 @@ components:
           type: integer
           description: HSL hue (0-359) for generating a consistent avatar colour
           example: 242
+        avatarUrl:
+          type: string
+          nullable: true
+          description: Public URL of the user's uploaded avatar image, or null if none has been set.
+          example: https://cdn.example.com/users/avts/3f1c2a9e-...-d4.png
         createdAt:
           type: string
           format: date-time
@@ -1759,10 +1984,29 @@ components:
         customerName:
           type: string
           example: John Doe
+        customerAvatarHue:
+          type: integer
+          description: HSL hue (0-359) for the customer's avatar colour.
+          example: 210
+        flag:
+          $ref: '#/components/schemas/ProjectFlag'
         createdAt:
           type: string
           format: date-time
           example: "2025-10-01T08:00:00"
+
+    ProjectFlag:
+      type: string
+      nullable: true
+      description: |
+        Computed attention flag, derived server-side — never stored. Priority when multiple
+        conditions match: `OVERDUE` > `UNPAID` > `REVIEW`. Null when the project needs no attention
+        (e.g. completed, cancelled, or on track).
+      enum:
+        - REVIEW
+        - OVERDUE
+        - UNPAID
+      example: REVIEW
 
     ProjectDetailResponse:
       allOf:
@@ -1891,11 +2135,23 @@ components:
           example: 2.4 MB
         url:
           type: string
+          nullable: true
           description: |
-            Pre-signed download URL for the file, valid for **1 hour** from the time the response
-            was generated. Clients should not cache or store this URL; re-fetch the project/references
-            to get a fresh link when needed.
-          example: https://abc123.r2.cloudflarestorage.com/references/uuid.pdf?X-Amz-Signature=...
+            A relative link to this API's single-reference endpoint
+            (`/api/projects/{id}/references/{referenceId}`) — never a direct R2 link. Present on
+            every reference returned by `GET /api/projects/{id}/references`,
+            `GET /api/projects/{id}`, and `PATCH /api/projects/{id}/links`. Omitted from
+            `GET /api/projects/{id}/references/{referenceId}` itself; see `content` instead.
+          example: /api/projects/42/references/7
+        content:
+          type: string
+          format: byte
+          nullable: true
+          description: |
+            Base64-encoded file content, downloaded from R2 on the server. Only populated by
+            `GET /api/projects/{id}/references/{referenceId}`; omitted from every other response
+            that embeds a reference (list, project detail, link updates).
+          example: JVBERi0xLjQKJ...
 
     ProjectActivityResponse:
       type: object
@@ -1981,6 +2237,9 @@ components:
         projectCode:
           type: string
           example: FIS-2025-0001
+        customerName:
+          type: string
+          example: John Doe
         kind:
           $ref: '#/components/schemas/InvoiceKind'
         amount:
@@ -2029,6 +2288,149 @@ components:
           type: integer
           description: Number of pending (unpaid) invoices
           example: 2
+
+    AdminDashboardResponse:
+      type: object
+      properties:
+        collectedAmount:
+          type: number
+          format: decimal
+          description: Total amount collected (sum of `paid`) across all projects.
+          example: 11075.00
+        totalValue:
+          type: number
+          format: decimal
+          description: Total quoted value (sum of `price`, ignoring projects not yet quoted).
+          example: 20460.00
+        outstandingAmount:
+          type: number
+          format: decimal
+          description: "`totalValue` minus `collectedAmount`."
+          example: 9385.00
+        activeProjectCount:
+          type: integer
+          description: Number of projects with status ACTIVE.
+          example: 6
+        totalProjectCount:
+          type: integer
+          description: Total number of projects regardless of status.
+          example: 7
+        attentionCount:
+          type: integer
+          description: Number of projects carrying any attention flag (overdue, unpaid, or pending review).
+          example: 3
+        reviewCount:
+          type: integer
+          description: Number of projects flagged as pending customer sign-off review.
+          example: 2
+        clientCount:
+          type: integer
+          description: Total number of customer accounts.
+          example: 7
+        activeClientCount:
+          type: integer
+          description: Number of customer accounts with an ACTIVE status.
+          example: 6
+        pipelineCounts:
+          type: object
+          description: Count of projects currently in each lifecycle stage.
+          additionalProperties:
+            type: integer
+          example:
+            REQUIREMENTS: 1
+            SIGN_OFF: 2
+            BUILD: 3
+            HANDOVER: 1
+        needsAttention:
+          type: array
+          description: Projects currently carrying an attention flag, for the "needs attention" panel.
+          items:
+            $ref: '#/components/schemas/ProjectSummaryResponse'
+        recentActivity:
+          type: array
+          description: The 10 most recent activity entries across all projects.
+          items:
+            $ref: '#/components/schemas/AdminActivityResponse'
+
+    AdminActivityResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 1
+        actorName:
+          type: string
+          example: Tuan Anh
+        projectName:
+          type: string
+          example: Yume Studio · Marketing site
+        action:
+          type: string
+          example: Stage advanced to SIGN_OFF
+        createdAt:
+          type: string
+          format: date-time
+          example: "2025-10-15T10:30:00"
+
+    ClientSummaryResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 18
+        fullName:
+          type: string
+          example: Linh Pham
+        companyName:
+          type: string
+          nullable: true
+          example: Yume Studio
+        email:
+          type: string
+          format: email
+          example: linh@yumestudio.vn
+        avatarHue:
+          type: integer
+          description: HSL hue (0-359) for avatar colour generation.
+          example: 280
+        status:
+          $ref: '#/components/schemas/UserStatus'
+        createdAt:
+          type: string
+          format: date-time
+          example: "2024-03-01T08:00:00"
+        projectCount:
+          type: integer
+          description: Total number of projects this client has ordered.
+          example: 1
+        activeProjectCount:
+          type: integer
+          description: Number of this client's projects with status ACTIVE.
+          example: 1
+        totalPaid:
+          type: number
+          format: decimal
+          description: Lifetime value — sum of `paid` across all of this client's projects.
+          example: 745.00
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClientProjectResponse'
+
+    ClientProjectResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+          example: 14
+        name:
+          type: string
+          example: Trang marketing
+        stage:
+          $ref: '#/components/schemas/ProjectStage'
 
     NotificationResponse:
       type: object

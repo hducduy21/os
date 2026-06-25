@@ -19,6 +19,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import java.util.UUID;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -231,7 +233,7 @@ class AuthControllerTest {
                 .token("access-token")
                 .tokenType("Bearer")
                 .refreshToken("refresh-token")
-                .userId(1L)
+                .userId(UUID.randomUUID())
                 .email("user@example.com")
                 .fullName("Test User")
                 .role("CUSTOMER")

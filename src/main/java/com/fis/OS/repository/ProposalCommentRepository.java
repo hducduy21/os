@@ -5,13 +5,14 @@ import com.fis.OS.entity.ProposalComment;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Repository for {@link ProposalComment} persistence operations.
  *
  * @author Claude Code
  */
-public interface ProposalCommentRepository extends JpaRepository<ProposalComment, Long> {
+public interface ProposalCommentRepository extends JpaRepository<ProposalComment, UUID> {
 
     /**
      * Finds all comments on a proposal ordered by creation time ascending.

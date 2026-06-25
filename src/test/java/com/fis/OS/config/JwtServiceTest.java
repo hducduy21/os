@@ -10,6 +10,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -147,7 +148,7 @@ class JwtServiceTest {
 
     private User buildUser(String email) {
         return User.builder()
-                .id(1L)
+                .id(UUID.randomUUID())
                 .email(email)
                 .password("encoded")
                 .fullName("Test User")

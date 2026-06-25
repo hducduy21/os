@@ -6,13 +6,14 @@ import com.fis.OS.entity.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Repository for {@link Invoice} persistence operations.
  *
  * @author Claude Code
  */
-public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
+public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
 
     /**
      * Finds all invoices belonging to projects owned by the given customer.
