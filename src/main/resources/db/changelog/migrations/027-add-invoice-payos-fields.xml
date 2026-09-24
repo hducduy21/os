@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="027-add-invoice-payos-fields" author="Claude Code">
+        <addColumn tableName="invoices">
+            <column name="payos_order_code" type="BIGINT">
+                <constraints unique="true"/>
+            </column>
+            <column name="payos_payment_link_id" type="VARCHAR(100)"/>
+            <column name="payos_checkout_url" type="VARCHAR(2048)"/>
+            <column name="payos_qr_code" type="TEXT"/>
+            <column name="payos_expired_at" type="TIMESTAMP"/>
+        </addColumn>
+    </changeSet>
+
+</databaseChangeLog>

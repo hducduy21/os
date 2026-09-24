@@ -6,6 +6,7 @@ import com.fis.OS.entity.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -38,4 +39,12 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
      * @return list of invoices newest first
      */
     List<Invoice> findByProjectCustomerOrderByCreatedAtDesc(User customer);
+
+    /**
+     * Finds the invoice associated with a given PayOS order code.
+     *
+     * @param payosOrderCode the PayOS order code
+     * @return the matching invoice, if any
+     */
+    Optional<Invoice> findByPayosOrderCode(Long payosOrderCode);
 }

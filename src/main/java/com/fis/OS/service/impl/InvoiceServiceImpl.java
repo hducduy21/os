@@ -1,8 +1,10 @@
 package com.fis.OS.service.impl;
 
+import com.fis.OS.config.PayOsProperties;
 import com.fis.OS.dto.request.PayInvoiceRequest;
 import com.fis.OS.dto.response.InvoiceResponse;
 import com.fis.OS.dto.response.InvoiceStatsResponse;
+import com.fis.OS.dto.response.PayOsPaymentResponse;
 import com.fis.OS.entity.*;
 import com.fis.OS.entity.enums.InvoiceKind;
 import com.fis.OS.entity.enums.InvoiceStatus;
@@ -18,10 +20,19 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.payos.PayOS;
+import vn.payos.exception.PayOSException;
+import vn.payos.model.v2.paymentRequests.CreatePaymentLinkRequest;
+import vn.payos.model.v2.paymentRequests.CreatePaymentLinkResponse;
+import vn.payos.model.webhooks.WebhookData;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -39,6 +50,8 @@ public class InvoiceServiceImpl implements InvoiceService {
     private final ProjectActivityRepository projectActivityRepository;
     private final UserRepository userRepository;
     private final NotificationService notificationService;
+    private final PayOS payOsClient;
+    private final PayOsProperties payOsProperties;
 
     /**
      * Returns all invoices belonging to the currently authenticated customer.
@@ -186,6 +199,117 @@ public class InvoiceServiceImpl implements InvoiceService {
         return toResponse(saved);
     }
 
+    /**
+     * Creates (or reuses a still-valid) PayOS QR payment link for the given invoice, so the
+     * currently authenticated customer can scan it to pay.
+     *
+     * @param invoiceId the invoice ID
+     * @return the PayOS payment link details, including the QR content to render
+     */
+    @Override
+    @Transactional
+    public PayOsPaymentResponse createPayosPayment(UUID invoiceId) {
+        log.info("createPayosPayment - start");
+        Invoice invoice = findInvoiceById(invoiceId);
+        if (invoice.getStatus() == InvoiceStatus.PAID) {
+            throw new AppException(ErrorCode.PAYMENT_ALREADY_PROCESSED);
+        }
+
+        if (invoice.getPayosOrderCode() != null
+                && invoice.getPayosExpiredAt() != null
+                && invoice.getPayosExpiredAt().isAfter(LocalDateTime.now())) {
+            log.info("createPayosPayment - end: reusing existing payment link");
+            return toPayosResponse(invoice);
+        }
+
+        long orderCode = System.currentTimeMillis();
+        long amount = invoice.getAmount().setScale(0, RoundingMode.HALF_UP).longValueExact();
+        User customer = invoice.getProject().getCustomer();
+
+        CreatePaymentLinkRequest request = CreatePaymentLinkRequest.builder()
+                .orderCode(orderCode)
+                .amount(amount)
+                .description(invoice.getInvoiceNumber())
+                .returnUrl(payOsProperties.getReturnUrl())
+                .cancelUrl(payOsProperties.getCancelUrl())
+                .buyerName(customer.getFullName())
+                .buyerEmail(customer.getEmail())
+                .build();
+
+        CreatePaymentLinkResponse response;
+        try {
+            response = payOsClient.paymentRequests().create(request);
+        } catch (PayOSException e) {
+            log.error("createPayosPayment - PayOS request failed: {}", e.getMessage());
+            throw new AppException(ErrorCode.PAYOS_REQUEST_FAILED);
+        }
+
+        invoice.setPayosOrderCode(response.getOrderCode());
+        invoice.setPayosPaymentLinkId(response.getPaymentLinkId());
+        invoice.setPayosCheckoutUrl(response.getCheckoutUrl());
+        invoice.setPayosQrCode(response.getQrCode());
+        invoice.setPayosExpiredAt(response.getExpiredAt() != null
+                ? LocalDateTime.ofInstant(Instant.ofEpochSecond(response.getExpiredAt()), ZoneId.systemDefault())
+                : null);
+        Invoice saved = invoiceRepository.save(invoice);
+
+        log.info("createPayosPayment - end");
+        return toPayosResponse(saved);
+    }
+
+    /**
+     * Verifies and processes a PayOS webhook callback, marking the matching invoice as paid.
+     *
+     * @param payload the raw webhook payload as sent by PayOS
+     */
+    @Override
+    @Transactional
+    public void handlePayosWebhook(Map<String, Object> payload) {
+        log.info("handlePayosWebhook - start");
+        WebhookData data;
+        try {
+            data = payOsClient.webhooks().verify(payload);
+        } catch (PayOSException e) {
+            log.warn("handlePayosWebhook - invalid webhook signature: {}", e.getMessage());
+            throw new AppException(ErrorCode.INVALID_WEBHOOK_PAYLOAD);
+        }
+
+        Invoice invoice = invoiceRepository.findByPayosOrderCode(data.getOrderCode()).orElse(null);
+        if (invoice == null) {
+            log.info("handlePayosWebhook - end: no invoice for orderCode={}", data.getOrderCode());
+            return;
+        }
+        if (invoice.getStatus() == InvoiceStatus.PAID) {
+            log.info("handlePayosWebhook - end: invoice {} already paid", invoice.getInvoiceNumber());
+            return;
+        }
+
+        invoice.setStatus(InvoiceStatus.PAID);
+        invoice.setPaymentMethod("PAYOS_QR");
+        invoice.setPaidAt(LocalDateTime.now());
+        invoiceRepository.save(invoice);
+
+        Project project = invoice.getProject();
+        project.setPaid(project.getPaid().add(invoice.getAmount()));
+        if (invoice.getKind() == InvoiceKind.FINAL_BALANCE) {
+            project.setStatus(ProjectStatus.COMPLETED);
+        }
+        projectRepository.save(project);
+
+        User customer = project.getCustomer();
+        logActivity(project, customer, "Invoice " + invoice.getInvoiceNumber() + " paid via PayOS QR");
+
+        notificationService.createNotification(
+                customer,
+                "Payment received",
+                "Your payment of $" + invoice.getAmount() + " for " + project.getName() + " has been received.",
+                NotificationKind.PAYMENT,
+                project.getName()
+        );
+
+        log.info("handlePayosWebhook - end");
+    }
+
     // -------------------------------------------------------------------------
     // Private helpers
     // -------------------------------------------------------------------------
@@ -219,6 +343,17 @@ public class InvoiceServiceImpl implements InvoiceService {
                 .paidAt(invoice.getPaidAt())
                 .dueAt(invoice.getDueAt())
                 .createdAt(invoice.getCreatedAt())
+                .build();
+    }
+
+    private PayOsPaymentResponse toPayosResponse(Invoice invoice) {
+        return PayOsPaymentResponse.builder()
+                .invoiceId(invoice.getId())
+                .orderCode(invoice.getPayosOrderCode())
+                .amount(invoice.getAmount())
+                .checkoutUrl(invoice.getPayosCheckoutUrl())
+                .qrCode(invoice.getPayosQrCode())
+                .expiredAt(invoice.getPayosExpiredAt())
                 .build();
     }
 

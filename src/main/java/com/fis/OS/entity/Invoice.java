@@ -56,6 +56,23 @@ public class Invoice {
     @Column(name = "due_at")
     private LocalDateTime dueAt;
 
+    /** Unique order code sent to PayOS when a QR payment link is created for this invoice. */
+    @Column(name = "payos_order_code", unique = true)
+    private Long payosOrderCode;
+
+    @Column(name = "payos_payment_link_id")
+    private String payosPaymentLinkId;
+
+    @Column(name = "payos_checkout_url", length = 2048)
+    private String payosCheckoutUrl;
+
+    /** Raw QR content string returned by PayOS, rendered as a QR code on the client. */
+    @Column(name = "payos_qr_code", columnDefinition = "TEXT")
+    private String payosQrCode;
+
+    @Column(name = "payos_expired_at")
+    private LocalDateTime payosExpiredAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

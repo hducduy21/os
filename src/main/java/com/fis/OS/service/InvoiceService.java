@@ -3,8 +3,10 @@ package com.fis.OS.service;
 import com.fis.OS.dto.request.PayInvoiceRequest;
 import com.fis.OS.dto.response.InvoiceResponse;
 import com.fis.OS.dto.response.InvoiceStatsResponse;
+import com.fis.OS.dto.response.PayOsPaymentResponse;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -51,4 +53,20 @@ public interface InvoiceService {
      * @return the updated invoice response
      */
     InvoiceResponse confirmPayment(UUID invoiceId);
+
+    /**
+     * Creates (or reuses a still-valid) PayOS QR payment link for the given invoice, so the
+     * currently authenticated customer can scan it to pay.
+     *
+     * @param invoiceId the invoice ID
+     * @return the PayOS payment link details, including the QR content to render
+     */
+    PayOsPaymentResponse createPayosPayment(UUID invoiceId);
+
+    /**
+     * Verifies and processes a PayOS webhook callback, marking the matching invoice as paid.
+     *
+     * @param payload the raw webhook payload as sent by PayOS
+     */
+    void handlePayosWebhook(Map<String, Object> payload);
 }

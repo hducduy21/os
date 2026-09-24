@@ -29,7 +29,10 @@ info:
     2. Admin reviews the submission and sets a **quoted price** via `PATCH /api/admin/projects/{id}/price`.
     3. Setting the price auto-creates a **50% deposit invoice**; a **50% final balance** invoice
        is issued after the customer accepts the handover.
-  version: 2.4.0
+    4. Invoices can be paid by scanning a **PayOS QR code**: call `POST /api/invoices/{id}/payos`
+       to get a QR string and checkout URL, then scan to pay. PayOS confirms the payment via a
+       server-to-server webhook — no further action needed from the frontend once the QR is shown.
+  version: 2.5.0
   contact:
     email: hoangducduybh2002@gmail.com
 
@@ -48,6 +51,8 @@ tags:
     description: Design proposals uploaded by the team and reviewed by the customer
   - name: Invoices
     description: Payment invoices — deposit and final balance milestones
+  - name: Payments
+    description: PayOS QR payment integration — payment links and gateway webhook callbacks
   - name: Notifications
     description: In-app notifications for project events
   - name: Admin
@@ -1029,6 +1034,146 @@ paths:
               example:
                 success: false
                 message: This invoice has already been paid
+                data: null
+
+  /api/invoices/{id}/payos:
+    post:
+      tags: [Invoices]
+      summary: Create a PayOS QR payment link
+      description: |
+        Creates a PayOS payment link for the invoice and returns the QR content to render
+        plus a hosted checkout URL fallback. If a still-valid (unexpired, unpaid) link was
+        already created for this invoice, that same link is returned instead of generating
+        a new one — safe to call repeatedly, e.g. on page refresh.
+
+        **Frontend flow:**
+        1. Call this endpoint to get `qrCode` and `checkoutUrl`.
+        2. Render `qrCode` as a QR code image (e.g. with a client-side QR library) for the
+           customer to scan with their banking app, or link out to `checkoutUrl` as a fallback.
+        3. Poll `GET /api/invoices` (or re-fetch the invoice) to detect when `status` flips
+           to `PAID` — PayOS confirms payment to the backend via webhook independently of
+           the frontend, there is no callback to the browser.
+      operationId: createPayosPayment
+      parameters:
+        - $ref: '#/components/parameters/pathId'
+      responses:
+        '200':
+          description: PayOS payment link created (or reused) successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/PayOsPaymentResponse'
+              example:
+                success: true
+                message: PayOS payment link created successfully
+                data:
+                  invoiceId: 550e8400-e29b-41d4-a716-446655440000
+                  orderCode: 1729761234567
+                  amount: 745.00
+                  checkoutUrl: https://pay.payos.vn/web/9e3b1c2a4f7d4e1b9c3a2f7d4e1b9c3a
+                  qrCode: "00020101021238570010A00000072701270006970422011300...6304ABCD"
+                  expiredAt: "2025-10-24T15:07:00"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Invoice has already been paid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorApiResponse'
+              example:
+                success: false
+                message: This invoice has already been paid
+                data: null
+        '500':
+          description: PayOS rejected the request or was unreachable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorApiResponse'
+              example:
+                success: false
+                message: Failed to create PayOS payment link
+                data: null
+
+  # ─────────────────────────────────────────────────────────────
+  # Payments (PayOS gateway)
+  # ─────────────────────────────────────────────────────────────
+  /api/payments/payos/webhook:
+    post:
+      tags: [Payments]
+      summary: PayOS webhook callback
+      description: |
+        Called by **PayOS's servers** (not the frontend) to confirm a payment. Public —
+        no JWT required — authenticity is instead verified via the PayOS signature embedded
+        in the payload, checked server-side against the configured checksum key.
+
+        On a valid, successful payment the matching invoice (looked up by `orderCode`) is
+        marked `PAID`, the project's `paid` balance is updated, and a payment notification
+        is sent to the customer. Already-paid invoices and unrecognized order codes are
+        acknowledged with `200` and ignored — this also lets PayOS's webhook URL
+        registration test ping succeed without a real invoice on file.
+
+        This URL must be registered with PayOS (one-time setup, e.g. via the PayOS dashboard
+        or the `confirm` API) as the merchant's webhook endpoint before payments can be
+        confirmed automatically.
+      operationId: handlePayosWebhook
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PayOsWebhookPayload'
+            example:
+              code: "00"
+              desc: success
+              success: true
+              data:
+                orderCode: 1729761234567
+                amount: 745.00
+                description: INV-2025-0142
+                accountNumber: "0123456789"
+                reference: FT2025102499999
+                transactionDateTime: "2025-10-24T14:22:00"
+                currency: VND
+                paymentLinkId: 9e3b1c2a4f7d4e1b9c3a2f7d4e1b9c3a
+                counterAccountBankId: "970422"
+                counterAccountBankName: MB Bank
+                counterAccountName: JOHN DOE
+                counterAccountNumber: "9876543210"
+                virtualAccountName: ""
+                virtualAccountNumber: ""
+              signature: 3f7e1c9b2a4d6e8f1a3c5e7b9d1f3a5c7e9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f
+      responses:
+        '200':
+          description: Webhook received and processed (or safely ignored)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoidApiResponse'
+              example:
+                success: true
+                message: Webhook received
+                data: null
+        '400':
+          description: Invalid PayOS signature or malformed payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorApiResponse'
+              example:
+                success: false
+                message: Invalid PayOS webhook payload
                 data: null
 
   # ─────────────────────────────────────────────────────────────
@@ -2288,6 +2433,107 @@ components:
           type: integer
           description: Number of pending (unpaid) invoices
           example: 2
+
+    PayOsPaymentResponse:
+      type: object
+      properties:
+        invoiceId:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440000
+        orderCode:
+          type: integer
+          format: int64
+          description: Unique order code sent to PayOS for this payment link
+          example: 1729761234567
+        amount:
+          type: number
+          format: decimal
+          example: 745.00
+        checkoutUrl:
+          type: string
+          format: uri
+          description: Hosted PayOS checkout page — fallback if the QR can't be scanned
+          example: https://pay.payos.vn/web/9e3b1c2a4f7d4e1b9c3a2f7d4e1b9c3a
+        qrCode:
+          type: string
+          description: |
+            Raw QR content string (VietQR format) — render this as a QR code image on the
+            client for the customer to scan and pay. This is not an image URL.
+          example: "00020101021238570010A00000072701270006970422011300...6304ABCD"
+        expiredAt:
+          type: string
+          format: date-time
+          nullable: true
+          example: "2025-10-24T15:07:00"
+
+    PayOsWebhookPayload:
+      type: object
+      description: |
+        Raw webhook payload as sent by PayOS. Shape mirrors the PayOS API directly rather
+        than the app's usual `ApiResponse` envelope. The `signature` field is verified
+        server-side against the configured checksum key before the payload is trusted.
+      properties:
+        code:
+          type: string
+          example: "00"
+        desc:
+          type: string
+          example: success
+        success:
+          type: boolean
+          example: true
+        data:
+          type: object
+          properties:
+            orderCode:
+              type: integer
+              format: int64
+              example: 1729761234567
+            amount:
+              type: number
+              format: decimal
+              example: 745.00
+            description:
+              type: string
+              example: INV-2025-0142
+            accountNumber:
+              type: string
+              example: "0123456789"
+            reference:
+              type: string
+              example: FT2025102499999
+            transactionDateTime:
+              type: string
+              example: "2025-10-24T14:22:00"
+            currency:
+              type: string
+              example: VND
+            paymentLinkId:
+              type: string
+              example: 9e3b1c2a4f7d4e1b9c3a2f7d4e1b9c3a
+            counterAccountBankId:
+              type: string
+              example: "970422"
+            counterAccountBankName:
+              type: string
+              example: MB Bank
+            counterAccountName:
+              type: string
+              example: JOHN DOE
+            counterAccountNumber:
+              type: string
+              example: "9876543210"
+            virtualAccountName:
+              type: string
+              example: ""
+            virtualAccountNumber:
+              type: string
+              example: ""
+        signature:
+          type: string
+          description: HMAC-SHA256 signature over `data`, used to verify authenticity
+          example: 3f7e1c9b2a4d6e8f1a3c5e7b9d1f3a5c7e9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f
 
     AdminDashboardResponse:
       type: object

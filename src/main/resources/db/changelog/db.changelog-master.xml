@@ -31,5 +31,6 @@
     <include file="migrations/024-convert-ids-to-uuid.xml" relativeToChangelogFile="true"/>
     <include file="migrations/025-add-last-read-at-chat-member.xml" relativeToChangelogFile="true"/>
     <include file="migrations/026-add-user-avatar-key.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/027-add-invoice-payos-fields.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

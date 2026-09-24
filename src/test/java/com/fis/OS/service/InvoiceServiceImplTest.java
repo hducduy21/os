@@ -1,8 +1,10 @@
 package com.fis.OS.service;
 
+import com.fis.OS.config.PayOsProperties;
 import com.fis.OS.dto.request.PayInvoiceRequest;
 import com.fis.OS.dto.response.InvoiceResponse;
 import com.fis.OS.dto.response.InvoiceStatsResponse;
+import com.fis.OS.dto.response.PayOsPaymentResponse;
 import com.fis.OS.entity.*;
 import com.fis.OS.entity.enums.*;
 import com.fis.OS.exception.AppException;
@@ -18,10 +20,19 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import vn.payos.PayOS;
+import vn.payos.exception.WebhookException;
+import vn.payos.model.v2.paymentRequests.CreatePaymentLinkResponse;
+import vn.payos.model.v2.paymentRequests.PaymentLinkStatus;
+import vn.payos.model.webhooks.WebhookData;
+import vn.payos.service.blocking.v2.paymentRequests.PaymentRequestsService;
+import vn.payos.service.blocking.webhooks.WebhooksService;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -48,6 +59,14 @@ class InvoiceServiceImplTest {
     private UserRepository userRepository;
     @Mock
     private NotificationService notificationService;
+    @Mock
+    private PayOS payOsClient;
+    @Mock
+    private PayOsProperties payOsProperties;
+    @Mock
+    private PaymentRequestsService paymentRequestsService;
+    @Mock
+    private WebhooksService webhooksService;
 
     @InjectMocks
     private InvoiceServiceImpl invoiceService;
@@ -329,6 +348,131 @@ class InvoiceServiceImplTest {
     }
 
     // -------------------------------------------------------------------------
+    // createPayosPayment
+    // -------------------------------------------------------------------------
+
+    @Test
+    void createPayosPayment_pendingInvoice_createsNewLink() {
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
+        CreatePaymentLinkResponse payosResponse = buildPayosResponse(123456L, "link-1",
+                "https://pay.payos.vn/web/link-1", "00020101...qrdata");
+
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+        when(payOsProperties.getReturnUrl()).thenReturn("http://localhost:5173/payment/success");
+        when(payOsProperties.getCancelUrl()).thenReturn("http://localhost:5173/payment/cancel");
+        when(payOsClient.paymentRequests()).thenReturn(paymentRequestsService);
+        when(paymentRequestsService.create(any())).thenReturn(payosResponse);
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+
+        PayOsPaymentResponse result = invoiceService.createPayosPayment(INVOICE_ID);
+
+        assertThat(result.getOrderCode()).isEqualTo(123456L);
+        assertThat(result.getCheckoutUrl()).isEqualTo("https://pay.payos.vn/web/link-1");
+        assertThat(result.getQrCode()).isEqualTo("00020101...qrdata");
+        assertThat(invoice.getPayosOrderCode()).isEqualTo(123456L);
+        assertThat(invoice.getPayosPaymentLinkId()).isEqualTo("link-1");
+    }
+
+    @Test
+    void createPayosPayment_existingValidLink_reusesWithoutCallingPayOs() {
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
+        invoice.setPayosOrderCode(111L);
+        invoice.setPayosCheckoutUrl("https://pay.payos.vn/web/existing");
+        invoice.setPayosQrCode("existing-qr");
+        invoice.setPayosExpiredAt(LocalDateTime.now().plusMinutes(10));
+
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+
+        PayOsPaymentResponse result = invoiceService.createPayosPayment(INVOICE_ID);
+
+        assertThat(result.getOrderCode()).isEqualTo(111L);
+        assertThat(result.getQrCode()).isEqualTo("existing-qr");
+        verifyNoInteractions(payOsClient);
+    }
+
+    @Test
+    void createPayosPayment_alreadyPaid_throwsPaymentAlreadyProcessed() {
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PAID, new BigDecimal("495"));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+
+        assertThatThrownBy(() -> invoiceService.createPayosPayment(INVOICE_ID))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.PAYMENT_ALREADY_PROCESSED);
+    }
+
+    // -------------------------------------------------------------------------
+    // handlePayosWebhook
+    // -------------------------------------------------------------------------
+
+    @Test
+    void handlePayosWebhook_validSignature_marksInvoicePaid() {
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
+        invoice.setPayosOrderCode(123456L);
+        project.setPaid(BigDecimal.ZERO);
+        Map<String, Object> payload = Map.of("orderCode", 123456L);
+        WebhookData data = buildWebhookData(123456L, 495L);
+
+        when(payOsClient.webhooks()).thenReturn(webhooksService);
+        when(webhooksService.verify(payload)).thenReturn(data);
+        when(invoiceRepository.findByPayosOrderCode(123456L)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+        when(projectRepository.save(project)).thenReturn(project);
+        when(projectActivityRepository.save(any())).thenReturn(new ProjectActivity());
+
+        invoiceService.handlePayosWebhook(payload);
+
+        assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.PAID);
+        assertThat(invoice.getPaymentMethod()).isEqualTo("PAYOS_QR");
+        assertThat(project.getPaid()).isEqualByComparingTo("495");
+        verify(notificationService).createNotification(
+                eq(customer), any(), any(), eq(NotificationKind.PAYMENT), any());
+    }
+
+    @Test
+    void handlePayosWebhook_invalidSignature_throwsInvalidWebhookPayload() {
+        Map<String, Object> payload = Map.of("orderCode", 123456L);
+        when(payOsClient.webhooks()).thenReturn(webhooksService);
+        when(webhooksService.verify(payload)).thenThrow(new WebhookException("invalid signature"));
+
+        assertThatThrownBy(() -> invoiceService.handlePayosWebhook(payload))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.INVALID_WEBHOOK_PAYLOAD);
+    }
+
+    @Test
+    void handlePayosWebhook_noMatchingInvoice_doesNothing() {
+        Map<String, Object> payload = Map.of("orderCode", 999L);
+        WebhookData data = buildWebhookData(999L, 495L);
+
+        when(payOsClient.webhooks()).thenReturn(webhooksService);
+        when(webhooksService.verify(payload)).thenReturn(data);
+        when(invoiceRepository.findByPayosOrderCode(999L)).thenReturn(Optional.empty());
+
+        invoiceService.handlePayosWebhook(payload);
+
+        verifyNoInteractions(notificationService);
+    }
+
+    @Test
+    void handlePayosWebhook_alreadyPaid_isIdempotent() {
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PAID, new BigDecimal("495"));
+        invoice.setPayosOrderCode(123456L);
+        Map<String, Object> payload = Map.of("orderCode", 123456L);
+        WebhookData data = buildWebhookData(123456L, 495L);
+
+        when(payOsClient.webhooks()).thenReturn(webhooksService);
+        when(webhooksService.verify(payload)).thenReturn(data);
+        when(invoiceRepository.findByPayosOrderCode(123456L)).thenReturn(Optional.of(invoice));
+
+        invoiceService.handlePayosWebhook(payload);
+
+        verify(invoiceRepository, never()).save(any());
+        verifyNoInteractions(notificationService);
+    }
+
+    // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
 
@@ -353,6 +497,45 @@ class InvoiceServiceImplTest {
                 .price(new BigDecimal("1490"))
                 .paid(BigDecimal.ZERO)
                 .customer(customer)
+                .build();
+    }
+
+    private CreatePaymentLinkResponse buildPayosResponse(long orderCode, String paymentLinkId,
+                                                          String checkoutUrl, String qrCode) {
+        return CreatePaymentLinkResponse.builder()
+                .bin("970422")
+                .accountNumber("0123456789")
+                .accountName("FIS COMPANY")
+                .amount(495L)
+                .description("INV-2025-0001")
+                .orderCode(orderCode)
+                .currency("VND")
+                .paymentLinkId(paymentLinkId)
+                .status(PaymentLinkStatus.PENDING)
+                .expiredAt(System.currentTimeMillis() / 1000 + 900)
+                .checkoutUrl(checkoutUrl)
+                .qrCode(qrCode)
+                .build();
+    }
+
+    private WebhookData buildWebhookData(long orderCode, long amount) {
+        return WebhookData.builder()
+                .orderCode(orderCode)
+                .amount(amount)
+                .description("INV-2025-0001")
+                .accountNumber("0123456789")
+                .reference("REF123")
+                .transactionDateTime("2026-06-25 10:00:00")
+                .currency("VND")
+                .paymentLinkId("link-1")
+                .code("00")
+                .desc("success")
+                .counterAccountBankId("")
+                .counterAccountBankName("")
+                .counterAccountName("")
+                .counterAccountNumber("")
+                .virtualAccountName("")
+                .virtualAccountNumber("")
                 .build();
     }
 

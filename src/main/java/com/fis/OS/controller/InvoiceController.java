@@ -4,6 +4,7 @@ import com.fis.OS.dto.request.PayInvoiceRequest;
 import com.fis.OS.dto.response.ApiResponse;
 import com.fis.OS.dto.response.InvoiceResponse;
 import com.fis.OS.dto.response.InvoiceStatsResponse;
+import com.fis.OS.dto.response.PayOsPaymentResponse;
 import com.fis.OS.service.InvoiceService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -69,5 +70,20 @@ public class InvoiceController {
         InvoiceResponse invoice = invoiceService.payInvoice(id, request);
         log.info("payInvoice - end");
         return ResponseEntity.ok(ApiResponse.success(invoice, "Invoice paid successfully"));
+    }
+
+    /**
+     * Creates (or reuses a still-valid) PayOS QR payment link for an invoice.
+     *
+     * @param id the invoice ID
+     * @return the PayOS payment link details wrapped in ApiResponse
+     */
+    @PostMapping("/{id}/payos")
+    @PreAuthorize("@resourceAccess.isInvoiceOwner(#id, authentication)")
+    public ResponseEntity<ApiResponse<PayOsPaymentResponse>> createPayosPayment(@PathVariable UUID id) {
+        log.info("createPayosPayment - start");
+        PayOsPaymentResponse payment = invoiceService.createPayosPayment(id);
+        log.info("createPayosPayment - end");
+        return ResponseEntity.ok(ApiResponse.success(payment, "PayOS payment link created successfully"));
     }
 }

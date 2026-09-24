@@ -47,3 +47,9 @@ app:
     bucket: ${R2_BUCKET}
     # Optional: public CDN / bucket URL — required for getPublicUrl()
     public-url: ${R2_PUBLIC_URL:}
+  payos:
+    client-id: ${PAYOS_CLIENT_ID}
+    api-key: ${PAYOS_API_KEY}
+    checksum-key: ${PAYOS_CHECKSUM_KEY}
+    return-url: ${PAYOS_RETURN_URL}
+    cancel-url: ${PAYOS_CANCEL_URL}
