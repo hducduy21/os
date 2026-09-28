@@ -2,6 +2,8 @@ package com.fis.OS.controller;
 
 import com.fis.OS.dto.request.AssignLeadRequest;
 import com.fis.OS.dto.request.SetPriceRequest;
+import com.fis.OS.dto.request.UpdateProjectRequest;
+import com.fis.OS.dto.response.ProjectDetailResponse;
 import com.fis.OS.dto.response.AdminDashboardResponse;
 import com.fis.OS.dto.response.ApiResponse;
 import com.fis.OS.dto.response.ClientSummaryResponse;
@@ -75,6 +77,23 @@ public class AdminController {
     }
 
     /**
+     * Partially updates a project's data. Only non-null fields in the request are applied.
+     *
+     * @param id      the project ID
+     * @param request the fields to change
+     * @return updated project detail wrapped in ApiResponse
+     */
+    @PatchMapping("/projects/{id}")
+    public ResponseEntity<ApiResponse<ProjectDetailResponse>> updateProject(
+            @PathVariable UUID id,
+            @RequestBody UpdateProjectRequest request) {
+        log.info("updateProject - start");
+        ProjectDetailResponse project = projectService.updateProject(id, request);
+        log.info("updateProject - end");
+        return ResponseEntity.ok(ApiResponse.success(project, "Project updated successfully"));
+    }
+
+    /**
      * Advances the given project to the next lifecycle stage.
      *
      * @param id the project ID
@@ -106,7 +125,8 @@ public class AdminController {
     }
 
     /**
-     * Sets the quoted price on a project and creates a 50% deposit invoice.
+     * Sets or revises the estimated price on a project; the customer must then confirm it
+     * before the 50% deposit invoice is created.
      *
      * @param id      the project ID
      * @param request the price to set

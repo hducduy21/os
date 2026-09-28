@@ -1,5 +1,6 @@
 package com.fis.OS.dto.response;
 
+import com.fis.OS.entity.ProjectLinks;
 import com.fis.OS.entity.enums.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -76,6 +77,8 @@ public class ProjectDetailResponse {
 
     private ProjectTimeline timeline;
     private BudgetCurrency budgetCurrency;
+    /** Customer confirmation state of the admin price estimate. */
+    private PriceConfirmationStatus priceConfirmationStatus;
 
     // ── Extended: style & detail ──────────────────────────────────────────────
 
@@ -90,8 +93,5 @@ public class ProjectDetailResponse {
 
     // ── Design & docs links ───────────────────────────────────────────────────
 
-    private String designLink;
-    private String documentsLink;
-    private String repoLink;
-    private String meetingLink;
+    private ProjectLinks links;
 }

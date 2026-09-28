@@ -13,6 +13,7 @@ import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.NotificationPreferenceRepository;
 import com.fis.OS.repository.UserRepository;
+import com.fis.OS.service.ChatService;
 import com.fis.OS.service.impl.AuthServiceImpl;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -53,6 +54,8 @@ class AuthServiceImplTest {
 
     @Mock
     private NotificationPreferenceRepository notificationPreferenceRepository;
+    @Mock
+    private ChatService chatService;
 
     @InjectMocks
     private AuthServiceImpl authService;

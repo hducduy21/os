@@ -27,12 +27,15 @@ info:
     Pricing is negotiated after submission:
     1. Customer creates a project and optionally provides a **budget**.
     2. Admin reviews the submission and sets a **quoted price** via `PATCH /api/admin/projects/{id}/price`.
-    3. Setting the price auto-creates a **50% deposit invoice**; a **50% final balance** invoice
+       The project's `priceConfirmationStatus` becomes `WAITING_CONFIRMATION`.
+    3. The customer answers via `POST /api/projects/{id}/price-confirmation` with `CONFIRMED` (locks the
+       price) or `RE_ESTIMATE` (admin revises the price, back to `WAITING_CONFIRMATION`).
+    4. Confirming the price auto-creates a **50% deposit invoice**; a **50% final balance** invoice
        is issued after the customer accepts the handover.
-    4. Invoices can be paid by scanning a **PayOS QR code**: call `POST /api/invoices/{id}/payos`
+    5. Invoices can be paid by scanning a **PayOS QR code**: call `POST /api/invoices/{id}/payos`
        to get a QR string and checkout URL, then scan to pay. PayOS confirms the payment via a
        server-to-server webhook — no further action needed from the frontend once the QR is shown.
-  version: 2.5.0
+  version: 2.8.0
   contact:
     email: hoangducduybh2002@gmail.com
 
@@ -547,7 +550,7 @@ paths:
         repository link (e.g. GitHub, GitLab), and/or meeting link (e.g. Google Meet, Zoom)
         for a project. Both the project's customer and any admin may call this endpoint.
 
-        Only fields present in the request body are applied — omit a field to leave its current
+        Only keys present (non-null) in the body are applied — omit a key to leave its current
         value unchanged.
       operationId: updateProjectLinks
       parameters:
@@ -557,31 +560,24 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/UpdateProjectLinksRequest'
+              $ref: '#/components/schemas/ProjectLinks'
             examples:
               setDesignLink:
                 summary: Set only the Figma link
                 value:
                   designLink: https://www.figma.com/file/abc123/yume-studio
-              setDocsLink:
-                summary: Set only the documentation link
-                value:
-                  documentsLink: https://yumestudio.notion.site/project-docs
-              setRepoLink:
-                summary: Set only the repo link
-                value:
-                  repoLink: https://github.com/yumestudio/marketing-site
               setMeetingLink:
                 summary: Set only the meeting link
                 value:
                   meetingLink: https://meet.google.com/abc-defg-hij
               setAll:
-                summary: Set all four links at once
+                summary: Set all links at once
                 value:
                   designLink: https://www.figma.com/file/abc123/yume-studio
                   documentsLink: https://yumestudio.notion.site/project-docs
                   repoLink: https://github.com/yumestudio/marketing-site
                   meetingLink: https://meet.google.com/abc-defg-hij
+                  boardLink: https://yumestudio.atlassian.net/jira/software/projects/YS/boards/1
       responses:
         '200':
           description: Project links updated successfully
@@ -600,6 +596,63 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+
+  /api/projects/{id}/price-confirmation:
+    post:
+      tags: [Projects]
+      summary: Confirm the price estimate or request a re-estimate
+      description: |
+        The project's customer answers the price the admin estimated.
+        Only allowed while `priceConfirmationStatus` is `WAITING_CONFIRMATION`.
+
+        - `CONFIRMED` — sets `priceConfirmationStatus` to `CONFIRMED` and auto-creates a
+          **50% deposit invoice** (`DEPOSIT`) due in 14 days. The price can no longer be changed.
+        - `RE_ESTIMATE` — sets `priceConfirmationStatus` to `RE_ESTIMATE`; the admin can then revise the
+          price via `PATCH /api/admin/projects/{id}/price`.
+
+        The response is recorded in the project activity log.
+
+        Requires `CUSTOMER` role and ownership of the project.
+      operationId: submitPriceDecision
+      parameters:
+        - $ref: '#/components/parameters/pathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PriceConfirmationRequest'
+            examples:
+              confirm:
+                summary: Confirm the price
+                value:
+                  status: CONFIRMED
+              reEstimate:
+                summary: Ask the admin to re-estimate
+                value:
+                  status: RE_ESTIMATE
+      responses:
+        '200':
+          description: Price decision submitted successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ProjectDetailResponse'
+        '400':
+          description: "`INVALID_PRICE_CONFIRMATION_STATUS` — `status` is missing or not `CONFIRMED` / `RE_ESTIMATE`"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: "`PRICE_NOT_AWAITING_CONFIRMATION` — there is no estimate waiting for confirmation"
 
   /api/projects/{id}/references:
     get:
@@ -1295,6 +1348,63 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /api/admin/projects/{id}:
+    patch:
+      tags: [Admin]
+      summary: Partially update project data
+      description: |
+        Updates any subset of a project's data. Only fields present (non-null) in the request
+        body are applied — omit a field to leave its current value unchanged. `features`, when
+        provided, replaces the whole feature set. Requires `ADMIN` role.
+
+        Stage, price, and lead are not editable here — use
+        `PATCH /api/admin/projects/{id}/stage`, `PATCH /api/admin/projects/{id}/price`, and
+        `POST /api/admin/projects/{id}/lead`.
+      operationId: adminUpdateProject
+      parameters:
+        - $ref: '#/components/parameters/pathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProjectRequest'
+            examples:
+              rename:
+                summary: Rename the project and set a due date
+                value:
+                  name: Yume Studio · Marketing site v2
+                  dueDate: 2026-12-31
+              entityInfo:
+                summary: Update the legal entity contact info
+                value:
+                  entityPhone: "+84909999999"
+                  entityEmail: billing@yumestudio.vn
+      responses:
+        '200':
+          description: Project updated successfully
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponseWrapper'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/ProjectDetailResponse'
+        '400':
+          description: "`INVALID_CONTRACT_TYPE` — contract type other than `FIXED_PRICE`"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /api/admin/projects/{id}/stage:
     patch:
       tags: [Admin]
@@ -1371,11 +1481,16 @@ paths:
       tags: [Admin]
       summary: Set quoted price for a project
       description: |
-        Admin reviews the customer's submission and sets the official quoted price.
-        This action:
+        Admin reviews the customer's submission and sets — or, after an audit or a customer
+        `RE_ESTIMATE` request, revises — the estimated price. This action:
         - Saves the price on the project record
-        - Auto-creates a **50% deposit invoice** (`DEPOSIT`) due in 14 days
-        - Logs a `Price set to <amount>` activity entry
+        - Sets `priceConfirmationStatus` to `WAITING_CONFIRMATION`
+        - Logs an `Estimated the project cost at <amount>` (or `Revised the project cost estimate to <amount>`) activity entry
+
+        No invoice is created here — the **50% deposit invoice** is created once the customer
+        confirms the price via `POST /api/projects/{id}/price-confirmation`.
+
+        Returns `409 PRICE_ALREADY_CONFIRMED` if the customer has already confirmed the price.
 
         Requires `ADMIN` role.
       operationId: setPrice
@@ -1407,6 +1522,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          description: "`PRICE_ALREADY_CONFIRMED` — the customer has already confirmed the price"
 
   /api/admin/clients:
     get:
@@ -1599,13 +1716,23 @@ components:
       enum: [VND, USD, EUR, SGD, AUD]
       description: Currency for the project budget field
 
+    PriceConfirmationStatus:
+      type: string
+      enum: [ESTIMATING, WAITING_CONFIRMATION, CONFIRMED, RE_ESTIMATE]
+      description: |
+        Customer confirmation state of the admin's price estimate:
+        - `ESTIMATING` — Admin has not finished the estimate yet (default)
+        - `WAITING_CONFIRMATION` — Admin set or revised the price; waiting for the customer
+        - `CONFIRMED` — Customer accepted the price; the 50% deposit invoice has been issued
+        - `RE_ESTIMATE` — Customer asked the admin to re-estimate the price
+
     ProjectTimeline:
       type: string
-      enum: [URGENT, FLEX, LONG_TERM]
+      enum: [URGENT, FIS_ESTIMATE, LONG_TERM]
       description: |
         Customer's expected delivery urgency:
         - `URGENT` — Must be completed in less than 10 days
-        - `FLEX` — No fixed deadline — flexible timeline
+        - `FIS_ESTIMATE` — No fixed deadline — the FIS team estimates the delivery timeline
         - `LONG_TERM` — Ongoing or continuous development
 
     ProjectContractType:
@@ -1903,6 +2030,15 @@ components:
           nullable: true
           example: Looks great, ready to move forward.
 
+    PriceConfirmationRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [CONFIRMED, RE_ESTIMATE]
+          example: CONFIRMED
+
     AddCommentRequest:
       type: object
       required: [text]
@@ -1936,14 +2072,12 @@ components:
         price:
           type: number
           format: decimal
-          description: The admin-quoted price for the project. A 50% deposit invoice is auto-created upon setting this.
+          description: The admin-estimated price for the project. The customer must confirm it before the 50% deposit invoice is created.
           example: 3000.00
 
-    UpdateProjectLinksRequest:
+    ProjectLinks:
       type: object
-      description: |
-        Updates the design, documentation, and/or repository links for a project.
-        Only fields that are present (non-null) are applied — omit a field to leave it unchanged.
+      description: Collaboration links of a project, stored as one JSON object.
       properties:
         designLink:
           type: string
@@ -1969,6 +2103,84 @@ components:
           nullable: true
           description: Link to the meeting workspace (e.g. Google Meet, Zoom).
           example: https://meet.google.com/abc-defg-hij
+        boardLink:
+          type: string
+          format: uri
+          nullable: true
+          description: Link to the task board (e.g. Jira, Trello).
+          example: https://yumestudio.atlassian.net/jira/software/projects/YS/boards/1
+
+    UpdateProjectRequest:
+      type: object
+      description: |
+        Partial update of a project (admin only). Every field is optional; only non-null
+        fields are applied. `features`, when present, replaces the whole set.
+      properties:
+        entityType:
+          $ref: '#/components/schemas/EntityType'
+        entityName:
+          type: string
+          example: Yume Studio Co., Ltd.
+        entityPhone:
+          type: string
+          example: "+84901234567"
+        entityEmail:
+          type: string
+          format: email
+          example: contact@yumestudio.vn
+        entityAddress:
+          type: string
+          example: 12 Nguyen Hue, District 1, HCMC
+        entityTaxId:
+          type: string
+          example: "0123456789"
+        entityTimezone:
+          type: string
+          example: Asia/Ho_Chi_Minh
+        name:
+          type: string
+          example: Yume Studio · Marketing site
+        type:
+          $ref: '#/components/schemas/ProjectType'
+        description:
+          type: string
+        timeline:
+          $ref: '#/components/schemas/ProjectTimeline'
+        budget:
+          type: number
+          format: decimal
+          example: 2000.00
+        budgetCurrency:
+          $ref: '#/components/schemas/BudgetCurrency'
+        currentWebsiteUrl:
+          type: string
+          format: uri
+        styleDescription:
+          type: string
+        styleReferenceUrl:
+          type: string
+          format: uri
+        features:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProjectFeature'
+          example: [CONTACT, BLOG, CMS]
+        expectedUsers:
+          type: string
+        contractType:
+          $ref: '#/components/schemas/ProjectContractType'
+        nda:
+          type: boolean
+        links:
+          allOf:
+            - $ref: '#/components/schemas/ProjectLinks'
+          description: Only non-null keys are applied; omitted keys keep their current value.
+        status:
+          $ref: '#/components/schemas/ProjectStatus'
+        dueDate:
+          type: string
+          format: date
+          example: 2026-12-31
 
     # ── Responses ──────────────────────────────────────────────
     AuthResponse:
@@ -2213,6 +2425,8 @@ components:
               $ref: '#/components/schemas/ProjectTimeline'
             budgetCurrency:
               $ref: '#/components/schemas/BudgetCurrency'
+            priceConfirmationStatus:
+              $ref: '#/components/schemas/PriceConfirmationStatus'
             # Style & detail
             styleDescription:
               type: string
@@ -2234,31 +2448,12 @@ components:
               type: boolean
               nullable: true
               example: false
-            # Design & docs links
-            designLink:
-              type: string
-              format: uri
+            # Links
+            links:
+              allOf:
+                - $ref: '#/components/schemas/ProjectLinks'
               nullable: true
-              description: Link to the design workspace (e.g. Figma). Set by customer or admin.
-              example: https://www.figma.com/file/abc123/yume-studio
-            documentsLink:
-              type: string
-              format: uri
-              nullable: true
-              description: Link to the project documentation (e.g. Notion, Confluence). Set by customer or admin.
-              example: https://yumestudio.notion.site/project-docs
-            repoLink:
-              type: string
-              format: uri
-              nullable: true
-              description: Link to the source code repository (e.g. GitHub, GitLab). Set by customer or admin.
-              example: https://github.com/yumestudio/marketing-site
-            meetingLink:
-              type: string
-              format: uri
-              nullable: true
-              description: Link to the meeting workspace (e.g. Google Meet, Zoom). Set by customer or admin.
-              example: https://meet.google.com/abc-defg-hij
+              description: Design, docs, repo, meeting, and board links. Set by customer or admin.
 
     ProjectReferenceResponse:
       type: object

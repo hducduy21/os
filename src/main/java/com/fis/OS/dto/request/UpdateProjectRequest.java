@@ -1,0 +1,69 @@
+package com.fis.OS.dto.request;
+
+import com.fis.OS.entity.ProjectLinks;
+import com.fis.OS.entity.enums.*;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.Set;
+
+/**
+ * Request body for a partial update of a project's data (admin only).
+ * Every field is optional; a null field means "no change".
+ * Stage, price, and lead have dedicated endpoints and are not editable here.
+ *
+ * @author Claude Code
+ */
+@Getter
+@Setter
+@NoArgsConstructor
+public class UpdateProjectRequest {
+
+    // ── Entity / legal info ───────────────────────────────────────────────────
+
+    private EntityType entityType;
+    private String entityName;
+    private String entityPhone;
+    private String entityEmail;
+    private String entityAddress;
+    private String entityTaxId;
+    private String entityTimezone;
+
+    // ── General project info ──────────────────────────────────────────────────
+
+    private String name;
+    private ProjectType type;
+    private String description;
+    private ProjectTimeline timeline;
+    private BigDecimal budget;
+    private BudgetCurrency budgetCurrency;
+
+    // ── Project details ───────────────────────────────────────────────────────
+
+    private String currentWebsiteUrl;
+    private String styleDescription;
+    private String styleReferenceUrl;
+
+    /** Replaces the whole feature set when provided. */
+    private Set<ProjectFeature> features;
+
+    private String expectedUsers;
+
+    // ── Collab ────────────────────────────────────────────────────────────────
+
+    private ProjectContractType contractType;
+    private Boolean nda;
+
+    // ── Design & docs links ───────────────────────────────────────────────────
+
+    /** Only non-null keys are applied; omitted keys keep their current value. */
+    private ProjectLinks links;
+
+    // ── Lifecycle ─────────────────────────────────────────────────────────────
+
+    private ProjectStatus status;
+    private LocalDate dueDate;
+}

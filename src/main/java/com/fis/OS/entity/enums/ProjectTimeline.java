@@ -8,8 +8,8 @@ package com.fis.OS.entity.enums;
 public enum ProjectTimeline {
     /** Must be completed in less than 10 days. */
     URGENT,
-    /** No fixed deadline — flexible timeline. */
-    FLEX,
+    /** No fixed deadline — the FIS team estimates the delivery timeline. */
+    FIS_ESTIMATE,
     /** Ongoing or continuous development. */
     LONG_TERM
 }

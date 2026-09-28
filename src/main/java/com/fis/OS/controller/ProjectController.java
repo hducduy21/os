@@ -1,7 +1,8 @@
 package com.fis.OS.controller;
 
+import com.fis.OS.entity.ProjectLinks;
 import com.fis.OS.dto.request.CreateProjectRequest;
-import com.fis.OS.dto.request.UpdateProjectLinksRequest;
+import com.fis.OS.dto.request.PriceConfirmationRequest;
 import com.fis.OS.dto.response.*;
 import com.fis.OS.repository.ProjectActivityRepository;
 import com.fis.OS.repository.ProjectRepository;
@@ -112,18 +113,37 @@ public class ProjectController {
     }
 
     /**
+     * Confirms the admin's price estimate for a project, or asks for a re-estimate
+     * (project's customer only). CONFIRMED issues the 50% deposit invoice.
+     *
+     * @param id      the project ID
+     * @param request the new status (CONFIRMED or RE_ESTIMATE)
+     * @return updated project detail wrapped in ApiResponse
+     */
+    @PostMapping("/{id}/price-confirmation")
+    @PreAuthorize("hasRole('CUSTOMER') and @resourceAccess.canAccessProject(#id, authentication)")
+    public ResponseEntity<ApiResponse<ProjectDetailResponse>> submitPriceDecision(
+            @PathVariable UUID id,
+            @RequestBody PriceConfirmationRequest request) {
+        log.info("submitPriceDecision - start");
+        ProjectDetailResponse project = projectService.submitPriceDecision(id, request);
+        log.info("submitPriceDecision - end");
+        return ResponseEntity.ok(ApiResponse.success(project, "Price decision submitted successfully"));
+    }
+
+    /**
      * Updates the design and/or documentation links for a project.
      * Accessible by the project's customer and any admin.
      *
      * @param id      the project ID
-     * @param request the new link values
+     * @param request the new link values (null keys are ignored)
      * @return updated project detail wrapped in ApiResponse
      */
     @PatchMapping("/{id}/links")
     @PreAuthorize("@resourceAccess.canAccessProject(#id, authentication)")
     public ResponseEntity<ApiResponse<ProjectDetailResponse>> updateProjectLinks(
             @PathVariable UUID id,
-            @RequestBody UpdateProjectLinksRequest request) {
+            @RequestBody ProjectLinks request) {
         log.info("updateProjectLinks - start");
         ProjectDetailResponse project = projectService.updateProjectLinks(id, request);
         log.info("updateProjectLinks - end");

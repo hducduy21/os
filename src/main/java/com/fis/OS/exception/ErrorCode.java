@@ -41,7 +41,10 @@ public enum ErrorCode {
     CHANNEL_NOT_FOUND("Chat channel not found", HttpStatus.NOT_FOUND),
     NO_FILES_PROVIDED("At least one file must be provided", HttpStatus.BAD_REQUEST),
     PAYOS_REQUEST_FAILED("Failed to create PayOS payment link", HttpStatus.INTERNAL_SERVER_ERROR),
-    INVALID_WEBHOOK_PAYLOAD("Invalid PayOS webhook payload", HttpStatus.BAD_REQUEST);
+    INVALID_WEBHOOK_PAYLOAD("Invalid PayOS webhook payload", HttpStatus.BAD_REQUEST),
+    PRICE_ALREADY_CONFIRMED("The price has already been confirmed by the customer", HttpStatus.CONFLICT),
+    PRICE_NOT_AWAITING_CONFIRMATION("There is no price estimate waiting for confirmation", HttpStatus.CONFLICT),
+    INVALID_PRICE_CONFIRMATION_STATUS("Status must be CONFIRMED or RE_ESTIMATE", HttpStatus.BAD_REQUEST);
 
     private final String message;
     private final HttpStatus status;

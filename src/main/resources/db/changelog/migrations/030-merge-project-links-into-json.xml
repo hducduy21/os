@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <property name="jsonType" value="JSONB" dbms="postgresql"/>
+    <property name="jsonType" value="JSON"/>
+
+    <!-- Replace the four link columns with one JSON column. Existing link data is discarded. -->
+    <changeSet id="030-merge-project-links-into-json" author="Claude Code">
+        <dropColumn tableName="projects">
+            <column name="design_link"/>
+            <column name="documents_link"/>
+            <column name="repo_link"/>
+            <column name="meeting_link"/>
+        </dropColumn>
+        <addColumn tableName="projects">
+            <column name="links" type="${jsonType}"/>
+        </addColumn>
+    </changeSet>
+
+</databaseChangeLog>

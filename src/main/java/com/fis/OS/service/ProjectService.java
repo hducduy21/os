@@ -1,9 +1,11 @@
 package com.fis.OS.service;
 
+import com.fis.OS.entity.ProjectLinks;
 import com.fis.OS.dto.request.AssignLeadRequest;
 import com.fis.OS.dto.request.CreateProjectRequest;
+import com.fis.OS.dto.request.PriceConfirmationRequest;
 import com.fis.OS.dto.request.SetPriceRequest;
-import com.fis.OS.dto.request.UpdateProjectLinksRequest;
+import com.fis.OS.dto.request.UpdateProjectRequest;
 import com.fis.OS.dto.response.ProjectDetailResponse;
 import com.fis.OS.dto.response.ProjectReferenceResponse;
 import com.fis.OS.dto.response.ProjectSummaryResponse;
@@ -70,13 +72,24 @@ public interface ProjectService {
     List<ProjectSummaryResponse> getAllProjects();
 
     /**
-     * Sets the quoted price on a project (admin only) and auto-creates a 50% deposit invoice.
+     * Sets or revises the estimated price on a project (admin only) and marks it as waiting
+     * for the customer's confirmation.
      *
      * @param projectId the project ID
      * @param request   the price to set
      * @return updated project summary
      */
     ProjectSummaryResponse setPrice(UUID projectId, SetPriceRequest request);
+
+    /**
+     * Records the customer's response to the price estimate (customer only):
+     * CONFIRMED issues the 50% deposit invoice, RE_ESTIMATE sends it back to the admin.
+     *
+     * @param projectId the project ID
+     * @param request   the new status (CONFIRMED or RE_ESTIMATE)
+     * @return updated project detail response
+     */
+    ProjectDetailResponse submitPriceDecision(UUID projectId, PriceConfirmationRequest request);
 
     /**
      * Returns all reference files for a project. Each item's url is a relative link to the
@@ -120,5 +133,15 @@ public interface ProjectService {
      * @param request   the new link values (null fields are ignored)
      * @return updated project detail response
      */
-    ProjectDetailResponse updateProjectLinks(UUID projectId, UpdateProjectLinksRequest request);
+    ProjectDetailResponse updateProjectLinks(UUID projectId, ProjectLinks request);
+
+    /**
+     * Partially updates a project's data (admin only). Null fields in the request are ignored.
+     * Throws INVALID_CONTRACT_TYPE if a contract type other than FIXED_PRICE is supplied.
+     *
+     * @param projectId the project ID
+     * @param request   the fields to change
+     * @return updated project detail response
+     */
+    ProjectDetailResponse updateProject(UUID projectId, UpdateProjectRequest request);
 }

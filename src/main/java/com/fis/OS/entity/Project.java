@@ -3,6 +3,8 @@ package com.fis.OS.entity;
 import com.fis.OS.entity.enums.*;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.util.UUID;
 
 import java.math.BigDecimal;
@@ -116,21 +118,10 @@ public class Project {
 
     // ── Design & docs links ───────────────────────────────────────────────────
 
-    /** Link to the design workspace, e.g. a Figma file URL. */
-    @Column(name = "design_link", length = 2048)
-    private String designLink;
-
-    /** Link to the project documentation, e.g. a Notion or Confluence page URL. */
-    @Column(name = "documents_link", length = 2048)
-    private String documentsLink;
-
-    /** Link to the source code repository, e.g. a GitHub or GitLab repo URL. */
-    @Column(name = "repo_link", length = 2048)
-    private String repoLink;
-
-    /** Link to the meeting workspace, e.g. a Google Meet or Zoom room URL. */
-    @Column(name = "meeting_link", length = 2048)
-    private String meetingLink;
+    /** Design, docs, repo, meeting, and board links, stored as one JSON column. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "links")
+    private ProjectLinks links;
 
     // ── Lifecycle ─────────────────────────────────────────────────────────────
 
@@ -147,6 +138,12 @@ public class Project {
     /** Final price quoted by admin after reviewing the project. */
     @Column(precision = 12, scale = 2)
     private BigDecimal price;
+
+    /** Customer confirmation state of {@link #price}. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "price_confirmation_status", nullable = false, length = 30)
+    @Builder.Default
+    private PriceConfirmationStatus priceConfirmationStatus = PriceConfirmationStatus.ESTIMATING;
 
     @Column(precision = 12, scale = 2)
     @Builder.Default

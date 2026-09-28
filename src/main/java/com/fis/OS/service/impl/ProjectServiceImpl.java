@@ -2,8 +2,9 @@ package com.fis.OS.service.impl;
 
 import com.fis.OS.dto.request.AssignLeadRequest;
 import com.fis.OS.dto.request.CreateProjectRequest;
+import com.fis.OS.dto.request.PriceConfirmationRequest;
 import com.fis.OS.dto.request.SetPriceRequest;
-import com.fis.OS.dto.request.UpdateProjectLinksRequest;
+import com.fis.OS.dto.request.UpdateProjectRequest;
 import com.fis.OS.dto.response.ProjectActivityResponse;
 import com.fis.OS.dto.response.ProjectDetailResponse;
 import com.fis.OS.dto.response.ProjectReferenceResponse;
@@ -137,6 +138,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .nda(request.isNda())
                 .stage(ProjectStage.REQUIREMENTS)
                 .status(ProjectStatus.ACTIVE)
+                .priceConfirmationStatus(PriceConfirmationStatus.ESTIMATING)
                 .paid(BigDecimal.ZERO)
                 .customer(customer)
                 .build();
@@ -158,7 +160,8 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     /**
-     * Sets the quoted price on a project and auto-creates a 50% deposit invoice (admin only).
+     * Sets or revises the estimated price on a project (admin only). The estimate is then
+     * waiting for the customer's confirmation; no invoice is issued until the customer confirms.
      *
      * @param projectId the project ID
      * @param request   the price to set
@@ -170,12 +173,53 @@ public class ProjectServiceImpl implements ProjectService {
         log.info("setPrice - start");
         User admin = getCurrentUser();
         Project project = findProjectById(projectId);
+        if (project.getPriceConfirmationStatus() == PriceConfirmationStatus.CONFIRMED) {
+            throw new AppException(ErrorCode.PRICE_ALREADY_CONFIRMED);
+        }
+        boolean isRevision = project.getPrice() != null;
         project.setPrice(request.getPrice());
+        project.setPriceConfirmationStatus(PriceConfirmationStatus.WAITING_CONFIRMATION);
         Project saved = projectRepository.save(project);
-        createDepositInvoice(saved, request.getPrice());
-        logActivity(saved, admin, "Estimated the project cost at " + request.getPrice());
+        logActivity(saved, admin, (isRevision ? "Revised the project cost estimate to " : "Estimated the project cost at ")
+                + request.getPrice());
         log.info("setPrice - end");
         return toSummary(saved);
+    }
+
+    /**
+     * Records the customer's response to the admin's price estimate (customer only).
+     * {@code CONFIRMED} locks the price and issues the 50% deposit invoice; {@code RE_ESTIMATE}
+     * sends it back to the admin for revision.
+     *
+     * @param projectId the project ID
+     * @param request   the new status (CONFIRMED or RE_ESTIMATE)
+     * @return updated project detail response
+     */
+    @Override
+    @Transactional
+    public ProjectDetailResponse submitPriceDecision(UUID projectId, PriceConfirmationRequest request) {
+        log.info("submitPriceDecision - start");
+        PriceConfirmationStatus status = request.getStatus();
+        if (status != PriceConfirmationStatus.CONFIRMED && status != PriceConfirmationStatus.RE_ESTIMATE) {
+            throw new AppException(ErrorCode.INVALID_PRICE_CONFIRMATION_STATUS);
+        }
+        User customer = getCurrentUser();
+        Project project = findProjectById(projectId);
+        if (project.getPriceConfirmationStatus() != PriceConfirmationStatus.WAITING_CONFIRMATION) {
+            throw new AppException(ErrorCode.PRICE_NOT_AWAITING_CONFIRMATION);
+        }
+        project.setPriceConfirmationStatus(status);
+        Project saved = projectRepository.save(project);
+        boolean confirmed = status == PriceConfirmationStatus.CONFIRMED;
+        if (confirmed) {
+            createDepositInvoice(saved, saved.getPrice());
+        }
+        logActivity(saved, customer, (confirmed
+                ? "Confirmed the price estimate of "
+                : "Requested a re-estimate of the price ") + saved.getPrice());
+        ProjectDetailResponse response = buildDetail(saved);
+        log.info("submitPriceDecision - end");
+        return response;
     }
 
     /**
@@ -304,22 +348,11 @@ public class ProjectServiceImpl implements ProjectService {
      */
     @Override
     @Transactional
-    public ProjectDetailResponse updateProjectLinks(UUID projectId, UpdateProjectLinksRequest request) {
+    public ProjectDetailResponse updateProjectLinks(UUID projectId, ProjectLinks request) {
         log.info("updateProjectLinks - start");
         User user = getCurrentUser();
         Project project = findProjectById(projectId);
-        if (request.getDesignLink() != null) {
-            project.setDesignLink(request.getDesignLink());
-        }
-        if (request.getDocumentsLink() != null) {
-            project.setDocumentsLink(request.getDocumentsLink());
-        }
-        if (request.getRepoLink() != null) {
-            project.setRepoLink(request.getRepoLink());
-        }
-        if (request.getMeetingLink() != null) {
-            project.setMeetingLink(request.getMeetingLink());
-        }
+        applyLinks(project, request);
         Project saved = projectRepository.save(project);
         logActivity(saved, user, "Project links updated");
         List<ProjectReferenceResponse> references = projectReferenceRepository
@@ -337,9 +370,74 @@ public class ProjectServiceImpl implements ProjectService {
         return toDetail(saved, references, activities);
     }
 
+    /**
+     * Partially updates a project's data (admin only). Null fields in the request are ignored.
+     *
+     * @param projectId the project ID
+     * @param request   the fields to change
+     * @return updated project detail response
+     */
+    @Override
+    @Transactional
+    public ProjectDetailResponse updateProject(UUID projectId, UpdateProjectRequest request) {
+        log.info("updateProject - start");
+        if (request.getContractType() != null && request.getContractType() != ProjectContractType.FIXED_PRICE) {
+            throw new AppException(ErrorCode.INVALID_CONTRACT_TYPE);
+        }
+        User admin = getCurrentUser();
+        Project project = findProjectById(projectId);
+        applyEntityInfo(project, request);
+        applyProjectInfo(project, request);
+        applyLinksAndLifecycle(project, request);
+        Project saved = projectRepository.save(project);
+        logActivity(saved, admin, "Project details updated");
+        ProjectDetailResponse response = buildDetail(saved);
+        log.info("updateProject - end");
+        return response;
+    }
+
     // -------------------------------------------------------------------------
     // Private helpers
     // -------------------------------------------------------------------------
+
+    private void applyEntityInfo(Project project, UpdateProjectRequest request) {
+        if (request.getEntityType() != null) project.setEntityType(request.getEntityType());
+        if (request.getEntityName() != null) project.setEntityName(request.getEntityName());
+        if (request.getEntityPhone() != null) project.setEntityPhone(request.getEntityPhone());
+        if (request.getEntityEmail() != null) project.setEntityEmail(request.getEntityEmail());
+        if (request.getEntityAddress() != null) project.setEntityAddress(request.getEntityAddress());
+        if (request.getEntityTaxId() != null) project.setEntityTaxId(request.getEntityTaxId());
+        if (request.getEntityTimezone() != null) project.setEntityTimezone(request.getEntityTimezone());
+    }
+
+    private void applyProjectInfo(Project project, UpdateProjectRequest request) {
+        if (request.getName() != null) project.setName(request.getName());
+        if (request.getType() != null) project.setType(request.getType());
+        if (request.getDescription() != null) project.setDescription(request.getDescription());
+        if (request.getTimeline() != null) project.setTimeline(request.getTimeline());
+        if (request.getBudget() != null) project.setBudget(request.getBudget());
+        if (request.getBudgetCurrency() != null) project.setBudgetCurrency(request.getBudgetCurrency());
+        if (request.getCurrentWebsiteUrl() != null) project.setCurrentWebsiteUrl(request.getCurrentWebsiteUrl());
+        if (request.getStyleDescription() != null) project.setStyleDescription(request.getStyleDescription());
+        if (request.getStyleReferenceUrl() != null) project.setStyleReferenceUrl(request.getStyleReferenceUrl());
+        if (request.getExpectedUsers() != null) project.setExpectedUsers(request.getExpectedUsers());
+        if (request.getContractType() != null) project.setContractType(request.getContractType());
+        if (request.getNda() != null) project.setNda(request.getNda());
+        if (request.getFeatures() != null) project.setFeatures(new java.util.HashSet<>(request.getFeatures()));
+    }
+
+    private void applyLinks(Project project, ProjectLinks changes) {
+        if (changes == null) return;
+        ProjectLinks current = project.getLinks() != null ? project.getLinks() : new ProjectLinks();
+        // Assign a new instance so Hibernate detects the JSON column as dirty
+        project.setLinks(current.merge(changes));
+    }
+
+    private void applyLinksAndLifecycle(Project project, UpdateProjectRequest request) {
+        applyLinks(project, request.getLinks());
+        if (request.getStatus() != null) project.setStatus(request.getStatus());
+        if (request.getDueDate() != null) project.setDueDate(request.getDueDate());
+    }
 
     private List<ProjectReference> uploadReferences(Project project, List<MultipartFile> files) {
         List<ProjectReference> saved = new java.util.ArrayList<>();
@@ -460,13 +558,29 @@ public class ProjectServiceImpl implements ProjectService {
         if (project.getDueDate() != null && project.getDueDate().isBefore(java.time.LocalDate.now())) {
             return ProjectFlag.OVERDUE;
         }
-        if (project.getPrice() != null && project.getPaid().compareTo(BigDecimal.ZERO) == 0) {
+        if (project.getPriceConfirmationStatus() == PriceConfirmationStatus.CONFIRMED
+                && project.getPaid().compareTo(BigDecimal.ZERO) == 0) {
             return ProjectFlag.UNPAID;
         }
         if (project.getStage() == ProjectStage.SIGN_OFF) {
             return ProjectFlag.REVIEW;
         }
         return null;
+    }
+
+    private ProjectDetailResponse buildDetail(Project project) {
+        List<ProjectReferenceResponse> references = projectReferenceRepository
+                .findByProject(project)
+                .stream()
+                .map(ref -> toReferenceLinkResponse(project, ref))
+                .toList();
+        List<ProjectActivityResponse> activities = projectActivityRepository
+                .findByProjectOrderByCreatedAtDesc(project)
+                .stream()
+                .limit(10)
+                .map(this::toActivityResponse)
+                .toList();
+        return toDetail(project, references, activities);
     }
 
     private ProjectDetailResponse toDetail(Project project,
@@ -501,15 +615,13 @@ public class ProjectServiceImpl implements ProjectService {
                 .entityTimezone(project.getEntityTimezone())
                 .timeline(project.getTimeline())
                 .budgetCurrency(project.getBudgetCurrency())
+                .priceConfirmationStatus(project.getPriceConfirmationStatus())
                 .styleDescription(project.getStyleDescription())
                 .styleReferenceUrl(project.getStyleReferenceUrl())
                 .expectedUsers(project.getExpectedUsers())
                 .contractType(project.getContractType())
                 .nda(project.getNda())
-                .designLink(project.getDesignLink())
-                .documentsLink(project.getDocumentsLink())
-                .repoLink(project.getRepoLink())
-                .meetingLink(project.getMeetingLink())
+                .links(project.getLinks())
                 .references(references)
                 .recentActivity(activities)
                 .build();
