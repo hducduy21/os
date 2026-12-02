@@ -112,7 +112,7 @@ class UserControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.message").value("Preferences retrieved successfully"))
-                .andExpect(jsonPath("$.data.proposalReady").value(true))
+                .andExpect(jsonPath("$.data.stageChanges").value(true))
                 .andExpect(jsonPath("$.data.productUpdates").value(false));
     }
 
@@ -134,7 +134,7 @@ class UserControllerTest {
         when(userService.updateNotificationPreferences(any())).thenReturn(prefs);
 
         NotificationPreferenceRequest req = new NotificationPreferenceRequest();
-        req.setProposalReady(true);
+        req.setStageChanges(true);
         req.setProductUpdates(false);
 
         mockMvc.perform(put("/api/users/me/notification-preferences")
@@ -163,8 +163,6 @@ class UserControllerTest {
 
     private NotificationPreferenceResponse buildPrefsResponse() {
         return NotificationPreferenceResponse.builder()
-                .proposalReady(true)
-                .proposalReadyEmail(true)
                 .stageChanges(true)
                 .stageChangesEmail(true)
                 .paymentReceipts(true)
