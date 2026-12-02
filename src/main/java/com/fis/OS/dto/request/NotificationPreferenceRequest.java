@@ -14,8 +14,6 @@ import lombok.Setter;
 @NoArgsConstructor
 public class NotificationPreferenceRequest {
 
-    private boolean proposalReady;
-    private boolean proposalReadyEmail;
     private boolean stageChanges;
     private boolean stageChangesEmail;
     private boolean paymentReceipts;

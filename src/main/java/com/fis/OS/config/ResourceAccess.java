@@ -6,7 +6,6 @@ import com.fis.OS.repository.ChatChannelMemberRepository;
 import com.fis.OS.repository.InvoiceRepository;
 import com.fis.OS.repository.NotificationRepository;
 import com.fis.OS.repository.ProjectRepository;
-import com.fis.OS.repository.ProposalRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
@@ -26,7 +25,6 @@ import java.util.UUID;
 public class ResourceAccess {
 
     private final ProjectRepository projectRepository;
-    private final ProposalRepository proposalRepository;
     private final InvoiceRepository invoiceRepository;
     private final ChatChannelMemberRepository channelMemberRepository;
     private final NotificationRepository notificationRepository;
@@ -44,21 +42,6 @@ public class ResourceAccess {
         if (user.getRole() == Role.ADMIN) return true;
         return projectRepository.findById(projectId)
                 .map(project -> project.getCustomer().getId().equals(user.getId()))
-                .orElse(false);
-    }
-
-    /**
-     * True if the caller can access the project, and the given proposal belongs to it.
-     *
-     * @param projectId      the project ID
-     * @param proposalId     the proposal ID
-     * @param authentication the current authentication
-     * @return whether access is allowed
-     */
-    public boolean canAccessProposal(UUID projectId, UUID proposalId, Authentication authentication) {
-        if (!canAccessProject(projectId, authentication)) return false;
-        return proposalRepository.findById(proposalId)
-                .map(proposal -> proposal.getProject().getId().equals(projectId))
                 .orElse(false);
     }
 

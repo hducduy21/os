@@ -15,7 +15,7 @@ public interface StorageService {
      * Uploads a multipart file to R2 under the given folder prefix and returns the object key.
      *
      * @param file   the file to upload
-     * @param folder logical folder / prefix (e.g. "references", "proposals")
+     * @param folder logical folder / prefix (e.g. "references")
      * @return the object key stored in R2
      * @throws IOException if the file input stream cannot be read
      */

@@ -14,8 +14,8 @@ info:
     ## Roles
     | Role | Description |
     |------|-------------|
-    | `ADMIN` | Internal team members — can manage all projects, upload proposals, confirm payments |
-    | `CUSTOMER` | Client businesses — can order projects, review proposals, pay invoices |
+    | `ADMIN` | Internal team members — can manage all projects, confirm payments |
+    | `CUSTOMER` | Client businesses — can order projects, pay invoices |
 
     ## Project lifecycle
     ```
@@ -50,8 +50,6 @@ tags:
     description: Profile and notification preferences for the current user
   - name: Projects
     description: Order and track website development projects
-  - name: Proposals
-    description: Design proposals uploaded by the team and reviewed by the customer
   - name: Invoices
     description: Payment invoices — deposit and final balance milestones
   - name: Payments
@@ -795,206 +793,6 @@ paths:
           $ref: '#/components/responses/NotFound'
 
   # ─────────────────────────────────────────────────────────────
-  # Proposals
-  # ─────────────────────────────────────────────────────────────
-  /api/projects/{projectId}/proposals:
-    get:
-      tags: [Proposals]
-      summary: List proposals for a project
-      description: Returns all design proposals for the project, ordered by version descending.
-      operationId: getProposals
-      parameters:
-        - $ref: '#/components/parameters/pathProjectId'
-      responses:
-        '200':
-          description: Proposals retrieved successfully
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/ApiResponseWrapper'
-                  - type: object
-                    properties:
-                      data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/ProposalResponse'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-    post:
-      tags: [Proposals]
-      summary: Upload a new proposal (admin only)
-      description: |
-        Creates a new versioned design proposal for the project.
-        The version number is auto-incremented from the previous latest version.
-        Requires `ADMIN` role.
-      operationId: createProposal
-      parameters:
-        - $ref: '#/components/parameters/pathProjectId'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateProposalRequest'
-            example:
-              previewUrl: https://preview.fis.studio/yume-v3/home
-              note: Implemented your brand gradient and enlarged Work tiles as requested.
-      responses:
-        '201':
-          description: Proposal created successfully
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/ApiResponseWrapper'
-                  - type: object
-                    properties:
-                      data:
-                        $ref: '#/components/schemas/ProposalResponse'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-
-  /api/projects/{projectId}/proposals/{proposalId}:
-    get:
-      tags: [Proposals]
-      summary: Get a specific proposal
-      operationId: getProposal
-      parameters:
-        - $ref: '#/components/parameters/pathProjectId'
-        - $ref: '#/components/parameters/pathProposalId'
-      responses:
-        '200':
-          description: Proposal retrieved successfully
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/ApiResponseWrapper'
-                  - type: object
-                    properties:
-                      data:
-                        $ref: '#/components/schemas/ProposalResponse'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-
-  /api/projects/{projectId}/proposals/{proposalId}/decision:
-    post:
-      tags: [Proposals]
-      summary: Submit a review decision (customer only)
-      description: |
-        The customer either approves the proposal (marking it as `APPROVED`) or
-        requests revisions (marking it as `REVISION_REQUESTED`).
-        Requires `CUSTOMER` role.
-      operationId: submitDecision
-      parameters:
-        - $ref: '#/components/parameters/pathProjectId'
-        - $ref: '#/components/parameters/pathProposalId'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ProposalDecisionRequest'
-            examples:
-              approve:
-                summary: Approve the design
-                value:
-                  decision: approve
-                  comment: Looks great, ready to move forward.
-              revise:
-                summary: Request revisions
-                value:
-                  decision: revise
-                  comment: Can you make the Work tiles larger on desktop?
-      responses:
-        '200':
-          description: Decision submitted successfully
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/ApiResponseWrapper'
-                  - type: object
-                    properties:
-                      data:
-                        $ref: '#/components/schemas/ProposalResponse'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-
-  /api/projects/{projectId}/proposals/{proposalId}/comments:
-    get:
-      tags: [Proposals]
-      summary: List comments on a proposal
-      description: Returns all comments on the proposal, ordered chronologically.
-      operationId: getComments
-      parameters:
-        - $ref: '#/components/parameters/pathProjectId'
-        - $ref: '#/components/parameters/pathProposalId'
-      responses:
-        '200':
-          description: Comments retrieved successfully
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/ApiResponseWrapper'
-                  - type: object
-                    properties:
-                      data:
-                        type: array
-                        items:
-                          $ref: '#/components/schemas/ProposalCommentResponse'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-    post:
-      tags: [Proposals]
-      summary: Add a comment to a proposal
-      description: Any authenticated participant (customer or admin) may add a comment.
-      operationId: addComment
-      parameters:
-        - $ref: '#/components/parameters/pathProjectId'
-        - $ref: '#/components/parameters/pathProposalId'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AddCommentRequest'
-            example:
-              text: Love this direction. Can the Work tiles be a bit larger on desktop?
-      responses:
-        '201':
-          description: Comment added successfully
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/ApiResponseWrapper'
-                  - type: object
-                    properties:
-                      data:
-                        $ref: '#/components/schemas/ProposalCommentResponse'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-
-  # ─────────────────────────────────────────────────────────────
   # Invoices
   # ─────────────────────────────────────────────────────────────
   /api/invoices:
@@ -1641,14 +1439,6 @@ components:
         type: integer
         format: int64
       description: Project ID
-    pathProposalId:
-      name: proposalId
-      in: path
-      required: true
-      schema:
-        type: integer
-        format: int64
-      description: Proposal ID
 
   schemas:
 
@@ -1812,10 +1602,6 @@ components:
 
         **Integrations & ops:** ANALYTICS, PUSH_NOTIFICATION, FILE_UPLOAD, API_INTEGRATION, I18N, CAREERS
 
-    ProposalStatus:
-      type: string
-      enum: [PENDING_REVIEW, APPROVED, REVISION_REQUESTED]
-
     InvoiceKind:
       type: string
       enum: [DEPOSIT, FINAL_BALANCE]
@@ -1896,12 +1682,6 @@ components:
     NotificationPreferenceRequest:
       type: object
       properties:
-        proposalReady:
-          type: boolean
-          description: In-app notification when a new proposal is uploaded
-        proposalReadyEmail:
-          type: boolean
-          description: Email notification when a new proposal is uploaded
         stageChanges:
           type: boolean
           description: In-app notification when project stage advances
@@ -2007,29 +1787,6 @@ components:
           default: false
           description: When true, the team will send an NDA before discussing the project.
 
-    CreateProposalRequest:
-      type: object
-      properties:
-        previewUrl:
-          type: string
-          example: https://preview.fis.studio/yume-v3/home
-        note:
-          type: string
-          example: Implemented brand gradient and enlarged Work tiles as requested.
-
-    ProposalDecisionRequest:
-      type: object
-      required: [decision]
-      properties:
-        decision:
-          type: string
-          enum: [approve, revise]
-          example: approve
-        comment:
-          type: string
-          nullable: true
-          example: Looks great, ready to move forward.
-
     PriceConfirmationRequest:
       type: object
       required: [status]
@@ -2038,14 +1795,6 @@ components:
           type: string
           enum: [CONFIRMED, RE_ESTIMATE]
           example: CONFIRMED
-
-    AddCommentRequest:
-      type: object
-      required: [text]
-      properties:
-        text:
-          type: string
-          example: Love this direction. Can the Work tiles be a bit larger on desktop?
 
     PayInvoiceRequest:
       type: object
@@ -2260,12 +2009,6 @@ components:
     NotificationPreferenceResponse:
       type: object
       properties:
-        proposalReady:
-          type: boolean
-          example: true
-        proposalReadyEmail:
-          type: boolean
-          example: true
         stageChanges:
           type: boolean
           example: true
@@ -2510,56 +2253,6 @@ components:
           type: string
           format: date-time
           example: "2025-10-15T10:30:00"
-
-    ProposalResponse:
-      type: object
-      properties:
-        id:
-          type: integer
-          format: int64
-          example: 3
-        version:
-          type: integer
-          example: 3
-        status:
-          $ref: '#/components/schemas/ProposalStatus'
-        previewUrl:
-          type: string
-          nullable: true
-          example: https://preview.fis.studio/yume-v3/home
-        note:
-          type: string
-          nullable: true
-          example: Implemented brand gradient and enlarged Work tiles.
-        uploadedByName:
-          type: string
-          example: Mai Le
-        createdAt:
-          type: string
-          format: date-time
-          example: "2025-10-26T09:00:00"
-
-    ProposalCommentResponse:
-      type: object
-      properties:
-        id:
-          type: integer
-          format: int64
-          example: 1
-        authorName:
-          type: string
-          example: Mai Le
-        authorRole:
-          type: string
-          description: Role of the comment author (ADMIN or CUSTOMER)
-          example: ADMIN
-        text:
-          type: string
-          example: Hero now uses your brand purple-cyan gradient.
-        createdAt:
-          type: string
-          format: date-time
-          example: "2025-10-26T09:15:00"
 
     InvoiceResponse:
       type: object
@@ -2882,7 +2575,7 @@ components:
           example: 1
         title:
           type: string
-          example: Design proposal v3 ready for review
+          example: Project moved to BUILD stage
         body:
           type: string
           example: Mai Le uploaded a new version of your design. Click to review and approve.
