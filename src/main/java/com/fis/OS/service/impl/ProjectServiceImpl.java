@@ -669,6 +669,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .timeline(project.getTimeline())
                 .budgetCurrency(project.getBudgetCurrency())
                 .step(project.getStep())
+                .contractAvailable(project.getContractFileKey() != null && !project.getContractFileKey().isBlank())
                 .styleDescription(project.getStyleDescription())
                 .styleReferenceUrl(project.getStyleReferenceUrl())
                 .expectedUsers(project.getExpectedUsers())

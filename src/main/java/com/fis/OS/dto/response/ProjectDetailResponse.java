@@ -79,6 +79,9 @@ public class ProjectDetailResponse {
     /** Detailed step within the stage (replaces the former priceConfirmationStatus); null for BUILD/HANDOVER. */
     private ProjectStep step;
 
+    /** True once a contract PDF has been generated for the project (the storage key itself is never exposed). */
+    private boolean contractAvailable;
+
     // ── Extended: style & detail ──────────────────────────────────────────────
 
     private String styleDescription;

@@ -10,6 +10,7 @@ import com.fis.OS.dto.response.ClientSummaryResponse;
 import com.fis.OS.dto.response.InvoiceResponse;
 import com.fis.OS.dto.response.ProjectSummaryResponse;
 import com.fis.OS.service.AdminService;
+import com.fis.OS.service.ContractService;
 import com.fis.OS.service.InvoiceService;
 import com.fis.OS.service.ProjectService;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +37,7 @@ public class AdminController {
     private final ProjectService projectService;
     private final InvoiceService invoiceService;
     private final AdminService adminService;
+    private final ContractService contractService;
 
     /**
      * Returns aggregated statistics and feeds for the admin dashboard overview screen.
@@ -140,6 +142,23 @@ public class AdminController {
         ProjectSummaryResponse project = projectService.setPrice(id, request);
         log.info("setPrice - end");
         return ResponseEntity.ok(ApiResponse.success(project, "Price set successfully"));
+    }
+
+    /**
+     * Generates (or retries generating) the contract PDF of a project. Idempotent: allowed only at step
+     * {@code CONFIRM_PRICE_CONFIRMED} or {@code CONFIRM_CONTRACT_GENERATING}, so a second call after success
+     * fails with {@code INVALID_STEP} and never creates a second file or notification.
+     *
+     * @param id the project ID
+     * @return the refreshed project detail wrapped in ApiResponse
+     */
+    @PostMapping("/projects/{id}/contract/generate")
+    public ResponseEntity<ApiResponse<ProjectDetailResponse>> generateContract(@PathVariable UUID id) {
+        log.info("generateContract - start: project={}", id);
+        contractService.generate(id);
+        ProjectDetailResponse project = projectService.getProjectById(id);
+        log.info("generateContract - end: project={}", id);
+        return ResponseEntity.ok(ApiResponse.success(project, "Contract generated successfully"));
     }
 
     /**
