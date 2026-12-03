@@ -2,6 +2,7 @@ package com.fis.OS.dto.response;
 
 import com.fis.OS.entity.enums.ProjectFlag;
 import com.fis.OS.entity.enums.ProjectStage;
+import com.fis.OS.entity.enums.ProjectStep;
 import com.fis.OS.entity.enums.ProjectStatus;
 import com.fis.OS.entity.enums.ProjectType;
 import lombok.AllArgsConstructor;
@@ -30,6 +31,9 @@ public class ProjectSummaryResponse {
     private ProjectType type;
     private ProjectStage stage;
     private ProjectStatus status;
+
+    /** Detailed step within the stage; null for BUILD/HANDOVER (except CONFIRM_CONTRACT_SIGNED). */
+    private ProjectStep step;
 
     /** Overall progress percentage derived from the current stage. */
     private int progress;

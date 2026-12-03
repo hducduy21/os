@@ -138,6 +138,7 @@ public class AdminServiceImpl implements AdminService {
                         .id(p.getId())
                         .name(p.getName())
                         .stage(p.getStage())
+                        .step(p.getStep())
                         .build())
                 .toList();
 

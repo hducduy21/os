@@ -8,7 +8,7 @@ package com.fis.OS.entity.enums;
  */
 public enum ProjectFlag {
 
-    /** Waiting on the customer's sign-off before the build can proceed. */
+    /** Project is in stage CONFIRM (price/contract confirmation) before the build can proceed. */
     REVIEW,
 
     /** Past its due date and not yet handed over. */

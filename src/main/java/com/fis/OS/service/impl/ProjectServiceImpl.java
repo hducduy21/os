@@ -562,6 +562,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .type(project.getType())
                 .stage(project.getStage())
                 .status(project.getStatus())
+                .step(project.getStep())
                 .progress(project.getStage().getProgress())
                 .budget(project.getBudget())
                 .price(project.getPrice())
@@ -577,7 +578,7 @@ public class ProjectServiceImpl implements ProjectService {
 
     /**
      * Computes the attention flag for a project, in priority order: overdue, then unpaid,
-     * then pending sign-off review. Returns null if no completed/cancelled exclusion applies
+     * then REVIEW while in stage CONFIRM. Returns null if no completed/cancelled exclusion applies
      * and none of the conditions match.
      */
     private ProjectFlag resolveFlag(Project project) {

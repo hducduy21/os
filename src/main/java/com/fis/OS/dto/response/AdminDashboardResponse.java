@@ -39,7 +39,7 @@ public class AdminDashboardResponse {
     /** Number of projects carrying any attention flag (overdue, unpaid, or pending review). */
     private int attentionCount;
 
-    /** Number of projects flagged as pending customer sign-off review. */
+    /** Number of projects flagged as in stage CONFIRM awaiting review (flag REVIEW). */
     private int reviewCount;
 
     /** Total number of customer accounts. */
