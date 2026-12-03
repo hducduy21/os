@@ -105,6 +105,7 @@ public class ProjectController {
                         .id(a.getId())
                         .actorName(a.getActor().getFullName())
                         .action(a.getAction())
+                        .changes(a.getChanges())
                         .createdAt(a.getCreatedAt())
                         .build())
                 .toList();

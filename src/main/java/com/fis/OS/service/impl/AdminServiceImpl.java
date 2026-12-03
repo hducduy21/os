@@ -162,6 +162,7 @@ public class AdminServiceImpl implements AdminService {
                 .actorName(activity.getActor().getFullName())
                 .projectName(activity.getProject().getName())
                 .action(activity.getAction())
+                .changes(activity.getChanges())
                 .createdAt(activity.getCreatedAt())
                 .build();
     }

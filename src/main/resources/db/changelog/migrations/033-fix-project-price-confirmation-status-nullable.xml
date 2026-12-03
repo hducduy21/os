@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        029 was MARK_RAN on databases where the column already existed (nullable, no default),
+        leaving NULL statuses that break Hibernate's not-null check on flush.
+    -->
+    <changeSet id="033-fix-project-price-confirmation-status-nullable" author="Claude Code">
+        <update tableName="projects">
+            <column name="price_confirmation_status" value="CONFIRMED"/>
+            <where>price_confirmation_status IS NULL AND price IS NOT NULL</where>
+        </update>
+        <update tableName="projects">
+            <column name="price_confirmation_status" value="ESTIMATING"/>
+            <where>price_confirmation_status IS NULL</where>
+        </update>
+        <addDefaultValue tableName="projects" columnName="price_confirmation_status"
+                         columnDataType="VARCHAR(30)" defaultValue="ESTIMATING"/>
+        <addNotNullConstraint tableName="projects" columnName="price_confirmation_status"
+                              columnDataType="VARCHAR(30)"/>
+    </changeSet>
+
+</databaseChangeLog>

@@ -35,6 +35,10 @@
     <include file="migrations/028-rename-timeline-flex-to-fis-estimate.xml" relativeToChangelogFile="true"/>
     <include file="migrations/029-add-project-price-confirmation-status.xml" relativeToChangelogFile="true"/>
     <include file="migrations/030-merge-project-links-into-json.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/031-merge-project-entity-into-json.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/032-merge-project-features-into-json.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/033-fix-project-price-confirmation-status-nullable.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/034-add-project-activity-changes.xml" relativeToChangelogFile="true"/>
     <include file="migrations/035-drop-proposals.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

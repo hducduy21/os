@@ -11,7 +11,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Set;
 
 /**
  * Full project detail response including entity/legal info, collab fields, references, and activity.
@@ -58,7 +57,7 @@ public class ProjectDetailResponse {
     // ── Extended: project description & features ──────────────────────────────
 
     private String description;
-    private Set<ProjectFeature> features;
+    private List<String> features;
     private String currentWebsiteUrl;
     private List<ProjectReferenceResponse> references;
     private List<ProjectActivityResponse> recentActivity;

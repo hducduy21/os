@@ -10,8 +10,8 @@ import java.util.UUID;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Represents a website development project ordered by a customer.
@@ -45,12 +45,11 @@ public class Project {
     @Column(columnDefinition = "TEXT")
     private String description;
 
-    @ElementCollection(targetClass = ProjectFeature.class, fetch = FetchType.EAGER)
-    @CollectionTable(name = "project_features", joinColumns = @JoinColumn(name = "project_id"))
-    @Enumerated(EnumType.STRING)
-    @Column(name = "feature")
+    /** Free-text features requested by the customer, stored as one JSON array column. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "features", nullable = false)
     @Builder.Default
-    private Set<ProjectFeature> features = new HashSet<>();
+    private List<String> features = new ArrayList<>();
 
     /** URL of the customer's current live website, if this is a redesign project. */
     @Column(name = "current_website_url", length = 2048)
@@ -58,27 +57,10 @@ public class Project {
 
     // ── Entity / legal info ───────────────────────────────────────────────────
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "entity_type", length = 50)
-    private EntityType entityType;
-
-    @Column(name = "entity_name", length = 200)
-    private String entityName;
-
-    @Column(name = "entity_phone", length = 20)
-    private String entityPhone;
-
-    @Column(name = "entity_email", length = 254)
-    private String entityEmail;
-
-    @Column(name = "entity_address", length = 500)
-    private String entityAddress;
-
-    @Column(name = "entity_tax_id", length = 50)
-    private String entityTaxId;
-
-    @Column(name = "entity_timezone", length = 100)
-    private String entityTimezone;
+    /** Owner's entity / legal info (type, name, phone, email, address, tax id, timezone), stored as one JSON column. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "entity")
+    private ProjectEntityInfo entity;
 
     // ── Timeline & budget ─────────────────────────────────────────────────────
 

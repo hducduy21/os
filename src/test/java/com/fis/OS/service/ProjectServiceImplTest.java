@@ -13,6 +13,7 @@ import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.*;
 import com.fis.OS.service.ChatService;
+import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.impl.ProjectServiceImpl;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,10 +27,10 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,6 +53,8 @@ class ProjectServiceImplTest {
     private ProjectReferenceRepository projectReferenceRepository;
     @Mock
     private ProjectActivityRepository projectActivityRepository;
+    @Mock
+    private ProjectActivityService projectActivityService;
     @Mock
     private InvoiceRepository invoiceRepository;
     @Mock
@@ -169,7 +172,6 @@ class ProjectServiceImplTest {
 
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
         when(projectRepository.save(any(Project.class))).thenReturn(saved);
-        when(projectActivityRepository.save(any(ProjectActivity.class))).thenReturn(new ProjectActivity());
 
         ProjectSummaryResponse result = projectService.createProject(req, null);
 
@@ -183,7 +185,6 @@ class ProjectServiceImplTest {
 
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
         when(projectRepository.save(any(Project.class))).thenReturn(saved);
-        when(projectActivityRepository.save(any(ProjectActivity.class))).thenReturn(new ProjectActivity());
 
         projectService.createProject(req, null);
 
@@ -197,7 +198,6 @@ class ProjectServiceImplTest {
 
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
         when(projectRepository.save(any(Project.class))).thenReturn(saved);
-        when(projectActivityRepository.save(any(ProjectActivity.class))).thenReturn(new ProjectActivity());
 
         projectService.createProject(req, null);
 
@@ -211,11 +211,10 @@ class ProjectServiceImplTest {
 
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
         when(projectRepository.save(any(Project.class))).thenReturn(saved);
-        when(projectActivityRepository.save(any(ProjectActivity.class))).thenReturn(new ProjectActivity());
 
         projectService.createProject(req, null);
 
-        verify(projectActivityRepository).save(argThat(a -> "Project created".equals(a.getAction())));
+        verify(projectActivityService).record(any(), any(), argThat((String a) -> "Project created".equals(a)));
     }
 
     // -------------------------------------------------------------------------
@@ -228,7 +227,6 @@ class ProjectServiceImplTest {
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
         when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
         when(projectRepository.save(project)).thenReturn(project);
-        when(projectActivityRepository.save(any())).thenReturn(new ProjectActivity());
 
         ProjectSummaryResponse result = projectService.advanceStage(PROJECT_ID);
 
@@ -241,7 +239,6 @@ class ProjectServiceImplTest {
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
         when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
         when(projectRepository.save(project)).thenReturn(project);
-        when(projectActivityRepository.save(any())).thenReturn(new ProjectActivity());
 
         ProjectSummaryResponse result = projectService.advanceStage(PROJECT_ID);
 
@@ -277,12 +274,10 @@ class ProjectServiceImplTest {
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
         when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
         when(projectRepository.save(project)).thenReturn(project);
-        when(projectActivityRepository.save(any())).thenReturn(new ProjectActivity());
 
         projectService.advanceStage(PROJECT_ID);
 
-        verify(projectActivityRepository).save(argThat(a ->
-                a.getAction().contains("Stage advanced to SIGN_OFF")));
+        verify(projectActivityService).record(eq(project), any(), eq("Stage advanced to SIGN_OFF"));
     }
 
     // -------------------------------------------------------------------------
@@ -301,7 +296,6 @@ class ProjectServiceImplTest {
         when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
         when(userRepository.findById(LEAD_ID)).thenReturn(Optional.of(lead));
         when(projectRepository.save(project)).thenReturn(project);
-        when(projectActivityRepository.save(any())).thenReturn(new ProjectActivity());
 
         ProjectSummaryResponse result = projectService.assignLead(PROJECT_ID, req);
 
@@ -352,12 +346,10 @@ class ProjectServiceImplTest {
         when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
         when(userRepository.findById(LEAD_ID)).thenReturn(Optional.of(lead));
         when(projectRepository.save(project)).thenReturn(project);
-        when(projectActivityRepository.save(any())).thenReturn(new ProjectActivity());
 
         projectService.assignLead(PROJECT_ID, req);
 
-        verify(projectActivityRepository).save(argThat(a ->
-                a.getAction().contains("Lead assigned: Lead Person")));
+        verify(projectActivityService).record(any(), any(), argThat((String a) -> a.contains("Lead assigned: Lead Person")));
     }
 
     // -------------------------------------------------------------------------
@@ -421,7 +413,7 @@ class ProjectServiceImplTest {
 
         assertThat(project.getPrice()).isEqualByComparingTo("2500");
         assertThat(project.getPriceConfirmationStatus()).isEqualTo(PriceConfirmationStatus.WAITING_CONFIRMATION);
-        verify(projectActivityRepository).save(argThat(a -> a.getAction().startsWith("Revised the project cost estimate")));
+        verify(projectActivityService).record(any(), any(), argThat((String a) -> a.startsWith("Revised the project cost estimate")));
     }
 
     @Test
@@ -468,8 +460,7 @@ class ProjectServiceImplTest {
 
         projectService.setPrice(PROJECT_ID, req);
 
-        verify(projectActivityRepository).save(argThat(a ->
-                a.getAction().startsWith("Estimated the project cost at")));
+        verify(projectActivityService).record(any(), any(), argThat((String a) -> a.startsWith("Estimated the project cost at")));
     }
 
     // -------------------------------------------------------------------------
@@ -499,7 +490,7 @@ class ProjectServiceImplTest {
 
         assertThat(result.getPriceConfirmationStatus()).isEqualTo(PriceConfirmationStatus.RE_ESTIMATE);
         verify(invoiceRepository, never()).save(any(Invoice.class));
-        verify(projectActivityRepository).save(argThat(a -> a.getAction().startsWith("Requested a re-estimate")));
+        verify(projectActivityService).record(any(), any(), argThat((String a) -> a.startsWith("Requested a re-estimate")));
     }
 
     @Test
@@ -533,20 +524,37 @@ class ProjectServiceImplTest {
         stubPriceDecision(project);
         UpdateProjectRequest req = new UpdateProjectRequest();
         req.setName("Renamed");
-        req.setFeatures(Set.of(ProjectFeature.BLOG));
+        req.setFeatures(List.of(" Blog ", "Online booking", "", "Blog"));
         req.setNda(true);
         req.setDueDate(LocalDate.of(2026, 12, 31));
 
         ProjectDetailResponse result = projectService.updateProject(PROJECT_ID, req);
 
         assertThat(result.getName()).isEqualTo("Renamed");
-        assertThat(project.getFeatures()).containsExactly(ProjectFeature.BLOG);
+        assertThat(project.getFeatures()).containsExactly("Blog", "Online booking");
         assertThat(project.getNda()).isTrue();
         assertThat(project.getDueDate()).isEqualTo(LocalDate.of(2026, 12, 31));
-        assertThat(project.getEntityName()).isEqualTo("Test Company");
+        assertThat(project.getEntity().getName()).isEqualTo("Test Company");
         assertThat(project.getBudget()).isEqualByComparingTo("2000");
         assertThat(project.getStage()).isEqualTo(ProjectStage.BUILD);
-        verify(projectActivityRepository).save(argThat(a -> a.getAction().equals("Project details updated")));
+        verify(projectActivityService).record(eq(project), any(), eq("Project details updated"), eq(List.of(
+                new ActivityFieldChange("name", "Test Project", "Renamed"),
+                new ActivityFieldChange("features", null, "Blog, Online booking"),
+                new ActivityFieldChange("nda", "false", "true"),
+                new ActivityFieldChange("dueDate", null, "2026-12-31"))));
+    }
+
+    @Test
+    void updateProject_sameValues_recordsNoActivity() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        stubPriceDecision(project);
+        UpdateProjectRequest req = new UpdateProjectRequest();
+        req.setName("Test Project");
+        req.setBudget(new BigDecimal("2000.00"));
+
+        projectService.updateProject(PROJECT_ID, req);
+
+        verifyNoInteractions(projectActivityService);
     }
 
     @Test
@@ -569,6 +577,53 @@ class ProjectServiceImplTest {
     }
 
     @Test
+    void updateProject_entityInfo_mergesOnlyNonNullFields() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        stubPriceDecision(project);
+        UpdateProjectRequest req = new UpdateProjectRequest();
+        req.setEntityName("New Company");
+        req.setEntityTaxId("0312345678");
+
+        ProjectDetailResponse result = projectService.updateProject(PROJECT_ID, req);
+
+        assertThat(result.getEntityName()).isEqualTo("New Company");
+        assertThat(result.getEntityTaxId()).isEqualTo("0312345678");
+        assertThat(result.getEntityType()).isEqualTo(EntityType.small);
+        assertThat(result.getEntityPhone()).isEqualTo("+84901234567");
+        assertThat(result.getEntityEmail()).isNull();
+    }
+
+    @Test
+    void getProjectById_projectWithoutEntityInfo_returnsNullEntityFields() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        project.setEntity(null);
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        when(projectReferenceRepository.findByProject(project)).thenReturn(Collections.emptyList());
+        when(projectActivityRepository.findByProjectOrderByCreatedAtDesc(project))
+                .thenReturn(Collections.emptyList());
+
+        ProjectDetailResponse result = projectService.getProjectById(PROJECT_ID);
+
+        assertThat(result.getEntityType()).isNull();
+        assertThat(result.getEntityName()).isNull();
+    }
+
+    @Test
+    void createProject_storesEntityInfoAsJson() {
+        CreateProjectRequest req = buildCreateRequest();
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.save(any(Project.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        projectService.createProject(req, null);
+
+        verify(projectRepository, atLeastOnce()).save(argThat(p -> p.getEntity() != null
+                && p.getEntity().getType() == EntityType.small
+                && "Test Company".equals(p.getEntity().getName())
+                && "+84901234567".equals(p.getEntity().getPhone())
+                && p.getEntity().getEmail() == null));
+    }
+
+    @Test
     void updateProjectLinks_projectWithoutLinks_setsProvidedKeys() {
         Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
         stubPriceDecision(project);
@@ -578,7 +633,7 @@ class ProjectServiceImplTest {
 
         assertThat(project.getLinks().getDesignLink()).isEqualTo("https://figma.com/new");
         assertThat(result.getLinks().getRepoLink()).isNull();
-        verify(projectActivityRepository).save(argThat(a -> a.getAction().equals("Project links updated")));
+        verify(projectActivityService).record(eq(project), any(), eq("Project links updated"));
     }
 
     @Test
@@ -647,9 +702,11 @@ class ProjectServiceImplTest {
                 .code("FIS-2025-0001")
                 .name("Test Project")
                 .type(ProjectType.WEBSITE)
-                .entityType(EntityType.small)
-                .entityName("Test Company")
-                .entityPhone("+84901234567")
+                .entity(ProjectEntityInfo.builder()
+                        .type(EntityType.small)
+                        .name("Test Company")
+                        .phone("+84901234567")
+                        .build())
                 .timeline(ProjectTimeline.FIS_ESTIMATE)
                 .contractType(ProjectContractType.FIXED_PRICE)
                 .stage(stage)
@@ -659,7 +716,7 @@ class ProjectServiceImplTest {
                 .nda(false)
                 .paid(BigDecimal.ZERO)
                 .customer(customer)
-                .features(Set.of())
+                .features(new ArrayList<>())
                 .build();
     }
 
@@ -672,7 +729,7 @@ class ProjectServiceImplTest {
         req.setEntityName("Test Company");
         req.setEntityPhone("+84901234567");
         req.setTimeline(ProjectTimeline.FIS_ESTIMATE);
-        req.setFeatures(Set.of(ProjectFeature.CONTACT));
+        req.setFeatures(List.of("Contact form"));
         req.setBudget(new BigDecimal("2000"));
         req.setContractType(ProjectContractType.FIXED_PRICE);
         return req;

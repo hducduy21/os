@@ -35,7 +35,7 @@ info:
     5. Invoices can be paid by scanning a **PayOS QR code**: call `POST /api/invoices/{id}/payos`
        to get a QR string and checkout URL, then scan to pay. PayOS confirms the payment via a
        server-to-server webhook — no further action needed from the frontend once the QR is shown.
-  version: 2.8.0
+  version: 2.10.0
   contact:
     email: hoangducduybh2002@gmail.com
 
@@ -1153,7 +1153,7 @@ paths:
       description: |
         Updates any subset of a project's data. Only fields present (non-null) in the request
         body are applied — omit a field to leave its current value unchanged. `features`, when
-        provided, replaces the whole feature set. Requires `ADMIN` role.
+        provided, replaces the whole feature list. Requires `ADMIN` role.
 
         Stage, price, and lead are not editable here — use
         `PATCH /api/admin/projects/{id}/stage`, `PATCH /api/admin/projects/{id}/price`, and
@@ -1553,55 +1553,6 @@ components:
       description: Lifecycle status of a user account.
       enum: [ACTIVE, INACTIVE, BANNED]
 
-    ProjectFeature:
-      type: string
-      enum:
-        - CONTACT
-        - BLOG
-        - CMS
-        - FAQ
-        - GALLERY
-        - TESTIMONIALS
-        - COUNTDOWN
-        - SEARCH
-        - NEWSLETTER
-        - SHOP
-        - BOOKING
-        - PAYMENT
-        - SUBSCRIPTION
-        - WISHLIST
-        - COMPARISON
-        - LOYALTY
-        - AFFILIATE
-        - AUTH
-        - SOCIAL_LOGIN
-        - DASHBOARD
-        - FORUM
-        - REVIEWS
-        - LIVE_CHAT
-        - CHAT
-        - VIDEO
-        - MAP
-        - DARK_MODE
-        - PWA
-        - ACCESSIBILITY
-        - ANALYTICS
-        - PUSH_NOTIFICATION
-        - FILE_UPLOAD
-        - API_INTEGRATION
-        - I18N
-        - CAREERS
-      description: |
-        **Content & discovery:** CONTACT, BLOG, CMS, FAQ, GALLERY, TESTIMONIALS, COUNTDOWN, SEARCH, NEWSLETTER
-
-        **Commerce & monetisation:** SHOP, BOOKING, PAYMENT, SUBSCRIPTION, WISHLIST, COMPARISON, LOYALTY, AFFILIATE
-
-        **Users & access:** AUTH, SOCIAL_LOGIN, DASHBOARD, FORUM, REVIEWS, LIVE_CHAT, CHAT
-
-        **Media & experience:** VIDEO, MAP, DARK_MODE, PWA, ACCESSIBILITY
-
-        **Integrations & ops:** ANALYTICS, PUSH_NOTIFICATION, FILE_UPLOAD, API_INTEGRATION, I18N, CAREERS
-
     InvoiceKind:
       type: string
       enum: [DEPOSIT, FINAL_BALANCE]
@@ -1771,9 +1722,12 @@ components:
           example: https://stripe.com
         features:
           type: array
+          description: |
+            Free-text features. Entries are trimmed; blank and duplicate entries are dropped,
+            keeping the first-seen order.
           items:
-            $ref: '#/components/schemas/ProjectFeature'
-          example: [CONTACT, BLOG, CMS]
+            type: string
+          example: [Contact form, Blog, Online booking with deposit]
         expectedUsers:
           type: string
           nullable: true
@@ -1863,7 +1817,7 @@ components:
       type: object
       description: |
         Partial update of a project (admin only). Every field is optional; only non-null
-        fields are applied. `features`, when present, replaces the whole set.
+        fields are applied. `features`, when present, replaces the whole list.
       properties:
         entityType:
           $ref: '#/components/schemas/EntityType'
@@ -1911,9 +1865,12 @@ components:
           format: uri
         features:
           type: array
+          description: |
+            Free-text features. Entries are trimmed; blank and duplicate entries are dropped,
+            keeping the first-seen order.
           items:
-            $ref: '#/components/schemas/ProjectFeature'
-          example: [CONTACT, BLOG, CMS]
+            type: string
+          example: [Contact form, Blog, Online booking with deposit]
         expectedUsers:
           type: string
         contractType:
@@ -2119,9 +2076,12 @@ components:
               example: We need a clean marketing site with blog and contact form.
             features:
               type: array
+              description: |
+                Free-text features. Entries are trimmed; blank and duplicate entries are dropped,
+                keeping the first-seen order.
               items:
-                $ref: '#/components/schemas/ProjectFeature'
-              example: [CONTACT, BLOG, CMS]
+                type: string
+              example: [Contact form, Blog, Online booking with deposit]
             currentWebsiteUrl:
               type: string
               format: uri
@@ -2236,6 +2196,22 @@ components:
             that embeds a reference (list, project detail, link updates).
           example: JVBERi0xLjQKJ...
 
+    ActivityFieldChange:
+      type: object
+      description: One changed project field. Nested JSON fields use a dotted path, e.g. `links.repoLink`, `entity.phone`.
+      properties:
+        field:
+          type: string
+          example: stage
+        oldValue:
+          type: string
+          nullable: true
+          example: REQUIREMENTS
+        newValue:
+          type: string
+          nullable: true
+          example: SIGN_OFF
+
     ProjectActivityResponse:
       type: object
       properties:
@@ -2249,6 +2225,14 @@ components:
         action:
           type: string
           example: Stage advanced to SIGN_OFF
+        changes:
+          type: array
+          nullable: true
+          description: >
+            Fields changed by the admin project update (PATCH /api/admin/projects/{id}),
+            with old and new values. Null for every other activity.
+          items:
+            $ref: '#/components/schemas/ActivityFieldChange'
         createdAt:
           type: string
           format: date-time
@@ -2502,6 +2486,14 @@ components:
         action:
           type: string
           example: Stage advanced to SIGN_OFF
+        changes:
+          type: array
+          nullable: true
+          description: >
+            Fields changed by the admin project update (PATCH /api/admin/projects/{id}),
+            with old and new values. Null for every other activity.
+          items:
+            $ref: '#/components/schemas/ActivityFieldChange'
         createdAt:
           type: string
           format: date-time

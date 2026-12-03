@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <property name="jsonType" value="JSONB" dbms="postgresql"/>
+    <property name="jsonType" value="JSON"/>
+
+    <!-- Add the features JSON array column; every project starts with an empty array -->
+    <changeSet id="032-add-project-features-json" author="Claude Code">
+        <addColumn tableName="projects">
+            <column name="features" type="${jsonType}" defaultValueComputed="'[]'">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <!-- Copy existing project_features rows into the JSON array, keeping the old enum names as strings -->
+    <changeSet id="032-migrate-project-features-data" author="Claude Code" dbms="postgresql">
+        <sql>
+            UPDATE projects p
+            SET features = f.features
+            FROM (SELECT project_id, jsonb_agg(feature ORDER BY feature) AS features
+                  FROM project_features
+                  GROUP BY project_id) f
+            WHERE p.id = f.project_id
+        </sql>
+    </changeSet>
+
+    <!-- Drop the old element-collection table -->
+    <changeSet id="032-drop-project-features-table" author="Claude Code">
+        <dropTable tableName="project_features"/>
+    </changeSet>
+
+</databaseChangeLog>

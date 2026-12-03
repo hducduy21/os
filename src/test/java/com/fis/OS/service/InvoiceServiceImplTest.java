@@ -10,6 +10,7 @@ import com.fis.OS.entity.enums.*;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.*;
+import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.impl.InvoiceServiceImpl;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,7 +55,7 @@ class InvoiceServiceImplTest {
     @Mock
     private ProjectRepository projectRepository;
     @Mock
-    private ProjectActivityRepository projectActivityRepository;
+    private ProjectActivityService projectActivityService;
     @Mock
     private UserRepository userRepository;
     @Mock
@@ -181,7 +182,6 @@ class InvoiceServiceImplTest {
         when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
         when(invoiceRepository.save(invoice)).thenReturn(invoice);
         when(projectRepository.save(project)).thenReturn(project);
-        when(projectActivityRepository.save(any())).thenReturn(new ProjectActivity());
 
         invoiceService.payInvoice(INVOICE_ID, req);
 
@@ -201,7 +201,6 @@ class InvoiceServiceImplTest {
         when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
         when(invoiceRepository.save(invoice)).thenReturn(invoice);
         when(projectRepository.save(project)).thenReturn(project);
-        when(projectActivityRepository.save(any())).thenReturn(new ProjectActivity());
 
         invoiceService.payInvoice(INVOICE_ID, req);
 
@@ -219,7 +218,6 @@ class InvoiceServiceImplTest {
         when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
         when(invoiceRepository.save(invoice)).thenReturn(invoice);
         when(projectRepository.save(project)).thenReturn(project);
-        when(projectActivityRepository.save(any())).thenReturn(new ProjectActivity());
 
         invoiceService.payInvoice(INVOICE_ID, req);
 
@@ -260,7 +258,6 @@ class InvoiceServiceImplTest {
         when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
         when(invoiceRepository.save(invoice)).thenReturn(invoice);
         when(projectRepository.save(project)).thenReturn(project);
-        when(projectActivityRepository.save(any())).thenReturn(new ProjectActivity());
 
         invoiceService.payInvoice(INVOICE_ID, req);
 
@@ -300,7 +297,6 @@ class InvoiceServiceImplTest {
         when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
         when(invoiceRepository.save(invoice)).thenReturn(invoice);
         when(projectRepository.save(project)).thenReturn(project);
-        when(projectActivityRepository.save(any())).thenReturn(new ProjectActivity());
 
         invoiceService.confirmPayment(INVOICE_ID);
 
@@ -339,7 +335,6 @@ class InvoiceServiceImplTest {
         when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
         when(invoiceRepository.save(invoice)).thenReturn(invoice);
         when(projectRepository.save(project)).thenReturn(project);
-        when(projectActivityRepository.save(any())).thenReturn(new ProjectActivity());
 
         invoiceService.confirmPayment(INVOICE_ID);
 
@@ -418,7 +413,6 @@ class InvoiceServiceImplTest {
         when(invoiceRepository.findByPayosOrderCode(123456L)).thenReturn(Optional.of(invoice));
         when(invoiceRepository.save(invoice)).thenReturn(invoice);
         when(projectRepository.save(project)).thenReturn(project);
-        when(projectActivityRepository.save(any())).thenReturn(new ProjectActivity());
 
         invoiceService.handlePayosWebhook(payload);
 
