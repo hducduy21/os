@@ -40,5 +40,7 @@
     <include file="migrations/033-fix-project-price-confirmation-status-nullable.xml" relativeToChangelogFile="true"/>
     <include file="migrations/034-add-project-activity-changes.xml" relativeToChangelogFile="true"/>
     <include file="migrations/035-drop-proposals.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/036-add-project-step-and-contract-fields.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/037-migrate-stage-step-drop-price-confirmation-status.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

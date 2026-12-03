@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        SD-epic-3-contract-signing §7 / §7.1 (BREAKING, data-rewriting, destructive).
+        Approved breaking change (decisions.md 2026-12-03). TAKE A DB BACKUP BEFORE DEPLOY:
+        the rollback blocks are best effort only (BUILD/HANDOVER price status and the original
+        stage of priced REQUIREMENTS rows cannot be restored).
+
+        Run the pre-migration count query of SD §7.1 on the target DB before deploying.
+
+        Mapping of price_confirmation_status (pcs) to step ("matching"):
+          ESTIMATING -> CONFIRM_PRICE_ESTIMATING, WAITING_CONFIRMATION -> CONFIRM_PRICE_WAITING_CONFIRMATION,
+          CONFIRMED -> CONFIRM_PRICE_CONFIRMED, RE_ESTIMATE -> CONFIRM_PRICE_RE_ESTIMATE,
+          NULL/unknown -> CONFIRM_PRICE_ESTIMATING.
+    -->
+
+    <!-- 1. Fill step from (stage, price, price_confirmation_status). -->
+    <changeSet id="037-migrate-project-step" author="Claude Code">
+        <preConditions onFail="HALT" onFailMessage="037: column projects.price_confirmation_status is required to migrate step">
+            <columnExists tableName="projects" columnName="price_confirmation_status"/>
+        </preConditions>
+        <!-- REQUIREMENTS rows with an admin-set price -> stage CONFIRM + matching CONFIRM_PRICE_* step -->
+        <sql>
+            UPDATE projects
+            SET stage = 'CONFIRM',
+                step  = CASE price_confirmation_status
+                            WHEN 'WAITING_CONFIRMATION' THEN 'CONFIRM_PRICE_WAITING_CONFIRMATION'
+                            WHEN 'CONFIRMED'            THEN 'CONFIRM_PRICE_CONFIRMED'
+                            WHEN 'RE_ESTIMATE'          THEN 'CONFIRM_PRICE_RE_ESTIMATE'
+                            ELSE 'CONFIRM_PRICE_ESTIMATING'
+                        END
+            WHERE stage = 'REQUIREMENTS'
+              AND price IS NOT NULL;
+        </sql>
+        <!-- Remaining REQUIREMENTS rows (no price, whatever the status) -> REQUIREMENT_ANALYSIS -->
+        <sql>
+            UPDATE projects
+            SET step = 'REQUIREMENT_ANALYSIS'
+            WHERE stage = 'REQUIREMENTS';
+        </sql>
+        <!-- SIGN_OFF rows -> matching CONFIRM_PRICE_* step (stage renamed in the next changeSet) -->
+        <sql>
+            UPDATE projects
+            SET step = CASE price_confirmation_status
+                           WHEN 'WAITING_CONFIRMATION' THEN 'CONFIRM_PRICE_WAITING_CONFIRMATION'
+                           WHEN 'CONFIRMED'            THEN 'CONFIRM_PRICE_CONFIRMED'
+                           WHEN 'RE_ESTIMATE'          THEN 'CONFIRM_PRICE_RE_ESTIMATE'
+                           ELSE 'CONFIRM_PRICE_ESTIMATING'
+                       END
+            WHERE stage = 'SIGN_OFF';
+        </sql>
+        <!-- BUILD / HANDOVER -> no step (defined later) -->
+        <sql>
+            UPDATE projects
+            SET step = NULL
+            WHERE stage IN ('BUILD', 'HANDOVER');
+        </sql>
+        <rollback>
+            <!-- Best effort: priced REQUIREMENTS rows moved to CONFIRM cannot be told apart; restore from backup. -->
+            <sql>UPDATE projects SET step = NULL;</sql>
+        </rollback>
+    </changeSet>
+
+    <!-- 2. Rename stage SIGN_OFF -> CONFIRM. -->
+    <changeSet id="037-rename-stage-sign-off-to-confirm" author="Claude Code">
+        <sql>
+            UPDATE projects SET stage = 'CONFIRM' WHERE stage = 'SIGN_OFF';
+        </sql>
+        <rollback>
+            <!-- Best effort: also turns migrated priced REQUIREMENTS rows into SIGN_OFF. -->
+            <sql>UPDATE projects SET stage = 'SIGN_OFF' WHERE stage = 'CONFIRM';</sql>
+        </rollback>
+    </changeSet>
+
+    <!-- 3. Drop price_confirmation_status (replaced by step). -->
+    <changeSet id="037-drop-price-confirmation-status" author="Claude Code">
+        <preConditions onFail="HALT" onFailMessage="037: projects in REQUIREMENTS/CONFIRM without step, or column already dropped">
+            <columnExists tableName="projects" columnName="price_confirmation_status"/>
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM projects WHERE stage IN ('REQUIREMENTS', 'CONFIRM', 'SIGN_OFF') AND step IS NULL
+            </sqlCheck>
+        </preConditions>
+        <dropColumn tableName="projects" columnName="price_confirmation_status"/>
+        <rollback>
+            <addColumn tableName="projects">
+                <column name="price_confirmation_status" type="VARCHAR(30)" defaultValue="ESTIMATING"/>
+            </addColumn>
+            <!-- Best effort: BUILD/HANDOVER original values are lost (priced rows assumed CONFIRMED). -->
+            <sql>
+                UPDATE projects
+                SET price_confirmation_status = CASE
+                        WHEN step = 'CONFIRM_PRICE_WAITING_CONFIRMATION' THEN 'WAITING_CONFIRMATION'
+                        WHEN step = 'CONFIRM_PRICE_RE_ESTIMATE'          THEN 'RE_ESTIMATE'
+                        WHEN step = 'CONFIRM_PRICE_CONFIRMED'            THEN 'CONFIRMED'
+                        WHEN step LIKE 'CONFIRM_CONTRACT_%'              THEN 'CONFIRMED'
+                        WHEN step IS NULL AND price IS NOT NULL          THEN 'CONFIRMED'
+                        ELSE 'ESTIMATING'
+                    END;
+            </sql>
+            <addNotNullConstraint tableName="projects" columnName="price_confirmation_status"
+                                  columnDataType="VARCHAR(30)"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

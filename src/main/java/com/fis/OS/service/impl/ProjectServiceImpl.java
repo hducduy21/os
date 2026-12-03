@@ -17,6 +17,7 @@ import com.fis.OS.repository.*;
 import com.fis.OS.service.ChatService;
 import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.ProjectService;
+import com.fis.OS.service.ProjectStateMachine;
 import com.fis.OS.service.StorageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,6 +31,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.Year;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +55,12 @@ public class ProjectServiceImpl implements ProjectService {
             "image/png", "image/jpeg", "application/pdf"
     );
 
+    /** Steps at which the admin may set or revise the price. */
+    private static final Set<ProjectStep> PRICE_EDITABLE_STEPS = EnumSet.of(
+            ProjectStep.CONFIRM_PRICE_ESTIMATING,
+            ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION,
+            ProjectStep.CONFIRM_PRICE_RE_ESTIMATE);
+
     private final ProjectRepository projectRepository;
     private final ProjectReferenceRepository projectReferenceRepository;
     private final ProjectActivityRepository projectActivityRepository;
@@ -61,6 +69,7 @@ public class ProjectServiceImpl implements ProjectService {
     private final StorageService storageService;
     private final ChatService chatService;
     private final ProjectActivityService projectActivityService;
+    private final ProjectStateMachine projectStateMachine;
 
     /**
      * Returns a list of projects belonging to the currently authenticated customer.
@@ -147,7 +156,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .nda(request.isNda())
                 .stage(ProjectStage.REQUIREMENTS)
                 .status(ProjectStatus.ACTIVE)
-                .priceConfirmationStatus(PriceConfirmationStatus.ESTIMATING)
+                .step(ProjectStep.REQUIREMENT_ANALYSIS)
                 .paid(BigDecimal.ZERO)
                 .customer(customer)
                 .build();
@@ -182,12 +191,12 @@ public class ProjectServiceImpl implements ProjectService {
         log.info("setPrice - start");
         User admin = getCurrentUser();
         Project project = findProjectById(projectId);
-        if (project.getPriceConfirmationStatus() == PriceConfirmationStatus.CONFIRMED) {
+        if (project.getStep() != null && project.getStep().isPriceLocked()) {
             throw new AppException(ErrorCode.PRICE_ALREADY_CONFIRMED);
         }
+        projectStateMachine.transition(project, PRICE_EDITABLE_STEPS, ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
         boolean isRevision = project.getPrice() != null;
         project.setPrice(request.getPrice());
-        project.setPriceConfirmationStatus(PriceConfirmationStatus.WAITING_CONFIRMATION);
         Project saved = projectRepository.save(project);
         projectActivityService.record(saved, admin,
                 (isRevision ? "Revised the project cost estimate to " : "Estimated the project cost at ")
@@ -209,18 +218,19 @@ public class ProjectServiceImpl implements ProjectService {
     @Transactional
     public ProjectDetailResponse submitPriceDecision(UUID projectId, PriceConfirmationRequest request) {
         log.info("submitPriceDecision - start");
-        PriceConfirmationStatus status = request.getStatus();
-        if (status != PriceConfirmationStatus.CONFIRMED && status != PriceConfirmationStatus.RE_ESTIMATE) {
+        PriceDecision decision = request.getStatus();
+        if (decision == null) {
             throw new AppException(ErrorCode.INVALID_PRICE_CONFIRMATION_STATUS);
         }
         User customer = getCurrentUser();
         Project project = findProjectById(projectId);
-        if (project.getPriceConfirmationStatus() != PriceConfirmationStatus.WAITING_CONFIRMATION) {
+        if (project.getStep() != ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION) {
             throw new AppException(ErrorCode.PRICE_NOT_AWAITING_CONFIRMATION);
         }
-        project.setPriceConfirmationStatus(status);
+        boolean confirmed = decision == PriceDecision.CONFIRMED;
+        projectStateMachine.transition(project, ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION,
+                confirmed ? ProjectStep.CONFIRM_PRICE_CONFIRMED : ProjectStep.CONFIRM_PRICE_RE_ESTIMATE);
         Project saved = projectRepository.save(project);
-        boolean confirmed = status == PriceConfirmationStatus.CONFIRMED;
         if (confirmed) {
             createDepositInvoice(saved, saved.getPrice());
         }
@@ -244,13 +254,7 @@ public class ProjectServiceImpl implements ProjectService {
         log.info("advanceStage - start");
         User admin = getCurrentUser();
         Project project = findProjectById(projectId);
-        ProjectStage current = project.getStage();
-        ProjectStage[] stages = ProjectStage.values();
-        if (current.getOrder() >= stages.length - 1) {
-            throw new AppException(ErrorCode.INVALID_STAGE_TRANSITION);
-        }
-        ProjectStage next = stages[current.getOrder() + 1];
-        project.setStage(next);
+        ProjectStage next = projectStateMachine.advanceStage(project);
         Project saved = projectRepository.save(project);
         projectActivityService.record(saved, admin, "Stage advanced to " + next.name());
         log.info("advanceStage - end");
@@ -583,14 +587,24 @@ public class ProjectServiceImpl implements ProjectService {
         if (project.getDueDate() != null && project.getDueDate().isBefore(java.time.LocalDate.now())) {
             return ProjectFlag.OVERDUE;
         }
-        if (project.getPriceConfirmationStatus() == PriceConfirmationStatus.CONFIRMED
-                && project.getPaid().compareTo(BigDecimal.ZERO) == 0) {
+        if (isPriceConfirmed(project) && project.getPaid().compareTo(BigDecimal.ZERO) == 0) {
             return ProjectFlag.UNPAID;
         }
-        if (project.getStage() == ProjectStage.SIGN_OFF) {
+        if (project.getStage() == ProjectStage.CONFIRM) {
             return ProjectFlag.REVIEW;
         }
         return null;
+    }
+
+    /**
+     * Price counts as confirmed from {@code CONFIRM_PRICE_CONFIRMED} onwards, and in BUILD/HANDOVER.
+     */
+    private boolean isPriceConfirmed(Project project) {
+        if (project.getStage() == ProjectStage.BUILD || project.getStage() == ProjectStage.HANDOVER) {
+            return true;
+        }
+        return project.getStage() == ProjectStage.CONFIRM
+                && project.getStep() != null && project.getStep().isPriceLocked();
     }
 
     private ProjectDetailResponse buildDetail(Project project) {
@@ -641,7 +655,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .entityTimezone(entity.getTimezone())
                 .timeline(project.getTimeline())
                 .budgetCurrency(project.getBudgetCurrency())
-                .priceConfirmationStatus(project.getPriceConfirmationStatus())
+                .step(project.getStep())
                 .styleDescription(project.getStyleDescription())
                 .styleReferenceUrl(project.getStyleReferenceUrl())
                 .expectedUsers(project.getExpectedUsers())

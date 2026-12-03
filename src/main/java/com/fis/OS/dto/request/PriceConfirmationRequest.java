@@ -1,6 +1,6 @@
 package com.fis.OS.dto.request;
 
-import com.fis.OS.entity.enums.PriceConfirmationStatus;
+import com.fis.OS.entity.enums.PriceDecision;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -16,5 +16,5 @@ import lombok.Setter;
 public class PriceConfirmationRequest {
 
     /** CONFIRMED or RE_ESTIMATE. */
-    private PriceConfirmationStatus status;
+    private PriceDecision status;
 }

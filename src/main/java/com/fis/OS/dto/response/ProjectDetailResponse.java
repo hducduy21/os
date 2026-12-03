@@ -76,8 +76,8 @@ public class ProjectDetailResponse {
 
     private ProjectTimeline timeline;
     private BudgetCurrency budgetCurrency;
-    /** Customer confirmation state of the admin price estimate. */
-    private PriceConfirmationStatus priceConfirmationStatus;
+    /** Detailed step within the stage (replaces the former priceConfirmationStatus); null for BUILD/HANDOVER. */
+    private ProjectStep step;
 
     // ── Extended: style & detail ──────────────────────────────────────────────
 

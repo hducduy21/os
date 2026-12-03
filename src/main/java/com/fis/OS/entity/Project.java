@@ -121,11 +121,44 @@ public class Project {
     @Column(precision = 12, scale = 2)
     private BigDecimal price;
 
-    /** Customer confirmation state of {@link #price}. */
+    /** Detailed step within {@link #stage}; null where no steps are defined (BUILD/HANDOVER). */
     @Enumerated(EnumType.STRING)
-    @Column(name = "price_confirmation_status", nullable = false, length = 30)
-    @Builder.Default
-    private PriceConfirmationStatus priceConfirmationStatus = PriceConfirmationStatus.ESTIMATING;
+    @Column(name = "step", length = 60)
+    private ProjectStep step;
+
+    /** Why the project was cancelled, e.g. "Identity verification failed". */
+    @Column(name = "cancel_reason")
+    private String cancelReason;
+
+    // ── Contract signing (epic-3) ─────────────────────────────────────────────
+
+    /** Private R2 object key of the contract PDF. Never exposed through the API. */
+    @Column(name = "contract_file_key", length = 512)
+    private String contractFileKey;
+
+    @Column(name = "customer_signed_at")
+    private LocalDateTime customerSignedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "identity_verified_by")
+    private User identityVerifiedBy;
+
+    @Column(name = "identity_verified_at")
+    private LocalDateTime identityVerifiedAt;
+
+    @Column(name = "identity_verification_note", length = 1000)
+    private String identityVerificationNote;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "identity_verification_result", length = 20)
+    private IdentityVerificationResult identityVerificationResult;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "fis_signed_by")
+    private User fisSignedBy;
+
+    @Column(name = "fis_signed_at")
+    private LocalDateTime fisSignedAt;
 
     @Column(precision = 12, scale = 2)
     @Builder.Default

@@ -11,7 +11,7 @@ The FIS project aims to build a web platform that allows customers to easily ord
 ## 3. Order Process
 
 1. **Requirements gathering** — The customer describes their needs, goals, and desired website features.
-2. **Confirmation & Sign-off** — The customer approves the requirements, scope and price, then signs the contract before work begins (stage `SIGN_OFF` in code today; renamed `CONFIRM` in the target model, see §7).
+2. **Confirmation & Sign-off** — The customer approves the requirements, scope and price, then signs the contract before work begins (stage `CONFIRM`, formerly `SIGN_OFF`, see §7).
 3. **Design & Development & Deployment** — The team designs the UI/UX, implements the solution, and deploys it in one unified phase.
 4. **Handover** — The completed product is delivered along with documentation and usage guides.
 
@@ -42,13 +42,15 @@ exception/    # Custom exceptions + global error handler
 Specs live outside this repo: `../openapi.yaml` (API contract), `../database.md` (schema), `../system-designs/` (SD per epic), `../decisions.md` (settled decisions).
 
 ### 7.1 Current implementation (as of today)
-- `Project.stage` (`ProjectStage`): `REQUIREMENTS` -> `SIGN_OFF` -> `BUILD` -> `HANDOVER` (progress 10/30/75/100).
-- `Project.status` (`ProjectStatus`): `ACTIVE`, `COMPLETED`, `CANCELLED`.
-- `projects.price_confirmation_status` (`PriceConfirmationStatus`): `ESTIMATING` (default), `WAITING_CONFIRMATION`, `CONFIRMED` (deposit invoice issued), `RE_ESTIMATE`.
-- No contract generation, signing or identity verification exists yet.
+- `Project.stage` (`ProjectStage`): `REQUIREMENTS` -> `CONFIRM` -> `BUILD` -> `HANDOVER` (progress 10/30/75/100). `SIGN_OFF` no longer exists (migration 037).
+- `Project.step` (`ProjectStep`, nullable): all 10 values of 7.2 exist; each step knows its stage and allowed next steps (`ProjectStep.nextSteps()/canTransitionTo`). `price_confirmation_status` / `PriceConfirmationStatus` are removed.
+- All step/stage moves go through `service/ProjectStateMachine` (`transition(...)` -> `INVALID_STEP`; `advanceStage(...)`: REQUIREMENTS -> CONFIRM/`CONFIRM_PRICE_ESTIMATING`, BUILD -> HANDOVER with step null, CONFIRM/HANDOVER -> `INVALID_STAGE_TRANSITION`). Never set `step` ad hoc in services.
+- Price: `setPrice` only at `CONFIRM_PRICE_ESTIMATING|WAITING_CONFIRMATION|RE_ESTIMATE` (-> `WAITING_CONFIRMATION`); price-locked steps -> `PRICE_ALREADY_CONFIRMED`; other steps -> `INVALID_STEP`. Customer decision (`PriceDecision`) only at `WAITING_CONFIRMATION`: `CONFIRMED` -> deposit invoice + `CONFIRM_PRICE_CONFIRMED`; `RE_ESTIMATE` -> `CONFIRM_PRICE_RE_ESTIMATE`.
+- `Project.status` (`ProjectStatus`): `ACTIVE`, `COMPLETED`, `CANCELLED`. Contract columns exist on `projects` (036) but no contract generation, signing or identity verification code exists yet (US-20..US-23).
+- **Deploy**: 037 rewrites and drops data — take a DB backup before deploying; run the SD-epic-3 §7.1 count query on the target DB first.
 
-### 7.2 Target model (epic-3 Contract Signing, not yet implemented)
-> Everything in this subsection is the agreed target state. Do not assume the code already does it; implement it via epic-3 subtasks (Liquibase migration + `../database.md`/`../openapi.yaml` sync).
+### 7.2 Target model (epic-3 Contract Signing)
+> Agreed target state. Stage/step/price rules above are implemented; contract generation/signing/verification are not yet — implement via epic-3 subtasks (`../database.md`/`../openapi.yaml` sync).
 
 **Stage and step**
 - Stage `SIGN_OFF` is renamed `CONFIRM`. Stages: `REQUIREMENTS` -> `CONFIRM` -> `BUILD` -> `HANDOVER`.

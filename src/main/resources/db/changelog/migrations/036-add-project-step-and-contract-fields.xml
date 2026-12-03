@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        SD-epic-3-contract-signing §7: additive, nullable columns for the detailed project step
+        and the contract signing / identity verification flow. Data is migrated in 037.
+    -->
+    <changeSet id="036-add-project-step-and-contract-fields" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="projects" columnName="step"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="projects">
+            <column name="step" type="VARCHAR(60)"/>
+            <column name="cancel_reason" type="VARCHAR(255)"/>
+            <column name="contract_file_key" type="VARCHAR(512)"/>
+            <column name="customer_signed_at" type="TIMESTAMP"/>
+            <column name="identity_verified_by" type="UUID">
+                <constraints foreignKeyName="fk_projects_identity_verifier" references="users(id)"/>
+            </column>
+            <column name="identity_verified_at" type="TIMESTAMP"/>
+            <column name="identity_verification_note" type="VARCHAR(1000)"/>
+            <column name="identity_verification_result" type="VARCHAR(20)"/>
+            <column name="fis_signed_by" type="UUID">
+                <constraints foreignKeyName="fk_projects_fis_signer" references="users(id)"/>
+            </column>
+            <column name="fis_signed_at" type="TIMESTAMP"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="projects">
+                <column name="step"/>
+                <column name="cancel_reason"/>
+                <column name="contract_file_key"/>
+                <column name="customer_signed_at"/>
+                <column name="identity_verified_by"/>
+                <column name="identity_verified_at"/>
+                <column name="identity_verification_note"/>
+                <column name="identity_verification_result"/>
+                <column name="fis_signed_by"/>
+                <column name="fis_signed_at"/>
+            </dropColumn>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="036-add-project-step-index" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <indexExists tableName="projects" indexName="idx_projects_step"/>
+            </not>
+        </preConditions>
+        <createIndex tableName="projects" indexName="idx_projects_step">
+            <column name="step"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>
