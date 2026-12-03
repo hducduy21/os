@@ -20,6 +20,8 @@ import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.ProjectService;
 import com.fis.OS.service.ProjectStateMachine;
 import com.fis.OS.service.StorageService;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -30,6 +32,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.Year;
 import java.util.ArrayList;
@@ -57,6 +60,9 @@ public class ProjectServiceImpl implements ProjectService {
             "image/png", "image/jpeg", "application/pdf"
     );
 
+    /** Largest value of {@code projects.price DECIMAL(12,2)}. */
+    private static final BigDecimal MAX_PRICE = new BigDecimal("9999999999.99");
+
     /** Steps at which the admin may set or revise the price. */
     private static final Set<ProjectStep> PRICE_EDITABLE_STEPS = EnumSet.of(
             ProjectStep.CONFIRM_PRICE_ESTIMATING,
@@ -73,6 +79,7 @@ public class ProjectServiceImpl implements ProjectService {
     private final ProjectActivityService projectActivityService;
     private final ProjectStateMachine projectStateMachine;
     private final ApplicationEventPublisher eventPublisher;
+    private final EntityManager entityManager;
 
     /**
      * Returns a list of projects belonging to the currently authenticated customer.
@@ -192,6 +199,7 @@ public class ProjectServiceImpl implements ProjectService {
     @Transactional
     public ProjectSummaryResponse setPrice(UUID projectId, SetPriceRequest request) {
         log.info("setPrice - start");
+        validatePriceRange(request.getPrice());
         User admin = getCurrentUser();
         Project project = findProjectById(projectId);
         if (project.getStep() != null && project.getStep().isPriceLocked()) {
@@ -229,6 +237,9 @@ public class ProjectServiceImpl implements ProjectService {
         }
         User customer = getCurrentUser();
         Project project = findProjectById(projectId);
+        // Lock the row and reload it: the entity may already be cached (open-in-view, @PreAuthorize),
+        // so a plain SELECT FOR UPDATE would keep stale state. The loser of a race sees the new step -> 409.
+        entityManager.refresh(project, LockModeType.PESSIMISTIC_WRITE);
         if (project.getStep() != ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION) {
             throw new AppException(ErrorCode.PRICE_NOT_AWAITING_CONFIRMATION);
         }
@@ -559,6 +570,16 @@ public class ProjectServiceImpl implements ProjectService {
         int year = Year.now().getValue();
         long count = invoiceRepository.count() + 1;
         return String.format("INV-%d-%04d", year, count);
+    }
+
+    /**
+     * Rejects prices whose integer part does not fit {@code projects.price DECIMAL(12,2)}
+     * (null, zero and negative values are not validated here, see BUG-006).
+     */
+    void validatePriceRange(BigDecimal price) {
+        if (price != null && price.setScale(2, RoundingMode.HALF_UP).abs().compareTo(MAX_PRICE) > 0) {
+            throw new AppException(ErrorCode.PRICE_OUT_OF_RANGE);
+        }
     }
 
     private Project findProjectById(UUID id) {
