@@ -162,6 +162,26 @@ class ProjectServiceImplTest {
         assertThat(result.getId()).isEqualTo(PROJECT_ID);
     }
 
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+            "NULL, false",
+            "'', false",
+            "'   ', false",
+            "contracts/abc/contract.pdf, true"
+    })
+    void getProjectById_mapsContractAvailableFromFileKey(String fileKey, boolean expected) {
+        Project project = buildProject(PROJECT_ID, ProjectStage.CONFIRM);
+        project.setContractFileKey(fileKey);
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        when(projectReferenceRepository.findByProject(project)).thenReturn(Collections.emptyList());
+        when(projectActivityRepository.findByProjectOrderByCreatedAtDesc(project))
+                .thenReturn(Collections.emptyList());
+
+        ProjectDetailResponse result = projectService.getProjectById(PROJECT_ID);
+
+        assertThat(result.isContractAvailable()).isEqualTo(expected);
+    }
+
     @Test
     void getProjectById_projectNotFound_throwsProjectNotFound() {
         when(projectRepository.findById(UNKNOWN_ID)).thenReturn(Optional.empty());

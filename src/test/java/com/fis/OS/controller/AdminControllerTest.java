@@ -3,16 +3,29 @@ package com.fis.OS.controller;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fis.OS.dto.request.AssignLeadRequest;
 import com.fis.OS.dto.response.InvoiceResponse;
+import com.fis.OS.dto.response.ProjectDetailResponse;
 import com.fis.OS.dto.response.ProjectSummaryResponse;
+import com.fis.OS.entity.Project;
+import com.fis.OS.entity.User;
 import com.fis.OS.entity.enums.*;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.exception.GlobalExceptionHandler;
+import com.fis.OS.repository.ProjectRepository;
+import com.fis.OS.service.ContractPdfService;
+import com.fis.OS.service.ContractService;
+import com.fis.OS.service.NotificationService;
+import com.fis.OS.service.ProjectStateMachine;
+import com.fis.OS.service.StorageService;
+import com.fis.OS.service.impl.ContractServiceImpl;
 import com.fis.OS.service.InvoiceService;
 import com.fis.OS.service.ProjectService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -22,11 +35,12 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -43,6 +57,9 @@ class AdminControllerTest {
 
     @Mock
     private InvoiceService invoiceService;
+
+    @Mock
+    private ContractService contractService;
 
     @InjectMocks
     private AdminController adminController;
@@ -158,6 +175,81 @@ class AdminControllerTest {
     }
 
     // -------------------------------------------------------------------------
+    // POST /api/admin/projects/{id}/contract/generate
+    // -------------------------------------------------------------------------
+
+    @Test
+    void generateContract_generatesThenReturnsRefreshedDetail() throws Exception {
+        when(projectService.getProjectById(PROJECT_ID)).thenReturn(ProjectDetailResponse.builder()
+                .id(PROJECT_ID)
+                .step(ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN)
+                .contractAvailable(true)
+                .build());
+
+        mockMvc.perform(post(generateUrl(PROJECT_ID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").value("Contract generated successfully"))
+                .andExpect(jsonPath("$.data.id").value(PROJECT_ID.toString()))
+                .andExpect(jsonPath("$.data.step").value("CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN"))
+                .andExpect(jsonPath("$.data.contractAvailable").value(true))
+                .andExpect(jsonPath("$.data.contractFileKey").doesNotExist());
+
+        InOrder order = inOrder(contractService, projectService);
+        order.verify(contractService).generate(PROJECT_ID);
+        order.verify(projectService).getProjectById(PROJECT_ID);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "PROJECT_NOT_FOUND, 404",
+            "PROJECT_NOT_ACTIVE, 400",
+            "INVALID_STEP, 400",
+            "CONTRACT_TEMPLATE_MISSING, 500",
+            "CONTRACT_GENERATION_FAILED, 500"
+    })
+    void generateContract_serviceError_isMappedAndDetailNotLoaded(ErrorCode code, int httpStatus) throws Exception {
+        doThrow(new AppException(code)).when(contractService).generate(PROJECT_ID);
+
+        mockMvc.perform(post(generateUrl(PROJECT_ID)))
+                .andExpect(status().is(httpStatus))
+                .andExpect(jsonPath("$.success").value(false));
+
+        verifyNoInteractions(projectService);
+    }
+
+    @Test
+    void generateContract_secondCall_isRejectedWithoutSecondFileOrNotification() throws Exception {
+        ProjectRepository projectRepository = mock(ProjectRepository.class);
+        ContractPdfService contractPdfService = mock(ContractPdfService.class);
+        StorageService storageService = mock(StorageService.class);
+        NotificationService notificationService = mock(NotificationService.class);
+        ContractService realContractService = new ContractServiceImpl(projectRepository,
+                new ProjectStateMachine(), contractPdfService, storageService, notificationService);
+        Project project = Project.builder().id(PROJECT_ID).name("Shop")
+                .customer(User.builder().email("c@example.com").build())
+                .status(ProjectStatus.ACTIVE).step(ProjectStep.CONFIRM_CONTRACT_GENERATING).build();
+        when(projectRepository.findByIdForUpdate(PROJECT_ID)).thenReturn(Optional.of(project));
+        when(contractPdfService.render(project)).thenReturn(new byte[]{1});
+        when(projectService.getProjectById(PROJECT_ID))
+                .thenReturn(ProjectDetailResponse.builder().id(PROJECT_ID).build());
+        MockMvc mvc = MockMvcBuilders
+                .standaloneSetup(new AdminController(projectService, invoiceService, null, realContractService))
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
+
+        mvc.perform(post(generateUrl(PROJECT_ID))).andExpect(status().isOk());
+        mvc.perform(post(generateUrl(PROJECT_ID)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
+
+        verify(contractPdfService).render(project);
+        verify(storageService).putBytes(eq(ContractService.contractKey(PROJECT_ID)), any(), eq("application/pdf"));
+        verify(notificationService).createNotification(any(), any(), any(), any(), any());
+        verify(projectService).getProjectById(PROJECT_ID);
+    }
+
+    // -------------------------------------------------------------------------
     // GET /api/admin/invoices
     // -------------------------------------------------------------------------
 
@@ -209,6 +301,10 @@ class AdminControllerTest {
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+
+    private String generateUrl(UUID id) {
+        return "/api/admin/projects/" + id + "/contract/generate";
+    }
 
     private ProjectSummaryResponse buildSummary(UUID id) {
         return ProjectSummaryResponse.builder()
