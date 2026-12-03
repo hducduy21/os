@@ -93,6 +93,23 @@ public class NotificationServiceImpl implements NotificationService {
     @Override
     @Transactional
     public void createNotification(User user, String title, String body, NotificationKind kind, String projectName) {
+        createNotification(user, title, body, kind, projectName, null);
+    }
+
+    /**
+     * Creates and persists a new notification linked to a project.
+     *
+     * @param user        the recipient user
+     * @param title       notification title
+     * @param body        notification body text
+     * @param kind        notification category
+     * @param projectName optional denormalised project name for display
+     * @param projectId   optional id of the project the notification refers to
+     */
+    @Override
+    @Transactional
+    public void createNotification(User user, String title, String body, NotificationKind kind, String projectName,
+                                   UUID projectId) {
         log.info("createNotification - start");
         Notification notification = Notification.builder()
                 .user(user)
@@ -100,6 +117,7 @@ public class NotificationServiceImpl implements NotificationService {
                 .body(body)
                 .kind(kind)
                 .projectName(projectName)
+                .projectId(projectId)
                 .read(false)
                 .build();
         notificationRepository.save(notification);
@@ -113,6 +131,7 @@ public class NotificationServiceImpl implements NotificationService {
                 .body(notification.getBody())
                 .kind(notification.getKind())
                 .projectName(notification.getProjectName())
+                .projectId(notification.getProjectId())
                 .read(notification.isRead())
                 .createdAt(notification.getCreatedAt())
                 .build();

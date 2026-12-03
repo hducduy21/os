@@ -76,7 +76,8 @@ public class ContractServiceImpl implements ContractService {
                 ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
         projectRepository.save(project);
         notificationService.createNotification(project.getCustomer(), CONTRACT_READY_TITLE,
-                String.format(CONTRACT_READY_BODY, project.getName()), NotificationKind.GENERAL, project.getName());
+                String.format(CONTRACT_READY_BODY, project.getName()), NotificationKind.GENERAL, project.getName(),
+                project.getId());
         log.info("generate - end: project={}", projectId);
     }
 

@@ -43,6 +43,10 @@ public class Notification {
     @Column(name = "project_name")
     private String projectName;
 
+    /** Optional project the notification refers to (navigation target); plain id, no join. */
+    @Column(name = "project_id")
+    private UUID projectId;
+
     @Column(nullable = false)
     @Builder.Default
     private boolean read = false;

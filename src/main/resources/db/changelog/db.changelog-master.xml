@@ -42,5 +42,6 @@
     <include file="migrations/035-drop-proposals.xml" relativeToChangelogFile="true"/>
     <include file="migrations/036-add-project-step-and-contract-fields.xml" relativeToChangelogFile="true"/>
     <include file="migrations/037-migrate-stage-step-drop-price-confirmation-status.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/038-add-notification-project-id.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>
