@@ -573,11 +573,23 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     /**
-     * Rejects prices whose integer part does not fit {@code projects.price DECIMAL(12,2)}
-     * (null, zero and negative values are not validated here, see BUG-006).
+     * Validates a price before it is stored in {@code projects.price DECIMAL(12,2)}: the value is
+     * rounded to 2 decimals (HALF_UP, as stored) and must be greater than 0 (BUG-006) and not exceed
+     * {@code 9999999999.99}.
+     *
+     * @param price the requested price
+     * @throws AppException {@code PRICE_NOT_POSITIVE} if the price is null or rounds to 0.00 or less;
+     *                      {@code PRICE_OUT_OF_RANGE} if it exceeds the column range
      */
     void validatePriceRange(BigDecimal price) {
-        if (price != null && price.setScale(2, RoundingMode.HALF_UP).abs().compareTo(MAX_PRICE) > 0) {
+        if (price == null) {
+            throw new AppException(ErrorCode.PRICE_NOT_POSITIVE);
+        }
+        BigDecimal rounded = price.setScale(2, RoundingMode.HALF_UP);
+        if (rounded.signum() <= 0) {
+            throw new AppException(ErrorCode.PRICE_NOT_POSITIVE);
+        }
+        if (rounded.compareTo(MAX_PRICE) > 0) {
             throw new AppException(ErrorCode.PRICE_OUT_OF_RANGE);
         }
     }
