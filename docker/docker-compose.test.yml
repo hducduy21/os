@@ -1,0 +1,17 @@
+# Throwaway Postgres for integration tests (profile 'test'). Data lives in tmpfs and disappears
+# when the container is removed. Never point tests at os_postgres / os_db.
+#   docker compose -f docker/docker-compose.test.yml up -d
+#   ./mvnw verify
+#   docker compose -f docker/docker-compose.test.yml down
+services:
+  postgres-test:
+    image: postgres:16-alpine
+    container_name: os_test_postgres
+    environment:
+      POSTGRES_DB: os_test_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "127.0.0.1:55433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data

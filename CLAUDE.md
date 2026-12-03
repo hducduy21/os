@@ -81,8 +81,10 @@ Specs live outside this repo: `../openapi.yaml` (API contract), `../database.md`
 ## 8. Common Commands
 
 ```bash
-# Build and run tests
+# Build and run tests (needs the throwaway test DB; NEVER the dev DB os_db)
+docker compose -f docker/docker-compose.test.yml -p os-test up -d   # os_test_postgres, 127.0.0.1:55433/os_test_db, tmpfs
 ./mvnw clean verify
+docker compose -f docker/docker-compose.test.yml -p os-test down
 
 # Run the application (dev)
 ./mvnw spring-boot:run
@@ -95,6 +97,11 @@ Specs live outside this repo: `../openapi.yaml` (API contract), `../database.md`
 - Write javadoc comments for all public methods and classes with author is `Claude Code`
 - Use camelCase for variable and method names, and PascalCase for class names.
 - Logging for logic function at the beginning and end with format `functionName - start` and `functionName - end`
+
+## 9.1 Testing rules
+- Unit tests: JUnit 5 + Mockito, no Spring context, no DB.
+- Spring context tests (`@SpringBootTest`) must use `@ActiveProfiles("test")` (`src/test/resources/application-test.properties`: test DB via `OS_TEST_DB_URL`, dummy R2/PayOS/Google values, no secrets).
+- `src/test/java/com/fis/OS/support/TestDatabaseGuard` (registered in `src/test/resources/META-INF/spring.factories`) aborts any test context whose DB is `os_db` or whose name lacks `test`. Do not remove it.
 
 ## 10. Do Not
 - Create a function longer than 150 lines
