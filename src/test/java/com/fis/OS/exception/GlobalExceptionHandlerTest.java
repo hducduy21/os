@@ -7,8 +7,15 @@ import org.mockito.InjectMocks;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.mock.http.MockHttpInputMessage;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 /**
  * Unit tests for {@link GlobalExceptionHandler}.
@@ -176,5 +183,50 @@ class GlobalExceptionHandlerTest {
 
         assertThat(r1.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
         assertThat(r2.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+
+    // -------------------------------------------------------------------------
+    // framework exceptions mapped to 4xx
+    // -------------------------------------------------------------------------
+
+    @Test
+    void handleAccessDenied_returns403() {
+        assertError(handler.handleAccessDenied(new AccessDeniedException("denied")),
+                HttpStatus.FORBIDDEN, ErrorCode.FORBIDDEN_ACCESS);
+    }
+
+    @Test
+    void handleNotReadable_returns400() {
+        HttpMessageNotReadableException ex = new HttpMessageNotReadableException(
+                "bad json", new MockHttpInputMessage(new byte[0]));
+
+        assertError(handler.handleNotReadable(ex), HttpStatus.BAD_REQUEST, ErrorCode.MALFORMED_REQUEST_BODY);
+    }
+
+    @Test
+    void handleTypeMismatch_returns400() {
+        MethodArgumentTypeMismatchException ex = mock(MethodArgumentTypeMismatchException.class);
+
+        assertError(handler.handleTypeMismatch(ex), HttpStatus.BAD_REQUEST, ErrorCode.INVALID_REQUEST_PARAMETER);
+    }
+
+    @Test
+    void handleMethodNotSupported_returns405() {
+        assertError(handler.handleMethodNotSupported(new HttpRequestMethodNotSupportedException("DELETE")),
+                HttpStatus.METHOD_NOT_ALLOWED, ErrorCode.METHOD_NOT_ALLOWED);
+    }
+
+    @Test
+    void handleNoResource_returns404() {
+        NoResourceFoundException ex = mock(NoResourceFoundException.class);
+
+        assertError(handler.handleNoResource(ex), HttpStatus.NOT_FOUND, ErrorCode.RESOURCE_NOT_FOUND);
+    }
+
+    private void assertError(ResponseEntity<ApiResponse<Void>> response, HttpStatus status, ErrorCode code) {
+        assertThat(response.getStatusCode()).isEqualTo(status);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().isSuccess()).isFalse();
+        assertThat(response.getBody().getMessage()).isEqualTo(code.getMessage());
     }
 }

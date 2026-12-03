@@ -17,6 +17,8 @@ import com.fis.OS.service.ChatService;
 import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.ProjectStateMachine;
 import com.fis.OS.service.impl.ProjectServiceImpl;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +27,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
@@ -71,6 +75,8 @@ class ProjectServiceImplTest {
     private ChatService chatService;
     @Mock
     private ApplicationEventPublisher eventPublisher;
+    @Mock
+    private EntityManager entityManager;
 
     @Spy
     private ProjectStateMachine projectStateMachine;
@@ -653,6 +659,77 @@ class ProjectServiceImplTest {
         assertThat(project.getStep()).isEqualTo(step);
         verify(projectRepository, never()).save(any(Project.class));
         verifyNoInteractions(invoiceRepository, projectActivityService, eventPublisher);
+    }
+
+    @Test
+    void submitPriceDecision_locksAndRefreshesRowBeforeSaving() {
+        Project project = buildPricedProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
+        stubPriceDecision(project);
+
+        projectService.submitPriceDecision(PROJECT_ID, buildDecision(PriceDecision.RE_ESTIMATE));
+
+        InOrder order = inOrder(projectRepository, entityManager);
+        order.verify(projectRepository).findById(PROJECT_ID);
+        order.verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
+        order.verify(projectRepository).save(project);
+    }
+
+    @Test
+    void submitPriceDecision_staleStepReloadedByRefresh_isRejectedWithoutSecondInvoice() {
+        Project project = buildPricedProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        // a concurrent request confirmed first: the reload brings in its committed step
+        doAnswer(invocation -> {
+            project.setStep(ProjectStep.CONFIRM_CONTRACT_GENERATING);
+            return null;
+        }).when(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
+
+        assertErrorCode(() -> projectService.submitPriceDecision(PROJECT_ID, buildDecision(PriceDecision.CONFIRMED)),
+                ErrorCode.PRICE_NOT_AWAITING_CONFIRMATION);
+
+        verify(projectRepository, never()).save(any(Project.class));
+        verifyNoInteractions(invoiceRepository, projectActivityService, eventPublisher);
+    }
+
+    @Test
+    void submitPriceDecision_projectNotFound_doesNotLock() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findById(UNKNOWN_ID)).thenReturn(Optional.empty());
+
+        assertErrorCode(() -> projectService.submitPriceDecision(UNKNOWN_ID, buildDecision(PriceDecision.CONFIRMED)),
+                ErrorCode.PROJECT_NOT_FOUND);
+
+        verifyNoInteractions(entityManager);
+    }
+
+    // -------------------------------------------------------------------------
+    // price range (setPrice)
+    // -------------------------------------------------------------------------
+
+    @ParameterizedTest
+    @ValueSource(strings = {"9999999999.99", "9999999999.994", "-9999999999.99"})
+    void setPrice_atColumnLimit_isAccepted(String price) {
+        Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_ESTIMATING);
+        stubAdvance(project);
+        SetPriceRequest req = new SetPriceRequest();
+        req.setPrice(new BigDecimal(price));
+
+        projectService.setPrice(PROJECT_ID, req);
+
+        assertThat(project.getPrice()).isEqualByComparingTo(price);
+        verify(projectRepository).save(project);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"10000000000", "9999999999.995", "-10000000000", "1E+20"})
+    void setPrice_beyondColumnLimit_throwsPriceOutOfRangeBeforeAnyLookup(String price) {
+        SetPriceRequest req = new SetPriceRequest();
+        req.setPrice(new BigDecimal(price));
+
+        assertErrorCode(() -> projectService.setPrice(PROJECT_ID, req), ErrorCode.PRICE_OUT_OF_RANGE);
+
+        verifyNoInteractions(userRepository, projectRepository, projectActivityService);
     }
 
     // -------------------------------------------------------------------------
