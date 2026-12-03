@@ -1,5 +1,6 @@
 package com.fis.OS.service;
 
+import tools.jackson.databind.ObjectMapper;
 import com.fis.OS.dto.event.ContractGenerationRequestedEvent;
 import com.fis.OS.dto.request.AssignLeadRequest;
 import com.fis.OS.dto.request.CreateProjectRequest;
@@ -34,6 +35,7 @@ import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -708,7 +710,7 @@ class ProjectServiceImplTest {
     // -------------------------------------------------------------------------
 
     @ParameterizedTest
-    @ValueSource(strings = {"9999999999.99", "9999999999.994", "-9999999999.99"})
+    @ValueSource(strings = {"9999999999.99", "9999999999.994", "0.01", "0.005"})
     void setPrice_atColumnLimit_isAccepted(String price) {
         Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_ESTIMATING);
         stubAdvance(project);
@@ -722,12 +724,46 @@ class ProjectServiceImplTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"10000000000", "9999999999.995", "-10000000000", "1E+20"})
+    @ValueSource(strings = {"10000000000", "9999999999.995", "1E+20"})
     void setPrice_beyondColumnLimit_throwsPriceOutOfRangeBeforeAnyLookup(String price) {
         SetPriceRequest req = new SetPriceRequest();
         req.setPrice(new BigDecimal(price));
 
         assertErrorCode(() -> projectService.setPrice(PROJECT_ID, req), ErrorCode.PRICE_OUT_OF_RANGE);
+
+        verifyNoInteractions(userRepository, projectRepository, projectActivityService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "0.00", "-1", "0.004", "0.0049", "-0.005", "-9999999999.99", "-10000000000"})
+    void setPrice_notPositiveAfterRounding_throwsPriceNotPositiveBeforeAnyLookup(String price) {
+        assertPriceNotPositive(new BigDecimal(price));
+    }
+
+    @Test
+    void setPrice_nullPrice_throwsPriceNotPositiveBeforeAnyLookup() {
+        assertPriceNotPositive(null);
+    }
+
+    @Test
+    void setPrice_emptyJsonBody_throwsPriceNotPositive() throws Exception {
+        SetPriceRequest req = new ObjectMapper().readValue("{}", SetPriceRequest.class);
+
+        assertErrorCode(() -> projectService.setPrice(PROJECT_ID, req), ErrorCode.PRICE_NOT_POSITIVE);
+
+        verifyNoInteractions(userRepository, projectRepository, projectActivityService);
+    }
+
+    @Test
+    void priceNotPositive_isBadRequest() {
+        assertThat(ErrorCode.PRICE_NOT_POSITIVE.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    private void assertPriceNotPositive(BigDecimal price) {
+        SetPriceRequest req = new SetPriceRequest();
+        req.setPrice(price);
+
+        assertErrorCode(() -> projectService.setPrice(PROJECT_ID, req), ErrorCode.PRICE_NOT_POSITIVE);
 
         verifyNoInteractions(userRepository, projectRepository, projectActivityService);
     }
