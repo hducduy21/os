@@ -15,6 +15,7 @@ import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.*;
 import com.fis.OS.service.InvoiceService;
 import com.fis.OS.service.NotificationService;
+import com.fis.OS.service.ProjectActivityService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -47,7 +48,7 @@ public class InvoiceServiceImpl implements InvoiceService {
 
     private final InvoiceRepository invoiceRepository;
     private final ProjectRepository projectRepository;
-    private final ProjectActivityRepository projectActivityRepository;
+    private final ProjectActivityService projectActivityService;
     private final UserRepository userRepository;
     private final NotificationService notificationService;
     private final PayOS payOsClient;
@@ -129,7 +130,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         }
         projectRepository.save(project);
 
-        logActivity(project, user, "Invoice " + invoice.getInvoiceNumber() + " paid");
+        projectActivityService.record(project, user, "Invoice " + invoice.getInvoiceNumber() + " paid");
 
         notificationService.createNotification(
                 user,
@@ -185,7 +186,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         }
         projectRepository.save(project);
 
-        logActivity(project, admin, "Payment confirmed for invoice " + invoice.getInvoiceNumber());
+        projectActivityService.record(project, admin, "Payment confirmed for invoice " + invoice.getInvoiceNumber());
 
         notificationService.createNotification(
                 project.getCustomer(),
@@ -297,7 +298,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         projectRepository.save(project);
 
         User customer = project.getCustomer();
-        logActivity(project, customer, "Invoice " + invoice.getInvoiceNumber() + " paid via PayOS QR");
+        projectActivityService.record(project, customer, "Invoice " + invoice.getInvoiceNumber() + " paid via PayOS QR");
 
         notificationService.createNotification(
                 customer,
@@ -317,15 +318,6 @@ public class InvoiceServiceImpl implements InvoiceService {
     private Invoice findInvoiceById(UUID id) {
         return invoiceRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.INVOICE_NOT_FOUND));
-    }
-
-    private void logActivity(Project project, User actor, String action) {
-        ProjectActivity activity = ProjectActivity.builder()
-                .project(project)
-                .actor(actor)
-                .action(action)
-                .build();
-        projectActivityRepository.save(activity);
     }
 
     private InvoiceResponse toResponse(Invoice invoice) {

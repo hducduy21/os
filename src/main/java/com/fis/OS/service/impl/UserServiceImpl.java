@@ -114,8 +114,6 @@ public class UserServiceImpl implements UserService {
         User user = getCurrentUser();
         NotificationPreference pref = notificationPreferenceRepository.findByUser(user)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
-        pref.setProposalReady(request.isProposalReady());
-        pref.setProposalReadyEmail(request.isProposalReadyEmail());
         pref.setStageChanges(request.isStageChanges());
         pref.setStageChangesEmail(request.isStageChangesEmail());
         pref.setPaymentReceipts(request.isPaymentReceipts());
@@ -230,8 +228,6 @@ public class UserServiceImpl implements UserService {
 
     private NotificationPreferenceResponse toPreferenceResponse(NotificationPreference pref) {
         return NotificationPreferenceResponse.builder()
-                .proposalReady(pref.isProposalReady())
-                .proposalReadyEmail(pref.isProposalReadyEmail())
                 .stageChanges(pref.isStageChanges())
                 .stageChangesEmail(pref.isStageChangesEmail())
                 .paymentReceipts(pref.isPaymentReceipts())

@@ -83,15 +83,6 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    void handleAppException_proposalNotFound_returns404() {
-        AppException ex = new AppException(ErrorCode.PROPOSAL_NOT_FOUND);
-
-        ResponseEntity<ApiResponse<Void>> response = handler.handleAppException(ex);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
-    }
-
-    @Test
     void handleAppException_invoiceNotFound_returns404() {
         AppException ex = new AppException(ErrorCode.INVOICE_NOT_FOUND);
 

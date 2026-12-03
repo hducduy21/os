@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!-- Proposal feature removed (SD-epic-2-remove-proposal). Data loss accepted; no rollback. -->
+
+    <!-- Comments first: FK fk_proposal_comments_proposal references proposals -->
+    <changeSet id="035-drop-proposal-comments" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="proposal_comments"/>
+        </preConditions>
+        <dropTable tableName="proposal_comments"/>
+    </changeSet>
+
+    <changeSet id="035-drop-proposals" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="proposals"/>
+        </preConditions>
+        <dropTable tableName="proposals"/>
+    </changeSet>
+
+    <changeSet id="035-drop-notification-pref-proposal-columns" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <columnExists tableName="notification_preferences" columnName="proposal_ready"/>
+            <columnExists tableName="notification_preferences" columnName="proposal_ready_email"/>
+        </preConditions>
+        <dropColumn tableName="notification_preferences">
+            <column name="proposal_ready"/>
+            <column name="proposal_ready_email"/>
+        </dropColumn>
+    </changeSet>
+
+</databaseChangeLog>

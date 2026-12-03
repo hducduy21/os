@@ -7,7 +7,6 @@ import com.fis.OS.repository.ChatChannelMemberRepository;
 import com.fis.OS.repository.InvoiceRepository;
 import com.fis.OS.repository.NotificationRepository;
 import com.fis.OS.repository.ProjectRepository;
-import com.fis.OS.repository.ProposalRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -34,8 +33,6 @@ class ResourceAccessTest {
     @Mock
     private ProjectRepository projectRepository;
     @Mock
-    private ProposalRepository proposalRepository;
-    @Mock
     private InvoiceRepository invoiceRepository;
     @Mock
     private ChatChannelMemberRepository channelMemberRepository;
@@ -46,7 +43,6 @@ class ResourceAccessTest {
     private ResourceAccess resourceAccess;
 
     private static final UUID PROJECT_ID = UUID.randomUUID();
-    private static final UUID PROPOSAL_ID = UUID.randomUUID();
     private static final UUID INVOICE_ID = UUID.randomUUID();
     private static final UUID CHANNEL_ID = UUID.randomUUID();
     private static final UUID NOTIFICATION_ID = UUID.randomUUID();
@@ -92,39 +88,6 @@ class ResourceAccessTest {
         when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.empty());
 
         assertThat(resourceAccess.canAccessProject(PROJECT_ID, authFor(customer))).isFalse();
-    }
-
-    // -------------------------------------------------------------------------
-    // canAccessProposal
-    // -------------------------------------------------------------------------
-
-    @Test
-    void canAccessProposal_belongsToAccessibleProject_returnsTrue() {
-        Project project = buildProject(customer);
-        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
-        when(proposalRepository.findById(PROPOSAL_ID))
-                .thenReturn(Optional.of(buildProposal(project)));
-
-        assertThat(resourceAccess.canAccessProposal(PROJECT_ID, PROPOSAL_ID, authFor(customer))).isTrue();
-    }
-
-    @Test
-    void canAccessProposal_belongsToDifferentProject_returnsFalse() {
-        Project project = buildProject(customer);
-        Project otherProject = Project.builder().id(UUID.randomUUID()).customer(customer).build();
-        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
-        when(proposalRepository.findById(PROPOSAL_ID))
-                .thenReturn(Optional.of(buildProposal(otherProject)));
-
-        assertThat(resourceAccess.canAccessProposal(PROJECT_ID, PROPOSAL_ID, authFor(customer))).isFalse();
-    }
-
-    @Test
-    void canAccessProposal_callerLacksProjectAccess_returnsFalse() {
-        Project project = buildProject(customer);
-        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
-
-        assertThat(resourceAccess.canAccessProposal(PROJECT_ID, PROPOSAL_ID, authFor(otherCustomer))).isFalse();
     }
 
     // -------------------------------------------------------------------------
@@ -215,10 +178,6 @@ class ResourceAccessTest {
 
     private Project buildProject(User owner) {
         return Project.builder().id(PROJECT_ID).customer(owner).build();
-    }
-
-    private Proposal buildProposal(Project project) {
-        return Proposal.builder().id(PROPOSAL_ID).project(project).build();
     }
 
     private Invoice buildInvoice(Project project) {

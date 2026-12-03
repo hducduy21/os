@@ -2,8 +2,11 @@ package com.fis.OS.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -36,11 +39,18 @@ public class ProjectActivity {
     @Column(nullable = false)
     private String action;
 
+    /** Fields changed by the admin project update, with old and new values; null for every other activity. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "changes")
+    private List<ActivityFieldChange> changes;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
     @PrePersist
     protected void onCreate() {
-        createdAt = LocalDateTime.now();
+        if (createdAt == null) {
+            createdAt = LocalDateTime.now();
+        }
     }
 }

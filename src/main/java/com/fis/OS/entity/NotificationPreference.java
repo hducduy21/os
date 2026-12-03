@@ -29,14 +29,6 @@ public class NotificationPreference {
 
     @Column(nullable = false)
     @Builder.Default
-    private boolean proposalReady = true;
-
-    @Column(name = "proposal_ready_email", nullable = false)
-    @Builder.Default
-    private boolean proposalReadyEmail = true;
-
-    @Column(nullable = false)
-    @Builder.Default
     private boolean stageChanges = true;
 
     @Column(name = "stage_changes_email", nullable = false)

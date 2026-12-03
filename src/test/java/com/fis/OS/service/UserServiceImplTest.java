@@ -177,7 +177,6 @@ class UserServiceImplTest {
 
         NotificationPreferenceResponse response = userService.getNotificationPreferences();
 
-        assertThat(response.isProposalReady()).isTrue();
         assertThat(response.isStageChanges()).isTrue();
         assertThat(response.isPaymentReceipts()).isTrue();
         assertThat(response.isTeamMessages()).isTrue();
@@ -209,8 +208,6 @@ class UserServiceImplTest {
         when(notificationPreferenceRepository.save(pref)).thenReturn(pref);
 
         NotificationPreferenceRequest req = new NotificationPreferenceRequest();
-        req.setProposalReady(false);
-        req.setProposalReadyEmail(false);
         req.setStageChanges(false);
         req.setStageChangesEmail(false);
         req.setPaymentReceipts(false);
@@ -221,7 +218,7 @@ class UserServiceImplTest {
 
         NotificationPreferenceResponse response = userService.updateNotificationPreferences(req);
 
-        assertThat(pref.isProposalReady()).isFalse();
+        assertThat(pref.isStageChanges()).isFalse();
         assertThat(pref.isProductUpdates()).isTrue();
         verify(notificationPreferenceRepository).save(pref);
     }
@@ -260,8 +257,6 @@ class UserServiceImplTest {
         return NotificationPreference.builder()
                 .id(java.util.UUID.randomUUID())
                 .user(user)
-                .proposalReady(true)
-                .proposalReadyEmail(true)
                 .stageChanges(true)
                 .stageChangesEmail(true)
                 .paymentReceipts(true)

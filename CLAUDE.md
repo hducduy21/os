@@ -11,7 +11,7 @@ The FIS project aims to build a web platform that allows customers to easily ord
 ## 3. Order Process
 
 1. **Requirements gathering** — The customer describes their needs, goals, and desired website features.
-2. **Confirmation & Sign-off** — The customer approves the requirements and scope before work begins.
+2. **Confirmation & Sign-off** — The customer approves the requirements, scope and price, then signs the contract before work begins (stage `SIGN_OFF` in code today; renamed `CONFIRM` in the target model, see §7).
 3. **Design & Development & Deployment** — The team designs the UI/UX, implements the solution, and deploys it in one unified phase.
 4. **Handover** — The completed product is delivered along with documentation and usage guides.
 
@@ -36,6 +36,45 @@ dto/          # Request/response DTOs
 config/       # Spring configuration classes (Security, etc.)
 exception/    # Custom exceptions + global error handler
 ```
+
+## 7. Project Lifecycle — Business Rules
+
+Specs live outside this repo: `../openapi.yaml` (API contract), `../database.md` (schema), `../system-designs/` (SD per epic), `../decisions.md` (settled decisions).
+
+### 7.1 Current implementation (as of today)
+- `Project.stage` (`ProjectStage`): `REQUIREMENTS` -> `SIGN_OFF` -> `BUILD` -> `HANDOVER` (progress 10/30/75/100).
+- `Project.status` (`ProjectStatus`): `ACTIVE`, `COMPLETED`, `CANCELLED`.
+- `projects.price_confirmation_status` (`PriceConfirmationStatus`): `ESTIMATING` (default), `WAITING_CONFIRMATION`, `CONFIRMED` (deposit invoice issued), `RE_ESTIMATE`.
+- No contract generation, signing or identity verification exists yet.
+
+### 7.2 Target model (epic-3 Contract Signing, not yet implemented)
+> Everything in this subsection is the agreed target state. Do not assume the code already does it; implement it via epic-3 subtasks (Liquibase migration + `../database.md`/`../openapi.yaml` sync).
+
+**Stage and step**
+- Stage `SIGN_OFF` is renamed `CONFIRM`. Stages: `REQUIREMENTS` -> `CONFIRM` -> `BUILD` -> `HANDOVER`.
+- New field `step` (detailed step within a stage) replaces `price_confirmation_status`, which is removed (with `PriceConfirmationStatus`).
+- A new application (project) starts at step `REQUIREMENT_ANALYSIS`.
+- Steps of stage `CONFIRM`, in order:
+  - Price: `CONFIRM_PRICE_ESTIMATING`, `CONFIRM_PRICE_WAITING_CONFIRMATION`, `CONFIRM_PRICE_CONFIRMED`, `CONFIRM_PRICE_RE_ESTIMATE`.
+  - Contract: `CONFIRM_CONTRACT_GENERATING`, `CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN`, `CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION`, `CONFIRM_CONTRACT_AWAITING_FIS_SIGN`, `CONFIRM_CONTRACT_SIGNED`.
+- On `CONFIRM_PRICE_CONFIRMED` the project auto-moves to `CONFIRM_CONTRACT_GENERATING` and the contract PDF is generated immediately.
+- Steps for `BUILD` / `HANDOVER` (and any other stage) will be defined later.
+
+**Price**
+- The price is locked once confirmed (`CONFIRM_PRICE_CONFIRMED` onwards): no further edits/re-estimates.
+
+**Contract PDF**
+- Generated with JasperReports from a user-supplied template at **`src/main/resources/reports/contract.jrxml`** (classpath `reports/contract.jrxml`). The user places the `.jrxml` there; code must fail clearly if it is missing.
+- Exactly one PDF per project, stored in the **private** Cloudflare R2 bucket and reused/overwritten across all phases (generated -> customer-signed -> FIS-signed). Never expose a public R2 URL for it.
+- Signatures are overlaid at hidden text placeholders in the PDF: `cus_sign_place` (customer) and `fis_sign_place` (FIS). Use the first match only, draw the signature image at a fixed size. If the placeholder is not found -> error `SIGN_PLACEHOLDER_NOT_FOUND`.
+- Download only through an authenticated API endpoint, allowed for the project owner or an admin.
+
+**Signing flow**
+1. Customer signs -> `CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION`.
+2. Admin verifies identity, recording verifier, verification time and note:
+   - **Verify** -> `CONFIRM_CONTRACT_AWAITING_FIS_SIGN`.
+   - **Cancel** -> project `status = CANCELLED` with `cancel_reason = "Identity verification failed"`.
+3. FIS admin signs -> step `CONFIRM_CONTRACT_SIGNED`, stage moves to `BUILD`.
 
 ## 8. Common Commands
 

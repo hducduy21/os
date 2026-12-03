@@ -8,7 +8,7 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.Set;
+import java.util.List;
 
 /**
  * Request body for a partial update of a project's data (admin only).
@@ -47,8 +47,8 @@ public class UpdateProjectRequest {
     private String styleDescription;
     private String styleReferenceUrl;
 
-    /** Replaces the whole feature set when provided. */
-    private Set<ProjectFeature> features;
+    /** Free-text features. Replaces the whole list when provided; blank and duplicate entries are dropped. */
+    private List<String> features;
 
     private String expectedUsers;
 

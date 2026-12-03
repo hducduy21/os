@@ -15,6 +15,7 @@ import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.*;
 import com.fis.OS.service.ChatService;
+import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.ProjectService;
 import com.fis.OS.service.StorageService;
 import lombok.RequiredArgsConstructor;
@@ -28,9 +29,14 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.Year;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Implementation of {@link ProjectService} for project lifecycle management.
@@ -54,6 +60,7 @@ public class ProjectServiceImpl implements ProjectService {
     private final UserRepository userRepository;
     private final StorageService storageService;
     private final ChatService chatService;
+    private final ProjectActivityService projectActivityService;
 
     /**
      * Returns a list of projects belonging to the currently authenticated customer.
@@ -119,15 +126,17 @@ public class ProjectServiceImpl implements ProjectService {
                 .name(request.getName())
                 .type(request.getType())
                 .description(request.getDescription())
-                .features(request.getFeatures() != null ? request.getFeatures() : new java.util.HashSet<>())
+                .features(normalizeFeatures(request.getFeatures()))
                 .currentWebsiteUrl(request.getCurrentWebsiteUrl())
-                .entityType(request.getEntityType())
-                .entityName(request.getEntityName())
-                .entityPhone(request.getEntityPhone())
-                .entityEmail(request.getEntityEmail())
-                .entityAddress(request.getEntityAddress())
-                .entityTaxId(request.getEntityTaxId())
-                .entityTimezone(request.getEntityTimezone())
+                .entity(toEntityInfo(ProjectEntityInfo.builder()
+                        .type(request.getEntityType())
+                        .name(request.getEntityName())
+                        .phone(request.getEntityPhone())
+                        .email(request.getEntityEmail())
+                        .address(request.getEntityAddress())
+                        .taxId(request.getEntityTaxId())
+                        .timezone(request.getEntityTimezone())
+                        .build()))
                 .timeline(request.getTimeline())
                 .budget(request.getBudget())
                 .budgetCurrency(request.getBudgetCurrency() != null ? request.getBudgetCurrency() : BudgetCurrency.VND)
@@ -152,7 +161,7 @@ public class ProjectServiceImpl implements ProjectService {
             uploadReferences(saved, files);
         }
 
-        logActivity(saved, customer, "Project created");
+        projectActivityService.record(saved, customer, "Project created");
         chatService.createProjectChannel(saved);
 
         log.info("createProject - end");
@@ -180,7 +189,8 @@ public class ProjectServiceImpl implements ProjectService {
         project.setPrice(request.getPrice());
         project.setPriceConfirmationStatus(PriceConfirmationStatus.WAITING_CONFIRMATION);
         Project saved = projectRepository.save(project);
-        logActivity(saved, admin, (isRevision ? "Revised the project cost estimate to " : "Estimated the project cost at ")
+        projectActivityService.record(saved, admin,
+                (isRevision ? "Revised the project cost estimate to " : "Estimated the project cost at ")
                 + request.getPrice());
         log.info("setPrice - end");
         return toSummary(saved);
@@ -214,7 +224,7 @@ public class ProjectServiceImpl implements ProjectService {
         if (confirmed) {
             createDepositInvoice(saved, saved.getPrice());
         }
-        logActivity(saved, customer, (confirmed
+        projectActivityService.record(saved, customer, (confirmed
                 ? "Confirmed the price estimate of "
                 : "Requested a re-estimate of the price ") + saved.getPrice());
         ProjectDetailResponse response = buildDetail(saved);
@@ -242,7 +252,7 @@ public class ProjectServiceImpl implements ProjectService {
         ProjectStage next = stages[current.getOrder() + 1];
         project.setStage(next);
         Project saved = projectRepository.save(project);
-        logActivity(saved, admin, "Stage advanced to " + next.name());
+        projectActivityService.record(saved, admin, "Stage advanced to " + next.name());
         log.info("advanceStage - end");
         return toSummary(saved);
     }
@@ -264,7 +274,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
         project.setLead(lead);
         Project saved = projectRepository.save(project);
-        logActivity(saved, admin, "Lead assigned: " + lead.getFullName());
+        projectActivityService.record(saved, admin, "Lead assigned: " + lead.getFullName());
         log.info("assignLead - end");
         return toSummary(saved);
     }
@@ -313,7 +323,7 @@ public class ProjectServiceImpl implements ProjectService {
         User user = getCurrentUser();
         Project project = findProjectById(projectId);
         List<ProjectReference> saved = uploadReferences(project, files);
-        logActivity(project, user, saved.size() + " reference file(s) added");
+        projectActivityService.record(project, user, saved.size() + " reference file(s) added");
         List<ProjectReferenceResponse> result = saved.stream()
                 .map(ref -> toReferenceLinkResponse(project, ref))
                 .toList();
@@ -354,7 +364,7 @@ public class ProjectServiceImpl implements ProjectService {
         Project project = findProjectById(projectId);
         applyLinks(project, request);
         Project saved = projectRepository.save(project);
-        logActivity(saved, user, "Project links updated");
+        projectActivityService.record(saved, user, "Project links updated");
         List<ProjectReferenceResponse> references = projectReferenceRepository
                 .findByProject(saved)
                 .stream()
@@ -386,11 +396,15 @@ public class ProjectServiceImpl implements ProjectService {
         }
         User admin = getCurrentUser();
         Project project = findProjectById(projectId);
+        Map<String, String> before = ProjectChangeTracker.snapshot(project);
         applyEntityInfo(project, request);
         applyProjectInfo(project, request);
         applyLinksAndLifecycle(project, request);
         Project saved = projectRepository.save(project);
-        logActivity(saved, admin, "Project details updated");
+        List<ActivityFieldChange> changes = ProjectChangeTracker.changesSince(before, saved);
+        if (!changes.isEmpty()) {
+            projectActivityService.record(saved, admin, "Project details updated", changes);
+        }
         ProjectDetailResponse response = buildDetail(saved);
         log.info("updateProject - end");
         return response;
@@ -401,13 +415,23 @@ public class ProjectServiceImpl implements ProjectService {
     // -------------------------------------------------------------------------
 
     private void applyEntityInfo(Project project, UpdateProjectRequest request) {
-        if (request.getEntityType() != null) project.setEntityType(request.getEntityType());
-        if (request.getEntityName() != null) project.setEntityName(request.getEntityName());
-        if (request.getEntityPhone() != null) project.setEntityPhone(request.getEntityPhone());
-        if (request.getEntityEmail() != null) project.setEntityEmail(request.getEntityEmail());
-        if (request.getEntityAddress() != null) project.setEntityAddress(request.getEntityAddress());
-        if (request.getEntityTaxId() != null) project.setEntityTaxId(request.getEntityTaxId());
-        if (request.getEntityTimezone() != null) project.setEntityTimezone(request.getEntityTimezone());
+        ProjectEntityInfo changes = ProjectEntityInfo.builder()
+                .type(request.getEntityType())
+                .name(request.getEntityName())
+                .phone(request.getEntityPhone())
+                .email(request.getEntityEmail())
+                .address(request.getEntityAddress())
+                .taxId(request.getEntityTaxId())
+                .timezone(request.getEntityTimezone())
+                .build();
+        if (changes.isEmpty()) return;
+        ProjectEntityInfo current = project.getEntity();
+        project.setEntity(current != null ? current.merge(changes) : changes);
+    }
+
+    /** Returns {@code info}, or null when it holds no value so the JSON column stays null. */
+    private ProjectEntityInfo toEntityInfo(ProjectEntityInfo info) {
+        return info.isEmpty() ? null : info;
     }
 
     private void applyProjectInfo(Project project, UpdateProjectRequest request) {
@@ -423,7 +447,17 @@ public class ProjectServiceImpl implements ProjectService {
         if (request.getExpectedUsers() != null) project.setExpectedUsers(request.getExpectedUsers());
         if (request.getContractType() != null) project.setContractType(request.getContractType());
         if (request.getNda() != null) project.setNda(request.getNda());
-        if (request.getFeatures() != null) project.setFeatures(new java.util.HashSet<>(request.getFeatures()));
+        if (request.getFeatures() != null) project.setFeatures(normalizeFeatures(request.getFeatures()));
+    }
+
+    /** Trims each feature and drops blank and duplicate entries, keeping the first-seen order. */
+    private List<String> normalizeFeatures(List<String> features) {
+        if (features == null) return new ArrayList<>();
+        return new ArrayList<>(features.stream()
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(feature -> !feature.isEmpty())
+                .collect(Collectors.toCollection(LinkedHashSet::new)));
     }
 
     private void applyLinks(Project project, ProjectLinks changes) {
@@ -511,15 +545,6 @@ public class ProjectServiceImpl implements ProjectService {
         return String.format("INV-%d-%04d", year, count);
     }
 
-    private void logActivity(Project project, User actor, String action) {
-        ProjectActivity activity = ProjectActivity.builder()
-                .project(project)
-                .actor(actor)
-                .action(action)
-                .build();
-        projectActivityRepository.save(activity);
-    }
-
     private Project findProjectById(UUID id) {
         return projectRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.PROJECT_NOT_FOUND));
@@ -586,6 +611,7 @@ public class ProjectServiceImpl implements ProjectService {
     private ProjectDetailResponse toDetail(Project project,
                                            List<ProjectReferenceResponse> references,
                                            List<ProjectActivityResponse> activities) {
+        ProjectEntityInfo entity = project.getEntity() != null ? project.getEntity() : new ProjectEntityInfo();
         return ProjectDetailResponse.builder()
                 .id(project.getId())
                 .code(project.getCode())
@@ -606,13 +632,13 @@ public class ProjectServiceImpl implements ProjectService {
                 .description(project.getDescription())
                 .features(project.getFeatures())
                 .currentWebsiteUrl(project.getCurrentWebsiteUrl())
-                .entityType(project.getEntityType())
-                .entityName(project.getEntityName())
-                .entityPhone(project.getEntityPhone())
-                .entityEmail(project.getEntityEmail())
-                .entityAddress(project.getEntityAddress())
-                .entityTaxId(project.getEntityTaxId())
-                .entityTimezone(project.getEntityTimezone())
+                .entityType(entity.getType())
+                .entityName(entity.getName())
+                .entityPhone(entity.getPhone())
+                .entityEmail(entity.getEmail())
+                .entityAddress(entity.getAddress())
+                .entityTaxId(entity.getTaxId())
+                .entityTimezone(entity.getTimezone())
                 .timeline(project.getTimeline())
                 .budgetCurrency(project.getBudgetCurrency())
                 .priceConfirmationStatus(project.getPriceConfirmationStatus())
@@ -656,6 +682,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .id(activity.getId())
                 .actorName(activity.getActor().getFullName())
                 .action(activity.getAction())
+                .changes(activity.getChanges())
                 .createdAt(activity.getCreatedAt())
                 .build();
     }

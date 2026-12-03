@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <property name="jsonType" value="JSONB" dbms="postgresql"/>
+    <property name="jsonType" value="JSON"/>
+
+    <!-- Add the entity JSON column -->
+    <changeSet id="031-add-project-entity-json" author="Claude Code">
+        <addColumn tableName="projects">
+            <column name="entity" type="${jsonType}"/>
+        </addColumn>
+    </changeSet>
+
+    <!-- Copy existing entity_* values into the JSON column; rows with no entity info stay NULL -->
+    <changeSet id="031-migrate-project-entity-data" author="Claude Code" dbms="postgresql">
+        <sql>
+            UPDATE projects
+            SET entity = jsonb_strip_nulls(jsonb_build_object(
+                    'type', entity_type,
+                    'name', entity_name,
+                    'phone', entity_phone,
+                    'email', entity_email,
+                    'address', entity_address,
+                    'taxId', entity_tax_id,
+                    'timezone', entity_timezone))
+            WHERE COALESCE(entity_type, entity_name, entity_phone, entity_email,
+                           entity_address, entity_tax_id, entity_timezone) IS NOT NULL
+        </sql>
+    </changeSet>
+
+    <!-- Drop the old flat entity_* columns -->
+    <changeSet id="031-drop-project-entity-columns" author="Claude Code">
+        <dropColumn tableName="projects">
+            <column name="entity_type"/>
+            <column name="entity_name"/>
+            <column name="entity_phone"/>
+            <column name="entity_email"/>
+            <column name="entity_address"/>
+            <column name="entity_tax_id"/>
+            <column name="entity_timezone"/>
+        </dropColumn>
+    </changeSet>
+
+</databaseChangeLog>

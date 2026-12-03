@@ -6,7 +6,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
-import java.util.Set;
+import java.util.List;
 
 /**
  * Request payload for creating a new project order (4-step wizard).
@@ -58,7 +58,8 @@ public class CreateProjectRequest {
     private String currentWebsiteUrl;
     private String styleDescription;
     private String styleReferenceUrl;
-    private Set<ProjectFeature> features;
+    /** Free-text features, e.g. "Blog", "Online booking". Blank and duplicate entries are dropped. */
+    private List<String> features;
     private String expectedUsers;
 
     // ── Step 4: Collab ────────────────────────────────────────────────────────
