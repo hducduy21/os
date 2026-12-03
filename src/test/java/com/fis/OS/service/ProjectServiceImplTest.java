@@ -1,5 +1,6 @@
 package com.fis.OS.service;
 
+import com.fis.OS.dto.event.ContractGenerationRequestedEvent;
 import com.fis.OS.dto.request.AssignLeadRequest;
 import com.fis.OS.dto.request.CreateProjectRequest;
 import com.fis.OS.dto.request.PriceConfirmationRequest;
@@ -28,6 +29,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -67,6 +69,8 @@ class ProjectServiceImplTest {
     private UserRepository userRepository;
     @Mock
     private ChatService chatService;
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @Spy
     private ProjectStateMachine projectStateMachine;
@@ -575,10 +579,11 @@ class ProjectServiceImplTest {
 
         ProjectDetailResponse result = projectService.submitPriceDecision(PROJECT_ID, buildDecision(PriceDecision.CONFIRMED));
 
-        assertThat(result.getStep()).isEqualTo(ProjectStep.CONFIRM_PRICE_CONFIRMED);
+        assertThat(result.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_GENERATING);
         verify(invoiceRepository).save(argThat(inv ->
                 inv.getKind() == InvoiceKind.DEPOSIT
                 && inv.getAmount().compareTo(new BigDecimal("1500")) == 0));
+        verify(eventPublisher).publishEvent(new ContractGenerationRequestedEvent(PROJECT_ID));
     }
 
     @Test
@@ -591,6 +596,7 @@ class ProjectServiceImplTest {
         assertThat(result.getStep()).isEqualTo(ProjectStep.CONFIRM_PRICE_RE_ESTIMATE);
         verify(invoiceRepository, never()).save(any(Invoice.class));
         verify(projectActivityService).record(any(), any(), argThat((String a) -> a.startsWith("Requested a re-estimate")));
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test
@@ -626,7 +632,7 @@ class ProjectServiceImplTest {
 
         assertThat(project.getStep()).isEqualTo(step);
         verify(projectRepository, never()).save(any(Project.class));
-        verifyNoInteractions(invoiceRepository, projectActivityService);
+        verifyNoInteractions(invoiceRepository, projectActivityService, eventPublisher);
     }
 
     // -------------------------------------------------------------------------
