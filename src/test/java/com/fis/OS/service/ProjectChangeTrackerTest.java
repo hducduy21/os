@@ -74,7 +74,7 @@ class ProjectChangeTrackerTest {
     void changesSince_fieldsOutsideAdminUpdate_areNotTracked() {
         Project project = buildProject();
         Map<String, String> before = ProjectChangeTracker.snapshot(project);
-        project.setStage(ProjectStage.SIGN_OFF);
+        project.setStage(ProjectStage.CONFIRM);
         project.setPrice(new BigDecimal("500"));
         project.setPaid(new BigDecimal("500"));
         project.setLead(User.builder().fullName("Lead Person").build());

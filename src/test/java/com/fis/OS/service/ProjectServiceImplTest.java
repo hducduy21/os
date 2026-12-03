@@ -14,13 +14,19 @@ import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.*;
 import com.fis.OS.service.ChatService;
 import com.fis.OS.service.ProjectActivityService;
+import com.fis.OS.service.ProjectStateMachine;
 import com.fis.OS.service.impl.ProjectServiceImpl;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -61,6 +67,9 @@ class ProjectServiceImplTest {
     private UserRepository userRepository;
     @Mock
     private ChatService chatService;
+
+    @Spy
+    private ProjectStateMachine projectStateMachine;
 
     @InjectMocks
     private ProjectServiceImpl projectService;
@@ -121,7 +130,7 @@ class ProjectServiceImplTest {
 
     @Test
     void getProjectById_customerOwnsProject_returnsDetail() {
-        Project project = buildProject(PROJECT_ID, ProjectStage.SIGN_OFF);
+        Project project = buildProject(PROJECT_ID, ProjectStage.CONFIRM);
         when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
         when(projectReferenceRepository.findByProject(project)).thenReturn(Collections.emptyList());
         when(projectActivityRepository.findByProjectOrderByCreatedAtDesc(project))
@@ -130,7 +139,7 @@ class ProjectServiceImplTest {
         ProjectDetailResponse result = projectService.getProjectById(PROJECT_ID);
 
         assertThat(result.getId()).isEqualTo(PROJECT_ID);
-        assertThat(result.getStage()).isEqualTo(ProjectStage.SIGN_OFF);
+        assertThat(result.getStage()).isEqualTo(ProjectStage.CONFIRM);
     }
 
     @Test
@@ -205,6 +214,17 @@ class ProjectServiceImplTest {
     }
 
     @Test
+    void createProject_startsAtRequirementAnalysis() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.save(any(Project.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        projectService.createProject(buildCreateRequest(), null);
+
+        verify(projectRepository, atLeastOnce()).save(argThat(p -> p.getStage() == ProjectStage.REQUIREMENTS
+                && p.getStep() == ProjectStep.REQUIREMENT_ANALYSIS));
+    }
+
+    @Test
     void createProject_logsInitialActivity() {
         CreateProjectRequest req = buildCreateRequest();
         Project saved = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
@@ -222,27 +242,39 @@ class ProjectServiceImplTest {
     // -------------------------------------------------------------------------
 
     @Test
-    void advanceStage_fromRequirements_advancesToSignOff() {
-        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
-        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
-        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
-        when(projectRepository.save(project)).thenReturn(project);
+    void advanceStage_fromRequirements_movesToConfirmPriceEstimating() {
+        Project project = buildProjectAt(ProjectStage.REQUIREMENTS, ProjectStep.REQUIREMENT_ANALYSIS);
+        stubAdvance(project);
 
         ProjectSummaryResponse result = projectService.advanceStage(PROJECT_ID);
 
-        assertThat(result.getStage()).isEqualTo(ProjectStage.SIGN_OFF);
+        assertThat(result.getStage()).isEqualTo(ProjectStage.CONFIRM);
+        assertThat(result.getProgress()).isEqualTo(30);
+        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_PRICE_ESTIMATING);
     }
 
     @Test
-    void advanceStage_fromSignOff_advancesToBuild() {
-        Project project = buildProject(PROJECT_ID, ProjectStage.SIGN_OFF);
-        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
-        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
-        when(projectRepository.save(project)).thenReturn(project);
+    void advanceStage_fromBuild_movesToHandoverWithoutStep() {
+        Project project = buildProjectAt(ProjectStage.BUILD, ProjectStep.CONFIRM_CONTRACT_SIGNED);
+        stubAdvance(project);
 
         ProjectSummaryResponse result = projectService.advanceStage(PROJECT_ID);
 
-        assertThat(result.getStage()).isEqualTo(ProjectStage.BUILD);
+        assertThat(result.getStage()).isEqualTo(ProjectStage.HANDOVER);
+        assertThat(project.getStep()).isNull();
+    }
+
+    @Test
+    void advanceStage_fromConfirm_throwsInvalidStageTransitionWithoutSaving() {
+        Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_CONFIRMED);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+
+        assertErrorCode(() -> projectService.advanceStage(PROJECT_ID), ErrorCode.INVALID_STAGE_TRANSITION);
+
+        assertThat(project.getStage()).isEqualTo(ProjectStage.CONFIRM);
+        verify(projectRepository, never()).save(any(Project.class));
+        verifyNoInteractions(projectActivityService);
     }
 
     @Test
@@ -270,14 +302,14 @@ class ProjectServiceImplTest {
 
     @Test
     void advanceStage_logsActivity() {
-        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
+        Project project = buildProjectAt(ProjectStage.REQUIREMENTS, ProjectStep.REQUIREMENT_ANALYSIS);
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
         when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
         when(projectRepository.save(project)).thenReturn(project);
 
         projectService.advanceStage(PROJECT_ID);
 
-        verify(projectActivityService).record(eq(project), any(), eq("Stage advanced to SIGN_OFF"));
+        verify(projectActivityService).record(eq(project), any(), eq("Stage advanced to CONFIRM"));
     }
 
     // -------------------------------------------------------------------------
@@ -382,7 +414,7 @@ class ProjectServiceImplTest {
 
     @Test
     void setPrice_setsPriceWaitingConfirmation_withoutCreatingInvoice() {
-        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
+        Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_ESTIMATING);
         SetPriceRequest req = new SetPriceRequest();
         req.setPrice(new BigDecimal("3000"));
 
@@ -393,15 +425,14 @@ class ProjectServiceImplTest {
         projectService.setPrice(PROJECT_ID, req);
 
         assertThat(project.getPrice()).isEqualByComparingTo("3000");
-        assertThat(project.getPriceConfirmationStatus()).isEqualTo(PriceConfirmationStatus.WAITING_CONFIRMATION);
+        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
         verify(invoiceRepository, never()).save(any(Invoice.class));
     }
 
     @Test
     void setPrice_afterReEstimateRequest_revisesPriceAndWaitsForConfirmationAgain() {
-        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
+        Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_RE_ESTIMATE);
         project.setPrice(new BigDecimal("3000"));
-        project.setPriceConfirmationStatus(PriceConfirmationStatus.RE_ESTIMATE);
         SetPriceRequest req = new SetPriceRequest();
         req.setPrice(new BigDecimal("2500"));
 
@@ -412,15 +443,14 @@ class ProjectServiceImplTest {
         projectService.setPrice(PROJECT_ID, req);
 
         assertThat(project.getPrice()).isEqualByComparingTo("2500");
-        assertThat(project.getPriceConfirmationStatus()).isEqualTo(PriceConfirmationStatus.WAITING_CONFIRMATION);
+        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
         verify(projectActivityService).record(any(), any(), argThat((String a) -> a.startsWith("Revised the project cost estimate")));
     }
 
     @Test
     void setPrice_alreadyConfirmed_throwsPriceAlreadyConfirmed() {
-        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
+        Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_CONFIRMED);
         project.setPrice(new BigDecimal("3000"));
-        project.setPriceConfirmationStatus(PriceConfirmationStatus.CONFIRMED);
         SetPriceRequest req = new SetPriceRequest();
         req.setPrice(new BigDecimal("2500"));
 
@@ -432,6 +462,38 @@ class ProjectServiceImplTest {
                 .extracting(e -> ((AppException) e).getErrorCode())
                 .isEqualTo(ErrorCode.PRICE_ALREADY_CONFIRMED);
         verify(projectRepository, never()).save(any(Project.class));
+    }
+
+    @Test
+    void setPrice_whileWaitingConfirmation_revisesPriceAndKeepsStep() {
+        Project project = buildPricedProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
+        SetPriceRequest req = new SetPriceRequest();
+        req.setPrice(new BigDecimal("3500"));
+        stubAdvance(project);
+
+        projectService.setPrice(PROJECT_ID, req);
+
+        assertThat(project.getPrice()).isEqualByComparingTo("3500");
+        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class, names = {"CONFIRM_PRICE_CONFIRMED", "CONFIRM_CONTRACT_GENERATING",
+            "CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN", "CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION",
+            "CONFIRM_CONTRACT_AWAITING_FIS_SIGN", "CONFIRM_CONTRACT_SIGNED"})
+    void setPrice_priceLockedStep_throwsPriceAlreadyConfirmed(ProjectStep step) {
+        assertSetPriceRejected(buildPricedProject(step), ErrorCode.PRICE_ALREADY_CONFIRMED);
+    }
+
+    @Test
+    void setPrice_atRequirementAnalysis_throwsInvalidStep() {
+        assertSetPriceRejected(buildProjectAt(ProjectStage.REQUIREMENTS, ProjectStep.REQUIREMENT_ANALYSIS),
+                ErrorCode.INVALID_STEP);
+    }
+
+    @Test
+    void setPrice_withoutStep_throwsInvalidStep() {
+        assertSetPriceRejected(buildProjectAt(ProjectStage.HANDOVER, null), ErrorCode.INVALID_STEP);
     }
 
     @Test
@@ -450,7 +512,7 @@ class ProjectServiceImplTest {
 
     @Test
     void setPrice_logsActivity() {
-        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
+        Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_ESTIMATING);
         SetPriceRequest req = new SetPriceRequest();
         req.setPrice(new BigDecimal("1500"));
 
@@ -469,13 +531,13 @@ class ProjectServiceImplTest {
 
     @Test
     void submitPriceDecision_confirm_setsConfirmAndCreatesDepositInvoice() {
-        Project project = buildPricedProject(PriceConfirmationStatus.WAITING_CONFIRMATION);
+        Project project = buildPricedProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
         stubPriceDecision(project);
         when(invoiceRepository.count()).thenReturn(0L);
 
-        ProjectDetailResponse result = projectService.submitPriceDecision(PROJECT_ID, buildDecision(PriceConfirmationStatus.CONFIRMED));
+        ProjectDetailResponse result = projectService.submitPriceDecision(PROJECT_ID, buildDecision(PriceDecision.CONFIRMED));
 
-        assertThat(result.getPriceConfirmationStatus()).isEqualTo(PriceConfirmationStatus.CONFIRMED);
+        assertThat(result.getStep()).isEqualTo(ProjectStep.CONFIRM_PRICE_CONFIRMED);
         verify(invoiceRepository).save(argThat(inv ->
                 inv.getKind() == InvoiceKind.DEPOSIT
                 && inv.getAmount().compareTo(new BigDecimal("1500")) == 0));
@@ -483,35 +545,102 @@ class ProjectServiceImplTest {
 
     @Test
     void submitPriceDecision_reEstimate_setsReEstimateWithoutInvoice() {
-        Project project = buildPricedProject(PriceConfirmationStatus.WAITING_CONFIRMATION);
+        Project project = buildPricedProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
         stubPriceDecision(project);
 
-        ProjectDetailResponse result = projectService.submitPriceDecision(PROJECT_ID, buildDecision(PriceConfirmationStatus.RE_ESTIMATE));
+        ProjectDetailResponse result = projectService.submitPriceDecision(PROJECT_ID, buildDecision(PriceDecision.RE_ESTIMATE));
 
-        assertThat(result.getPriceConfirmationStatus()).isEqualTo(PriceConfirmationStatus.RE_ESTIMATE);
+        assertThat(result.getStep()).isEqualTo(ProjectStep.CONFIRM_PRICE_RE_ESTIMATE);
         verify(invoiceRepository, never()).save(any(Invoice.class));
         verify(projectActivityService).record(any(), any(), argThat((String a) -> a.startsWith("Requested a re-estimate")));
     }
 
     @Test
-    void submitPriceDecision_stillEstimating_throwsPriceNotAwaitingConfirmation() {
+    void submitPriceDecision_atRequirementAnalysis_throwsPriceNotAwaitingConfirmation() {
         Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
 
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
         when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
 
-        assertThatThrownBy(() -> projectService.submitPriceDecision(PROJECT_ID, buildDecision(PriceConfirmationStatus.CONFIRMED)))
+        assertThatThrownBy(() -> projectService.submitPriceDecision(PROJECT_ID, buildDecision(PriceDecision.CONFIRMED)))
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode())
                 .isEqualTo(ErrorCode.PRICE_NOT_AWAITING_CONFIRMATION);
     }
 
     @Test
-    void submitPriceDecision_statusNotConfirmOrReEstimate_throwsInvalidStatus() {
-        assertThatThrownBy(() -> projectService.submitPriceDecision(PROJECT_ID, buildDecision(PriceConfirmationStatus.WAITING_CONFIRMATION)))
+    void submitPriceDecision_missingOrUnknownDecision_throwsInvalidStatus() {
+        assertThatThrownBy(() -> projectService.submitPriceDecision(PROJECT_ID, buildDecision(null)))
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode())
                 .isEqualTo(ErrorCode.INVALID_PRICE_CONFIRMATION_STATUS);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class, mode = EnumSource.Mode.EXCLUDE, names = "CONFIRM_PRICE_WAITING_CONFIRMATION")
+    void submitPriceDecision_anyOtherStep_isRejectedWithoutSideEffects(ProjectStep step) {
+        Project project = buildPricedProject(step);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+
+        assertErrorCode(() -> projectService.submitPriceDecision(PROJECT_ID, buildDecision(PriceDecision.CONFIRMED)),
+                ErrorCode.PRICE_NOT_AWAITING_CONFIRMATION);
+
+        assertThat(project.getStep()).isEqualTo(step);
+        verify(projectRepository, never()).save(any(Project.class));
+        verifyNoInteractions(invoiceRepository, projectActivityService);
+    }
+
+    // -------------------------------------------------------------------------
+    // resolveFlag
+    // -------------------------------------------------------------------------
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "null", value = {
+            "REQUIREMENTS, REQUIREMENT_ANALYSIS, 0, null",
+            "CONFIRM, CONFIRM_PRICE_ESTIMATING, 0, REVIEW",
+            "CONFIRM, CONFIRM_PRICE_WAITING_CONFIRMATION, 0, REVIEW",
+            "CONFIRM, CONFIRM_PRICE_RE_ESTIMATE, 0, REVIEW",
+            "CONFIRM, null, 0, REVIEW",
+            "CONFIRM, CONFIRM_PRICE_CONFIRMED, 0, UNPAID",
+            "CONFIRM, CONFIRM_CONTRACT_GENERATING, 0, UNPAID",
+            "CONFIRM, CONFIRM_PRICE_CONFIRMED, 100, REVIEW",
+            "BUILD, CONFIRM_CONTRACT_SIGNED, 0, UNPAID",
+            "HANDOVER, null, 0, UNPAID",
+            "BUILD, CONFIRM_CONTRACT_SIGNED, 100, null"
+    })
+    void resolveFlag_dependsOnStageStepAndPayment(ProjectStage stage, ProjectStep step, BigDecimal paid,
+                                                  ProjectFlag expected) {
+        Project project = buildProjectAt(stage, step);
+        project.setPaid(paid);
+
+        assertThat(flagOf(project)).isEqualTo(expected);
+    }
+
+    @Test
+    void resolveFlag_pastDueDate_isOverdueBeforeAnyOtherFlag() {
+        Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_CONFIRMED);
+        project.setDueDate(LocalDate.now().minusDays(1));
+
+        assertThat(flagOf(project)).isEqualTo(ProjectFlag.OVERDUE);
+    }
+
+    @Test
+    void resolveFlag_dueToday_isNotOverdue() {
+        Project project = buildProjectAt(ProjectStage.REQUIREMENTS, ProjectStep.REQUIREMENT_ANALYSIS);
+        project.setDueDate(LocalDate.now());
+
+        assertThat(flagOf(project)).isNull();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "ACTIVE")
+    void resolveFlag_inactiveProject_hasNoFlag(ProjectStatus status) {
+        Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_CONFIRMED);
+        project.setDueDate(LocalDate.now().minusDays(1));
+        project.setStatus(status);
+
+        assertThat(flagOf(project)).isNull();
     }
 
     // -------------------------------------------------------------------------
@@ -664,11 +793,50 @@ class ProjectServiceImplTest {
     // Helpers
     // -------------------------------------------------------------------------
 
-    private Project buildPricedProject(PriceConfirmationStatus status) {
-        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
+    private Project buildPricedProject(ProjectStep step) {
+        Project project = buildProjectAt(ProjectStage.CONFIRM, step);
         project.setPrice(new BigDecimal("3000"));
-        project.setPriceConfirmationStatus(status);
         return project;
+    }
+
+    private Project buildProjectAt(ProjectStage stage, ProjectStep step) {
+        Project project = buildProject(PROJECT_ID, stage);
+        project.setStep(step);
+        return project;
+    }
+
+    private void stubAdvance(Project project) {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        when(projectRepository.save(project)).thenReturn(project);
+    }
+
+    private void assertSetPriceRejected(Project project, ErrorCode expected) {
+        BigDecimal priceBefore = project.getPrice();
+        ProjectStep stepBefore = project.getStep();
+        SetPriceRequest req = new SetPriceRequest();
+        req.setPrice(new BigDecimal("2500"));
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+
+        assertErrorCode(() -> projectService.setPrice(PROJECT_ID, req), expected);
+
+        assertThat(project.getPrice()).isEqualTo(priceBefore);
+        assertThat(project.getStep()).isEqualTo(stepBefore);
+        verify(projectRepository, never()).save(any(Project.class));
+        verifyNoInteractions(projectActivityService);
+    }
+
+    private void assertErrorCode(ThrowingCallable call, ErrorCode expected) {
+        assertThatThrownBy(call)
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(expected);
+    }
+
+    private ProjectFlag flagOf(Project project) {
+        when(projectRepository.findAll()).thenReturn(List.of(project));
+        return projectService.getAllProjects().get(0).getFlag();
     }
 
     private void stubPriceDecision(Project project) {
@@ -679,7 +847,7 @@ class ProjectServiceImplTest {
         when(projectActivityRepository.findByProjectOrderByCreatedAtDesc(project)).thenReturn(List.of());
     }
 
-    private PriceConfirmationRequest buildDecision(PriceConfirmationStatus status) {
+    private PriceConfirmationRequest buildDecision(PriceDecision status) {
         PriceConfirmationRequest req = new PriceConfirmationRequest();
         req.setStatus(status);
         return req;
