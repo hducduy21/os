@@ -245,7 +245,7 @@ class AdminControllerTest {
 
         verify(contractPdfService).render(project);
         verify(storageService).putBytes(eq(ContractService.contractKey(PROJECT_ID)), any(), eq("application/pdf"));
-        verify(notificationService).createNotification(any(), any(), any(), any(), any());
+        verify(notificationService).createNotification(any(), any(), any(), any(), any(), eq(PROJECT_ID));
         verify(projectService).getProjectById(PROJECT_ID);
     }
 

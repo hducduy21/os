@@ -71,7 +71,7 @@ class ContractServiceImplTest {
         order.verify(projectRepository).save(project);
         order.verify(notificationService).createNotification(customer, "Contract ready",
                 "The contract for project \"Shop\" is ready. Please review and sign it.",
-                NotificationKind.GENERAL, "Shop");
+                NotificationKind.GENERAL, "Shop", ID);
     }
 
     @Test
