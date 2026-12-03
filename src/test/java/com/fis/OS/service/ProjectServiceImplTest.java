@@ -409,6 +409,44 @@ class ProjectServiceImplTest {
     }
 
     // -------------------------------------------------------------------------
+    // summary step mapping
+    // -------------------------------------------------------------------------
+
+    @ParameterizedTest
+    @EnumSource(ProjectStep.class)
+    void getAllProjects_mapsStepAndStageToSummary(ProjectStep step) {
+        when(projectRepository.findAll()).thenReturn(List.of(buildProjectAt(step.getStage(), step)));
+
+        ProjectSummaryResponse summary = projectService.getAllProjects().get(0);
+
+        assertThat(summary.getStep()).isEqualTo(step);
+        assertThat(summary.getStage()).isEqualTo(step.getStage());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStage.class, names = {"BUILD", "HANDOVER"})
+    void getAllProjects_withoutStep_mapsNullStep(ProjectStage stage) {
+        when(projectRepository.findAll()).thenReturn(List.of(buildProjectAt(stage, null)));
+
+        assertThat(projectService.getAllProjects().get(0).getStep()).isNull();
+    }
+
+    @Test
+    void getMyProjects_mapsEachProjectsOwnStep() {
+        Project estimating = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_ESTIMATING);
+        Project signed = buildProject(PROJECT_ID_2, ProjectStage.BUILD);
+        signed.setStep(ProjectStep.CONFIRM_CONTRACT_SIGNED);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findByCustomerOrderByCreatedAtDesc(customer))
+                .thenReturn(List.of(estimating, signed));
+
+        List<ProjectSummaryResponse> result = projectService.getMyProjects();
+
+        assertThat(result).extracting(ProjectSummaryResponse::getStep)
+                .containsExactly(ProjectStep.CONFIRM_PRICE_ESTIMATING, ProjectStep.CONFIRM_CONTRACT_SIGNED);
+    }
+
+    // -------------------------------------------------------------------------
     // setPrice
     // -------------------------------------------------------------------------
 
