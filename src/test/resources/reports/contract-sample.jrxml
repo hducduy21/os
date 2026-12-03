@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SAMPLE contract template for tests only (JasperReports 7 format).
+  The production template is supplied by the user at src/main/resources/reports/contract.jrxml.
+  Signature placeholders cus_sign_place / fis_sign_place are white, unique, single-line static texts.
+-->
+<jasperReport name="contract-sample" language="java" pageWidth="595" pageHeight="842" columnWidth="515"
+              leftMargin="40" rightMargin="40" topMargin="40" bottomMargin="40" whenNoDataType="AllSectionsNoDetail">
+	<parameter name="contractDate" class="java.lang.String"/>
+	<parameter name="projectCode" class="java.lang.String"/>
+	<parameter name="projectName" class="java.lang.String"/>
+	<parameter name="priceText" class="java.lang.String"/>
+	<parameter name="depositAmountText" class="java.lang.String"/>
+	<field name="customerName" class="java.lang.String"/>
+	<field name="entityName" class="java.lang.String"/>
+	<field name="entityAddress" class="java.lang.String"/>
+	<title height="60">
+		<element kind="staticText" x="0" y="0" width="515" height="30" fontName="DejaVu Sans" fontSize="16.0" bold="true" hTextAlign="Center">
+			<text><![CDATA[HỢP ĐỒNG DỊCH VỤ PHÁT TRIỂN WEBSITE]]></text>
+		</element>
+		<element kind="textField" x="0" y="32" width="515" height="20" fontName="DejaVu Sans" hTextAlign="Center">
+			<expression><![CDATA["Số: " + $P{projectCode} + " - Ngày " + $P{contractDate}]]></expression>
+		</element>
+	</title>
+	<detail>
+		<band height="300">
+			<element kind="textField" x="0" y="0" width="515" height="20" fontName="DejaVu Sans">
+				<expression><![CDATA["Dự án: " + $P{projectName}]]></expression>
+			</element>
+			<element kind="textField" x="0" y="22" width="515" height="20" fontName="DejaVu Sans">
+				<expression><![CDATA["Khách hàng: " + $F{customerName} + " (" + $F{entityName} + ")"]]></expression>
+			</element>
+			<element kind="textField" x="0" y="44" width="515" height="20" fontName="DejaVu Sans">
+				<expression><![CDATA["Địa chỉ: " + $F{entityAddress}]]></expression>
+			</element>
+			<element kind="textField" x="0" y="66" width="515" height="20" fontName="DejaVu Sans">
+				<expression><![CDATA["Giá trị hợp đồng: " + $P{priceText} + " - Đặt cọc: " + $P{depositAmountText}]]></expression>
+			</element>
+			<element kind="staticText" x="0" y="120" width="250" height="20" fontName="DejaVu Sans" bold="true" hTextAlign="Center">
+				<text><![CDATA[BÊN A (Khách hàng)]]></text>
+			</element>
+			<element kind="staticText" x="265" y="120" width="250" height="20" fontName="DejaVu Sans" bold="true" hTextAlign="Center">
+				<text><![CDATA[BÊN B (FIS)]]></text>
+			</element>
+			<element kind="staticText" x="60" y="150" width="130" height="10" forecolor="#FFFFFF" fontName="DejaVu Sans" fontSize="6.0">
+				<text><![CDATA[cus_sign_place]]></text>
+			</element>
+			<element kind="staticText" x="325" y="150" width="130" height="10" forecolor="#FFFFFF" fontName="DejaVu Sans" fontSize="6.0">
+				<text><![CDATA[fis_sign_place]]></text>
+			</element>
+		</band>
+	</detail>
+</jasperReport>

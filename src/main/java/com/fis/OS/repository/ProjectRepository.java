@@ -5,8 +5,13 @@ import com.fis.OS.entity.User;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import jakarta.persistence.LockModeType;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -40,4 +45,15 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
      * @return list of projects newest first
      */
     List<Project> findByLeadOrderByCreatedAtDesc(User lead);
+
+    /**
+     * Loads a project and takes a row lock ({@code SELECT ... FOR UPDATE}) until the surrounding
+     * transaction ends, so concurrent contract actions on the same project run one after another.
+     *
+     * @param id the project ID
+     * @return the locked project, if it exists
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Project p where p.id = :id")
+    Optional<Project> findByIdForUpdate(@Param("id") UUID id);
 }

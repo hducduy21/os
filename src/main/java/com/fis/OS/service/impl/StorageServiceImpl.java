@@ -81,6 +81,27 @@ public class StorageServiceImpl implements StorageService {
      * {@inheritDoc}
      */
     @Override
+    public String putBytes(String key, byte[] content, String contentType) {
+        log.info("putBytes - start: key={}, size={}", key, content.length);
+
+        r2Client.putObject(
+                PutObjectRequest.builder()
+                        .bucket(r2Properties.getBucket())
+                        .key(key)
+                        .contentType(contentType)
+                        .contentLength((long) content.length)
+                        .build(),
+                RequestBody.fromBytes(content)
+        );
+
+        log.info("putBytes - end: key={}", key);
+        return key;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
     public void delete(String key) {
         log.info("delete - start: key={}", key);
 

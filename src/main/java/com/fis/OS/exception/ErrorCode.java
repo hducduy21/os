@@ -45,7 +45,9 @@ public enum ErrorCode {
     PRICE_NOT_AWAITING_CONFIRMATION("There is no price estimate waiting for confirmation", HttpStatus.CONFLICT),
     INVALID_PRICE_CONFIRMATION_STATUS("Status must be CONFIRMED or RE_ESTIMATE", HttpStatus.BAD_REQUEST),
     INVALID_STEP("This action is not allowed at the project's current step", HttpStatus.BAD_REQUEST),
-    PROJECT_NOT_ACTIVE("The project is not active", HttpStatus.BAD_REQUEST);
+    PROJECT_NOT_ACTIVE("The project is not active", HttpStatus.BAD_REQUEST),
+    CONTRACT_TEMPLATE_MISSING("The contract template (reports/contract.jrxml) is missing", HttpStatus.INTERNAL_SERVER_ERROR),
+    CONTRACT_GENERATION_FAILED("Failed to generate the contract", HttpStatus.INTERNAL_SERVER_ERROR);
 
     private final String message;
     private final HttpStatus status;

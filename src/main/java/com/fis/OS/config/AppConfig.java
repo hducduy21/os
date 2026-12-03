@@ -5,6 +5,9 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.time.Clock;
+import java.time.ZoneId;
+
 /**
  * General application beans — kept separate from SecurityConfig to avoid circular dependencies
  * between the password encoder, UserDetailsService, and the security filter chain.
@@ -22,5 +25,15 @@ public class AppConfig {
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
+    }
+
+    /**
+     * Business clock (Vietnam time) used for dates printed on documents such as the contract.
+     *
+     * @return a system clock in Asia/Ho_Chi_Minh
+     */
+    @Bean
+    public Clock clock() {
+        return Clock.system(ZoneId.of("Asia/Ho_Chi_Minh"));
     }
 }

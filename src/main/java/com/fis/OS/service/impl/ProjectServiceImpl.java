@@ -1,5 +1,6 @@
 package com.fis.OS.service.impl;
 
+import com.fis.OS.dto.event.ContractGenerationRequestedEvent;
 import com.fis.OS.dto.request.AssignLeadRequest;
 import com.fis.OS.dto.request.CreateProjectRequest;
 import com.fis.OS.dto.request.PriceConfirmationRequest;
@@ -21,6 +22,7 @@ import com.fis.OS.service.ProjectStateMachine;
 import com.fis.OS.service.StorageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -70,6 +72,7 @@ public class ProjectServiceImpl implements ProjectService {
     private final ChatService chatService;
     private final ProjectActivityService projectActivityService;
     private final ProjectStateMachine projectStateMachine;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * Returns a list of projects belonging to the currently authenticated customer.
@@ -207,7 +210,9 @@ public class ProjectServiceImpl implements ProjectService {
 
     /**
      * Records the customer's response to the admin's price estimate (customer only).
-     * {@code CONFIRMED} locks the price and issues the 50% deposit invoice; {@code RE_ESTIMATE}
+     * {@code CONFIRMED} locks the price, issues the 50% deposit invoice and moves the project to
+     * {@code CONFIRM_CONTRACT_GENERATING}; the contract is generated right after commit (the returned
+     * detail therefore still shows {@code CONFIRM_CONTRACT_GENERATING}). {@code RE_ESTIMATE}
      * sends it back to the admin for revision.
      *
      * @param projectId the project ID
@@ -230,9 +235,16 @@ public class ProjectServiceImpl implements ProjectService {
         boolean confirmed = decision == PriceDecision.CONFIRMED;
         projectStateMachine.transition(project, ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION,
                 confirmed ? ProjectStep.CONFIRM_PRICE_CONFIRMED : ProjectStep.CONFIRM_PRICE_RE_ESTIMATE);
+        if (confirmed) {
+            // CONFIRM_PRICE_CONFIRMED is transient: commit straight to CONTRACT_GENERATING (SD-epic-3 §5.1)
+            projectStateMachine.transition(project, ProjectStep.CONFIRM_PRICE_CONFIRMED,
+                    ProjectStep.CONFIRM_CONTRACT_GENERATING);
+        }
         Project saved = projectRepository.save(project);
         if (confirmed) {
             createDepositInvoice(saved, saved.getPrice());
+            // generated after commit by ContractGenerationListener; a failure never rolls back this confirmation
+            eventPublisher.publishEvent(new ContractGenerationRequestedEvent(saved.getId()));
         }
         projectActivityService.record(saved, customer, (confirmed
                 ? "Confirmed the price estimate of "

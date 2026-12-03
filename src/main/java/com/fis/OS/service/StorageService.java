@@ -33,6 +33,17 @@ public interface StorageService {
     String uploadWithKey(MultipartFile file, String key) throws IOException;
 
     /**
+     * Uploads raw bytes to R2 under an explicit key, overwriting any existing object at that key.
+     * Used for private objects (e.g. the contract PDF) that are never exposed through a public URL.
+     *
+     * @param key         the exact object key
+     * @param content     the bytes to store
+     * @param contentType the MIME type to store on the object
+     * @return the object key stored in R2 (same as {@code key})
+     */
+    String putBytes(String key, byte[] content, String contentType);
+
+    /**
      * Deletes an object from R2.
      *
      * @param key the object key to delete
