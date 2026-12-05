@@ -25,6 +25,6 @@ public class CustomerSignRequest {
     private String signatureImage;
     /** Must be {@code true}. */
     private Boolean agreed;
-    /** Place of signing, 1..100 characters after NFC normalisation and trimming. */
+    /** Place of signing (a city name), 1..30 characters after NFC normalisation and trimming. */
     private String signPlace;
 }

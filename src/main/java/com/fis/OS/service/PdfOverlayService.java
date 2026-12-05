@@ -8,6 +8,7 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.PDPageContentStream.AppendMode;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDFont;
 import org.apache.pdfbox.pdmodel.font.PDType0Font;
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
@@ -28,10 +29,13 @@ import java.io.InputStream;
  *   <li>a text (place of signing): a white filled rectangle over the token box (+1 pt) so the token
  *       never shows, then the text in black, DejaVu Serif (embedded subset, Unicode/Vietnamese),
  *       left-aligned at the token x and baseline, 10.5 pt shrinking by 0.5 pt to fit
- *       {@code app.contract.sign-place.max-width} (default 360 pt), minimum 6 pt.</li>
+ *       the available width, minimum 6 pt. The available width is the smaller of
+ *       {@code app.contract.sign-place.max-width} (default 360 pt) and the space from the token x to the
+ *       right page edge minus {@value #PAGE_EDGE_MARGIN} pt, so an accepted text never leaves the page
+ *       (BUG-033).</li>
  * </ul>
  * The text may extend beyond the template's {@code sign_place} element (decision 2026-12-05: the
- * 76 pt element is not a limit). Nothing here saves the document.
+ * 76 pt element is not a limit; overlap with other text is allowed). Nothing here saves the document.
  *
  * @author Claude Code
  */
@@ -47,6 +51,8 @@ public class PdfOverlayService {
     public static final float MIN_FONT_SIZE = 6f;
     /** Step used when shrinking the text. */
     public static final float FONT_SIZE_STEP = 0.5f;
+    /** Space kept free between the end of the text and the right page edge (BUG-033). */
+    public static final float PAGE_EDGE_MARGIN = 20f;
     /** Margin of the white box drawn over the token. */
     public static final float COVER_MARGIN = 1f;
     /** Share of the glyph height assumed below the baseline when covering the token. */
@@ -128,7 +134,42 @@ public class PdfOverlayService {
      *         at 6 pt; {@code CONTRACT_SIGNING_FAILED} if the font cannot be loaded
      */
     public PreparedText prepareText(PDDocument document, String text) {
-        log.info("prepareText - start: length={}", text.length());
+        return prepareText(document, text, maxTextWidth);
+    }
+
+    /**
+     * Like {@link #prepareText(PDDocument, String)}, but the text must also fit between the token x and
+     * the right edge of the token's page minus {@link #PAGE_EDGE_MARGIN} (BUG-033), so the whole text
+     * stays on the page.
+     *
+     * @param document the target document
+     * @param text     the text
+     * @param at       the position the text will be drawn at
+     * @return the prepared text
+     * @throws AppException {@code INVALID_SIGN_PLACE} if the text cannot be encoded or does not fit at
+     *         6 pt; {@code CONTRACT_SIGNING_FAILED} if the font cannot be loaded
+     */
+    public PreparedText prepareText(PDDocument document, String text, PlaceholderPosition at) {
+        PDRectangle box = document.getPage(at.pageIndex()).getCropBox();
+        float available = availableWidth(box.getUpperRightX(), at.x(), maxTextWidth);
+        return prepareText(document, text, available);
+    }
+
+    /**
+     * Width available to a text that starts at {@code x}: the smaller of {@code maxWidth} and the space
+     * up to {@code pageRight} minus {@link #PAGE_EDGE_MARGIN}; never negative.
+     *
+     * @param pageRight x of the right page edge in pt
+     * @param x         x where the text starts in pt
+     * @param maxWidth  configured maximum width in pt
+     * @return the width in pt
+     */
+    public static float availableWidth(float pageRight, float x, float maxWidth) {
+        return Math.max(0f, Math.min(maxWidth, pageRight - PAGE_EDGE_MARGIN - x));
+    }
+
+    private PreparedText prepareText(PDDocument document, String text, float widthLimit) {
+        log.info("prepareText - start: length={}, widthLimit={}", text.length(), widthLimit);
         PDFont font;
         try {
             font = loadFont(document);
@@ -142,12 +183,12 @@ public class PdfOverlayService {
         }
         float size;
         try {
-            size = fitFontSize(font, text, maxTextWidth);
+            size = fitFontSize(font, text, widthLimit);
         } catch (IOException e) {
             throw new AppException(ErrorCode.CONTRACT_SIGNING_FAILED, e);
         }
         if (size < 0) {
-            log.warn("prepareText - text wider than {} pt at {} pt", maxTextWidth, MIN_FONT_SIZE);
+            log.warn("prepareText - text wider than {} pt at {} pt", widthLimit, MIN_FONT_SIZE);
             throw new AppException(ErrorCode.INVALID_SIGN_PLACE);
         }
         log.info("prepareText - end: size={}", size);

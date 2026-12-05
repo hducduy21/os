@@ -50,8 +50,11 @@ public class CustomerSignValidator {
     public static final int MAX_IMAGE_SIDE = 4096;
     /** Maximum number of pixels of the PNG (guards against decompression bombs). */
     public static final long MAX_IMAGE_PIXELS = 8L * 1024 * 1024;
-    /** Maximum length of the place of signing (matches {@code contracts.sign_place VARCHAR(100)}). */
-    public static final int MAX_SIGN_PLACE_LENGTH = 100;
+    /**
+     * Maximum length of the place of signing: a city name (decision 2026-12-05, BUG-033); the column
+     * {@code contracts.sign_place VARCHAR(100)} is unchanged.
+     */
+    public static final int MAX_SIGN_PLACE_LENGTH = 30;
     /** A channel value at or above this counts as white when detecting an empty signature. */
     static final int NEAR_WHITE = 245;
 

@@ -61,7 +61,8 @@ public class SignedPdfStoreImpl implements SignedPdfStore {
                 }
             }
             PreparedText text = overlay.textOverlay() == null ? null
-                    : overlayService.prepareText(document, overlay.textOverlay().text());
+                    : overlayService.prepareText(document, overlay.textOverlay().text(),
+                            positions.get(overlay.textOverlay().token()));
             overlayService.drawImage(document, positions.get(overlay.imageToken()), overlay.png());
             if (text != null) {
                 overlayService.drawText(document, positions.get(overlay.textOverlay().token()), text);
