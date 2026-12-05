@@ -1127,6 +1127,105 @@ class ProjectServiceImplTest {
     }
 
     // -------------------------------------------------------------------------
+    // feature specs / non-functional requirements (US-34)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void updateProject_specLists_replaceWholeListInOrderAndRecordCounts() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        project.setFeatureSpecs(new ArrayList<>(List.of(new FeatureSpec("Old", null, null))));
+        List<FeatureSpec> storedBefore = project.getFeatureSpecs();
+        stubPriceDecision(project);
+        UpdateProjectRequest req = new UpdateProjectRequest();
+        req.setFeatureSpecs(List.of(new FeatureSpec(" Second ", "d\n d\u00f2ng", null),
+                new FeatureSpec("First", null, "a")));
+        req.setNonFunctional(List.of(new NonFunctionalRequirement("Speed", "r", "t")));
+
+        ProjectDetailResponse result = projectService.updateProject(PROJECT_ID, req);
+
+        assertThat(project.getFeatureSpecs()).isNotSameAs(storedBefore).containsExactly(
+                new FeatureSpec("Second", "d\n d\u00f2ng", null), new FeatureSpec("First", null, "a"));
+        assertThat(result.getFeatureSpecs()).containsExactlyElementsOf(project.getFeatureSpecs());
+        assertThat(result.getNonFunctional()).containsExactly(new NonFunctionalRequirement("Speed", "r", "t"));
+        assertThat(project.getFeatures()).isEmpty();
+        verify(projectActivityService).record(eq(project), any(), eq("Project details updated"), eq(List.of(
+                new ActivityFieldChange("featureSpecs", "1 entry", "2 entries"),
+                new ActivityFieldChange("nonFunctional", "0 entries", "1 entry"))));
+    }
+
+    @Test
+    void updateProject_nullSpecLists_keepStoredLists() {
+        Project project = buildProjectWithSpecs();
+        stubPriceDecision(project);
+
+        ProjectDetailResponse result = projectService.updateProject(PROJECT_ID, new UpdateProjectRequest());
+
+        assertThat(result.getFeatureSpecs()).containsExactly(new FeatureSpec("F", null, null));
+        assertThat(result.getNonFunctional()).containsExactly(new NonFunctionalRequirement("N", null, null));
+        verifyNoInteractions(projectActivityService);
+    }
+
+    @Test
+    void updateProject_emptySpecList_clearsOnlyThatList() {
+        Project project = buildProjectWithSpecs();
+        stubPriceDecision(project);
+        UpdateProjectRequest req = new UpdateProjectRequest();
+        req.setFeatureSpecs(List.of());
+
+        ProjectDetailResponse result = projectService.updateProject(PROJECT_ID, req);
+
+        assertThat(result.getFeatureSpecs()).isEmpty();
+        assertThat(result.getNonFunctional()).hasSize(1);
+        verify(projectActivityService).record(eq(project), any(), eq("Project details updated"),
+                eq(List.of(new ActivityFieldChange("featureSpecs", "1 entry", "0 entries"))));
+    }
+
+    @Test
+    void updateProject_sameSpecLists_recordsNoActivity() {
+        Project project = buildProjectWithSpecs();
+        stubPriceDecision(project);
+        UpdateProjectRequest req = new UpdateProjectRequest();
+        req.setFeatureSpecs(List.of(new FeatureSpec("F", null, null)));
+        req.setNonFunctional(List.of(new NonFunctionalRequirement("N", null, null)));
+
+        projectService.updateProject(PROJECT_ID, req);
+
+        verifyNoInteractions(projectActivityService);
+    }
+
+    @Test
+    void updateProject_invalidSpecs_loadsAndSavesNothing() {
+        UpdateProjectRequest req = new UpdateProjectRequest();
+        req.setName("Renamed");
+        req.setFeatureSpecs(List.of(new FeatureSpec("ok", null, null)));
+        req.setNonFunctional(List.of(new NonFunctionalRequirement(" ", null, null)));
+
+        assertErrorCode(() -> projectService.updateProject(PROJECT_ID, req), ErrorCode.INVALID_PROJECT_SPECS);
+
+        verifyNoInteractions(projectRepository, projectActivityService);
+    }
+
+    @Test
+    void getProjectById_nullStoredSpecLists_returnsEmptyArrays() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        project.setFeatureSpecs(null);
+        project.setNonFunctional(null);
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+
+        ProjectDetailResponse result = projectService.getProjectById(PROJECT_ID);
+
+        assertThat(result.getFeatureSpecs()).isNotNull().isEmpty();
+        assertThat(result.getNonFunctional()).isNotNull().isEmpty();
+    }
+
+    private Project buildProjectWithSpecs() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        project.setFeatureSpecs(new ArrayList<>(List.of(new FeatureSpec("F", null, null))));
+        project.setNonFunctional(new ArrayList<>(List.of(new NonFunctionalRequirement("N", null, null))));
+        return project;
+    }
+
+    // -------------------------------------------------------------------------
     // reference uploads (private bucket keys)
     // -------------------------------------------------------------------------
 
