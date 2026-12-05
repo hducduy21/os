@@ -36,7 +36,7 @@ import static org.mockito.Mockito.*;
 class ContractServiceImplTest {
 
     private static final UUID ID = UUID.randomUUID();
-    private static final String KEY = "contracts/" + ID + "/contract.pdf";
+    private static final String KEY = "project/" + ID + "/contract/contract.pdf";
     private static final byte[] PDF = {1, 2, 3};
 
     @Mock

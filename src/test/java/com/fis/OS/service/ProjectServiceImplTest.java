@@ -1,5 +1,8 @@
 package com.fis.OS.service;
 
+import java.io.IOException;
+import org.springframework.mock.web.MockMultipartFile;
+import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.ObjectMapper;
 import com.fis.OS.dto.event.ContractGenerationRequestedEvent;
 import com.fis.OS.dto.request.AssignLeadRequest;
@@ -79,6 +82,8 @@ class ProjectServiceImplTest {
     private ApplicationEventPublisher eventPublisher;
     @Mock
     private EntityManager entityManager;
+    @Mock
+    private StorageService storageService;
 
     @Spy
     private ProjectStateMachine projectStateMachine;
@@ -964,6 +969,67 @@ class ProjectServiceImplTest {
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode())
                 .isEqualTo(ErrorCode.PROJECT_NOT_FOUND);
+    }
+
+    // -------------------------------------------------------------------------
+    // reference uploads (private bucket keys)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void addProjectReferences_uploadsUnderProjectReferenceKeyAndStoresIt() throws IOException {
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        MockMultipartFile file = new MockMultipartFile("files", "mock.up.png", "image/png", new byte[]{1});
+        stubReferenceUpload();
+
+        projectService.addProjectReferences(PROJECT_ID, List.of(file));
+
+        assertReferenceStoredUnderPrivateKey(file);
+    }
+
+    @Test
+    void createProject_withFile_uploadsUnderProjectReferenceKey() throws IOException {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.save(any(Project.class))).thenAnswer(inv -> {
+            Project project = inv.getArgument(0);
+            project.setId(PROJECT_ID);
+            return project;
+        });
+        MockMultipartFile file = new MockMultipartFile("files", "brief.pdf", "application/pdf", new byte[]{1});
+        stubReferenceUpload();
+
+        projectService.createProject(buildCreateRequest(), List.of(file));
+
+        assertReferenceStoredUnderPrivateKey(file);
+    }
+
+    @Test
+    void addProjectReferences_uploadIoFailure_throwsFileUploadFailed() throws IOException {
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        when(storageService.uploadWithKey(any(), anyString())).thenThrow(new IOException("boom"));
+        MockMultipartFile file = new MockMultipartFile("files", "a.png", "image/png", new byte[]{1});
+
+        assertErrorCode(() -> projectService.addProjectReferences(PROJECT_ID, List.of(file)),
+                ErrorCode.FILE_UPLOAD_FAILED);
+
+        verify(projectReferenceRepository, never()).save(any());
+    }
+
+    private void stubReferenceUpload() throws IOException {
+        when(storageService.uploadWithKey(any(), anyString())).thenAnswer(inv -> inv.getArgument(1));
+        when(projectReferenceRepository.save(any(ProjectReference.class))).thenAnswer(inv -> inv.getArgument(0));
+    }
+
+    private void assertReferenceStoredUnderPrivateKey(MockMultipartFile file) throws IOException {
+        String extension = file.getOriginalFilename().substring(file.getOriginalFilename().lastIndexOf('.'));
+        ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
+        verify(storageService).uploadWithKey(eq(file), key.capture());
+        assertThat(key.getValue()).matches("project/" + PROJECT_ID + "/reference/[0-9a-f-]{36}\\" + extension);
+        verify(projectReferenceRepository).save(argThat(ref -> key.getValue().equals(ref.getUrl())));
+        verify(storageService, never()).upload(any(), anyString());
     }
 
     // -------------------------------------------------------------------------
