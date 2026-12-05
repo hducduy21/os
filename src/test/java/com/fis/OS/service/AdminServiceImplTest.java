@@ -1,13 +1,18 @@
 package com.fis.OS.service;
 
+import com.fis.OS.dto.response.AdminDashboardResponse;
 import com.fis.OS.dto.response.ClientProjectResponse;
 import com.fis.OS.dto.response.ClientSummaryResponse;
+import com.fis.OS.dto.response.DashboardCurrencyTotalsResponse;
+import com.fis.OS.dto.response.ProjectSummaryResponse;
 import com.fis.OS.entity.Project;
 import com.fis.OS.entity.User;
+import com.fis.OS.entity.enums.BudgetCurrency;
 import com.fis.OS.entity.enums.ProjectStage;
 import com.fis.OS.entity.enums.ProjectStatus;
 import com.fis.OS.entity.enums.ProjectStep;
 import com.fis.OS.entity.enums.Role;
+import com.fis.OS.repository.ProjectActivityRepository;
 import com.fis.OS.repository.ProjectRepository;
 import com.fis.OS.repository.UserRepository;
 import com.fis.OS.service.impl.AdminServiceImpl;
@@ -26,13 +31,17 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for the client roster mapping of {@link AdminServiceImpl}.
+ * Unit tests for the dashboard and client roster aggregation of {@link AdminServiceImpl}.
  *
  * @author Claude Code
  */
 @ExtendWith(MockitoExtension.class)
 class AdminServiceImplTest {
 
+    @Mock
+    private ProjectService projectService;
+    @Mock
+    private ProjectActivityRepository projectActivityRepository;
     @Mock
     private ProjectRepository projectRepository;
     @Mock
@@ -59,6 +68,134 @@ class AdminServiceImplTest {
                 .containsExactly(projects.stream()
                         .map(p -> tuple(p.getId(), p.getStage(), p.getStep()))
                         .toArray(org.assertj.core.groups.Tuple[]::new));
+    }
+
+    @Test
+    void getDashboard_mixedCurrencies_totalsPerCurrencyAndScalarsVndOnly() {
+        when(projectService.getAllProjects()).thenReturn(List.of(
+                summary(BudgetCurrency.VND, "1000", "400"),
+                summary(null, "500", "100"),
+                summary(BudgetCurrency.VND, null, "0"),
+                summary(BudgetCurrency.USD, "20.50", "10.25"),
+                summary(BudgetCurrency.EUR, "7", null)));
+
+        AdminDashboardResponse dashboard = adminService.getDashboard();
+
+        assertThat(dashboard.getByCurrency()).containsOnlyKeys(
+                BudgetCurrency.VND, BudgetCurrency.USD, BudgetCurrency.EUR);
+        assertTotals(dashboard.getByCurrency().get(BudgetCurrency.VND), "500", "1500", "1000");
+        assertTotals(dashboard.getByCurrency().get(BudgetCurrency.USD), "10.25", "20.50", "10.25");
+        assertTotals(dashboard.getByCurrency().get(BudgetCurrency.EUR), "0", "7", "7");
+        assertThat(dashboard.getCollectedAmount()).isEqualByComparingTo("500");
+        assertThat(dashboard.getTotalValue()).isEqualByComparingTo("1500");
+        assertThat(dashboard.getOutstandingAmount()).isEqualByComparingTo("1000");
+        assertThat(dashboard.getTotalProjectCount()).isEqualTo(5);
+    }
+
+    @Test
+    void getDashboard_noVndProjects_noVndKeyAndScalarsZero() {
+        when(projectService.getAllProjects()).thenReturn(List.of(summary(BudgetCurrency.USD, "20", "5")));
+
+        AdminDashboardResponse dashboard = adminService.getDashboard();
+
+        assertThat(dashboard.getByCurrency()).containsOnlyKeys(BudgetCurrency.USD);
+        assertThat(dashboard.getCollectedAmount()).isEqualByComparingTo("0");
+        assertThat(dashboard.getTotalValue()).isEqualByComparingTo("0");
+        assertThat(dashboard.getOutstandingAmount()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void getDashboard_noData_emptyMapAndZeros() {
+        AdminDashboardResponse dashboard = adminService.getDashboard();
+
+        assertThat(dashboard.getByCurrency()).isEmpty();
+        assertThat(dashboard.getCollectedAmount()).isEqualByComparingTo("0");
+        assertThat(dashboard.getTotalValue()).isEqualByComparingTo("0");
+        assertThat(dashboard.getOutstandingAmount()).isEqualByComparingTo("0");
+        assertThat(dashboard.getTotalProjectCount()).isZero();
+        assertThat(dashboard.getRecentActivity()).isEmpty();
+    }
+
+    @Test
+    void getAllClients_mixedCurrencies_paidPerCurrencyAndScalarVndOnly() {
+        User customer = customer();
+        when(userRepository.findByRole(Role.CUSTOMER)).thenReturn(List.of(customer));
+        when(projectRepository.findByCustomerOrderByCreatedAtDesc(customer)).thenReturn(List.of(
+                paidProject(BudgetCurrency.VND, "300"),
+                paidProject(null, "200"),
+                paidProject(null, null),
+                paidProject(BudgetCurrency.USD, "10.50"),
+                paidProject(BudgetCurrency.SGD, "9")));
+
+        ClientSummaryResponse client = adminService.getAllClients().get(0);
+
+        assertThat(client.getByCurrency()).containsOnlyKeys(
+                BudgetCurrency.VND, BudgetCurrency.USD, BudgetCurrency.SGD);
+        assertThat(client.getByCurrency().get(BudgetCurrency.VND).getTotalPaid()).isEqualByComparingTo("500");
+        assertThat(client.getByCurrency().get(BudgetCurrency.USD).getTotalPaid()).isEqualByComparingTo("10.50");
+        assertThat(client.getByCurrency().get(BudgetCurrency.SGD).getTotalPaid()).isEqualByComparingTo("9");
+        assertThat(client.getTotalPaid()).isEqualByComparingTo("500");
+    }
+
+    @Test
+    void getAllClients_onlyUsd_scalarTotalPaidZero() {
+        User customer = customer();
+        when(userRepository.findByRole(Role.CUSTOMER)).thenReturn(List.of(customer));
+        when(projectRepository.findByCustomerOrderByCreatedAtDesc(customer))
+                .thenReturn(List.of(paidProject(BudgetCurrency.USD, "10")));
+
+        ClientSummaryResponse client = adminService.getAllClients().get(0);
+
+        assertThat(client.getByCurrency()).containsOnlyKeys(BudgetCurrency.USD);
+        assertThat(client.getTotalPaid()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void getAllClients_clientWithoutProjects_emptyMapAndZero() {
+        User customer = customer();
+        when(userRepository.findByRole(Role.CUSTOMER)).thenReturn(List.of(customer));
+        when(projectRepository.findByCustomerOrderByCreatedAtDesc(customer)).thenReturn(List.of());
+
+        ClientSummaryResponse client = adminService.getAllClients().get(0);
+
+        assertThat(client.getByCurrency()).isEmpty();
+        assertThat(client.getTotalPaid()).isEqualByComparingTo("0");
+        assertThat(client.getProjectCount()).isZero();
+    }
+
+    @Test
+    void getAllClients_noCustomers_emptyList() {
+        when(userRepository.findByRole(Role.CUSTOMER)).thenReturn(List.of());
+
+        assertThat(adminService.getAllClients()).isEmpty();
+    }
+
+    private User customer() {
+        return User.builder().id(UUID.randomUUID()).fullName("Customer Name").role(Role.CUSTOMER).build();
+    }
+
+    private Project paidProject(BudgetCurrency currency, String paid) {
+        Project project = project(ProjectStage.BUILD, null);
+        project.setBudgetCurrency(currency);
+        project.setPaid(paid == null ? null : new BigDecimal(paid));
+        return project;
+    }
+
+    private ProjectSummaryResponse summary(BudgetCurrency currency, String price, String paid) {
+        return ProjectSummaryResponse.builder()
+                .currency(currency)
+                .price(price == null ? null : new BigDecimal(price))
+                .paid(paid == null ? null : new BigDecimal(paid))
+                .stage(ProjectStage.BUILD)
+                .status(ProjectStatus.ACTIVE)
+                .build();
+    }
+
+    private void assertTotals(DashboardCurrencyTotalsResponse totals,
+                              String collected, String value, String outstanding) {
+        assertThat(totals.getCollectedAmount()).isEqualByComparingTo(collected);
+        assertThat(totals.getTotalValue()).isEqualByComparingTo(value);
+        assertThat(totals.getOutstandingAmount()).isEqualByComparingTo(outstanding);
     }
 
     private Project project(ProjectStage stage, ProjectStep step) {

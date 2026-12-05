@@ -171,6 +171,69 @@ class InvoiceServiceImplTest {
         assertThat(stats.getTotalInvoices()).isEqualTo(0);
     }
 
+    @Test
+    void getMyInvoiceStats_mixedCurrencies_totalsPerCurrencyAndScalarsVndOnly() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(invoiceRepository.findByProjectCustomer(customer)).thenReturn(List.of(
+                invoiceIn(BudgetCurrency.VND, InvoiceStatus.PAID, "100"),
+                invoiceIn(null, InvoiceStatus.PAID, "50"),
+                invoiceIn(null, InvoiceStatus.PENDING, "30"),
+                invoiceIn(BudgetCurrency.USD, InvoiceStatus.PAID, "10.25"),
+                invoiceIn(BudgetCurrency.USD, InvoiceStatus.PENDING, "5.50"),
+                invoiceIn(BudgetCurrency.AUD, InvoiceStatus.PENDING, "8")));
+
+        InvoiceStatsResponse stats = invoiceService.getMyInvoiceStats();
+
+        assertThat(stats.getByCurrency()).containsOnlyKeys(
+                BudgetCurrency.VND, BudgetCurrency.USD, BudgetCurrency.AUD);
+        assertCurrencyStats(stats, BudgetCurrency.VND, "150", "30");
+        assertCurrencyStats(stats, BudgetCurrency.USD, "10.25", "5.50");
+        assertCurrencyStats(stats, BudgetCurrency.AUD, "0", "8");
+        assertThat(stats.getTotalPaid()).isEqualByComparingTo("150");
+        assertThat(stats.getUpcomingAmount()).isEqualByComparingTo("30");
+        assertThat(stats.getTotalInvoices()).isEqualTo(6);
+        assertThat(stats.getUpcomingCount()).isEqualTo(3);
+    }
+
+    @Test
+    void getMyInvoiceStats_onlyUsd_scalarsZero() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(invoiceRepository.findByProjectCustomer(customer)).thenReturn(List.of(
+                invoiceIn(BudgetCurrency.USD, InvoiceStatus.PENDING, "5")));
+
+        InvoiceStatsResponse stats = invoiceService.getMyInvoiceStats();
+
+        assertThat(stats.getByCurrency()).containsOnlyKeys(BudgetCurrency.USD);
+        assertThat(stats.getTotalPaid()).isEqualByComparingTo("0");
+        assertThat(stats.getUpcomingAmount()).isEqualByComparingTo("0");
+        assertThat(stats.getUpcomingCount()).isEqualTo(1);
+    }
+
+    @Test
+    void getMyInvoiceStats_noInvoices_emptyByCurrency() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(invoiceRepository.findByProjectCustomer(customer)).thenReturn(Collections.emptyList());
+
+        InvoiceStatsResponse stats = invoiceService.getMyInvoiceStats();
+
+        assertThat(stats.getByCurrency()).isEmpty();
+        assertThat(stats.getUpcomingCount()).isZero();
+    }
+
+    private Invoice invoiceIn(BudgetCurrency currency, InvoiceStatus status, String amount) {
+        Invoice invoice = buildInvoice(UUID.randomUUID(), InvoiceKind.DEPOSIT, status, new BigDecimal(amount));
+        Project owner = buildProject();
+        owner.setBudgetCurrency(currency);
+        invoice.setProject(owner);
+        return invoice;
+    }
+
+    private void assertCurrencyStats(InvoiceStatsResponse stats, BudgetCurrency currency,
+                                     String paid, String upcoming) {
+        assertThat(stats.getByCurrency().get(currency).getTotalPaid()).isEqualByComparingTo(paid);
+        assertThat(stats.getByCurrency().get(currency).getUpcomingAmount()).isEqualByComparingTo(upcoming);
+    }
+
     // -------------------------------------------------------------------------
     // payInvoice
     // -------------------------------------------------------------------------
