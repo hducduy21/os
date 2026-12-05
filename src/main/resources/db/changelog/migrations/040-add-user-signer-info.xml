@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <property name="jsonType" value="JSONB" dbms="postgresql"/>
+    <property name="jsonType" value="JSON"/>
+
+    <!--
+        US-38 / SD-epic-3 §7.2: signer info saved on the user profile (prefill for the next contract).
+        Value {name, idType (CCCD|PASSPORT|OTHER), idNumber, phone, email, address, updatedAt}; the ID title
+        is derived from idType and not stored. Additive only: nullable, no backfill.
+    -->
+    <changeSet id="040-add-user-signer-info" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="users" columnName="signer_info"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="users">
+            <column name="signer_info" type="${jsonType}"/>
+        </addColumn>
+    </changeSet>
+
+</databaseChangeLog>

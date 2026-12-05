@@ -8,7 +8,6 @@ import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -64,11 +63,14 @@ public class Contract {
     @Column(name = "generated_at")
     private LocalDateTime generatedAt;
 
-    /** Snapshot of the submitted signer info (JSON); typed mapping comes with US-38. */
+    /**
+     * Snapshot of the signer info submitted with the last regeneration (US-38, JSON); null until then. Never
+     * changed by later edits of the user's profile signer info.
+     */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "signer_info")
     @ToString.Exclude
-    private Map<String, Object> signerInfo;
+    private SignerInfo signerInfo;
 
     @Column(name = "signer_info_submitted_at")
     private LocalDateTime signerInfoSubmittedAt;

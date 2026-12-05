@@ -4,6 +4,7 @@ import com.fis.OS.dto.request.NotificationPreferenceRequest;
 import com.fis.OS.dto.request.PrivacyPolicyConsentRequest;
 import com.fis.OS.dto.request.UpdateProfileRequest;
 import com.fis.OS.dto.response.NotificationPreferenceResponse;
+import com.fis.OS.dto.response.SignerInfoResponse;
 import com.fis.OS.dto.response.UserProfileResponse;
 import com.fis.OS.entity.NotificationPreference;
 import com.fis.OS.entity.User;
@@ -223,6 +224,7 @@ public class UserServiceImpl implements UserService {
                 .privacyPolicyAccepted(user.isPrivacyPolicyAccepted())
                 .privacyPolicyAcceptedAt(user.getPrivacyPolicyAcceptedAt())
                 .createdAt(user.getCreatedAt())
+                .signerInfo(SignerInfoResponse.from(user.getSignerInfo()))
                 .build();
     }
 

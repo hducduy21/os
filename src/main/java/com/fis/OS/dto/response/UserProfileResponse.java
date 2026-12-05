@@ -40,4 +40,10 @@ public class UserProfileResponse {
     private LocalDateTime privacyPolicyAcceptedAt;
 
     private LocalDateTime createdAt;
+
+    /**
+     * Signer info saved by the last successful contract regeneration (US-38), or {@code null} if none. Only
+     * ever returned for the caller's own profile.
+     */
+    private SignerInfoResponse signerInfo;
 }

@@ -4,6 +4,8 @@ import com.fis.OS.entity.enums.Role;
 import com.fis.OS.entity.enums.UserStatus;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -60,6 +62,15 @@ public class User implements UserDetails {
     /** R2 object key of the user's uploaded avatar image, e.g. {@code users/avts/<userId>.png}. */
     @Column(name = "avatar_key")
     private String avatarKey;
+
+    /**
+     * Signer info saved by the last successful contract regeneration (US-38, JSON); prefills the next one.
+     * Independent of the login email, {@link #fullName} and {@link #phone}. Returned only on the user's own
+     * profile.
+     */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "signer_info")
+    private SignerInfo signerInfo;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

@@ -1,12 +1,12 @@
 package com.fis.OS.dto.response;
 
 import com.fis.OS.entity.Contract;
+import com.fis.OS.entity.SignerInfo;
 import com.fis.OS.entity.enums.ProjectContractType;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -35,7 +35,7 @@ class ContractInfoResponseTest {
                 .signPlace("Ha Noi")
                 .generatedAt(generatedAt)
                 .signerInfoSubmittedAt(submittedAt)
-                .signerInfo(Map.of("name", "A"))
+                .signerInfo(SignerInfo.builder().name("A").build())
                 .build();
 
         ContractInfoResponse response = ContractInfoResponse.from(contract);

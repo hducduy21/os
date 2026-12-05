@@ -1,7 +1,10 @@
 package com.fis.OS.entity;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.fis.OS.entity.enums.SignerIdType;
+import com.fis.OS.entity.json.IsoLocalDateTimeJson;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
@@ -49,6 +52,8 @@ public class SignerInfo implements Serializable {
     /** Address of the signer. */
     private String address;
 
-    /** When these values were last submitted. */
+    /** When these values were last submitted (stored as ISO-8601 text, see {@link IsoLocalDateTimeJson}). */
+    @JsonSerialize(using = IsoLocalDateTimeJson.Serializer.class)
+    @JsonDeserialize(using = IsoLocalDateTimeJson.Deserializer.class)
     private LocalDateTime updatedAt;
 }
