@@ -132,7 +132,10 @@ public class Project {
 
     // ── Contract signing (epic-3) ─────────────────────────────────────────────
 
-    /** Private R2 object key of the contract PDF. Never exposed through the API. */
+    /**
+     * Deprecated (US-36): legacy contract PDF key written by US-20 only. No longer written or read for
+     * {@code contractAvailable}; the key lives on {@link Contract#getFileKey()}. Column kept (no destructive change).
+     */
     @Column(name = "contract_file_key", length = 512)
     private String contractFileKey;
 

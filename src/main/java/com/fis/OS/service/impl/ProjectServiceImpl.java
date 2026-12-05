@@ -7,6 +7,7 @@ import com.fis.OS.dto.request.PriceConfirmationRequest;
 import com.fis.OS.dto.request.SetPriceRequest;
 import com.fis.OS.dto.request.UpdateProjectRequest;
 import com.fis.OS.dto.response.ProjectActivityResponse;
+import com.fis.OS.dto.response.ContractInfoResponse;
 import com.fis.OS.dto.response.ProjectDetailResponse;
 import com.fis.OS.dto.response.ProjectReferenceResponse;
 import com.fis.OS.dto.response.ProjectSummaryResponse;
@@ -81,6 +82,7 @@ public class ProjectServiceImpl implements ProjectService {
     private final ProjectStateMachine projectStateMachine;
     private final ApplicationEventPublisher eventPublisher;
     private final EntityManager entityManager;
+    private final ContractRepository contractRepository;
 
     /**
      * Returns a list of projects belonging to the currently authenticated customer.
@@ -674,6 +676,10 @@ public class ProjectServiceImpl implements ProjectService {
                                            List<ProjectReferenceResponse> references,
                                            List<ProjectActivityResponse> activities) {
         ProjectEntityInfo entity = project.getEntity() != null ? project.getEntity() : new ProjectEntityInfo();
+        Contract contract = project.getId() != null
+                ? contractRepository.findByProjectId(project.getId()).orElse(null) : null;
+        boolean contractAvailable = contract != null && contract.getFileKey() != null
+                && !contract.getFileKey().isBlank();
         return ProjectDetailResponse.builder()
                 .id(project.getId())
                 .code(project.getCode())
@@ -704,7 +710,8 @@ public class ProjectServiceImpl implements ProjectService {
                 .timeline(project.getTimeline())
                 .budgetCurrency(project.getBudgetCurrency())
                 .step(project.getStep())
-                .contractAvailable(project.getContractFileKey() != null && !project.getContractFileKey().isBlank())
+                .contractAvailable(contractAvailable)
+                .contract(ContractInfoResponse.from(contract))
                 .styleDescription(project.getStyleDescription())
                 .styleReferenceUrl(project.getStyleReferenceUrl())
                 .expectedUsers(project.getExpectedUsers())
