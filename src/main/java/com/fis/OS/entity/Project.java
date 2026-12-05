@@ -200,6 +200,19 @@ public class Project {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
+    /**
+     * Tells whether the contract data of this project is frozen (US-40, SD-epic-3 §3): stage BUILD or HANDOVER,
+     * or a step for which {@link ProjectStep#locksContractData()} is true.
+     *
+     * @return true when contract fields must not change any more
+     */
+    public boolean isContractDataLocked() {
+        if (stage == ProjectStage.BUILD || stage == ProjectStage.HANDOVER) {
+            return true;
+        }
+        return step != null && step.locksContractData();
+    }
+
     @PrePersist
     protected void onCreate() {
         createdAt = LocalDateTime.now();

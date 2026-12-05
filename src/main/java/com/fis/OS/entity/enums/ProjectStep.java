@@ -91,4 +91,16 @@ public enum ProjectStep {
     public boolean isPriceLocked() {
         return this == CONFIRM_PRICE_CONFIRMED || name().startsWith("CONFIRM_CONTRACT_");
     }
+
+    /**
+     * Tells whether the contract data of a project (price, development days, entity, name, type, description,
+     * current website, style description, expected users, NDA, features, feature specs, non-functional list)
+     * is frozen at this step (US-40, SD-epic-3 §3): {@link #CONFIRM_PRICE_CONFIRMED} and every
+     * {@code CONFIRM_CONTRACT_*} step.
+     *
+     * @return true from {@link #CONFIRM_PRICE_CONFIRMED} onwards
+     */
+    public boolean locksContractData() {
+        return this == CONFIRM_PRICE_CONFIRMED || name().startsWith("CONFIRM_CONTRACT_");
+    }
 }

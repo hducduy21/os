@@ -98,6 +98,11 @@ public class ProjectDetailResponse {
     private boolean contractAvailable;
     /** Contract record (number, type, dates); null until a record exists (US-36). */
     private ContractInfoResponse contract;
+    /**
+     * True once the contract data is frozen (US-40): step {@code CONFIRM_PRICE_CONFIRMED} or any
+     * {@code CONFIRM_CONTRACT_*} step, or stage BUILD/HANDOVER. Contract fields are then read-only.
+     */
+    private boolean contractDataLocked;
 
     // ── Extended: style & detail ──────────────────────────────────────────────
 

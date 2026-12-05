@@ -17,6 +17,7 @@ import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.*;
 import com.fis.OS.service.ChatService;
+import com.fis.OS.service.ContractDataLock;
 import com.fis.OS.service.DevelopmentDays;
 import com.fis.OS.service.MoneyFormatter;
 import com.fis.OS.service.ProjectActivityService;
@@ -432,6 +433,8 @@ public class ProjectServiceImpl implements ProjectService {
 
     /**
      * Partially updates a project's data (admin only). Null fields in the request are ignored.
+     * Once the contract data is locked (US-40) a differing contract field rejects the whole request with
+     * {@code CONTRACT_DATA_LOCKED}; values equal to the stored ones and non-contract fields are accepted.
      *
      * @param projectId the project ID
      * @param request   the fields to change
@@ -447,13 +450,19 @@ public class ProjectServiceImpl implements ProjectService {
         String userPosition = ProjectEntityFields.normalizeUserPosition(request.getEntityUserPosition());
         // Validate the spec lists before anything is loaded or changed: on error nothing is saved (US-34)
         ProjectSpecs.Normalized specs = ProjectSpecs.normalize(request.getFeatureSpecs(), request.getNonFunctional());
+        List<String> features = request.getFeatures() != null ? normalizeFeatures(request.getFeatures()) : null;
         User admin = getCurrentUser();
         Project project = findProjectById(projectId);
+        // Lock the row and reload it so the contract-data lock below sees the current step even when the
+        // customer confirms the price concurrently (same pattern as submitPriceDecision).
+        entityManager.refresh(project, LockModeType.PESSIMISTIC_WRITE);
         // the currency is fixed at creation (US-32): reject a different value before anything changes
         ProjectMoney.requireUnchangedCurrency(project, request.getBudgetCurrency());
+        // contract data is frozen once the price is confirmed (US-40): any differing value rejects the request
+        ContractDataLock.requireUnchanged(project, request, userPosition, features, specs);
         Map<String, String> before = ProjectChangeTracker.snapshot(project);
         applyEntityInfo(project, request, userPosition);
-        applyProjectInfo(project, request);
+        applyProjectInfo(project, request, features);
         applyLinksAndLifecycle(project, request);
         List<ActivityFieldChange> specChanges = applySpecs(project, specs);
         Project saved = projectRepository.save(project);
@@ -538,7 +547,8 @@ public class ProjectServiceImpl implements ProjectService {
         return info.isEmpty() ? null : info;
     }
 
-    private void applyProjectInfo(Project project, UpdateProjectRequest request) {
+    /** Applies the general/detail fields; {@code features} is the already-normalised list (null = not sent). */
+    private void applyProjectInfo(Project project, UpdateProjectRequest request, List<String> features) {
         if (request.getName() != null) project.setName(request.getName());
         if (request.getType() != null) project.setType(request.getType());
         if (request.getDescription() != null) project.setDescription(request.getDescription());
@@ -550,7 +560,7 @@ public class ProjectServiceImpl implements ProjectService {
         if (request.getExpectedUsers() != null) project.setExpectedUsers(request.getExpectedUsers());
         if (request.getContractType() != null) project.setContractType(request.getContractType());
         if (request.getNda() != null) project.setNda(request.getNda());
-        if (request.getFeatures() != null) project.setFeatures(normalizeFeatures(request.getFeatures()));
+        if (features != null) project.setFeatures(features);
     }
 
     /** Trims each feature and drops blank and duplicate entries, keeping the first-seen order. */
@@ -800,6 +810,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .currency(ProjectMoney.currencyOf(project))
                 .step(project.getStep())
                 .contractAvailable(contractAvailable)
+                .contractDataLocked(project.isContractDataLocked())
                 .contract(ContractInfoResponse.from(contract))
                 .styleDescription(project.getStyleDescription())
                 .styleReferenceUrl(project.getStyleReferenceUrl())
