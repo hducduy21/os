@@ -1,0 +1,269 @@
+package com.fis.OS.service.impl;
+
+import com.fis.OS.entity.Contract;
+import com.fis.OS.entity.Project;
+import com.fis.OS.entity.User;
+import com.fis.OS.entity.enums.NotificationKind;
+import com.fis.OS.entity.enums.ProjectStatus;
+import com.fis.OS.entity.enums.ProjectStep;
+import com.fis.OS.exception.AppException;
+import com.fis.OS.exception.ErrorCode;
+import com.fis.OS.repository.ContractRepository;
+import com.fis.OS.repository.ProjectRepository;
+import com.fis.OS.service.ContractPdfService;
+import com.fis.OS.service.NotificationService;
+import com.fis.OS.service.ProjectStateMachine;
+import com.fis.OS.service.StorageService;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+/**
+ * Unit tests of {@link ContractGenerationTxImpl}.
+ *
+ * @author Claude Code
+ */
+@ExtendWith(MockitoExtension.class)
+class ContractGenerationTxImplTest {
+
+    private static final UUID ID = UUID.randomUUID();
+    private static final String KEY = "project/" + ID + "/contract/contract.pdf";
+    private static final byte[] PDF = {1, 2, 3};
+    private static final String NUMBER = "FP-2026-0001";
+
+    @Mock
+    private ProjectRepository projectRepository;
+    @Mock
+    private ContractRepository contractRepository;
+    @Mock
+    private ContractPdfService contractPdfService;
+    @Mock
+    private StorageService storageService;
+    @Mock
+    private NotificationService notificationService;
+    @Mock
+    private EntityManager entityManager;
+
+    private final User customer = User.builder().email("c@example.com").build();
+    private ContractGenerationTxImpl tx;
+
+    @BeforeEach
+    void setUp() {
+        // 18:00 UTC on 31/12 is already 01:00 on 01/01 in Vietnam
+        Clock clock = Clock.fixed(Instant.parse("2026-12-31T18:00:00Z"), ZoneOffset.UTC);
+        tx = new ContractGenerationTxImpl(projectRepository, contractRepository, new ProjectStateMachine(),
+                contractPdfService, storageService, notificationService, entityManager, clock);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class, names = {"CONFIRM_PRICE_CONFIRMED", "CONFIRM_CONTRACT_GENERATING"})
+    void generateLocked_fromGeneratableStep_locksUploadsUpdatesRecordAndNotifies(ProjectStep step) {
+        Project project = project(ProjectStatus.ACTIVE, step);
+        Contract contract = record(null);
+        when(contractPdfService.render(project)).thenReturn(PDF);
+
+        tx.generateLocked(ID);
+
+        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
+        assertThat(project.getContractFileKey()).isNull();
+        assertThat(contract.getContractNumber()).isEqualTo(NUMBER);
+        assertThat(contract.getFileKey()).isEqualTo(KEY);
+        assertThat(contract.getSignDate()).isEqualTo(LocalDate.of(2027, 1, 1));
+        assertThat(contract.getGeneratedAt()).isEqualTo(LocalDateTime.of(2027, 1, 1, 1, 0));
+        InOrder order = inOrder(projectRepository, entityManager, contractRepository, contractPdfService,
+                storageService, notificationService);
+        order.verify(projectRepository).findById(ID);
+        order.verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
+        order.verify(contractRepository).findByProjectId(ID);
+        order.verify(entityManager).refresh(contract);
+        order.verify(contractPdfService).render(project);
+        order.verify(storageService).putBytes(KEY, PDF, "application/pdf");
+        order.verify(contractRepository).save(contract);
+        order.verify(projectRepository).save(project);
+        order.verify(notificationService).createNotification(customer, "Contract ready",
+                "The contract for project \"Shop\" is ready. Please review and sign it.",
+                NotificationKind.GENERAL, "Shop", ID);
+    }
+
+    @Test
+    void generateLocked_calledTwice_secondIsRejectedAndNotifiesOnlyOnce() {
+        Project project = project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_CONTRACT_GENERATING);
+        Contract contract = record(null);
+        when(contractPdfService.render(project)).thenReturn(PDF);
+
+        tx.generateLocked(ID);
+        assertError(ErrorCode.INVALID_STEP);
+
+        assertThat(contract.getContractNumber()).isEqualTo(NUMBER);
+        verify(contractPdfService).render(project);
+        verify(storageService).putBytes(KEY, PDF, "application/pdf");
+        verify(notificationService).createNotification(any(), any(), any(), any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  "})
+    void generateLocked_legacyAwaitingSignWithoutFile_keepsStepAndDoesNotNotify(String fileKey) {
+        Project project = project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
+        project.setContractFileKey("contracts/old/contract.pdf");
+        Contract contract = record(fileKey);
+        when(contractPdfService.render(project)).thenReturn(PDF);
+
+        tx.generateLocked(ID);
+
+        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
+        assertThat(project.getContractFileKey()).isEqualTo("contracts/old/contract.pdf");
+        assertThat(contract.getFileKey()).isEqualTo(KEY);
+        assertThat(contract.getSignDate()).isEqualTo(LocalDate.of(2027, 1, 1));
+        verify(contractRepository).save(contract);
+        verify(projectRepository, never()).save(any());
+        verifyNoInteractions(notificationService);
+    }
+
+    @Test
+    void generateLocked_awaitingSignWithFile_isRejected() {
+        project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
+        record(KEY);
+
+        assertError(ErrorCode.INVALID_STEP);
+
+        verifyNoInteractions(contractPdfService, storageService, notificationService);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @EnumSource(value = ProjectStep.class, mode = EnumSource.Mode.EXCLUDE, names = {"CONFIRM_PRICE_CONFIRMED",
+            "CONFIRM_CONTRACT_GENERATING", "CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN"})
+    void generateLocked_otherStep_isRejected(ProjectStep step) {
+        project(ProjectStatus.ACTIVE, step);
+        record(null);
+
+        assertError(ErrorCode.INVALID_STEP);
+
+        verifyNoInteractions(contractPdfService, storageService, notificationService);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "ACTIVE")
+    void generateLocked_inactiveProject_isRejected(ProjectStatus status) {
+        project(status, ProjectStep.CONFIRM_CONTRACT_GENERATING);
+
+        assertError(ErrorCode.PROJECT_NOT_ACTIVE);
+
+        verifyNoInteractions(contractRepository, contractPdfService, storageService, notificationService);
+    }
+
+    @Test
+    void generateLocked_unknownProject_throwsNotFound() {
+        assertError(ErrorCode.PROJECT_NOT_FOUND);
+
+        verifyNoInteractions(entityManager, contractRepository, contractPdfService, storageService,
+                notificationService);
+    }
+
+    @Test
+    void generateLocked_noRecord_failsGeneration() {
+        project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_CONTRACT_GENERATING);
+
+        assertError(ErrorCode.CONTRACT_GENERATION_FAILED);
+
+        verifyNoInteractions(contractPdfService, storageService, notificationService);
+    }
+
+    @Test
+    void generateLocked_renderFails_propagatesWithoutSideEffects() {
+        Project project = project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_CONTRACT_GENERATING);
+        Contract contract = record(null);
+        when(contractPdfService.render(project)).thenThrow(new AppException(ErrorCode.CONTRACT_TEMPLATE_MISSING));
+
+        assertError(ErrorCode.CONTRACT_TEMPLATE_MISSING);
+
+        assertUnchanged(project, contract);
+        verifyNoInteractions(storageService, notificationService);
+    }
+
+    @Test
+    void generateLocked_uploadFails_wrapsAsGenerationFailed_thenRetryReusesNumber() {
+        Project project = project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_CONTRACT_GENERATING);
+        Contract contract = record(null);
+        RuntimeException cause = new RuntimeException("R2 down");
+        when(contractPdfService.render(project)).thenReturn(PDF);
+        when(storageService.putBytes(KEY, PDF, "application/pdf")).thenThrow(cause).thenReturn(KEY);
+
+        assertThatThrownBy(() -> tx.generateLocked(ID))
+                .isInstanceOf(AppException.class)
+                .hasCause(cause)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.CONTRACT_GENERATION_FAILED);
+
+        assertUnchanged(project, contract);
+        verifyNoInteractions(notificationService);
+
+        tx.generateLocked(ID);
+
+        assertThat(contract.getContractNumber()).isEqualTo(NUMBER);
+        assertThat(contract.getFileKey()).isEqualTo(KEY);
+        verify(notificationService).createNotification(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void generateLocked_runsInItsOwnTransaction() throws Exception {
+        Transactional transactional = ContractGenerationTxImpl.class
+                .getMethod("generateLocked", UUID.class).getAnnotation(Transactional.class);
+
+        assertThat(transactional.propagation()).isEqualTo(Propagation.REQUIRES_NEW);
+    }
+
+    private void assertUnchanged(Project project, Contract contract) {
+        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_GENERATING);
+        assertThat(contract.getFileKey()).isNull();
+        assertThat(contract.getSignDate()).isNull();
+        assertThat(contract.getGeneratedAt()).isNull();
+        verify(contractRepository, never()).save(any());
+        verify(projectRepository, never()).save(any());
+    }
+
+    private Project project(ProjectStatus status, ProjectStep step) {
+        Project project = Project.builder().id(ID).name("Shop").customer(customer)
+                .status(status).step(step).build();
+        when(projectRepository.findById(ID)).thenReturn(Optional.of(project));
+        return project;
+    }
+
+    private Contract record(String fileKey) {
+        Contract contract = Contract.builder().projectId(ID).contractNumber(NUMBER).fileKey(fileKey).build();
+        when(contractRepository.findByProjectId(ID)).thenReturn(Optional.of(contract));
+        return contract;
+    }
+
+    private void assertError(ErrorCode code) {
+        assertThatThrownBy(() -> tx.generateLocked(ID))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(code);
+    }
+}

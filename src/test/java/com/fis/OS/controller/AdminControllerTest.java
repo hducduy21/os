@@ -5,19 +5,24 @@ import com.fis.OS.dto.request.AssignLeadRequest;
 import com.fis.OS.dto.response.InvoiceResponse;
 import com.fis.OS.dto.response.ProjectDetailResponse;
 import com.fis.OS.dto.response.ProjectSummaryResponse;
+import com.fis.OS.entity.Contract;
 import com.fis.OS.entity.Project;
 import com.fis.OS.entity.User;
 import com.fis.OS.entity.enums.*;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.exception.GlobalExceptionHandler;
+import com.fis.OS.repository.ContractRepository;
 import com.fis.OS.repository.ProjectRepository;
 import com.fis.OS.service.ContractPdfService;
+import com.fis.OS.service.ContractRecordService;
 import com.fis.OS.service.ContractService;
 import com.fis.OS.service.NotificationService;
 import com.fis.OS.service.ProjectStateMachine;
 import com.fis.OS.service.StorageService;
+import com.fis.OS.service.impl.ContractGenerationTxImpl;
 import com.fis.OS.service.impl.ContractServiceImpl;
+import jakarta.persistence.EntityManager;
 import com.fis.OS.service.InvoiceService;
 import com.fis.OS.service.ProjectService;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,6 +39,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -221,15 +227,22 @@ class AdminControllerTest {
     @Test
     void generateContract_secondCall_isRejectedWithoutSecondFileOrNotification() throws Exception {
         ProjectRepository projectRepository = mock(ProjectRepository.class);
+        ContractRepository contractRepository = mock(ContractRepository.class);
+        ContractRecordService contractRecordService = mock(ContractRecordService.class);
         ContractPdfService contractPdfService = mock(ContractPdfService.class);
         StorageService storageService = mock(StorageService.class);
         NotificationService notificationService = mock(NotificationService.class);
-        ContractService realContractService = new ContractServiceImpl(projectRepository,
-                new ProjectStateMachine(), contractPdfService, storageService, notificationService);
+        ContractService realContractService = new ContractServiceImpl(projectRepository, contractRepository,
+                contractRecordService, new ContractGenerationTxImpl(projectRepository, contractRepository,
+                new ProjectStateMachine(), contractPdfService, storageService, notificationService,
+                mock(EntityManager.class), Clock.systemUTC()));
         Project project = Project.builder().id(PROJECT_ID).name("Shop")
                 .customer(User.builder().email("c@example.com").build())
                 .status(ProjectStatus.ACTIVE).step(ProjectStep.CONFIRM_CONTRACT_GENERATING).build();
-        when(projectRepository.findByIdForUpdate(PROJECT_ID)).thenReturn(Optional.of(project));
+        Contract contract = Contract.builder().projectId(PROJECT_ID).contractNumber("FP-2026-0001").build();
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        when(contractRepository.findByProjectId(PROJECT_ID)).thenReturn(Optional.of(contract));
+        when(contractRecordService.ensureFor(PROJECT_ID)).thenReturn(contract);
         when(contractPdfService.render(project)).thenReturn(new byte[]{1});
         when(projectService.getProjectById(PROJECT_ID))
                 .thenReturn(ProjectDetailResponse.builder().id(PROJECT_ID).build());
@@ -243,6 +256,7 @@ class AdminControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false));
 
+        verify(contractRecordService).ensureFor(PROJECT_ID);
         verify(contractPdfService).render(project);
         verify(storageService).putBytes(eq(ContractService.contractKey(PROJECT_ID)), any(), eq("application/pdf"));
         verify(notificationService).createNotification(any(), any(), any(), any(), any(), eq(PROJECT_ID));

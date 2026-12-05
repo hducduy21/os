@@ -50,9 +50,18 @@ class ContractGenerationListenerTest {
     }
 
     @Test
+    void onRequest_precheckRejects_isSwallowed() {
+        doThrow(new AppException(ErrorCode.INVALID_STEP)).when(contractService).generate(projectId);
+        ContractGenerationListener listener = new ContractGenerationListener(contractService);
+
+        assertThatCode(() -> listener.onContractGenerationRequested(new ContractGenerationRequestedEvent(projectId)))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
     void afterCommit_failureKeepsThePriceConfirmationCommitted() {
         RecordingTransactionManager txManager = new RecordingTransactionManager();
-        // mimics ContractServiceImpl.generate: its own REQUIRES_NEW transaction that fails and rolls back
+        // mimics ContractService.generate: the REQUIRES_NEW generateLocked transaction fails and rolls back
         TransactionTemplate generation = new TransactionTemplate(txManager);
         generation.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         doAnswer(invocation -> generation.execute(status -> {

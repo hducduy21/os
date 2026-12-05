@@ -84,6 +84,8 @@ class ProjectServiceImplTest {
     private EntityManager entityManager;
     @Mock
     private StorageService storageService;
+    @Mock
+    private ContractRepository contractRepository;
 
     @Spy
     private ProjectStateMachine projectStateMachine;
@@ -180,12 +182,13 @@ class ProjectServiceImplTest {
             "NULL, false",
             "'', false",
             "'   ', false",
-            "contracts/abc/contract.pdf, true"
+            "project/abc/contract/contract.pdf, true"
     })
-    void getProjectById_mapsContractAvailableFromFileKey(String fileKey, boolean expected) {
+    void getProjectById_mapsContractAndAvailabilityFromRecord(String fileKey, boolean expected) {
         Project project = buildProject(PROJECT_ID, ProjectStage.CONFIRM);
-        project.setContractFileKey(fileKey);
         when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        when(contractRepository.findByProjectId(PROJECT_ID)).thenReturn(Optional.of(
+                Contract.builder().contractNumber("FP-2026-0001").fileKey(fileKey).build()));
         when(projectReferenceRepository.findByProject(project)).thenReturn(Collections.emptyList());
         when(projectActivityRepository.findByProjectOrderByCreatedAtDesc(project))
                 .thenReturn(Collections.emptyList());
@@ -193,6 +196,22 @@ class ProjectServiceImplTest {
         ProjectDetailResponse result = projectService.getProjectById(PROJECT_ID);
 
         assertThat(result.isContractAvailable()).isEqualTo(expected);
+        assertThat(result.getContract().getNumber()).isEqualTo("FP-2026-0001");
+    }
+
+    @Test
+    void getProjectById_noRecord_ignoresLegacyFileKey() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.CONFIRM);
+        project.setContractFileKey("contracts/abc/contract.pdf");
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        when(projectReferenceRepository.findByProject(project)).thenReturn(Collections.emptyList());
+        when(projectActivityRepository.findByProjectOrderByCreatedAtDesc(project))
+                .thenReturn(Collections.emptyList());
+
+        ProjectDetailResponse result = projectService.getProjectById(PROJECT_ID);
+
+        assertThat(result.isContractAvailable()).isFalse();
+        assertThat(result.getContract()).isNull();
     }
 
     @Test
