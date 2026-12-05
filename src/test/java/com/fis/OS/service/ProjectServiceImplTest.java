@@ -21,6 +21,7 @@ import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.exception.FieldValidationException;
 import com.fis.OS.repository.*;
 import com.fis.OS.service.ChatService;
+import com.fis.OS.service.InvoiceNumberAllocator;
 import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.ProjectStateMachine;
 import com.fis.OS.service.impl.ProjectServiceImpl;
@@ -78,6 +79,8 @@ class ProjectServiceImplTest {
     private ProjectActivityService projectActivityService;
     @Mock
     private InvoiceRepository invoiceRepository;
+    @Mock
+    private InvoiceNumberAllocator invoiceNumberAllocator;
     @Mock
     private UserRepository userRepository;
     @Mock
@@ -631,13 +634,14 @@ class ProjectServiceImplTest {
     void submitPriceDecision_confirm_setsConfirmAndCreatesDepositInvoice() {
         Project project = buildPricedProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
         stubPriceDecision(project);
-        when(invoiceRepository.count()).thenReturn(0L);
+        when(invoiceNumberAllocator.next()).thenReturn("INV-2026-0001");
 
         ProjectDetailResponse result = projectService.submitPriceDecision(PROJECT_ID, buildDecision(PriceDecision.CONFIRMED));
 
         assertThat(result.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_GENERATING);
         verify(invoiceRepository).save(argThat(inv ->
                 inv.getKind() == InvoiceKind.DEPOSIT
+                        && "INV-2026-0001".equals(inv.getInvoiceNumber())
                 && inv.getAmount().compareTo(new BigDecimal("1500")) == 0));
         verify(eventPublisher).publishEvent(new ContractGenerationRequestedEvent(PROJECT_ID));
     }
@@ -1465,7 +1469,7 @@ class ProjectServiceImplTest {
         project.setBudgetCurrency(currency);
         project.setPrice(price);
         stubPriceDecision(project);
-        when(invoiceRepository.count()).thenReturn(0L);
+        when(invoiceNumberAllocator.next()).thenReturn("INV-2026-0001");
 
         projectService.submitPriceDecision(PROJECT_ID, buildDecision(PriceDecision.CONFIRMED));
 
