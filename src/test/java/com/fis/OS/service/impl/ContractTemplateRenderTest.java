@@ -1,0 +1,174 @@
+package com.fis.OS.service.impl;
+
+import com.fis.OS.entity.Contract;
+import com.fis.OS.entity.FeatureSpec;
+import com.fis.OS.entity.NonFunctionalRequirement;
+import com.fis.OS.entity.Project;
+import com.fis.OS.entity.ProjectEntityInfo;
+import com.fis.OS.entity.SignerInfo;
+import com.fis.OS.entity.enums.BudgetCurrency;
+import com.fis.OS.entity.enums.EntityType;
+import com.fis.OS.entity.enums.ProjectType;
+import com.fis.OS.entity.enums.SignerIdType;
+import com.fis.OS.repository.InvoiceRepository;
+import com.fis.OS.service.ContractTemplateDataBuilder;
+import com.fis.OS.service.PdfPlaceholderLocator;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.core.io.DefaultResourceLoader;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.Arrays;
+import java.util.List;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+
+/**
+ * Render tests of the real contract template {@code reports/contract.jrxml} (US-37-BE-2), with data built by
+ * {@link ContractTemplateDataBuilder} and rendered by {@link JasperContractPdfService}.
+ *
+ * @author Claude Code
+ */
+class ContractTemplateRenderTest {
+
+    private static final String BLANK = "…………";
+    private static final String SIGNER = "Nguyễn Thị Hồng";
+    private static final String SIGNER_ID = "079123456789";
+    private static final String ENTITY = "Hoa Tươi Đà Lạt";
+    private static final String POSITION = "Giám đốc";
+
+    private static final List<EntityType> COMPANY =
+            List.of(EntityType.sole, EntityType.small, EntityType.medium, EntityType.large);
+    private static final List<EntityType> HOUSEHOLD =
+            List.of(EntityType.household, EntityType.shop, EntityType.store, EntityType.restaurant);
+
+    private static ContractTemplateDataBuilder builder;
+    private static JasperContractPdfService service;
+
+    @BeforeAll
+    static void setUp() {
+        builder = new ContractTemplateDataBuilder(mock(InvoiceRepository.class));
+        // shared: the template is compiled only once for all cases
+        service = new JasperContractPdfService(new DefaultResourceLoader(), new PdfPlaceholderLocator(),
+                JasperContractPdfService.DEFAULT_TEMPLATE_LOCATION);
+    }
+
+    /** Every entity type plus null, each as first generation and as regeneration. */
+    static Stream<Arguments> entityTypesAndGenerations() {
+        return Stream.concat(Arrays.stream(EntityType.values()), Stream.of((EntityType) null))
+                .flatMap(type -> Stream.of(Arguments.of(type, false), Arguments.of(type, true)));
+    }
+
+    @ParameterizedTest(name = "entityType={0}, regeneration={1}")
+    @MethodSource("entityTypesAndGenerations")
+    void render_groupsSectionsAndPrintsSigner(EntityType type, boolean regeneration) throws IOException {
+        List<String> lines = render(type, regeneration ? signer(SignerIdType.CCCD) : null);
+        String text = String.join(" ", lines);
+        String name = regeneration ? SIGNER : BLANK;
+        String idRow = "ID number " + (regeneration ? SIGNER_ID : BLANK);
+        boolean company = type != null && COMPANY.contains(type);
+        boolean household = type != null && HOUSEHOLD.contains(type);
+
+        // representative rows and the signature name
+        assertThat(lines).contains("Họ và tên " + name, idRow, name + " Hoàng Đức Duy");
+        // entity section of the group only
+        if (company) {
+            assertThat(text).contains("Đại diện cho:", ENTITY, "Chức vụ của người đại diện " + POSITION,
+                            "(Ký, ghi rõ họ tên, chức vụ và đóng dấu)")
+                    .doesNotContain("Chủ hộ kinh doanh");
+            assertThat(lines).contains(POSITION);
+        } else if (household) {
+            assertThat(lines).contains("Chủ hộ kinh doanh " + name);
+            assertThat(lines.stream().filter(idRow::equals)).hasSize(2);
+            assertThat(text).contains("Đại diện cho:", ENTITY, "(Chủ hộ kinh doanh ký, ghi rõ họ tên)")
+                    .doesNotContain("Chức vụ của người đại diện", "đóng dấu)", POSITION);
+        } else {
+            assertThat(text).contains("(Ký, ghi rõ họ tên)")
+                    .doesNotContain("Đại diện cho:", ENTITY, "Chủ hộ kinh doanh",
+                            "Chức vụ của người đại diện", "đóng dấu)", POSITION);
+        }
+        if (company || household) {
+            // "Đại diện cho:" is never left empty: the entity name row follows it
+            int heading = lines.indexOf("Đại diện cho:");
+            assertThat(heading).isNotNegative();
+            assertThat(lines.get(heading + 1)).contains(ENTITY);
+        }
+        if (!regeneration) {
+            assertThat(text).doesNotContain(SIGNER, SIGNER_ID);
+        }
+        assertCommonRules(text);
+    }
+
+    @ParameterizedTest
+    @EnumSource(SignerIdType.class)
+    void render_labelsBothIdRowsWithTheIdTypeTitle(SignerIdType idType) throws IOException {
+        String title = switch (idType) {
+            case CCCD -> "ID number";
+            case PASSPORT -> "Passport number";
+            case OTHER -> "Other ID number";
+        };
+
+        // household: the only group with two ID rows
+        List<String> lines = render(EntityType.household, signer(idType));
+
+        assertThat(lines.stream().filter((title + " " + SIGNER_ID)::equals)).hasSize(2);
+        assertCommonRules(String.join(" ", lines));
+    }
+
+    private static void assertCommonRules(String text) {
+        for (String token : List.of("cus_sign_place", "fis_sign_place", "sign_place")) {
+            assertThat(Pattern.compile("(?<![\\p{L}\\p{N}_])" + token + "(?![\\p{L}\\p{N}_])")
+                    .matcher(text).results().count()).as(token).isEqualTo(1);
+        }
+        // Vietnamese text and data values extract correctly
+        assertThat(text).contains("ĐẠI DIỆN BÊN A", "ĐẠI DIỆN BÊN B", "FP-2026-0001", "Cửa hàng hoa",
+                        "100.000.000", "ngày 05 tháng 03 năm 2026", "Giỏ hàng")
+                .doesNotContain("null", "Số CCCD");
+    }
+
+    /** Renders the real template and returns its text lines with whitespace normalized. */
+    private static List<String> render(EntityType type, SignerInfo signer) throws IOException {
+        Project project = Project.builder()
+                .id(UUID.randomUUID())
+                .code("FIS-2026-0001")
+                .name("Cửa hàng hoa")
+                .type(ProjectType.values()[0])
+                .description("Website bán hoa")
+                .price(new BigDecimal("100000000"))
+                .budgetCurrency(BudgetCurrency.VND)
+                .developmentDays(45)
+                .featureSpecs(List.of(new FeatureSpec("Giỏ hàng", "Chọn hoa", "Đặt được đơn")))
+                .nonFunctional(List.of(new NonFunctionalRequirement("Hiệu năng", "Tải nhanh", "Đo tải")))
+                .entity(ProjectEntityInfo.builder().type(type).name(ENTITY).address("Lâm Đồng")
+                        .taxId("0101234567").phone("0900000001").email("shop@example.com")
+                        .userPosition(POSITION).build())
+                .build();
+        Contract contract = Contract.builder().contractNumber("FP-2026-0001").build();
+        byte[] pdf = service.render(builder.build(project, contract, signer, LocalDate.of(2026, 3, 5)));
+        try (PDDocument document = Loader.loadPDF(pdf)) {
+            PDFTextStripper stripper = new PDFTextStripper();
+            stripper.setSortByPosition(true);
+            return stripper.getText(document).lines()
+                    .map(line -> line.replaceAll("[\\s\\u00A0]+", " ").strip())
+                    .filter(line -> !line.isEmpty())
+                    .toList();
+        }
+    }
+
+    private static SignerInfo signer(SignerIdType idType) {
+        return SignerInfo.builder().name(SIGNER).idType(idType).idNumber(SIGNER_ID)
+                .phone("0911000002").email("signer@example.com").address("Đà Nẵng").build();
+    }
+}
