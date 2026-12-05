@@ -6,6 +6,7 @@ import com.fis.OS.dto.response.InvoiceResponse;
 import com.fis.OS.dto.response.InvoiceStatsResponse;
 import com.fis.OS.dto.response.PayOsPaymentResponse;
 import com.fis.OS.entity.*;
+import com.fis.OS.entity.enums.BudgetCurrency;
 import com.fis.OS.entity.enums.InvoiceKind;
 import com.fis.OS.entity.enums.InvoiceStatus;
 import com.fis.OS.entity.enums.NotificationKind;
@@ -14,8 +15,10 @@ import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.*;
 import com.fis.OS.service.InvoiceService;
+import com.fis.OS.service.MoneyFormatter;
 import com.fis.OS.service.NotificationService;
 import com.fis.OS.service.ProjectActivityService;
+import com.fis.OS.service.ProjectMoney;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -135,7 +138,8 @@ public class InvoiceServiceImpl implements InvoiceService {
         notificationService.createNotification(
                 user,
                 "Payment received",
-                "Your payment of $" + invoice.getAmount() + " for " + project.getName() + " has been received.",
+                "Your payment of " + MoneyFormatter.formatWithCode(invoice.getAmount(), project.getBudgetCurrency())
+                        + " for " + project.getName() + " has been received.",
                 NotificationKind.PAYMENT,
                 project.getName()
         );
@@ -191,7 +195,8 @@ public class InvoiceServiceImpl implements InvoiceService {
         notificationService.createNotification(
                 project.getCustomer(),
                 "Payment confirmed",
-                "Your payment of $" + invoice.getAmount() + " for " + project.getName() + " has been confirmed.",
+                "Your payment of " + MoneyFormatter.formatWithCode(invoice.getAmount(), project.getBudgetCurrency())
+                        + " for " + project.getName() + " has been confirmed.",
                 NotificationKind.PAYMENT,
                 project.getName()
         );
@@ -212,6 +217,10 @@ public class InvoiceServiceImpl implements InvoiceService {
     public PayOsPaymentResponse createPayosPayment(UUID invoiceId) {
         log.info("createPayosPayment - start");
         Invoice invoice = findInvoiceById(invoiceId);
+        // PayOS settles VND only (US-32): reject other currencies before any PayOS call or stored link is used
+        if (ProjectMoney.currencyOf(invoice.getProject()) != BudgetCurrency.VND) {
+            throw new AppException(ErrorCode.PAYMENT_CURRENCY_NOT_SUPPORTED);
+        }
         if (invoice.getStatus() == InvoiceStatus.PAID) {
             throw new AppException(ErrorCode.PAYMENT_ALREADY_PROCESSED);
         }
@@ -303,7 +312,8 @@ public class InvoiceServiceImpl implements InvoiceService {
         notificationService.createNotification(
                 customer,
                 "Payment received",
-                "Your payment of $" + invoice.getAmount() + " for " + project.getName() + " has been received.",
+                "Your payment of " + MoneyFormatter.formatWithCode(invoice.getAmount(), project.getBudgetCurrency())
+                        + " for " + project.getName() + " has been received.",
                 NotificationKind.PAYMENT,
                 project.getName()
         );
@@ -330,6 +340,7 @@ public class InvoiceServiceImpl implements InvoiceService {
                 .customerName(project.getCustomer().getFullName())
                 .kind(invoice.getKind())
                 .amount(invoice.getAmount())
+                .currency(ProjectMoney.currencyOf(project))
                 .status(invoice.getStatus())
                 .paymentMethod(invoice.getPaymentMethod())
                 .paidAt(invoice.getPaidAt())

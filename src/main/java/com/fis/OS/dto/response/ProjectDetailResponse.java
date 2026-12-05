@@ -83,7 +83,12 @@ public class ProjectDetailResponse {
     // ── Extended: timeline & budget ───────────────────────────────────────────
 
     private ProjectTimeline timeline;
+    /** Stored currency as is (legacy rows may hold EUR/SGD/AUD or null). */
     private BudgetCurrency budgetCurrency;
+
+    /** Effective project currency (US-32): {@code budgetCurrency}, null -> VND. */
+    private BudgetCurrency currency;
+
     /** Detailed step within the stage (replaces the former priceConfirmationStatus); null for BUILD/HANDOVER. */
     private ProjectStep step;
 

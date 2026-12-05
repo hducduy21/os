@@ -48,7 +48,13 @@ public class UpdateProjectRequest {
     private String description;
     private ProjectTimeline timeline;
     private BigDecimal budget;
-    private BudgetCurrency budgetCurrency;
+
+    /**
+     * The project currency cannot be changed (US-32). Null/absent or the stored value (null stored = VND) is
+     * accepted and changes nothing; any other value -> 400 {@code CURRENCY_NOT_CHANGEABLE}, nothing saved.
+     * Kept as text so unknown values get the same error instead of a deserialisation error.
+     */
+    private String budgetCurrency;
 
     // ── Project details ───────────────────────────────────────────────────────
 

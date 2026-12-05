@@ -1,5 +1,6 @@
 package com.fis.OS.dto.response;
 
+import com.fis.OS.entity.enums.BudgetCurrency;
 import com.fis.OS.entity.enums.InvoiceKind;
 import com.fis.OS.entity.enums.InvoiceStatus;
 import lombok.AllArgsConstructor;
@@ -30,6 +31,9 @@ public class InvoiceResponse {
     private String customerName;
     private InvoiceKind kind;
     private BigDecimal amount;
+
+    /** Currency of the amount = the project currency (US-32); a null stored value is returned as VND. */
+    private BudgetCurrency currency;
     private InvoiceStatus status;
     private String paymentMethod;
     private LocalDateTime paidAt;

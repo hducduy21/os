@@ -1,5 +1,6 @@
 package com.fis.OS.dto.response;
 
+import com.fis.OS.entity.enums.BudgetCurrency;
 import com.fis.OS.entity.enums.ProjectFlag;
 import com.fis.OS.entity.enums.ProjectStage;
 import com.fis.OS.entity.enums.ProjectStep;
@@ -40,6 +41,9 @@ public class ProjectSummaryResponse {
 
     /** Customer's stated budget. */
     private BigDecimal budget;
+
+    /** Project currency (US-32) used by budget, price, paid and invoices; a null stored value is returned as VND. */
+    private BudgetCurrency currency;
 
     /** Admin-quoted price; null until admin reviews and sets it. */
     private BigDecimal price;

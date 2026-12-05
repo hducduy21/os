@@ -17,8 +17,10 @@ import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.*;
 import com.fis.OS.service.ChatService;
+import com.fis.OS.service.MoneyFormatter;
 import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.ProjectEntityFields;
+import com.fis.OS.service.ProjectMoney;
 import com.fis.OS.service.ProjectService;
 import com.fis.OS.service.ProjectSpecs;
 import com.fis.OS.service.ProjectStateMachine;
@@ -145,6 +147,7 @@ public class ProjectServiceImpl implements ProjectService {
         if (request.getContractType() != null && request.getContractType() != ProjectContractType.FIXED_PRICE) {
             throw new AppException(ErrorCode.INVALID_CONTRACT_TYPE);
         }
+        ProjectCurrency currency = ProjectMoney.parseCreateCurrency(request.getBudgetCurrency());
         String userPosition = ProjectEntityFields.normalizeUserPosition(request.getEntityUserPosition());
         User customer = getCurrentUser();
         Project project = Project.builder()
@@ -165,7 +168,7 @@ public class ProjectServiceImpl implements ProjectService {
                         .build()))
                 .timeline(request.getTimeline())
                 .budget(request.getBudget())
-                .budgetCurrency(request.getBudgetCurrency() != null ? request.getBudgetCurrency() : BudgetCurrency.VND)
+                .budgetCurrency(currency.toBudgetCurrency())
                 .styleDescription(request.getStyleDescription())
                 .styleReferenceUrl(request.getStyleReferenceUrl())
                 .expectedUsers(request.getExpectedUsers())
@@ -209,16 +212,20 @@ public class ProjectServiceImpl implements ProjectService {
         validatePriceRange(request.getPrice());
         User admin = getCurrentUser();
         Project project = findProjectById(projectId);
+        BudgetCurrency currency = ProjectMoney.currencyOf(project);
+        // whole VND only (US-32): checked on the raw value, before it is rounded to the column scale
+        ProjectMoney.requireAllowedDecimals(request.getPrice(), currency);
         if (project.getStep() != null && project.getStep().isPriceLocked()) {
             throw new AppException(ErrorCode.PRICE_ALREADY_CONFIRMED);
         }
         projectStateMachine.transition(project, PRICE_EDITABLE_STEPS, ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
         boolean isRevision = project.getPrice() != null;
-        project.setPrice(request.getPrice());
+        BigDecimal price = request.getPrice().setScale(2, RoundingMode.HALF_UP);
+        project.setPrice(price);
         Project saved = projectRepository.save(project);
         projectActivityService.record(saved, admin,
                 (isRevision ? "Revised the project cost estimate to " : "Estimated the project cost at ")
-                + request.getPrice());
+                + MoneyFormatter.formatWithCode(price, currency));
         log.info("setPrice - end");
         return toSummary(saved);
     }
@@ -266,7 +273,8 @@ public class ProjectServiceImpl implements ProjectService {
         }
         projectActivityService.record(saved, customer, (confirmed
                 ? "Confirmed the price estimate of "
-                : "Requested a re-estimate of the price ") + saved.getPrice());
+                : "Requested a re-estimate of the price ")
+                + MoneyFormatter.formatWithCode(saved.getPrice(), saved.getBudgetCurrency()));
         ProjectDetailResponse response = buildDetail(saved);
         log.info("submitPriceDecision - end");
         return response;
@@ -433,6 +441,8 @@ public class ProjectServiceImpl implements ProjectService {
         ProjectSpecs.Normalized specs = ProjectSpecs.normalize(request.getFeatureSpecs(), request.getNonFunctional());
         User admin = getCurrentUser();
         Project project = findProjectById(projectId);
+        // the currency is fixed at creation (US-32): reject a different value before anything changes
+        ProjectMoney.requireUnchangedCurrency(project, request.getBudgetCurrency());
         Map<String, String> before = ProjectChangeTracker.snapshot(project);
         applyEntityInfo(project, request, userPosition);
         applyProjectInfo(project, request);
@@ -526,7 +536,6 @@ public class ProjectServiceImpl implements ProjectService {
         if (request.getDescription() != null) project.setDescription(request.getDescription());
         if (request.getTimeline() != null) project.setTimeline(request.getTimeline());
         if (request.getBudget() != null) project.setBudget(request.getBudget());
-        if (request.getBudgetCurrency() != null) project.setBudgetCurrency(request.getBudgetCurrency());
         if (request.getCurrentWebsiteUrl() != null) project.setCurrentWebsiteUrl(request.getCurrentWebsiteUrl());
         if (request.getStyleDescription() != null) project.setStyleDescription(request.getStyleDescription());
         if (request.getStyleReferenceUrl() != null) project.setStyleReferenceUrl(request.getStyleReferenceUrl());
@@ -623,8 +632,12 @@ public class ProjectServiceImpl implements ProjectService {
         return String.format("FIS-%d-%04d", year, count);
     }
 
+    /**
+     * Issues the 50% deposit invoice in the project currency: whole VND (HALF_UP) or 2 decimals for USD;
+     * the balance is {@code price - deposit} ({@link ProjectMoney#balanceOf}).
+     */
     private void createDepositInvoice(Project project, BigDecimal price) {
-        BigDecimal depositAmount = price.divide(new BigDecimal("2"));
+        BigDecimal depositAmount = ProjectMoney.depositOf(price, project.getBudgetCurrency());
         String invoiceNumber = generateInvoiceNumber();
         Invoice invoice = Invoice.builder()
                 .invoiceNumber(invoiceNumber)
@@ -681,6 +694,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .step(project.getStep())
                 .progress(project.getStage().getProgress())
                 .budget(project.getBudget())
+                .currency(ProjectMoney.currencyOf(project))
                 .price(project.getPrice())
                 .paid(project.getPaid())
                 .dueDate(project.getDueDate())
@@ -779,6 +793,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .entityTimezone(entity.getTimezone())
                 .timeline(project.getTimeline())
                 .budgetCurrency(project.getBudgetCurrency())
+                .currency(ProjectMoney.currencyOf(project))
                 .step(project.getStep())
                 .contractAvailable(contractAvailable)
                 .contract(ContractInfoResponse.from(contract))

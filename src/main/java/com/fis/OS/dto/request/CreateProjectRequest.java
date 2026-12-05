@@ -56,8 +56,13 @@ public class CreateProjectRequest {
     /** Customer's estimated budget. Team confirms the official price separately. */
     private BigDecimal budget;
 
-    /** Currency for the budget field. Defaults to VND. */
-    private BudgetCurrency budgetCurrency = BudgetCurrency.VND;
+    /**
+     * Project currency (US-32): {@code VND} or {@code USD}; absent/null -> VND. Stored even without a budget.
+     * Kept as text so any other value (EUR, SGD, AUD, unknown, blank) is answered with 400
+     * {@code UNSUPPORTED_CURRENCY} instead of a deserialisation error; parsed by
+     * {@code ProjectMoney.parseCreateCurrency}.
+     */
+    private String budgetCurrency;
 
     // ── Step 3: Project details (optional) ────────────────────────────────────
 
