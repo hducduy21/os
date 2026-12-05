@@ -46,6 +46,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -740,13 +741,14 @@ class ProjectServiceImplTest {
     @ValueSource(strings = {"9999999999.99", "9999999999.994", "0.01", "0.005"})
     void setPrice_atColumnLimit_isAccepted(String price) {
         Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_ESTIMATING);
+        project.setBudgetCurrency(BudgetCurrency.USD);
         stubAdvance(project);
         SetPriceRequest req = new SetPriceRequest();
         req.setPrice(new BigDecimal(price));
 
         projectService.setPrice(PROJECT_ID, req);
 
-        assertThat(project.getPrice()).isEqualByComparingTo(price);
+        assertThat(project.getPrice()).isEqualByComparingTo(new BigDecimal(price).setScale(2, RoundingMode.HALF_UP));
         verify(projectRepository).save(project);
     }
 
@@ -1358,6 +1360,137 @@ class ProjectServiceImplTest {
         assertThat(key.getValue()).matches("project/" + PROJECT_ID + "/reference/[0-9a-f-]{36}\\" + extension);
         verify(projectReferenceRepository).save(argThat(ref -> key.getValue().equals(ref.getUrl())));
         verify(storageService, never()).upload(any(), anyString());
+    }
+
+    // -------------------------------------------------------------------------
+    // currency and money (US-32)
+    // -------------------------------------------------------------------------
+
+    @ParameterizedTest
+    @ValueSource(strings = {"EUR", "SGD", "AUD", "XYZ", "usd", "", "   "})
+    void createProject_unsupportedCurrency_savesNothing(String currency) {
+        CreateProjectRequest req = buildCreateRequest();
+        req.setBudgetCurrency(currency);
+
+        assertErrorCode(() -> projectService.createProject(req, null), ErrorCode.UNSUPPORTED_CURRENCY);
+
+        verifyNoInteractions(projectRepository, projectActivityService, storageService);
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {"NULL, VND", "VND, VND", "USD, USD"})
+    void createProject_storesCurrencyEvenWithoutBudget(String requested, BudgetCurrency expected) {
+        CreateProjectRequest req = buildCreateRequest();
+        req.setBudget(null);
+        req.setBudgetCurrency(requested);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.save(any(Project.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ProjectSummaryResponse result = projectService.createProject(req, null);
+
+        verify(projectRepository, atLeastOnce()).save(argThat(p -> p.getBudgetCurrency() == expected));
+        assertThat(result.getCurrency()).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"VND, USD", "VND, EUR", "VND, XYZ", "VND, ''", "USD, VND"})
+    void updateProject_differentCurrency_isRejectedAndNothingSaved(BudgetCurrency stored, String requested) {
+        assertCurrencyChangeRejected(stored, requested);
+    }
+
+    @Test
+    void updateProject_nullStoredCurrency_countsAsVnd() {
+        assertCurrencyChangeRejected(null, "USD");
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {"VND, VND", "USD, USD", "USD, NULL", "NULL, VND", "NULL, NULL"})
+    void updateProject_sameOrOmittedCurrency_isAcceptedAndKept(BudgetCurrency stored, String requested) {
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        project.setBudgetCurrency(stored);
+        stubPriceDecision(project);
+        UpdateProjectRequest req = new UpdateProjectRequest();
+        req.setBudgetCurrency(requested);
+
+        ProjectDetailResponse result = projectService.updateProject(PROJECT_ID, req);
+
+        assertThat(project.getBudgetCurrency()).isEqualTo(stored);
+        assertThat(result.getCurrency()).isEqualTo(stored != null ? stored : BudgetCurrency.VND);
+        verify(projectRepository).save(project);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"100.001", "100.5", "0.01", "9999999999.99"})
+    void setPrice_vndWithDecimals_isRejected(String price) {
+        Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_ESTIMATING);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        SetPriceRequest req = new SetPriceRequest();
+        req.setPrice(new BigDecimal(price));
+
+        assertErrorCode(() -> projectService.setPrice(PROJECT_ID, req), ErrorCode.PRICE_DECIMALS_NOT_ALLOWED);
+
+        assertThat(project.getPrice()).isNull();
+        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_PRICE_ESTIMATING);
+        verify(projectRepository, never()).save(any(Project.class));
+        verifyNoInteractions(projectActivityService);
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+            "VND, 100.00, 100.00, 100 VND",
+            "NULL, 100.00, 100.00, 100 VND",
+            "USD, 100.25, 100.25, '100,25 USD'",
+            "USD, 1234.567, 1234.57, '1.234,57 USD'"
+    })
+    void setPrice_allowedDecimals_storesTwoDecimalsAndFormatsActivity(
+            BudgetCurrency currency, String price, String stored, String text) {
+        Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_ESTIMATING);
+        project.setBudgetCurrency(currency);
+        stubAdvance(project);
+        SetPriceRequest req = new SetPriceRequest();
+        req.setPrice(new BigDecimal(price));
+
+        projectService.setPrice(PROJECT_ID, req);
+
+        assertThat(project.getPrice()).isEqualTo(new BigDecimal(stored));
+        verify(projectActivityService).record(project, customer, "Estimated the project cost at " + text);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"VND, 1000001, 500001, 500000", "USD, 100.25, 50.13, 50.12"})
+    void submitPriceDecision_depositIsRoundedPerCurrency(
+            BudgetCurrency currency, BigDecimal price, BigDecimal deposit, BigDecimal balance) {
+        Project project = buildPricedProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
+        project.setBudgetCurrency(currency);
+        project.setPrice(price);
+        stubPriceDecision(project);
+        when(invoiceRepository.count()).thenReturn(0L);
+
+        projectService.submitPriceDecision(PROJECT_ID, buildDecision(PriceDecision.CONFIRMED));
+
+        ArgumentCaptor<Invoice> invoice = ArgumentCaptor.forClass(Invoice.class);
+        verify(invoiceRepository).save(invoice.capture());
+        assertThat(invoice.getValue().getAmount()).isEqualByComparingTo(deposit);
+        assertThat(price.subtract(invoice.getValue().getAmount())).isEqualByComparingTo(balance);
+        assertThat(ProjectMoney.balanceOf(price, currency)).isEqualByComparingTo(balance);
+    }
+
+    private void assertCurrencyChangeRejected(BudgetCurrency stored, String requested) {
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        project.setBudgetCurrency(stored);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        UpdateProjectRequest req = new UpdateProjectRequest();
+        req.setName("Renamed");
+        req.setBudgetCurrency(requested);
+
+        assertErrorCode(() -> projectService.updateProject(PROJECT_ID, req), ErrorCode.CURRENCY_NOT_CHANGEABLE);
+
+        assertThat(project.getName()).isEqualTo("Test Project");
+        assertThat(project.getBudgetCurrency()).isEqualTo(stored);
+        verify(projectRepository, never()).save(any(Project.class));
+        verifyNoInteractions(projectActivityService);
     }
 
     // -------------------------------------------------------------------------

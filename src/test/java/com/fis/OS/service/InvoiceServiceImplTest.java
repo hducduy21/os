@@ -16,6 +16,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -464,6 +467,91 @@ class InvoiceServiceImplTest {
 
         verify(invoiceRepository, never()).save(any());
         verifyNoInteractions(notificationService);
+    }
+
+    // -------------------------------------------------------------------------
+    // currency (US-32)
+    // -------------------------------------------------------------------------
+
+    @ParameterizedTest
+    @EnumSource(value = BudgetCurrency.class, names = {"USD", "EUR", "SGD", "AUD"})
+    void createPayosPayment_nonVnd_isRejectedWithoutPayOsCall(BudgetCurrency currency) {
+        project.setBudgetCurrency(currency);
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
+        // a still valid stored link must not be handed out either
+        invoice.setPayosOrderCode(111L);
+        invoice.setPayosCheckoutUrl("https://pay.payos.vn/web/existing");
+        invoice.setPayosQrCode("existing-qr");
+        invoice.setPayosExpiredAt(LocalDateTime.now().plusMinutes(10));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+
+        assertThatThrownBy(() -> invoiceService.createPayosPayment(INVOICE_ID))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.PAYMENT_CURRENCY_NOT_SUPPORTED);
+
+        verifyNoInteractions(payOsClient, paymentRequestsService);
+        verify(invoiceRepository, never()).save(any());
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+            "VND, 50.000.000 VND", "NULL, 50.000.000 VND", "USD, '50.000.000,00 USD'"})
+    void payInvoice_notificationTextAndResponseUseProjectCurrency(BudgetCurrency currency, String money) {
+        Invoice invoice = pendingInvoiceIn(currency);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        PayInvoiceRequest req = new PayInvoiceRequest();
+        req.setPaymentMethod("bank_transfer");
+
+        InvoiceResponse result = invoiceService.payInvoice(INVOICE_ID, req);
+
+        assertThat(result.getCurrency()).isEqualTo(currency != null ? currency : BudgetCurrency.VND);
+        assertNotificationText("Payment received",
+                "Your payment of " + money + " for Test Project has been received.");
+    }
+
+    @Test
+    void confirmPayment_notificationTextUsesProjectCurrency() {
+        pendingInvoiceIn(BudgetCurrency.USD);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+
+        invoiceService.confirmPayment(INVOICE_ID);
+
+        assertNotificationText("Payment confirmed",
+                "Your payment of 50.000.000,00 USD for Test Project has been confirmed.");
+    }
+
+    @Test
+    void handlePayosWebhook_notificationTextUsesProjectCurrency() {
+        project.setBudgetCurrency(BudgetCurrency.VND);
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING,
+                new BigDecimal("50000000.00"));
+        Map<String, Object> payload = Map.of("orderCode", 123456L);
+        when(payOsClient.webhooks()).thenReturn(webhooksService);
+        when(webhooksService.verify(payload)).thenReturn(buildWebhookData(123456L, 50000000L));
+        when(invoiceRepository.findByPayosOrderCode(123456L)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+        when(projectRepository.save(project)).thenReturn(project);
+
+        invoiceService.handlePayosWebhook(payload);
+
+        assertNotificationText("Payment received",
+                "Your payment of 50.000.000 VND for Test Project has been received.");
+    }
+
+    private Invoice pendingInvoiceIn(BudgetCurrency currency) {
+        project.setBudgetCurrency(currency);
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING,
+                new BigDecimal("50000000.00"));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+        when(projectRepository.save(project)).thenReturn(project);
+        return invoice;
+    }
+
+    private void assertNotificationText(String title, String text) {
+        verify(notificationService).createNotification(
+                customer, title, text, NotificationKind.PAYMENT, "Test Project");
     }
 
     // -------------------------------------------------------------------------
