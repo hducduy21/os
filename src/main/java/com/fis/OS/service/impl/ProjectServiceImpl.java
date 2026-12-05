@@ -17,6 +17,7 @@ import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.*;
 import com.fis.OS.service.ChatService;
+import com.fis.OS.service.ClearableText;
 import com.fis.OS.service.ContractDataLock;
 import com.fis.OS.service.DevelopmentDays;
 import com.fis.OS.service.MoneyFormatter;
@@ -434,7 +435,8 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     /**
-     * Partially updates a project's data (admin only). Null fields in the request are ignored.
+     * Partially updates a project's data (admin only). Null fields in the request are ignored; an explicit
+     * blank value clears an optional field (BUG-021, see {@link UpdateProjectRequest}).
      * Once the contract data is locked (US-40) a differing contract field rejects the whole request with
      * {@code CONTRACT_DATA_LOCKED}; values equal to the stored ones and non-contract fields are accepted.
      *
@@ -482,27 +484,37 @@ public class ProjectServiceImpl implements ProjectService {
     // -------------------------------------------------------------------------
 
     /**
-     * Merges the entity fields of {@code request} into the project's entity JSON. {@code userPosition} is the
-     * already-normalised position: a blank (non-null) request value clears the stored position.
+     * Applies the entity fields of {@code request} to the project's entity JSON. Null = keep; a blank text value
+     * or {@code entityType: ""} clears the stored value (BUG-021). {@code userPosition} is the already-normalised
+     * position (a blank request value was normalised to null and clears it).
      */
     private void applyEntityInfo(Project project, UpdateProjectRequest request, String userPosition) {
-        boolean clearPosition = request.getEntityUserPosition() != null && userPosition == null;
-        ProjectEntityInfo changes = ProjectEntityInfo.builder()
-                .type(request.getEntityType())
-                .name(request.getEntityName())
-                .phone(request.getEntityPhone())
-                .email(request.getEntityEmail())
-                .address(request.getEntityAddress())
-                .taxId(request.getEntityTaxId())
-                .timezone(request.getEntityTimezone())
-                .userPosition(userPosition)
-                .build();
-        if (changes.isEmpty() && !clearPosition) return;
-        ProjectEntityInfo current = project.getEntity();
-        // merge() always returns a new instance, so Hibernate detects the JSON column as dirty
-        ProjectEntityInfo merged = current != null ? current.merge(changes) : changes;
-        if (clearPosition) merged.setUserPosition(null);
+        if (!hasEntityChanges(request)) return;
+        ProjectEntityInfo current = project.getEntity() != null ? project.getEntity() : new ProjectEntityInfo();
+        // merge(empty) returns a fresh copy, so Hibernate detects the JSON column as dirty
+        ProjectEntityInfo merged = current.merge(new ProjectEntityInfo());
+        if (request.isEntityTypeCleared()) {
+            merged.setType(null);
+        } else if (request.getEntityType() != null) {
+            merged.setType(request.getEntityType());
+        }
+        merged.setName(ClearableText.apply(request.getEntityName(), merged.getName()));
+        merged.setPhone(ClearableText.apply(request.getEntityPhone(), merged.getPhone()));
+        merged.setEmail(ClearableText.apply(request.getEntityEmail(), merged.getEmail()));
+        merged.setAddress(ClearableText.apply(request.getEntityAddress(), merged.getAddress()));
+        merged.setTaxId(ClearableText.apply(request.getEntityTaxId(), merged.getTaxId()));
+        merged.setTimezone(ClearableText.apply(request.getEntityTimezone(), merged.getTimezone()));
+        if (request.getEntityUserPosition() != null) merged.setUserPosition(userPosition);
         project.setEntity(toEntityInfo(merged));
+    }
+
+    /** True when the request sends (or clears) at least one entity field. */
+    private static boolean hasEntityChanges(UpdateProjectRequest request) {
+        return request.isEntityTypeCleared() || request.getEntityType() != null
+                || request.getEntityName() != null || request.getEntityPhone() != null
+                || request.getEntityEmail() != null || request.getEntityAddress() != null
+                || request.getEntityTaxId() != null || request.getEntityTimezone() != null
+                || request.getEntityUserPosition() != null;
     }
 
     /**
@@ -552,13 +564,22 @@ public class ProjectServiceImpl implements ProjectService {
     private void applyProjectInfo(Project project, UpdateProjectRequest request, List<String> features) {
         if (request.getName() != null) project.setName(request.getName());
         if (request.getType() != null) project.setType(request.getType());
-        if (request.getDescription() != null) project.setDescription(request.getDescription());
-        if (request.getTimeline() != null) project.setTimeline(request.getTimeline());
-        if (request.getBudget() != null) project.setBudget(request.getBudget());
-        if (request.getCurrentWebsiteUrl() != null) project.setCurrentWebsiteUrl(request.getCurrentWebsiteUrl());
-        if (request.getStyleDescription() != null) project.setStyleDescription(request.getStyleDescription());
-        if (request.getStyleReferenceUrl() != null) project.setStyleReferenceUrl(request.getStyleReferenceUrl());
-        if (request.getExpectedUsers() != null) project.setExpectedUsers(request.getExpectedUsers());
+        // optional fields: null keeps, blank text / "" clears (BUG-021)
+        project.setDescription(ClearableText.apply(request.getDescription(), project.getDescription()));
+        if (request.isTimelineCleared()) {
+            project.setTimeline(null);
+        } else if (request.getTimeline() != null) {
+            project.setTimeline(request.getTimeline());
+        }
+        if (request.isBudgetCleared()) {
+            project.setBudget(null);
+        } else if (request.getBudget() != null) {
+            project.setBudget(request.getBudget());
+        }
+        project.setCurrentWebsiteUrl(ClearableText.apply(request.getCurrentWebsiteUrl(), project.getCurrentWebsiteUrl()));
+        project.setStyleDescription(ClearableText.apply(request.getStyleDescription(), project.getStyleDescription()));
+        project.setStyleReferenceUrl(ClearableText.apply(request.getStyleReferenceUrl(), project.getStyleReferenceUrl()));
+        project.setExpectedUsers(ClearableText.apply(request.getExpectedUsers(), project.getExpectedUsers()));
         if (request.getContractType() != null) project.setContractType(request.getContractType());
         if (request.getNda() != null) project.setNda(request.getNda());
         if (features != null) project.setFeatures(features);
@@ -584,7 +605,11 @@ public class ProjectServiceImpl implements ProjectService {
     private void applyLinksAndLifecycle(Project project, UpdateProjectRequest request) {
         applyLinks(project, request.getLinks());
         if (request.getStatus() != null) project.setStatus(request.getStatus());
-        if (request.getDueDate() != null) project.setDueDate(request.getDueDate());
+        if (request.isDueDateCleared()) {
+            project.setDueDate(null);
+        } else if (request.getDueDate() != null) {
+            project.setDueDate(request.getDueDate());
+        }
     }
 
     private List<ProjectReference> uploadReferences(Project project, List<MultipartFile> files) {

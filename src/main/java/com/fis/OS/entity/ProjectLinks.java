@@ -40,7 +40,8 @@ public class ProjectLinks implements Serializable {
 
     /**
      * Returns a new instance with the non-null values of {@code changes} applied over this one.
-     * Null values in {@code changes} leave the current value unchanged.
+     * Null values in {@code changes} leave the current value unchanged; a blank value ({@code ""} or
+     * whitespace) clears it to null (BUG-021).
      *
      * @param changes the link values to apply; may be null
      * @return the merged links
@@ -50,11 +51,19 @@ public class ProjectLinks implements Serializable {
             return this;
         }
         return ProjectLinks.builder()
-                .designLink(changes.designLink != null ? changes.designLink : designLink)
-                .documentsLink(changes.documentsLink != null ? changes.documentsLink : documentsLink)
-                .repoLink(changes.repoLink != null ? changes.repoLink : repoLink)
-                .meetingLink(changes.meetingLink != null ? changes.meetingLink : meetingLink)
-                .boardLink(changes.boardLink != null ? changes.boardLink : boardLink)
+                .designLink(patch(changes.designLink, designLink))
+                .documentsLink(patch(changes.documentsLink, documentsLink))
+                .repoLink(patch(changes.repoLink, repoLink))
+                .meetingLink(patch(changes.meetingLink, meetingLink))
+                .boardLink(patch(changes.boardLink, boardLink))
                 .build();
+    }
+
+    /** null keeps {@code current}, blank clears, anything else replaces. */
+    private static String patch(String sent, String current) {
+        if (sent == null) {
+            return current;
+        }
+        return sent.isBlank() ? null : sent;
     }
 }
