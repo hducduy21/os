@@ -45,5 +45,6 @@
     <include file="migrations/038-add-notification-project-id.xml" relativeToChangelogFile="true"/>
     <include file="migrations/039-add-project-contract-data-fields.xml" relativeToChangelogFile="true"/>
     <include file="migrations/041-create-contracts.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/042-create-invoice-number-counters.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

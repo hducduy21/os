@@ -21,6 +21,7 @@ import com.fis.OS.service.MoneyFormatter;
 import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.ProjectEntityFields;
 import com.fis.OS.service.ProjectMoney;
+import com.fis.OS.service.InvoiceNumberAllocator;
 import com.fis.OS.service.ProjectService;
 import com.fis.OS.service.ProjectSpecs;
 import com.fis.OS.service.ProjectStateMachine;
@@ -87,6 +88,7 @@ public class ProjectServiceImpl implements ProjectService {
     private final ApplicationEventPublisher eventPublisher;
     private final EntityManager entityManager;
     private final ContractRepository contractRepository;
+    private final InvoiceNumberAllocator invoiceNumberAllocator;
 
     /**
      * Returns a list of projects belonging to the currently authenticated customer.
@@ -638,7 +640,8 @@ public class ProjectServiceImpl implements ProjectService {
      */
     private void createDepositInvoice(Project project, BigDecimal price) {
         BigDecimal depositAmount = ProjectMoney.depositOf(price, project.getBudgetCurrency());
-        String invoiceNumber = generateInvoiceNumber();
+        // atomic per-year counter, never count()+1: concurrent confirmations must not collide (BUG-020)
+        String invoiceNumber = invoiceNumberAllocator.next();
         Invoice invoice = Invoice.builder()
                 .invoiceNumber(invoiceNumber)
                 .project(project)
@@ -648,12 +651,6 @@ public class ProjectServiceImpl implements ProjectService {
                 .dueAt(LocalDateTime.now().plusDays(14))
                 .build();
         invoiceRepository.save(invoice);
-    }
-
-    private String generateInvoiceNumber() {
-        int year = Year.now().getValue();
-        long count = invoiceRepository.count() + 1;
-        return String.format("INV-%d-%04d", year, count);
     }
 
     /**
