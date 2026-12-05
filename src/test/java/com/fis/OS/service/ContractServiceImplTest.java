@@ -2,6 +2,7 @@ package com.fis.OS.service;
 
 import com.fis.OS.entity.Contract;
 import com.fis.OS.entity.Project;
+import com.fis.OS.entity.SignerInfo;
 import com.fis.OS.entity.enums.ProjectStatus;
 import com.fis.OS.entity.enums.ProjectStep;
 import com.fis.OS.exception.AppException;
@@ -15,6 +16,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -46,6 +48,8 @@ class ContractServiceImplTest {
     private ContractRecordService contractRecordService;
     @Mock
     private ContractGenerationTx contractGenerationTx;
+    @Mock
+    private StorageService storageService;
     @InjectMocks
     private ContractServiceImpl contractService;
 
@@ -133,6 +137,76 @@ class ContractServiceImplTest {
         assertThat(ContractServiceImpl.class.isAnnotationPresent(Transactional.class)).isFalse();
         assertThat(ContractServiceImpl.class.getMethod("generate", UUID.class)
                 .isAnnotationPresent(Transactional.class)).isFalse();
+    }
+
+    @Test
+    void getContractPdf_returnsStoredBytesNamedByContractNumber() {
+        record("key");
+        byte[] pdf = {1, 2};
+        when(storageService.getObject("key"))
+                .thenReturn(new StorageService.StoredObject(pdf, "application/pdf"));
+
+        ContractService.ContractFile file = contractService.getContractPdf(ID);
+
+        assertThat(file.content()).isEqualTo(pdf);
+        assertThat(file.fileName()).isEqualTo("FP-2026-0001.pdf");
+    }
+
+    @Test
+    void getContractPdf_noRecord_throwsContractNotFound() {
+        assertViewError(ErrorCode.CONTRACT_NOT_FOUND);
+
+        verifyNoInteractions(storageService);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  "})
+    void getContractPdf_recordWithoutFile_throwsContractNotFound(String fileKey) {
+        record(fileKey);
+
+        assertViewError(ErrorCode.CONTRACT_NOT_FOUND);
+
+        verifyNoInteractions(storageService);
+    }
+
+    @Test
+    void getContractPdf_missingObject_throwsContractNotFound() {
+        record("key");
+        when(storageService.getObject("key")).thenThrow(new AppException(ErrorCode.STORAGE_OBJECT_NOT_FOUND));
+
+        assertViewError(ErrorCode.CONTRACT_NOT_FOUND);
+    }
+
+    @Test
+    void getContractPdf_otherStorageError_isNotHidden() {
+        record("key");
+        when(storageService.getObject("key")).thenThrow(new AppException(ErrorCode.CONTRACT_GENERATION_FAILED));
+
+        assertViewError(ErrorCode.CONTRACT_GENERATION_FAILED);
+    }
+
+    @Test
+    void regenerate_delegatesToLockedTransaction() {
+        UUID actor = UUID.randomUUID();
+        SignerInfo info = SignerInfo.builder().name("A").build();
+
+        contractService.regenerate(ID, actor, info);
+
+        verify(contractGenerationTx).regenerate(ID, actor, info);
+        verifyNoInteractions(projectRepository, contractRepository, contractRecordService, storageService);
+    }
+
+    private void record(String fileKey) {
+        when(contractRepository.findByProjectId(ID)).thenReturn(Optional.of(
+                Contract.builder().contractNumber("FP-2026-0001").fileKey(fileKey).build()));
+    }
+
+    private void assertViewError(ErrorCode code) {
+        assertThatThrownBy(() -> contractService.getContractPdf(ID))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(code);
     }
 
     private void project(ProjectStatus status, ProjectStep step) {

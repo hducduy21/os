@@ -3,6 +3,7 @@ package com.fis.OS.dto.response;
 import com.fis.OS.entity.Contract;
 import com.fis.OS.entity.SignerInfo;
 import com.fis.OS.entity.enums.ProjectContractType;
+import com.fis.OS.entity.enums.SignerIdType;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -23,7 +24,7 @@ class ContractInfoResponseTest {
     }
 
     @Test
-    void from_record_mapsAllFieldsAndLeavesSignerNull() {
+    void from_record_mapsAllFields() {
         LocalDate signDate = LocalDate.of(2026, 12, 5);
         LocalDateTime generatedAt = LocalDateTime.of(2026, 12, 5, 10, 0);
         LocalDateTime submittedAt = generatedAt.plusDays(1);
@@ -35,7 +36,8 @@ class ContractInfoResponseTest {
                 .signPlace("Ha Noi")
                 .generatedAt(generatedAt)
                 .signerInfoSubmittedAt(submittedAt)
-                .signerInfo(SignerInfo.builder().name("A").build())
+                .signerInfo(SignerInfo.builder().name("A").idType(SignerIdType.PASSPORT).idNumber("B1234567")
+                        .phone("0901 234 567").email("a@example.com").address("Ha Noi").build())
                 .build();
 
         ContractInfoResponse response = ContractInfoResponse.from(contract);
@@ -46,6 +48,24 @@ class ContractInfoResponseTest {
         assertThat(response.getSignPlace()).isEqualTo("Ha Noi");
         assertThat(response.getGeneratedAt()).isEqualTo(generatedAt);
         assertThat(response.getSignerInfoSubmittedAt()).isEqualTo(submittedAt);
-        assertThat(response.getSigner()).isNull();
+        assertThat(response.getSigner()).usingRecursiveComparison().isEqualTo(ContractSignerResponse.builder()
+                .name("A").idType("PASSPORT").idTitle("Passport number").idNumber("B1234567")
+                .phone("0901 234 567").email("a@example.com").address("Ha Noi").build());
+    }
+
+    @Test
+    void from_recordWithoutSnapshot_leavesSignerNull() {
+        assertThat(ContractInfoResponse.from(Contract.builder().build()).getSigner()).isNull();
+    }
+
+    @Test
+    void from_snapshotWithoutIdType_leavesTypeAndTitleNull() {
+        Contract contract = Contract.builder().signerInfo(SignerInfo.builder().name("A").build()).build();
+
+        ContractSignerResponse signer = ContractInfoResponse.from(contract).getSigner();
+
+        assertThat(signer.getName()).isEqualTo("A");
+        assertThat(signer.getIdType()).isNull();
+        assertThat(signer.getIdTitle()).isNull();
     }
 }

@@ -2,10 +2,12 @@ package com.fis.OS.service.impl;
 
 import com.fis.OS.entity.Contract;
 import com.fis.OS.entity.Project;
+import com.fis.OS.entity.SignerInfo;
 import com.fis.OS.entity.User;
 import com.fis.OS.entity.enums.NotificationKind;
 import com.fis.OS.entity.enums.ProjectStatus;
 import com.fis.OS.entity.enums.ProjectStep;
+import com.fis.OS.entity.enums.SignerIdType;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.ContractRepository;
@@ -56,6 +58,7 @@ class ContractGenerationTxImplTest {
     private static final String KEY = "project/" + ID + "/contract/contract.pdf";
     private static final byte[] PDF = {1, 2, 3};
     private static final String NUMBER = "FP-2026-0001";
+    private static final UUID OWNER_ID = UUID.randomUUID();
 
     @Mock
     private ProjectRepository projectRepository;
@@ -243,6 +246,183 @@ class ContractGenerationTxImplTest {
                 .getMethod("generateLocked", UUID.class).getAnnotation(Transactional.class);
 
         assertThat(transactional.propagation()).isEqualTo(Propagation.REQUIRES_NEW);
+    }
+
+    @Test
+    void regenerate_owner_overwritesPdfAndStoresSnapshotAndProfileWithoutNotifying() {
+        Project project = signable();
+        Contract contract = record(KEY);
+        when(contractPdfService.render(any())).thenReturn(PDF);
+        SignerInfo input = signer();
+
+        tx.regenerate(ID, OWNER_ID, input);
+
+        LocalDateTime now = LocalDateTime.of(2027, 1, 1, 1, 0);
+        SignerInfo expected = signer();
+        expected.setUpdatedAt(now);
+        assertThat(contract.getSignerInfo()).isEqualTo(expected);
+        assertThat(customer.getSignerInfo()).isEqualTo(expected).isNotSameAs(contract.getSignerInfo());
+        assertThat(contract.getSignerInfoSubmittedAt()).isEqualTo(now);
+        assertThat(contract.getGeneratedAt()).isEqualTo(now);
+        assertThat(contract.getSignDate()).isEqualTo(now.toLocalDate());
+        assertThat(contract.getContractNumber()).isEqualTo(NUMBER);
+        assertThat(contract.getFileKey()).isEqualTo(KEY);
+        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
+        assertThat(customer.getEmail()).isEqualTo("c@example.com");
+        verify(templateDataBuilder).build(project, contract, contract.getSignerInfo(), now.toLocalDate());
+        InOrder order = inOrder(entityManager, contractPdfService, storageService, contractRepository,
+                projectActivityService);
+        order.verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
+        order.verify(contractPdfService).render(any());
+        order.verify(storageService).putBytes(KEY, PDF, "application/pdf");
+        order.verify(contractRepository).save(contract);
+        order.verify(entityManager).merge(customer);
+        // exact action text: no submitted value (ID number) may appear in the activity
+        order.verify(projectActivityService).record(project, customer, "Signer information submitted");
+        verify(projectRepository, never()).save(any());
+        verifyNoInteractions(notificationService);
+    }
+
+    @Test
+    void regenerate_laterProfileChange_doesNotAlterContractSnapshot() {
+        signable();
+        Contract contract = record(KEY);
+        when(contractPdfService.render(any())).thenReturn(PDF);
+
+        tx.regenerate(ID, OWNER_ID, signer());
+        customer.getSignerInfo().setName("Changed");
+        customer.getSignerInfo().setIdNumber("999999999999");
+
+        assertThat(contract.getSignerInfo().getName()).isEqualTo("Nguyen Van A");
+        assertThat(contract.getSignerInfo().getIdNumber()).isEqualTo("012345678901");
+    }
+
+    @Test
+    void regenerate_nonOwner_isForbidden() {
+        signable();
+
+        assertRegenerateError(UUID.randomUUID(), ErrorCode.FORBIDDEN_ACCESS);
+        assertRegenerateError(null, ErrorCode.FORBIDDEN_ACCESS);
+
+        verifyNoInteractions(contractRepository, contractPdfService, storageService, projectActivityService);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "ACTIVE")
+    void regenerate_inactiveProject_isRejected(ProjectStatus status) {
+        customer.setId(OWNER_ID);
+        project(status, ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
+
+        assertRegenerateError(OWNER_ID, ErrorCode.PROJECT_NOT_ACTIVE);
+
+        verifyNoInteractions(contractRepository, contractPdfService, storageService, projectActivityService);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @EnumSource(value = ProjectStep.class, mode = EnumSource.Mode.EXCLUDE,
+            names = "CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN")
+    void regenerate_wrongStep_isRejected(ProjectStep step) {
+        customer.setId(OWNER_ID);
+        project(ProjectStatus.ACTIVE, step);
+
+        assertRegenerateError(OWNER_ID, ErrorCode.INVALID_STEP);
+
+        verifyNoInteractions(contractRepository, contractPdfService, storageService, projectActivityService);
+    }
+
+    @Test
+    void regenerate_noRecord_throwsContractNotFound() {
+        signable();
+
+        assertRegenerateError(OWNER_ID, ErrorCode.CONTRACT_NOT_FOUND);
+
+        verifyNoInteractions(contractPdfService, storageService, projectActivityService);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  "})
+    void regenerate_recordWithoutFile_throwsContractNotFound(String fileKey) {
+        signable();
+        record(fileKey);
+
+        assertRegenerateError(OWNER_ID, ErrorCode.CONTRACT_NOT_FOUND);
+
+        verifyNoInteractions(contractPdfService, storageService, projectActivityService);
+    }
+
+    @Test
+    void regenerate_renderFails_keepsOldPdfAndProfile() {
+        signable();
+        Contract contract = record(KEY);
+        when(contractPdfService.render(any())).thenThrow(new IllegalStateException("jasper"));
+
+        assertRegenerateError(OWNER_ID, ErrorCode.CONTRACT_GENERATION_FAILED);
+
+        assertNothingStored(contract);
+        verifyNoInteractions(storageService);
+    }
+
+    @Test
+    void regenerate_templateMissing_keepsItsErrorCode() {
+        signable();
+        Contract contract = record(KEY);
+        when(contractPdfService.render(any())).thenThrow(new AppException(ErrorCode.CONTRACT_TEMPLATE_MISSING));
+
+        assertRegenerateError(OWNER_ID, ErrorCode.CONTRACT_TEMPLATE_MISSING);
+
+        assertNothingStored(contract);
+        verifyNoInteractions(storageService);
+    }
+
+    @Test
+    void regenerate_uploadFails_keepsRecordAndProfile() {
+        signable();
+        Contract contract = record(KEY);
+        when(contractPdfService.render(any())).thenReturn(PDF);
+        when(storageService.putBytes(KEY, PDF, "application/pdf")).thenThrow(new RuntimeException("R2 down"));
+
+        assertRegenerateError(OWNER_ID, ErrorCode.CONTRACT_GENERATION_FAILED);
+
+        assertNothingStored(contract);
+    }
+
+    @Test
+    void regenerate_runsInItsOwnTransaction() throws Exception {
+        Transactional transactional = ContractGenerationTxImpl.class
+                .getMethod("regenerate", UUID.class, UUID.class, SignerInfo.class)
+                .getAnnotation(Transactional.class);
+
+        assertThat(transactional.propagation()).isEqualTo(Propagation.REQUIRES_NEW);
+    }
+
+    private Project signable() {
+        customer.setId(OWNER_ID);
+        return project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
+    }
+
+    private static SignerInfo signer() {
+        return SignerInfo.builder().name("Nguyen Van A").idType(SignerIdType.CCCD).idNumber("012345678901")
+                .phone("0901234567").email("a@example.com").address("Ha Noi").build();
+    }
+
+    private void assertRegenerateError(UUID actor, ErrorCode code) {
+        assertThatThrownBy(() -> tx.regenerate(ID, actor, signer()))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(code);
+    }
+
+    private void assertNothingStored(Contract contract) {
+        assertThat(contract.getSignerInfo()).isNull();
+        assertThat(contract.getSignerInfoSubmittedAt()).isNull();
+        assertThat(contract.getSignDate()).isNull();
+        assertThat(contract.getGeneratedAt()).isNull();
+        assertThat(customer.getSignerInfo()).isNull();
+        verify(contractRepository, never()).save(any());
+        verify(entityManager, never()).merge(any());
+        verifyNoInteractions(projectActivityService, notificationService);
     }
 
     private void assertUnchanged(Project project, Contract contract) {
