@@ -2,6 +2,8 @@ package com.fis.OS.service.impl;
 
 import com.fis.OS.entity.Contract;
 import com.fis.OS.entity.Project;
+import com.fis.OS.entity.SignerInfo;
+import com.fis.OS.entity.User;
 import com.fis.OS.entity.enums.NotificationKind;
 import com.fis.OS.entity.enums.ProjectStatus;
 import com.fis.OS.entity.enums.ProjectStep;
@@ -13,6 +15,7 @@ import com.fis.OS.service.ContractGenerationTx;
 import com.fis.OS.service.ContractPdfService;
 import com.fis.OS.service.ContractTemplateDataBuilder;
 import com.fis.OS.service.NotificationService;
+import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.ProjectStateMachine;
 import com.fis.OS.service.StorageKeys;
 import com.fis.OS.service.StorageService;
@@ -44,6 +47,8 @@ public class ContractGenerationTxImpl implements ContractGenerationTx {
     static final String PDF_CONTENT_TYPE = "application/pdf";
     static final String CONTRACT_READY_TITLE = "Contract ready";
     static final String CONTRACT_READY_BODY = "The contract for project \"%s\" is ready. Please review and sign it.";
+    /** Activity text of a successful regeneration; never contains the submitted values (US-38). */
+    static final String SIGNER_INFO_SUBMITTED_ACTION = "Signer information submitted";
 
     /** Contract dates use Vietnam time. */
     static final ZoneId CONTRACT_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
@@ -57,6 +62,7 @@ public class ContractGenerationTxImpl implements ContractGenerationTx {
     private final NotificationService notificationService;
     private final EntityManager entityManager;
     private final Clock clock;
+    private final ProjectActivityService projectActivityService;
 
     /**
      * {@inheritDoc}
@@ -110,6 +116,81 @@ public class ContractGenerationTxImpl implements ContractGenerationTx {
             log.info("generateLocked - legacy project={} regenerated, step kept, no notification", projectId);
         }
         log.info("generateLocked - end: project={} number={}", projectId, contract.getContractNumber());
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void regenerate(UUID projectId, UUID actorId, SignerInfo signerInfo) {
+        log.info("regenerate - start: project={}", projectId);
+        Project project = lockProject(projectId);
+        User owner = project.getCustomer();
+        if (owner == null || actorId == null || !actorId.equals(owner.getId())) {
+            log.warn("regenerate - rejected project={}: caller is not the owner", projectId);
+            throw new AppException(ErrorCode.FORBIDDEN_ACCESS);
+        }
+        if (project.getStatus() != ProjectStatus.ACTIVE) {
+            throw new AppException(ErrorCode.PROJECT_NOT_ACTIVE);
+        }
+        if (project.getStep() != ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN) {
+            log.warn("regenerate - rejected project={} step={}", projectId, project.getStep());
+            throw new AppException(ErrorCode.INVALID_STEP);
+        }
+        Contract contract = contractRepository.findByProjectId(projectId)
+                .orElseThrow(() -> new AppException(ErrorCode.CONTRACT_NOT_FOUND));
+        entityManager.refresh(contract);
+        String key = contract.getFileKey();
+        if (key == null || key.isBlank()) {
+            log.warn("regenerate - record of project={} has no file", projectId);
+            throw new AppException(ErrorCode.CONTRACT_NOT_FOUND);
+        }
+
+        LocalDateTime now = LocalDateTime.now(clock.withZone(CONTRACT_ZONE));
+        LocalDate signDate = now.toLocalDate();
+        SignerInfo snapshot = copyOf(signerInfo, now);
+
+        // render and upload before any DB write: a failure leaves record, profile and PDF untouched
+        byte[] pdf = renderWithSigner(project, contract, snapshot, signDate, projectId);
+        uploadContract(key, pdf, projectId);
+
+        contract.setSignerInfo(snapshot);
+        contract.setSignerInfoSubmittedAt(now);
+        contract.setSignDate(signDate);
+        contract.setGeneratedAt(now);
+        contractRepository.save(contract);
+
+        // separate instance: the profile may change later without touching the contract snapshot
+        owner.setSignerInfo(copyOf(snapshot, now));
+        entityManager.merge(owner);
+
+        projectActivityService.record(project, owner, SIGNER_INFO_SUBMITTED_ACTION);
+        log.info("regenerate - end: project={} number={}", projectId, contract.getContractNumber());
+    }
+
+    private byte[] renderWithSigner(Project project, Contract contract, SignerInfo snapshot, LocalDate signDate,
+                                    UUID projectId) {
+        try {
+            return contractPdfService.render(templateDataBuilder.build(project, contract, snapshot, signDate));
+        } catch (AppException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            log.error("renderWithSigner - render failed for project {}", projectId, e);
+            throw new AppException(ErrorCode.CONTRACT_GENERATION_FAILED, e);
+        }
+    }
+
+    private static SignerInfo copyOf(SignerInfo source, LocalDateTime updatedAt) {
+        return SignerInfo.builder()
+                .name(source.getName())
+                .idType(source.getIdType())
+                .idNumber(source.getIdNumber())
+                .phone(source.getPhone())
+                .email(source.getEmail())
+                .address(source.getAddress())
+                .updatedAt(updatedAt)
+                .build();
     }
 
     /**

@@ -1,6 +1,7 @@
 package com.fis.OS.dto.response;
 
 import com.fis.OS.entity.Contract;
+import com.fis.OS.entity.SignerInfo;
 import com.fis.OS.entity.enums.ProjectContractType;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -30,11 +31,12 @@ public class ContractInfoResponse {
     private String signPlace;
     private LocalDateTime generatedAt;
     private LocalDateTime signerInfoSubmittedAt;
-    /** Signer info snapshot; always null until US-38-BE-2. */
+    /** Signer info snapshot of the last successful regeneration (US-38); null until then. */
     private ContractSignerResponse signer;
 
     /**
-     * Maps a contract record (signer not mapped yet).
+     * Maps a contract record, including the signer snapshot ({@code contracts.signer_info}). Only returned in
+     * the project detail, which is restricted to the owner and ADMIN.
      *
      * @param contract the record, may be null
      * @return the response, or null when there is no record
@@ -50,7 +52,22 @@ public class ContractInfoResponse {
                 .signPlace(contract.getSignPlace())
                 .generatedAt(contract.getGeneratedAt())
                 .signerInfoSubmittedAt(contract.getSignerInfoSubmittedAt())
-                .signer(null)
+                .signer(toSigner(contract.getSignerInfo()))
+                .build();
+    }
+
+    private static ContractSignerResponse toSigner(SignerInfo signer) {
+        if (signer == null) {
+            return null;
+        }
+        return ContractSignerResponse.builder()
+                .name(signer.getName())
+                .idType(signer.getIdType() != null ? signer.getIdType().name() : null)
+                .idTitle(signer.getIdType() != null ? signer.getIdType().title() : null)
+                .idNumber(signer.getIdNumber())
+                .phone(signer.getPhone())
+                .email(signer.getEmail())
+                .address(signer.getAddress())
                 .build();
     }
 }

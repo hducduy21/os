@@ -1,5 +1,6 @@
 package com.fis.OS.service;
 
+import com.fis.OS.entity.SignerInfo;
 import com.fis.OS.entity.enums.ProjectStep;
 
 import java.util.EnumSet;
@@ -32,6 +33,26 @@ public interface ContractGenerationTx {
      *         {@code INVALID_STEP}, {@code CONTRACT_TEMPLATE_MISSING}, {@code CONTRACT_GENERATION_FAILED}
      */
     void generateLocked(UUID projectId);
+
+    /**
+     * Regenerates the contract with the owner's signer information in its own transaction
+     * ({@code REQUIRES_NEW}, US-38, SD-epic-3 §5.2, §13). Order: lock the project row, guards (owner, ACTIVE,
+     * step {@code CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN}, record with file), render with the signer snapshot and
+     * {@code signDate} = today (Asia/Ho_Chi_Minh), overwrite the same storage key, then store the snapshot,
+     * {@code signer_info_submitted_at}, {@code sign_date}, {@code generated_at} on the record, the same values on
+     * the owner's profile ({@code users.signer_info}; login email, name and phone untouched) and the activity
+     * "Signer information submitted" (no values). The step is unchanged and no notification is sent. Any failure
+     * rolls the transaction back: profile, snapshot and PDF stay as they were (render/upload happen before any
+     * write).
+     *
+     * @param projectId  the project ID
+     * @param actorId    the calling user's ID; must be the project owner
+     * @param signerInfo the validated signer information
+     * @throws com.fis.OS.exception.AppException {@code PROJECT_NOT_FOUND}, {@code FORBIDDEN_ACCESS},
+     *         {@code PROJECT_NOT_ACTIVE}, {@code INVALID_STEP}, {@code CONTRACT_NOT_FOUND},
+     *         {@code CONTRACT_TEMPLATE_MISSING}, {@code CONTRACT_GENERATION_FAILED}
+     */
+    void regenerate(UUID projectId, UUID actorId, SignerInfo signerInfo);
 
     /**
      * Whether a contract may be (re)generated at the given step for a project whose record is in the given

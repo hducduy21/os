@@ -63,7 +63,9 @@ public enum ErrorCode {
     INVALID_STEP("This action is not allowed at the project's current step", HttpStatus.BAD_REQUEST),
     PROJECT_NOT_ACTIVE("The project is not active", HttpStatus.BAD_REQUEST),
     CONTRACT_TEMPLATE_MISSING("The contract template (reports/contract.jrxml) is missing", HttpStatus.INTERNAL_SERVER_ERROR),
-    CONTRACT_GENERATION_FAILED("Failed to generate the contract", HttpStatus.INTERNAL_SERVER_ERROR);
+    CONTRACT_GENERATION_FAILED("Failed to generate the contract", HttpStatus.INTERNAL_SERVER_ERROR),
+    CONTRACT_NOT_FOUND("Contract not found", HttpStatus.NOT_FOUND),
+    INVALID_SIGNER_INFO("Invalid signer information", HttpStatus.BAD_REQUEST);
 
     private final String message;
     private final HttpStatus status;

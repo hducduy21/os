@@ -2,6 +2,7 @@ package com.fis.OS.service.impl;
 
 import com.fis.OS.entity.Contract;
 import com.fis.OS.entity.Project;
+import com.fis.OS.entity.SignerInfo;
 import com.fis.OS.entity.enums.ProjectStatus;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
@@ -10,6 +11,7 @@ import com.fis.OS.repository.ProjectRepository;
 import com.fis.OS.service.ContractGenerationTx;
 import com.fis.OS.service.ContractRecordService;
 import com.fis.OS.service.ContractService;
+import com.fis.OS.service.StorageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -32,6 +34,7 @@ public class ContractServiceImpl implements ContractService {
     private final ContractRepository contractRepository;
     private final ContractRecordService contractRecordService;
     private final ContractGenerationTx contractGenerationTx;
+    private final StorageService storageService;
 
     /**
      * {@inheritDoc}
@@ -44,6 +47,42 @@ public class ContractServiceImpl implements ContractService {
         log.info("generate - record {} for project={}", contract.getContractNumber(), projectId);
         contractGenerationTx.generateLocked(projectId);
         log.info("generate - end: project={}", projectId);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public ContractFile getContractPdf(UUID projectId) {
+        log.info("getContractPdf - start: project={}", projectId);
+        Contract contract = contractRepository.findByProjectId(projectId)
+                .filter(c -> c.getFileKey() != null && !c.getFileKey().isBlank())
+                .orElseThrow(() -> {
+                    log.warn("getContractPdf - no generated contract for project={}", projectId);
+                    return new AppException(ErrorCode.CONTRACT_NOT_FOUND);
+                });
+        StorageService.StoredObject object;
+        try {
+            object = storageService.getObject(contract.getFileKey());
+        } catch (AppException e) {
+            if (e.getErrorCode() == ErrorCode.STORAGE_OBJECT_NOT_FOUND) {
+                log.warn("getContractPdf - contract object missing in storage for project={}", projectId);
+                throw new AppException(ErrorCode.CONTRACT_NOT_FOUND, e);
+            }
+            throw e;
+        }
+        log.info("getContractPdf - end: project={}", projectId);
+        return new ContractFile(object.content(), contract.getContractNumber() + ".pdf");
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public void regenerate(UUID projectId, UUID actorId, SignerInfo signerInfo) {
+        log.info("regenerate - start: project={}", projectId);
+        contractGenerationTx.regenerate(projectId, actorId, signerInfo);
+        log.info("regenerate - end: project={}", projectId);
     }
 
     /**

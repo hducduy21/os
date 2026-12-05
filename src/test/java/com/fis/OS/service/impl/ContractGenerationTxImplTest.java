@@ -13,6 +13,7 @@ import com.fis.OS.repository.ProjectRepository;
 import com.fis.OS.service.ContractPdfService;
 import com.fis.OS.service.ContractTemplateDataBuilder;
 import com.fis.OS.service.NotificationService;
+import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.ProjectStateMachine;
 import com.fis.OS.service.StorageService;
 import jakarta.persistence.EntityManager;
@@ -70,6 +71,8 @@ class ContractGenerationTxImplTest {
     private NotificationService notificationService;
     @Mock
     private EntityManager entityManager;
+    @Mock
+    private ProjectActivityService projectActivityService;
 
     private final User customer = User.builder().email("c@example.com").build();
     private ContractGenerationTxImpl tx;
@@ -79,7 +82,8 @@ class ContractGenerationTxImplTest {
         // 18:00 UTC on 31/12 is already 01:00 on 01/01 in Vietnam
         Clock clock = Clock.fixed(Instant.parse("2026-12-31T18:00:00Z"), ZoneOffset.UTC);
         tx = new ContractGenerationTxImpl(projectRepository, contractRepository, new ProjectStateMachine(),
-                contractPdfService, templateDataBuilder, storageService, notificationService, entityManager, clock);
+                contractPdfService, templateDataBuilder, storageService, notificationService, entityManager, clock,
+                projectActivityService);
     }
 
     @ParameterizedTest

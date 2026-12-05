@@ -7,8 +7,8 @@ import lombok.NoArgsConstructor;
 import lombok.ToString;
 
 /**
- * Signer info snapshot of a contract (nested in {@link ContractInfoResponse#getSigner()}). Always null until
- * US-38-BE-2 maps {@code contracts.signer_info}.
+ * Signer info snapshot of a contract (nested in {@link ContractInfoResponse#getSigner()}), mapped from
+ * {@code contracts.signer_info}; null until the owner regenerates the contract (US-38).
  *
  * @author Claude Code
  */
