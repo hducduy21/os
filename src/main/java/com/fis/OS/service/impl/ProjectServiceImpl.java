@@ -347,7 +347,7 @@ public class ProjectServiceImpl implements ProjectService {
     @Transactional
     public List<ProjectReferenceResponse> addProjectReferences(UUID projectId, List<MultipartFile> files) {
         log.info("addProjectReferences - start");
-        if (files == null || files.isEmpty()) {
+        if (!hasNonEmptyFile(files)) {
             throw new AppException(ErrorCode.NO_FILES_PROVIDED);
         }
         User user = getCurrentUser();
@@ -504,10 +504,13 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     private List<ProjectReference> uploadReferences(Project project, List<MultipartFile> files) {
+        List<MultipartFile> nonEmpty = files.stream()
+                .filter(file -> file != null && !file.isEmpty())
+                .toList();
+        // Validate every part before uploading any, so a bad file later in the batch leaves no object behind.
+        nonEmpty.forEach(this::validateFile);
         List<ProjectReference> saved = new java.util.ArrayList<>();
-        for (MultipartFile file : files) {
-            if (file.isEmpty()) continue;
-            validateFile(file);
+        for (MultipartFile file : nonEmpty) {
             try {
                 String key = storageService.uploadWithKey(file,
                         StorageKeys.projectReference(project.getId(), StorageKeys.extensionOf(file.getOriginalFilename())));
@@ -525,6 +528,14 @@ public class ProjectServiceImpl implements ProjectService {
             }
         }
         return saved;
+    }
+
+    /**
+     * True if at least one part carries content; a request with only empty parts (0 bytes,
+     * e.g. an empty file input) counts as "no files" (BUG-019).
+     */
+    static boolean hasNonEmptyFile(List<MultipartFile> files) {
+        return files != null && files.stream().anyMatch(file -> file != null && !file.isEmpty());
     }
 
     private void validateFile(MultipartFile file) {

@@ -5,10 +5,14 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
@@ -93,6 +97,56 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleNoResource(NoResourceFoundException ex) {
         log.warn("handleNoResource - {}", ex.getMessage());
         return toResponse(ErrorCode.RESOURCE_NOT_FOUND);
+    }
+
+    /**
+     * Maps a multipart upload rejected by the container size limits
+     * ({@code spring.servlet.multipart.max-file-size} / {@code max-request-size}) to 400
+     * {@code FILE_TOO_LARGE} instead of 500 (BUG-018). Raised before the controller runs.
+     *
+     * @param ex the max-upload-size exception
+     * @return a 400 error response
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMaxUploadSize(MaxUploadSizeExceededException ex) {
+        log.warn("handleMaxUploadSize - {}", ex.getMessage());
+        return toResponse(ErrorCode.FILE_TOO_LARGE);
+    }
+
+    /**
+     * Maps any other multipart parsing failure (e.g. a truncated or malformed multipart body) to 400.
+     *
+     * @param ex the multipart exception
+     * @return a 400 error response
+     */
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMultipart(MultipartException ex) {
+        log.warn("handleMultipart - {}", ex.getMessage());
+        return toResponse(ErrorCode.MALFORMED_REQUEST_BODY);
+    }
+
+    /**
+     * Maps a multipart request missing a required part to 400.
+     *
+     * @param ex the missing-part exception
+     * @return a 400 error response
+     */
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMissingPart(MissingServletRequestPartException ex) {
+        log.warn("handleMissingPart - part '{}'", ex.getRequestPartName());
+        return toResponse(ErrorCode.MALFORMED_REQUEST_BODY);
+    }
+
+    /**
+     * Maps a request whose Content-Type the endpoint does not consume to 415 instead of 500.
+     *
+     * @param ex the media-type-not-supported exception
+     * @return a 415 error response
+     */
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMediaTypeNotSupported(HttpMediaTypeNotSupportedException ex) {
+        log.warn("handleMediaTypeNotSupported - {}", ex.getMessage());
+        return toResponse(ErrorCode.UNSUPPORTED_MEDIA_TYPE);
     }
 
     /**

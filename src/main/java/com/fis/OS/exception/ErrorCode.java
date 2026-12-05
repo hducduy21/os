@@ -51,6 +51,7 @@ public enum ErrorCode {
     INVALID_REQUEST_PARAMETER("A request parameter has an invalid format", HttpStatus.BAD_REQUEST),
     RESOURCE_NOT_FOUND("Resource not found", HttpStatus.NOT_FOUND),
     METHOD_NOT_ALLOWED("HTTP method not supported for this resource", HttpStatus.METHOD_NOT_ALLOWED),
+    UNSUPPORTED_MEDIA_TYPE("Content type not supported for this resource", HttpStatus.UNSUPPORTED_MEDIA_TYPE),
     INVALID_STEP("This action is not allowed at the project's current step", HttpStatus.BAD_REQUEST),
     PROJECT_NOT_ACTIVE("The project is not active", HttpStatus.BAD_REQUEST),
     CONTRACT_TEMPLATE_MISSING("The contract template (reports/contract.jrxml) is missing", HttpStatus.INTERNAL_SERVER_ERROR),
