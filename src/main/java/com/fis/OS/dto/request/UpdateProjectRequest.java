@@ -32,6 +32,13 @@ public class UpdateProjectRequest {
     private String entityTaxId;
     private String entityTimezone;
 
+    /**
+     * Position of the person representing the entity (stored as {@code entity.userPosition}).
+     * Null/absent = no change; blank clears it; otherwise trimmed, longer than 255 characters -> 400
+     * {@code VALIDATION_ERROR}.
+     */
+    private String entityUserPosition;
+
     // ── General project info ──────────────────────────────────────────────────
 
     private String name;

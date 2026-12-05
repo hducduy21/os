@@ -18,6 +18,7 @@ import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.*;
 import com.fis.OS.service.ChatService;
 import com.fis.OS.service.ProjectActivityService;
+import com.fis.OS.service.ProjectEntityFields;
 import com.fis.OS.service.ProjectService;
 import com.fis.OS.service.ProjectStateMachine;
 import com.fis.OS.service.StorageKeys;
@@ -143,6 +144,7 @@ public class ProjectServiceImpl implements ProjectService {
         if (request.getContractType() != null && request.getContractType() != ProjectContractType.FIXED_PRICE) {
             throw new AppException(ErrorCode.INVALID_CONTRACT_TYPE);
         }
+        String userPosition = ProjectEntityFields.normalizeUserPosition(request.getEntityUserPosition());
         User customer = getCurrentUser();
         Project project = Project.builder()
                 .name(request.getName())
@@ -158,6 +160,7 @@ public class ProjectServiceImpl implements ProjectService {
                         .address(request.getEntityAddress())
                         .taxId(request.getEntityTaxId())
                         .timezone(request.getEntityTimezone())
+                        .userPosition(userPosition)
                         .build()))
                 .timeline(request.getTimeline())
                 .budget(request.getBudget())
@@ -424,10 +427,11 @@ public class ProjectServiceImpl implements ProjectService {
         if (request.getContractType() != null && request.getContractType() != ProjectContractType.FIXED_PRICE) {
             throw new AppException(ErrorCode.INVALID_CONTRACT_TYPE);
         }
+        String userPosition = ProjectEntityFields.normalizeUserPosition(request.getEntityUserPosition());
         User admin = getCurrentUser();
         Project project = findProjectById(projectId);
         Map<String, String> before = ProjectChangeTracker.snapshot(project);
-        applyEntityInfo(project, request);
+        applyEntityInfo(project, request, userPosition);
         applyProjectInfo(project, request);
         applyLinksAndLifecycle(project, request);
         Project saved = projectRepository.save(project);
@@ -444,7 +448,12 @@ public class ProjectServiceImpl implements ProjectService {
     // Private helpers
     // -------------------------------------------------------------------------
 
-    private void applyEntityInfo(Project project, UpdateProjectRequest request) {
+    /**
+     * Merges the entity fields of {@code request} into the project's entity JSON. {@code userPosition} is the
+     * already-normalised position: a blank (non-null) request value clears the stored position.
+     */
+    private void applyEntityInfo(Project project, UpdateProjectRequest request, String userPosition) {
+        boolean clearPosition = request.getEntityUserPosition() != null && userPosition == null;
         ProjectEntityInfo changes = ProjectEntityInfo.builder()
                 .type(request.getEntityType())
                 .name(request.getEntityName())
@@ -453,10 +462,14 @@ public class ProjectServiceImpl implements ProjectService {
                 .address(request.getEntityAddress())
                 .taxId(request.getEntityTaxId())
                 .timezone(request.getEntityTimezone())
+                .userPosition(userPosition)
                 .build();
-        if (changes.isEmpty()) return;
+        if (changes.isEmpty() && !clearPosition) return;
         ProjectEntityInfo current = project.getEntity();
-        project.setEntity(current != null ? current.merge(changes) : changes);
+        // merge() always returns a new instance, so Hibernate detects the JSON column as dirty
+        ProjectEntityInfo merged = current != null ? current.merge(changes) : changes;
+        if (clearPosition) merged.setUserPosition(null);
+        project.setEntity(toEntityInfo(merged));
     }
 
     /** Returns {@code info}, or null when it holds no value so the JSON column stays null. */
@@ -717,6 +730,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .entityEmail(entity.getEmail())
                 .entityAddress(entity.getAddress())
                 .entityTaxId(entity.getTaxId())
+                .entityUserPosition(entity.getUserPosition())
                 .entityTimezone(entity.getTimezone())
                 .timeline(project.getTimeline())
                 .budgetCurrency(project.getBudgetCurrency())

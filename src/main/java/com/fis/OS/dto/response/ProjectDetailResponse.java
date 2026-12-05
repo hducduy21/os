@@ -71,6 +71,8 @@ public class ProjectDetailResponse {
     private String entityAddress;
     private String entityTaxId;
     private String entityTimezone;
+    /** Position of the person representing the entity; null when not provided (US-33). */
+    private String entityUserPosition;
 
     // ── Extended: timeline & budget ───────────────────────────────────────────
 

@@ -1,6 +1,7 @@
 package com.fis.OS.exception;
 
 import com.fis.OS.dto.response.ApiResponse;
+import com.fis.OS.dto.response.ValidationErrorResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -36,6 +37,24 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(ex.getErrorCode().getStatus())
                 .body(ApiResponse.error(ex.getMessage()));
+    }
+
+    /**
+     * Maps request validation failures to 400 {@code VALIDATION_ERROR} with the per-field reasons in
+     * {@code data.fieldErrors}. More specific than {@link #handleAppException}, so it takes precedence.
+     *
+     * @param ex the field validation exception
+     * @return a 400 error response carrying the field errors
+     */
+    @ExceptionHandler(FieldValidationException.class)
+    public ResponseEntity<ApiResponse<ValidationErrorResponse>> handleFieldValidation(FieldValidationException ex) {
+        log.warn("handleFieldValidation - {}", ex.getFieldErrors().keySet());
+        ApiResponse<ValidationErrorResponse> body = ApiResponse.<ValidationErrorResponse>builder()
+                .success(false)
+                .message(ex.getMessage())
+                .data(new ValidationErrorResponse(ex.getFieldErrors()))
+                .build();
+        return ResponseEntity.status(ex.getErrorCode().getStatus()).body(body);
     }
 
     /**

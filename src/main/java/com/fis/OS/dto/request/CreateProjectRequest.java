@@ -34,6 +34,12 @@ public class CreateProjectRequest {
     private String entityTaxId;
     private String entityTimezone;
 
+    /**
+     * Optional position of the person representing the entity (stored as {@code entity.userPosition}).
+     * Trimmed; blank means none; longer than 255 characters -> 400 {@code VALIDATION_ERROR}.
+     */
+    private String entityUserPosition;
+
     // ── Step 2: General project info ──────────────────────────────────────────
 
     /** Required. Human-readable project name. */
