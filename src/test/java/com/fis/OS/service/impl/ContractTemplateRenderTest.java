@@ -21,6 +21,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.DefaultResourceLoader;
 
 import java.io.IOException;
@@ -127,6 +128,59 @@ class ContractTemplateRenderTest {
         assertCommonRules(String.join(" ", lines));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "A<br>B",
+            "x <b y",
+            "load < 2s and > 1s",
+            "List<String> items",
+            "<style forecolor='#FFFFFF'>HIDDEN</style>",
+            "<b>x</b>",
+            "R&D &amp; &lt; Co",
+            "say \"hi\" to 'all'"
+    })
+    void render_printsMarkupCharactersLiterally(String value) throws IOException {
+        Project project = project(EntityType.household);
+        project.setName(value);
+        project.setDescription(value);
+        project.getEntity().setName(value);
+        project.getEntity().setAddress(value);
+        project.setFeatureSpecs(List.of(new FeatureSpec(value, value, value)));
+        project.setNonFunctional(List.of(new NonFunctionalRequirement(value, value, value)));
+        SignerInfo signer = signer(SignerIdType.CCCD);
+        signer.setName(value);
+        signer.setAddress(value);
+
+        // narrow cells may wrap a value, so whitespace is ignored
+        String text = String.join("", render(project, signer)).replace(" ", "");
+
+        String printed = value.replace(" ", "");
+        // household rows, signature block, scope clause, appendix and both tables
+        assertThat(Pattern.compile(Pattern.quote(printed)).matcher(text).results().count())
+                .isGreaterThanOrEqualTo(8);
+        assertThat(text).contains("Họvàtên" + printed, "Tênhộkinhdoanh" + printed,
+                "Địachỉkinhdoanh" + printed);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\n", "\r\n", "\r"})
+    void render_printsLineBreaksOfDescriptionAndAddressOnSeparateLines(String lineBreak) throws IOException {
+        Project project = project(EntityType.household);
+        project.setDescription("DescFirst <1>" + lineBreak + "DescSecond & 2");
+        project.getEntity().setAddress("AddrFirst <1>" + lineBreak + "AddrSecond & 2");
+        SignerInfo signer = signer(SignerIdType.CCCD);
+        signer.setAddress("HomeFirst \"1\"" + lineBreak + "HomeSecond '2'");
+
+        List<String> lines = render(project, signer);
+
+        for (List<String> pair : List.of(List.of("DescFirst <1>", "DescSecond & 2"),
+                List.of("AddrFirst <1>", "AddrSecond & 2"), List.of("HomeFirst \"1\"", "HomeSecond '2'"))) {
+            assertThat(lines).anyMatch(l -> l.contains(pair.get(0)) && !l.contains(pair.get(1)));
+            assertThat(lines).anyMatch(l -> l.contains(pair.get(1)) && !l.contains(pair.get(0)));
+        }
+        assertThat(String.join(" ", lines)).doesNotContain("<br>", "&lt;", "&amp;", "&quot;", "&#39;");
+    }
+
     private static void assertCommonRules(String text) {
         for (String token : List.of("cus_sign_place", "fis_sign_place", "sign_place")) {
             assertThat(Pattern.compile("(?<![\\p{L}\\p{N}_])" + token + "(?![\\p{L}\\p{N}_])")
@@ -140,7 +194,11 @@ class ContractTemplateRenderTest {
 
     /** Renders the real template and returns its text lines with whitespace normalized. */
     private static List<String> render(EntityType type, SignerInfo signer) throws IOException {
-        Project project = Project.builder()
+        return render(project(type), signer);
+    }
+
+    private static Project project(EntityType type) {
+        return Project.builder()
                 .id(UUID.randomUUID())
                 .code("FIS-2026-0001")
                 .name("Cửa hàng hoa")
@@ -155,6 +213,9 @@ class ContractTemplateRenderTest {
                         .taxId("0101234567").phone("0900000001").email("shop@example.com")
                         .userPosition(POSITION).build())
                 .build();
+    }
+
+    private static List<String> render(Project project, SignerInfo signer) throws IOException {
         Contract contract = Contract.builder().contractNumber("FP-2026-0001").build();
         byte[] pdf = service.render(builder.build(project, contract, signer, LocalDate.of(2026, 3, 5)));
         try (PDDocument document = Loader.loadPDF(pdf)) {

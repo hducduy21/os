@@ -256,4 +256,48 @@ class ContractTemplateDataBuilderTest {
         assertThat(data.customer().entityType()).isEqualTo(type.name());
         assertThat(data.entity().type()).isEqualTo(type.name());
     }
+
+    private static final String RAW = "<a & \"b\">\n'c'";
+    private static final String ESCAPED = "&lt;a &amp; &quot;b&quot;&gt;<br>&#39;c&#39;";
+
+    @Test
+    void buildEscapesEveryUserTextPrintedByHtmlFields() {
+        Project project = project(BudgetCurrency.VND, "100");
+        project.setCode(RAW);
+        project.setName(RAW);
+        project.setDescription(RAW);
+        project.setCurrentWebsiteUrl(RAW);
+        project.setStyleDescription(RAW);
+        project.setExpectedUsers(RAW);
+        project.setEntity(ProjectEntityInfo.builder().type(EntityType.household).name(RAW).address(RAW)
+                .taxId(RAW).phone(RAW).email(RAW).userPosition(RAW).build());
+        SignerInfo signer = SignerInfo.builder().name(RAW).idType(SignerIdType.CCCD).idNumber(RAW).phone(RAW)
+                .email(RAW).address(RAW).build();
+
+        ContractTemplateData data = builder.build(project, contract, signer, SIGN_DATE);
+
+        assertThat(data.project()).extracting("code", "name", "description", "currentWebsiteUrl",
+                "styleDescription", "expectedUsers").containsOnly(ESCAPED);
+        assertThat(data.entity()).extracting("name", "address", "taxId", "phone", "email", "userPosition")
+                .containsOnly(ESCAPED);
+        assertThat(data.customer()).extracting("entityName", "entityAddress", "entityTaxId", "entityPhone",
+                "entityEmail", "representativeName", "representativePosition", "idNumber").containsOnly(ESCAPED);
+        assertThat(data.user()).extracting("name", "idNumber", "phone", "email", "address").containsOnly(ESCAPED);
+    }
+
+    @Test
+    void buildKeepsPlainTableCellsAndGeneratedValuesRaw() {
+        Project project = project(BudgetCurrency.VND, "100");
+        project.setFeatureSpecs(List.of(new FeatureSpec(RAW, RAW, RAW)));
+        project.setNonFunctional(List.of(new NonFunctionalRequirement(RAW, RAW, RAW)));
+        Contract rawContract = Contract.builder().contractNumber("FP&<1>").build();
+
+        ContractTemplateData data = builder.build(project, rawContract, signer(SignerIdType.CCCD), SIGN_DATE);
+
+        assertThat(data.features()).containsExactly(new ContractTemplateData.Feature(RAW, RAW, RAW));
+        assertThat(data.nonFunctional()).containsExactly(new ContractTemplateData.NonFunctional(RAW, RAW, RAW));
+        assertThat(data.contract()).isEqualTo(new ContractTemplateData.Contract("FP&<1>", "05/03/2026"));
+        assertThat(data.project().type()).isEqualTo(project.getType().name());
+        assertThat(data.user().idTitle()).isEqualTo("ID number");
+    }
 }
