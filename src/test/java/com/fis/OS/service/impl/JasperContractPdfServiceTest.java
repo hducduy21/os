@@ -49,8 +49,8 @@ class JasperContractPdfServiceTest {
                             "Hoa Tươi", "household", "12.000.000", "6.000.000", "45 ngày")
                     .doesNotContain("null");
         }
-        assertThat(locator.findFirst(pdf, ContractPdfService.CUSTOMER_SIGN_PLACEHOLDER)).isPresent();
-        assertThat(locator.findFirst(pdf, ContractPdfService.FIS_SIGN_PLACEHOLDER)).isPresent();
+        assertThat(locator.findFirstToken(pdf, ContractPdfService.CUSTOMER_SIGN_PLACEHOLDER)).isPresent();
+        assertThat(locator.findFirstToken(pdf, ContractPdfService.FIS_SIGN_PLACEHOLDER)).isPresent();
     }
 
     @Test
@@ -95,7 +95,7 @@ class JasperContractPdfServiceTest {
     void render_unreadableOutput_throwsGenerationFailed() throws IOException {
         templateIs(sample());
         PdfPlaceholderLocator failing = mock(PdfPlaceholderLocator.class);
-        when(failing.findFirst(any(), anyString())).thenThrow(new IOException("broken"));
+        when(failing.findFirstToken(any(), anyString())).thenThrow(new IOException("broken"));
 
         assertError(service(failing), ErrorCode.CONTRACT_GENERATION_FAILED);
     }
@@ -104,7 +104,7 @@ class JasperContractPdfServiceTest {
     void render_emptyLocatorResult_throwsGenerationFailed() throws IOException {
         templateIs(sample());
         PdfPlaceholderLocator empty = mock(PdfPlaceholderLocator.class);
-        when(empty.findFirst(any(), anyString())).thenReturn(Optional.empty());
+        when(empty.findFirstToken(any(), anyString())).thenReturn(Optional.empty());
 
         assertError(service(empty), ErrorCode.CONTRACT_GENERATION_FAILED);
     }
