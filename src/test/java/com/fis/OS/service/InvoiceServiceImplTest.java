@@ -12,6 +12,8 @@ import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.*;
 import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.impl.InvoiceServiceImpl;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,6 +21,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -71,6 +74,8 @@ class InvoiceServiceImplTest {
     private PaymentRequestsService paymentRequestsService;
     @Mock
     private WebhooksService webhooksService;
+    @Mock
+    private EntityManager entityManager;
 
     @InjectMocks
     private InvoiceServiceImpl invoiceService;
@@ -615,6 +620,131 @@ class InvoiceServiceImplTest {
     private void assertNotificationText(String title, String text) {
         verify(notificationService).createNotification(
                 customer, title, text, NotificationKind.PAYMENT, "Test Project");
+    }
+
+    // -------------------------------------------------------------------------
+    // project row lock (BUG-025)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void payInvoice_locksProjectAndReloadsInvoiceBeforeWriting() {
+        Invoice invoice = pendingInvoiceIn(BudgetCurrency.VND);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+
+        invoiceService.payInvoice(INVOICE_ID, new PayInvoiceRequest());
+
+        assertLockedBeforeWrites(invoice);
+    }
+
+    @Test
+    void confirmPayment_locksProjectAndReloadsInvoiceBeforeWriting() {
+        Invoice invoice = pendingInvoiceIn(BudgetCurrency.VND);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+
+        invoiceService.confirmPayment(INVOICE_ID);
+
+        assertLockedBeforeWrites(invoice);
+    }
+
+    @Test
+    void handlePayosWebhook_locksProjectAndReloadsInvoiceBeforeWriting() {
+        Invoice invoice = pendingInvoice();
+        Map<String, Object> payload = stubWebhookFor(invoice);
+
+        invoiceService.handlePayosWebhook(payload);
+
+        assertLockedBeforeWrites(invoice);
+    }
+
+    @Test
+    void payInvoice_addsToThePaidAmountReloadedUnderTheLock() {
+        pendingInvoiceIn(BudgetCurrency.VND);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        // another payment committed first: the locked reload brings in its total
+        doAnswer(invocation -> {
+            project.setPaid(new BigDecimal("1000"));
+            return null;
+        }).when(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
+
+        invoiceService.payInvoice(INVOICE_ID, new PayInvoiceRequest());
+
+        assertThat(project.getPaid()).isEqualByComparingTo("50001000");
+    }
+
+    @Test
+    void payInvoice_paidMeanwhile_isRejectedAfterTheLock() {
+        Invoice invoice = pendingInvoice();
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+        paidByConcurrentRequest(invoice);
+
+        assertAlreadyProcessed(() -> invoiceService.payInvoice(INVOICE_ID, new PayInvoiceRequest()));
+
+        assertNothingWritten();
+    }
+
+    @Test
+    void confirmPayment_paidMeanwhile_isRejectedAfterTheLock() {
+        Invoice invoice = pendingInvoice();
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+        paidByConcurrentRequest(invoice);
+
+        assertAlreadyProcessed(() -> invoiceService.confirmPayment(INVOICE_ID));
+
+        assertNothingWritten();
+    }
+
+    @Test
+    void handlePayosWebhook_paidMeanwhile_isIgnoredAfterTheLock() {
+        Invoice invoice = pendingInvoice();
+        Map<String, Object> payload = stubWebhookFor(invoice);
+        paidByConcurrentRequest(invoice);
+
+        invoiceService.handlePayosWebhook(payload);
+
+        assertNothingWritten();
+    }
+
+    private Invoice pendingInvoice() {
+        return buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
+    }
+
+    private Map<String, Object> stubWebhookFor(Invoice invoice) {
+        Map<String, Object> payload = Map.of("orderCode", 123456L);
+        when(payOsClient.webhooks()).thenReturn(webhooksService);
+        when(webhooksService.verify(payload)).thenReturn(buildWebhookData(123456L, 495L));
+        when(invoiceRepository.findByPayosOrderCode(123456L)).thenReturn(Optional.of(invoice));
+        return payload;
+    }
+
+    private void paidByConcurrentRequest(Invoice invoice) {
+        // lenient: the same mock is first called with the (project, lock mode) overload
+        lenient().doAnswer(invocation -> {
+            invoice.setStatus(InvoiceStatus.PAID);
+            return null;
+        }).when(entityManager).refresh(invoice);
+    }
+
+    private void assertLockedBeforeWrites(Invoice invoice) {
+        InOrder order = inOrder(entityManager, invoiceRepository, projectRepository);
+        order.verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
+        order.verify(entityManager).refresh(invoice);
+        order.verify(invoiceRepository).save(invoice);
+        order.verify(projectRepository).save(project);
+    }
+
+    private void assertAlreadyProcessed(Runnable call) {
+        assertThatThrownBy(call::run)
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.PAYMENT_ALREADY_PROCESSED);
+    }
+
+    private void assertNothingWritten() {
+        assertThat(project.getPaid()).isEqualByComparingTo("0");
+        verify(invoiceRepository, never()).save(any());
+        verifyNoInteractions(projectRepository, notificationService, projectActivityService);
     }
 
     // -------------------------------------------------------------------------

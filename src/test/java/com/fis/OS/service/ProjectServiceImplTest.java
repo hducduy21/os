@@ -1454,7 +1454,7 @@ class ProjectServiceImplTest {
     // -------------------------------------------------------------------------
 
     @ParameterizedTest
-    @ValueSource(strings = {"EUR", "SGD", "AUD", "XYZ", "usd", "", "   "})
+    @ValueSource(strings = {"EUR", "SGD", "AUD", "XYZ", "usd", "vnd", "", "   ", " VND ", "VND ", " USD", "USD\n"})
     void createProject_unsupportedCurrency_savesNothing(String currency) {
         CreateProjectRequest req = buildCreateRequest();
         req.setBudgetCurrency(currency);
@@ -1480,7 +1480,8 @@ class ProjectServiceImplTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"VND, USD", "VND, EUR", "VND, XYZ", "VND, ''", "USD, VND"})
+    @CsvSource({"VND, USD", "VND, EUR", "VND, XYZ", "VND, ''", "USD, VND",
+            "VND, ' VND '", "VND, 'VND '", "USD, ' USD'", "VND, vnd"})
     void updateProject_differentCurrency_isRejectedAndNothingSaved(BudgetCurrency stored, String requested) {
         assertCurrencyChangeRejected(stored, requested);
     }
@@ -1578,6 +1579,139 @@ class ProjectServiceImplTest {
         assertThat(project.getBudgetCurrency()).isEqualTo(stored);
         verify(projectRepository, never()).save(any(Project.class));
         verifyNoInteractions(projectActivityService);
+    }
+
+    // -------------------------------------------------------------------------
+    // project row lock (BUG-025)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void setPrice_locksAndReloadsRowBeforeSaving() {
+        Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_ESTIMATING);
+        stubAdvance(project);
+        SetPriceRequest req = priceRequest();
+        req.setPrice(new BigDecimal("2500"));
+
+        projectService.setPrice(PROJECT_ID, req);
+
+        assertLockedBeforeSave(project);
+    }
+
+    @Test
+    void setPrice_priceConfirmedMeanwhile_isConflictAndKeepsConfirmedPrice() {
+        Project project = buildPricedProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
+        onLock(project, () -> project.setStep(ProjectStep.CONFIRM_CONTRACT_GENERATING));
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        SetPriceRequest req = priceRequest();
+        req.setPrice(new BigDecimal("2500"));
+
+        assertErrorCode(() -> projectService.setPrice(PROJECT_ID, req), ErrorCode.PRICE_ALREADY_CONFIRMED);
+
+        assertThat(ErrorCode.PRICE_ALREADY_CONFIRMED.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(project.getPrice()).isEqualByComparingTo("3000");
+        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_GENERATING);
+        verify(projectRepository, never()).save(any(Project.class));
+        verifyNoInteractions(projectActivityService, invoiceRepository);
+    }
+
+    @Test
+    void submitPriceDecision_repricedMeanwhile_confirmsAndInvoicesTheNewPrice() {
+        Project project = buildPricedProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
+        stubPriceDecision(project);
+        onLock(project, () -> project.setPrice(new BigDecimal("5000")));
+        when(invoiceNumberAllocator.next()).thenReturn("INV-2026-0001");
+
+        projectService.submitPriceDecision(PROJECT_ID, buildDecision(PriceDecision.CONFIRMED));
+
+        verify(invoiceRepository).save(argThat(inv -> inv.getAmount().compareTo(new BigDecimal("2500")) == 0));
+    }
+
+    @Test
+    void submitPriceDecision_depositAlreadyExists_createsNoSecondInvoice() {
+        Project project = buildPricedProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
+        stubPriceDecision(project);
+        when(invoiceRepository.existsByProjectIdAndKind(PROJECT_ID, InvoiceKind.DEPOSIT)).thenReturn(true);
+
+        ProjectDetailResponse result =
+                projectService.submitPriceDecision(PROJECT_ID, buildDecision(PriceDecision.CONFIRMED));
+
+        assertThat(result.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_GENERATING);
+        verify(invoiceRepository, never()).save(any(Invoice.class));
+        verifyNoInteractions(invoiceNumberAllocator);
+        InOrder order = inOrder(entityManager, invoiceRepository);
+        order.verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
+        order.verify(invoiceRepository).existsByProjectIdAndKind(PROJECT_ID, InvoiceKind.DEPOSIT);
+    }
+
+    @Test
+    void advanceStage_locksAndReloadsRowBeforeSaving() {
+        Project project = buildProjectAt(ProjectStage.BUILD, ProjectStep.CONFIRM_CONTRACT_SIGNED);
+        stubAdvance(project);
+
+        projectService.advanceStage(PROJECT_ID);
+
+        assertLockedBeforeSave(project);
+    }
+
+    @Test
+    void advanceStage_checksTheStageReloadedUnderTheLock() {
+        Project project = buildProjectAt(ProjectStage.BUILD, ProjectStep.CONFIRM_CONTRACT_SIGNED);
+        onLock(project, () -> project.setStage(ProjectStage.HANDOVER));
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+
+        assertErrorCode(() -> projectService.advanceStage(PROJECT_ID), ErrorCode.INVALID_STAGE_TRANSITION);
+
+        verify(projectRepository, never()).save(any(Project.class));
+    }
+
+    @Test
+    void assignLead_locksAndReloadsRowBeforeSaving() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
+        stubAdvance(project);
+        when(userRepository.findById(LEAD_ID)).thenReturn(Optional.of(customer));
+        AssignLeadRequest req = new AssignLeadRequest();
+        req.setLeadId(LEAD_ID);
+
+        projectService.assignLead(PROJECT_ID, req);
+
+        assertLockedBeforeSave(project);
+    }
+
+    @Test
+    void updateProjectLinks_locksAndReloadsRowBeforeSaving() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        stubPriceDecision(project);
+
+        projectService.updateProjectLinks(PROJECT_ID, new ProjectLinks());
+
+        assertLockedBeforeSave(project);
+    }
+
+    @Test
+    void updateProject_locksAndReloadsRowBeforeSaving() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        stubPriceDecision(project);
+
+        projectService.updateProject(PROJECT_ID, new UpdateProjectRequest());
+
+        assertLockedBeforeSave(project);
+    }
+
+    /** Simulates a concurrent commit that the locked reload brings into the entity. */
+    private void onLock(Project project, Runnable concurrentChange) {
+        doAnswer(invocation -> {
+            concurrentChange.run();
+            return null;
+        }).when(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    private void assertLockedBeforeSave(Project project) {
+        InOrder order = inOrder(projectRepository, entityManager);
+        order.verify(projectRepository).findById(PROJECT_ID);
+        order.verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
+        order.verify(projectRepository).save(project);
     }
 
     // -------------------------------------------------------------------------
