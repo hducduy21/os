@@ -35,6 +35,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
@@ -516,7 +517,7 @@ class ProjectServiceImplTest {
     @Test
     void setPrice_setsPriceWaitingConfirmation_withoutCreatingInvoice() {
         Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_ESTIMATING);
-        SetPriceRequest req = new SetPriceRequest();
+        SetPriceRequest req = priceRequest();
         req.setPrice(new BigDecimal("3000"));
 
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
@@ -534,7 +535,7 @@ class ProjectServiceImplTest {
     void setPrice_afterReEstimateRequest_revisesPriceAndWaitsForConfirmationAgain() {
         Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_RE_ESTIMATE);
         project.setPrice(new BigDecimal("3000"));
-        SetPriceRequest req = new SetPriceRequest();
+        SetPriceRequest req = priceRequest();
         req.setPrice(new BigDecimal("2500"));
 
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
@@ -552,7 +553,7 @@ class ProjectServiceImplTest {
     void setPrice_alreadyConfirmed_throwsPriceAlreadyConfirmed() {
         Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_CONFIRMED);
         project.setPrice(new BigDecimal("3000"));
-        SetPriceRequest req = new SetPriceRequest();
+        SetPriceRequest req = priceRequest();
         req.setPrice(new BigDecimal("2500"));
 
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
@@ -568,7 +569,7 @@ class ProjectServiceImplTest {
     @Test
     void setPrice_whileWaitingConfirmation_revisesPriceAndKeepsStep() {
         Project project = buildPricedProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
-        SetPriceRequest req = new SetPriceRequest();
+        SetPriceRequest req = priceRequest();
         req.setPrice(new BigDecimal("3500"));
         stubAdvance(project);
 
@@ -599,7 +600,7 @@ class ProjectServiceImplTest {
 
     @Test
     void setPrice_projectNotFound_throwsProjectNotFound() {
-        SetPriceRequest req = new SetPriceRequest();
+        SetPriceRequest req = priceRequest();
         req.setPrice(new BigDecimal("1000"));
 
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
@@ -614,7 +615,7 @@ class ProjectServiceImplTest {
     @Test
     void setPrice_logsActivity() {
         Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_ESTIMATING);
-        SetPriceRequest req = new SetPriceRequest();
+        SetPriceRequest req = priceRequest();
         req.setPrice(new BigDecimal("1500"));
 
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
@@ -747,7 +748,7 @@ class ProjectServiceImplTest {
         Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_ESTIMATING);
         project.setBudgetCurrency(BudgetCurrency.USD);
         stubAdvance(project);
-        SetPriceRequest req = new SetPriceRequest();
+        SetPriceRequest req = priceRequest();
         req.setPrice(new BigDecimal(price));
 
         projectService.setPrice(PROJECT_ID, req);
@@ -759,7 +760,7 @@ class ProjectServiceImplTest {
     @ParameterizedTest
     @ValueSource(strings = {"10000000000", "9999999999.995", "1E+20"})
     void setPrice_beyondColumnLimit_throwsPriceOutOfRangeBeforeAnyLookup(String price) {
-        SetPriceRequest req = new SetPriceRequest();
+        SetPriceRequest req = priceRequest();
         req.setPrice(new BigDecimal(price));
 
         assertErrorCode(() -> projectService.setPrice(PROJECT_ID, req), ErrorCode.PRICE_OUT_OF_RANGE);
@@ -779,10 +780,10 @@ class ProjectServiceImplTest {
     }
 
     @Test
-    void setPrice_emptyJsonBody_throwsPriceNotPositive() throws Exception {
+    void setPrice_emptyJsonBody_throwsInvalidDevelopmentDaysFirst() throws Exception {
         SetPriceRequest req = new ObjectMapper().readValue("{}", SetPriceRequest.class);
 
-        assertErrorCode(() -> projectService.setPrice(PROJECT_ID, req), ErrorCode.PRICE_NOT_POSITIVE);
+        assertErrorCode(() -> projectService.setPrice(PROJECT_ID, req), ErrorCode.INVALID_DEVELOPMENT_DAYS);
 
         verifyNoInteractions(userRepository, projectRepository, projectActivityService);
     }
@@ -793,12 +794,94 @@ class ProjectServiceImplTest {
     }
 
     private void assertPriceNotPositive(BigDecimal price) {
-        SetPriceRequest req = new SetPriceRequest();
+        SetPriceRequest req = priceRequest();
         req.setPrice(price);
 
         assertErrorCode(() -> projectService.setPrice(PROJECT_ID, req), ErrorCode.PRICE_NOT_POSITIVE);
 
         verifyNoInteractions(userRepository, projectRepository, projectActivityService);
+    }
+
+    // -------------------------------------------------------------------------
+    // development days (US-40)
+    // -------------------------------------------------------------------------
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"5.5", "5.0", "0", "-1", "3651"})
+    void setPrice_invalidDevelopmentDays_isRejectedBeforeAnyLookup(BigDecimal days) {
+        SetPriceRequest req = priceRequest();
+        req.setPrice(new BigDecimal("1000"));
+        req.setDevelopmentDays(days);
+
+        assertErrorCode(() -> projectService.setPrice(PROJECT_ID, req), ErrorCode.INVALID_DEVELOPMENT_DAYS);
+
+        verifyNoInteractions(userRepository, projectRepository, projectActivityService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"price\":1000}", "{\"price\":1000,\"developmentDays\":null}",
+            "{\"price\":1000,\"developmentDays\":5.5}", "{\"price\":1000,\"developmentDays\":5.0}"})
+    void setPrice_invalidDevelopmentDaysJson_isNotTruncatedAndIsRejected(String json) throws Exception {
+        SetPriceRequest req = new ObjectMapper().readValue(json, SetPriceRequest.class);
+
+        assertErrorCode(() -> projectService.setPrice(PROJECT_ID, req), ErrorCode.INVALID_DEVELOPMENT_DAYS);
+
+        verifyNoInteractions(userRepository, projectRepository, projectActivityService);
+    }
+
+    @Test
+    void setPrice_invalidDaysAndInvalidPrice_reportsDaysFirst() {
+        SetPriceRequest req = new SetPriceRequest();
+
+        assertErrorCode(() -> projectService.setPrice(PROJECT_ID, req), ErrorCode.INVALID_DEVELOPMENT_DAYS);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3650})
+    void setPrice_boundaryDays_savesPriceAndDaysTogether(int days) {
+        Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_ESTIMATING);
+        stubAdvance(project);
+        SetPriceRequest req = priceRequest();
+        req.setPrice(new BigDecimal("1000"));
+        req.setDevelopmentDays(BigDecimal.valueOf(days));
+
+        projectService.setPrice(PROJECT_ID, req);
+
+        assertThat(project.getDevelopmentDays()).isEqualTo(days);
+        assertThat(project.getPrice()).isEqualByComparingTo("1000");
+        verify(projectRepository).save(project);
+        verify(projectActivityService).record(project, customer,
+                "Estimated the project cost at 1.000 VND with " + days + " development days");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class,
+            names = {"CONFIRM_PRICE_WAITING_CONFIRMATION", "CONFIRM_PRICE_RE_ESTIMATE"})
+    void setPrice_reEstimate_overwritesDaysAndRecordsRevision(ProjectStep step) {
+        Project project = buildPricedProject(step);
+        project.setDevelopmentDays(10);
+        stubAdvance(project);
+        SetPriceRequest req = priceRequest();
+        req.setPrice(new BigDecimal("2500"));
+        req.setDevelopmentDays(new BigDecimal("45"));
+
+        projectService.setPrice(PROJECT_ID, req);
+
+        assertThat(project.getDevelopmentDays()).isEqualTo(45);
+        verify(projectActivityService).record(project, customer,
+                "Revised the project cost estimate to 2.500 VND with 45 development days");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = 30)
+    @NullSource
+    void getProjectById_mapsDevelopmentDays(Integer days) {
+        Project project = buildProject(PROJECT_ID, ProjectStage.CONFIRM);
+        project.setDevelopmentDays(days);
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+
+        assertThat(projectService.getProjectById(PROJECT_ID).getDevelopmentDays()).isEqualTo(days);
     }
 
     // -------------------------------------------------------------------------
@@ -1429,7 +1512,7 @@ class ProjectServiceImplTest {
         Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_ESTIMATING);
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
         when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
-        SetPriceRequest req = new SetPriceRequest();
+        SetPriceRequest req = priceRequest();
         req.setPrice(new BigDecimal(price));
 
         assertErrorCode(() -> projectService.setPrice(PROJECT_ID, req), ErrorCode.PRICE_DECIMALS_NOT_ALLOWED);
@@ -1452,13 +1535,13 @@ class ProjectServiceImplTest {
         Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_ESTIMATING);
         project.setBudgetCurrency(currency);
         stubAdvance(project);
-        SetPriceRequest req = new SetPriceRequest();
+        SetPriceRequest req = priceRequest();
         req.setPrice(new BigDecimal(price));
 
         projectService.setPrice(PROJECT_ID, req);
 
         assertThat(project.getPrice()).isEqualTo(new BigDecimal(stored));
-        verify(projectActivityService).record(project, customer, "Estimated the project cost at " + text);
+        verify(projectActivityService).record(project, customer, "Estimated the project cost at " + text + " with 30 development days");
     }
 
     @ParameterizedTest
@@ -1501,6 +1584,13 @@ class ProjectServiceImplTest {
     // Helpers
     // -------------------------------------------------------------------------
 
+    /** A set-price request with valid development days; the price is left to the test. */
+    private SetPriceRequest priceRequest() {
+        SetPriceRequest req = new SetPriceRequest();
+        req.setDevelopmentDays(new BigDecimal("30"));
+        return req;
+    }
+
     private Project buildPricedProject(ProjectStep step) {
         Project project = buildProjectAt(ProjectStage.CONFIRM, step);
         project.setPrice(new BigDecimal("3000"));
@@ -1522,7 +1612,7 @@ class ProjectServiceImplTest {
     private void assertSetPriceRejected(Project project, ErrorCode expected) {
         BigDecimal priceBefore = project.getPrice();
         ProjectStep stepBefore = project.getStep();
-        SetPriceRequest req = new SetPriceRequest();
+        SetPriceRequest req = priceRequest();
         req.setPrice(new BigDecimal("2500"));
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
         when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
@@ -1530,6 +1620,7 @@ class ProjectServiceImplTest {
         assertErrorCode(() -> projectService.setPrice(PROJECT_ID, req), expected);
 
         assertThat(project.getPrice()).isEqualTo(priceBefore);
+        assertThat(project.getDevelopmentDays()).isNull();
         assertThat(project.getStep()).isEqualTo(stepBefore);
         verify(projectRepository, never()).save(any(Project.class));
         verifyNoInteractions(projectActivityService);
