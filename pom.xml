@@ -129,6 +129,16 @@
 			<artifactId>jasperreports-jdt</artifactId>
 			<version>${jasperreports.version}</version>
 		</dependency>
+		<dependency>
+			<groupId>net.sf.jasperreports</groupId>
+			<artifactId>jasperreports-json</artifactId>
+			<version>${jasperreports.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>net.sf.jasperreports</groupId>
+			<artifactId>jasperreports-groovy</artifactId>
+			<version>${jasperreports.version}</version>
+		</dependency>
 		<!-- Contract signing: locate signature placeholders and overlay signature images -->
 		<dependency>
 			<groupId>org.apache.pdfbox</groupId>
