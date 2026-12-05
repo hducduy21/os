@@ -185,6 +185,52 @@ class ContractSecurityTest {
         verifyNoInteractions(projectService);
     }
 
+    @Test
+    void customerSign_owner_passesBodyAndReturnsProjectDetail() throws Exception {
+        when(projectService.getProjectById(ID)).thenReturn(ProjectDetailResponse.builder().id(ID).build());
+
+        mockMvc.perform(customerSign().with(as(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(ID.toString()));
+
+        verify(contractService).customerSign(eq(ID), eq(owner.getId()), argThat(request ->
+                "abc".equals(request.getSignatureImage()) && Boolean.TRUE.equals(request.getAgreed())
+                        && "Hue".equals(request.getSignPlace())));
+    }
+
+    @Test
+    void customerSign_adminAndOtherCustomer_return403() throws Exception {
+        for (User caller : new User[]{admin, other}) {
+            mockMvc.perform(customerSign().with(as(caller))).andExpect(status().isForbidden());
+        }
+
+        verifyNoInteractions(contractService, projectService);
+    }
+
+    @Test
+    void customerSign_anonymous_returns401() throws Exception {
+        mockMvc.perform(customerSign()).andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(contractService, projectService);
+    }
+
+    @Test
+    void customerSign_missingPlaceholder_returns422() throws Exception {
+        doThrow(new AppException(ErrorCode.SIGN_PLACEHOLDER_NOT_FOUND))
+                .when(contractService).customerSign(any(), any(), any());
+
+        mockMvc.perform(customerSign().with(as(owner)))
+                .andExpect(status().is(422))
+                .andExpect(jsonPath("$.message").value(ErrorCode.SIGN_PLACEHOLDER_NOT_FOUND.getMessage()));
+
+        verifyNoInteractions(projectService);
+    }
+
+    private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder customerSign() {
+        return post(URL + "/customer-sign").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"signatureImage\":\"abc\",\"agreed\":true,\"signPlace\":\"Hue\"}");
+    }
+
     private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder regenerate(
             String body) {
         return post(REGENERATE).contentType(MediaType.APPLICATION_JSON).content(body);

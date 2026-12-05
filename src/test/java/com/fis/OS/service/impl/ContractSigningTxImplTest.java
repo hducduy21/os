@@ -1,0 +1,284 @@
+package com.fis.OS.service.impl;
+
+import com.fis.OS.entity.Contract;
+import com.fis.OS.entity.Project;
+import com.fis.OS.entity.User;
+import com.fis.OS.entity.enums.NotificationKind;
+import com.fis.OS.entity.enums.ProjectStatus;
+import com.fis.OS.entity.enums.ProjectStep;
+import com.fis.OS.entity.enums.Role;
+import com.fis.OS.exception.AppException;
+import com.fis.OS.exception.ErrorCode;
+import com.fis.OS.repository.ContractRepository;
+import com.fis.OS.repository.ProjectRepository;
+import com.fis.OS.repository.UserRepository;
+import com.fis.OS.service.NotificationService;
+import com.fis.OS.service.ProjectActivityService;
+import com.fis.OS.service.ProjectStateMachine;
+import com.fis.OS.service.SignOverlay;
+import com.fis.OS.service.SignedPdfStore;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+/**
+ * Unit tests of {@link ContractSigningTxImpl}.
+ *
+ * @author Claude Code
+ */
+@ExtendWith(MockitoExtension.class)
+class ContractSigningTxImplTest {
+
+    private static final UUID ID = UUID.randomUUID();
+    private static final String KEY = "project/" + ID + "/contract/contract.pdf";
+    private static final byte[] PNG = {1, 2, 3};
+    private static final String PLACE = "Da Nang";
+    private static final ProjectStep AWAITING = ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN;
+
+    @Mock
+    private ProjectRepository projectRepository;
+    @Mock
+    private ContractRepository contractRepository;
+    @Mock
+    private UserRepository userRepository;
+    @Mock
+    private SignedPdfStore signedPdfStore;
+    @Mock
+    private NotificationService notificationService;
+    @Mock
+    private ProjectActivityService projectActivityService;
+    @Mock
+    private EntityManager entityManager;
+
+    private final User owner = user();
+    private ContractSigningTxImpl tx;
+
+    @BeforeEach
+    void setUp() {
+        Clock clock = Clock.fixed(Instant.parse("2026-12-31T18:00:00Z"), ZoneOffset.UTC);
+        tx = new ContractSigningTxImpl(projectRepository, contractRepository, userRepository,
+                new ProjectStateMachine(), signedPdfStore, notificationService, projectActivityService,
+                entityManager, clock);
+    }
+
+    @Test
+    void customerSign_success_signsThenUpdatesRecordStepActivityAndNotifiesEachAdminOnce() {
+        Project project = project(ProjectStatus.ACTIVE, AWAITING);
+        Contract contract = record(KEY, LocalDateTime.now());
+        User first = user();
+        User second = user();
+        when(userRepository.findByRole(Role.ADMIN)).thenReturn(List.of(first, second, first));
+
+        tx.customerSign(ID, owner.getId(), PNG, PLACE);
+
+        assertThat(contract.getSignPlace()).isEqualTo(PLACE);
+        assertThat(project.getCustomerSignedAt()).isEqualTo(LocalDateTime.of(2027, 1, 1, 1, 0));
+        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
+        InOrder order = inOrder(entityManager, contractRepository, signedPdfStore, projectRepository);
+        order.verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
+        order.verify(entityManager).refresh(contract);
+        order.verify(signedPdfStore).signAt(KEY, new SignOverlay(PNG, "cus_sign_place",
+                new SignOverlay.TextOverlay("sign_place", PLACE)));
+        order.verify(contractRepository).save(contract);
+        order.verify(projectRepository).save(project);
+        verify(projectActivityService).record(project, owner, "Customer signed the contract");
+        for (User admin : List.of(first, second)) {
+            verify(notificationService).createNotification(admin, "Customer signed",
+                    "The customer signed the contract for project \"Shop\". Please verify their identity.",
+                    NotificationKind.GENERAL, "Shop", ID);
+        }
+        verifyNoMoreInteractions(notificationService);
+    }
+
+    @Test
+    void customerSign_noAdmins_stillSigns() {
+        Project project = project(ProjectStatus.ACTIVE, AWAITING);
+        record(KEY, LocalDateTime.now());
+        when(userRepository.findByRole(Role.ADMIN)).thenReturn(List.of());
+
+        tx.customerSign(ID, owner.getId(), PNG, PLACE);
+
+        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
+        verifyNoInteractions(notificationService);
+    }
+
+    @Test
+    void customerSign_doubleSubmit_secondRejectedWithoutSecondOverlay() {
+        project(ProjectStatus.ACTIVE, AWAITING);
+        record(KEY, LocalDateTime.now());
+        when(userRepository.findByRole(Role.ADMIN)).thenReturn(List.of(user()));
+
+        tx.customerSign(ID, owner.getId(), PNG, PLACE);
+        assertError(owner.getId(), ErrorCode.INVALID_STEP);
+
+        verify(signedPdfStore).signAt(any(), any());
+        verify(notificationService).createNotification(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void customerSign_unknownProject_notFound() {
+        when(projectRepository.findById(ID)).thenReturn(Optional.empty());
+
+        assertError(owner.getId(), ErrorCode.PROJECT_NOT_FOUND);
+        verifyNothingWritten();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "00000000-0000-0000-0000-000000000001")
+    void customerSign_notOwner_forbidden(UUID actor) {
+        Project project = project(ProjectStatus.ACTIVE, AWAITING);
+
+        assertError(actor, ErrorCode.FORBIDDEN_ACCESS);
+        assertUnchanged(project, AWAITING);
+    }
+
+    @Test
+    void customerSign_projectWithoutCustomer_forbidden() {
+        Project project = project(ProjectStatus.ACTIVE, AWAITING);
+        project.setCustomer(null);
+
+        assertError(owner.getId(), ErrorCode.FORBIDDEN_ACCESS);
+        verifyNothingWritten();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "ACTIVE")
+    void customerSign_notActive_rejected(ProjectStatus status) {
+        Project project = project(status, AWAITING);
+
+        assertError(owner.getId(), ErrorCode.PROJECT_NOT_ACTIVE);
+        assertUnchanged(project, AWAITING);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class, mode = EnumSource.Mode.EXCLUDE,
+            names = "CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN")
+    void customerSign_wrongStep_rejected(ProjectStep step) {
+        Project project = project(ProjectStatus.ACTIVE, step);
+
+        assertError(owner.getId(), ErrorCode.INVALID_STEP);
+        assertUnchanged(project, step);
+    }
+
+    @Test
+    void customerSign_noRecord_contractNotFound() {
+        Project project = project(ProjectStatus.ACTIVE, AWAITING);
+        when(contractRepository.findByProjectId(ID)).thenReturn(Optional.empty());
+
+        assertError(owner.getId(), ErrorCode.CONTRACT_NOT_FOUND);
+        assertUnchanged(project, AWAITING);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  "})
+    void customerSign_recordWithoutFile_contractNotFound(String key) {
+        Project project = project(ProjectStatus.ACTIVE, AWAITING);
+        record(key, LocalDateTime.now());
+
+        assertError(owner.getId(), ErrorCode.CONTRACT_NOT_FOUND);
+        assertUnchanged(project, AWAITING);
+    }
+
+    @Test
+    void customerSign_signerInfoNotSubmitted_rejected() {
+        Project project = project(ProjectStatus.ACTIVE, AWAITING);
+        Contract contract = record(KEY, null);
+
+        assertError(owner.getId(), ErrorCode.SIGNER_INFO_REQUIRED);
+        assertThat(contract.getSignPlace()).isNull();
+        assertUnchanged(project, AWAITING);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ErrorCode.class,
+            names = {"SIGN_PLACEHOLDER_NOT_FOUND", "INVALID_SIGN_PLACE", "CONTRACT_SIGNING_FAILED"})
+    void customerSign_signingAppError_propagatedAndNothingWritten(ErrorCode code) {
+        assertSigningFailure(new AppException(code), code);
+    }
+
+    @Test
+    void customerSign_storageObjectMissing_contractNotFound() {
+        assertSigningFailure(new AppException(ErrorCode.STORAGE_OBJECT_NOT_FOUND), ErrorCode.CONTRACT_NOT_FOUND);
+    }
+
+    @Test
+    void customerSign_unexpectedSigningError_signingFailed() {
+        assertSigningFailure(new IllegalStateException("boom"), ErrorCode.CONTRACT_SIGNING_FAILED);
+    }
+
+    private void assertSigningFailure(RuntimeException failure, ErrorCode expected) {
+        Project project = project(ProjectStatus.ACTIVE, AWAITING);
+        Contract contract = record(KEY, LocalDateTime.now());
+        doThrow(failure).when(signedPdfStore).signAt(any(), any());
+
+        assertError(owner.getId(), expected);
+
+        assertThat(project.getStep()).isEqualTo(AWAITING);
+        assertThat(project.getCustomerSignedAt()).isNull();
+        assertThat(contract.getSignPlace()).isNull();
+        verify(contractRepository, never()).save(any());
+        verify(projectRepository, never()).save(any());
+        verifyNoInteractions(userRepository, notificationService, projectActivityService);
+    }
+
+    private void assertUnchanged(Project project, ProjectStep step) {
+        assertThat(project.getStep()).isEqualTo(step);
+        assertThat(project.getCustomerSignedAt()).isNull();
+        verifyNothingWritten();
+    }
+
+    private void verifyNothingWritten() {
+        verify(contractRepository, never()).save(any());
+        verify(projectRepository, never()).save(any());
+        verifyNoInteractions(signedPdfStore, userRepository, notificationService, projectActivityService);
+    }
+
+    private void assertError(UUID actor, ErrorCode code) {
+        assertThatThrownBy(() -> tx.customerSign(ID, actor, PNG, PLACE))
+                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.getErrorCode()).isEqualTo(code));
+    }
+
+    private Project project(ProjectStatus status, ProjectStep step) {
+        Project project = Project.builder().id(ID).name("Shop").customer(owner).status(status).step(step).build();
+        when(projectRepository.findById(ID)).thenReturn(Optional.of(project));
+        return project;
+    }
+
+    private Contract record(String key, LocalDateTime submittedAt) {
+        Contract contract = new Contract();
+        contract.setFileKey(key);
+        contract.setSignerInfoSubmittedAt(submittedAt);
+        when(contractRepository.findByProjectId(ID)).thenReturn(Optional.of(contract));
+        return contract;
+    }
+
+    private static User user() {
+        User user = User.builder().email(UUID.randomUUID() + "@example.com").build();
+        user.setId(UUID.randomUUID());
+        return user;
+    }
+}

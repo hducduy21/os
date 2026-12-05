@@ -18,6 +18,8 @@ import com.fis.OS.service.ContractPdfService;
 import com.fis.OS.service.ContractTemplateDataBuilder;
 import com.fis.OS.service.ContractRecordService;
 import com.fis.OS.service.ContractService;
+import com.fis.OS.service.ContractSigningTx;
+import com.fis.OS.service.CustomerSignValidator;
 import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.NotificationService;
 import com.fis.OS.service.ProjectStateMachine;
@@ -239,7 +241,7 @@ class AdminControllerTest {
                 new ProjectStateMachine(), contractPdfService, mock(ContractTemplateDataBuilder.class),
                 storageService, notificationService,
                 mock(EntityManager.class), Clock.systemUTC(), mock(ProjectActivityService.class)),
-                storageService);
+                storageService, mock(CustomerSignValidator.class), mock(ContractSigningTx.class));
         Project project = Project.builder().id(PROJECT_ID).name("Shop")
                 .customer(User.builder().email("c@example.com").build())
                 .status(ProjectStatus.ACTIVE).step(ProjectStep.CONFIRM_CONTRACT_GENERATING).build();

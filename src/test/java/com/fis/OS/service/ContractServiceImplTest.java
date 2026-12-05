@@ -1,5 +1,6 @@
 package com.fis.OS.service;
 
+import com.fis.OS.dto.request.CustomerSignRequest;
 import com.fis.OS.entity.Contract;
 import com.fis.OS.entity.Project;
 import com.fis.OS.entity.SignerInfo;
@@ -50,6 +51,10 @@ class ContractServiceImplTest {
     private ContractGenerationTx contractGenerationTx;
     @Mock
     private StorageService storageService;
+    @Mock
+    private CustomerSignValidator customerSignValidator;
+    @Mock
+    private ContractSigningTx contractSigningTx;
     @InjectMocks
     private ContractServiceImpl contractService;
 
@@ -219,5 +224,31 @@ class ContractServiceImplTest {
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode())
                 .isEqualTo(code);
+    }
+
+    @Test
+    void customerSign_validatesThenRunsTransaction() {
+        UUID projectId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        CustomerSignRequest request = new CustomerSignRequest();
+        byte[] png = {1};
+        when(customerSignValidator.validate(request))
+                .thenReturn(new CustomerSignValidator.ValidatedSign(png, "Hue"));
+
+        contractService.customerSign(projectId, actorId, request);
+
+        verify(contractSigningTx).customerSign(projectId, actorId, png, "Hue");
+    }
+
+    @Test
+    void customerSign_invalidRequest_nothingLoadedOrSigned() {
+        CustomerSignRequest request = new CustomerSignRequest();
+        when(customerSignValidator.validate(request))
+                .thenThrow(new AppException(ErrorCode.INVALID_SIGNATURE));
+
+        assertThatThrownBy(() -> contractService.customerSign(UUID.randomUUID(), UUID.randomUUID(), request))
+                .isInstanceOf(AppException.class);
+
+        verifyNoInteractions(contractSigningTx, projectRepository, contractRepository, storageService);
     }
 }
