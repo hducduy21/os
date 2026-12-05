@@ -1,0 +1,259 @@
+package com.fis.OS.service;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fis.OS.dto.report.ContractTemplateData;
+import com.fis.OS.entity.Contract;
+import com.fis.OS.entity.FeatureSpec;
+import com.fis.OS.entity.Invoice;
+import com.fis.OS.entity.NonFunctionalRequirement;
+import com.fis.OS.entity.Project;
+import com.fis.OS.entity.ProjectEntityInfo;
+import com.fis.OS.entity.SignerInfo;
+import com.fis.OS.entity.enums.BudgetCurrency;
+import com.fis.OS.entity.enums.EntityType;
+import com.fis.OS.entity.enums.InvoiceKind;
+import com.fis.OS.entity.enums.ProjectType;
+import com.fis.OS.entity.enums.SignerIdType;
+import com.fis.OS.repository.InvoiceRepository;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+/**
+ * Unit tests of {@link ContractTemplateDataBuilder}.
+ *
+ * @author Claude Code
+ */
+@ExtendWith(MockitoExtension.class)
+class ContractTemplateDataBuilderTest {
+
+    private static final LocalDate SIGN_DATE = LocalDate.of(2026, 3, 5);
+
+    @Mock
+    private InvoiceRepository invoiceRepository;
+    @InjectMocks
+    private ContractTemplateDataBuilder builder;
+
+    private final Contract contract = Contract.builder().contractNumber("FP-2026-0001").build();
+
+    private static Project project(BudgetCurrency currency, String price) {
+        return Project.builder()
+                .id(UUID.randomUUID())
+                .code("FIS-2026-0001")
+                .name("Cửa hàng")
+                .type(ProjectType.values()[0])
+                .description("desc")
+                .currentWebsiteUrl("https://example.com")
+                .styleDescription("style")
+                .expectedUsers("100")
+                .nda(true)
+                .price(price != null ? new BigDecimal(price) : null)
+                .budgetCurrency(currency)
+                .developmentDays(45)
+                .entity(ProjectEntityInfo.builder().type(EntityType.household).name("Hộ KD A")
+                        .address("Hà Nội").taxId("0101").phone("0900").email("a@example.com")
+                        .userPosition("Owner").build())
+                .build();
+    }
+
+    private static SignerInfo signer(SignerIdType idType) {
+        return SignerInfo.builder().name("Nguyễn Văn A").idType(idType).idNumber("0123456789")
+                .phone("0911").email("signer@example.com").address("Đà Nẵng").build();
+    }
+
+    private static Invoice invoice(InvoiceKind kind, String amount) {
+        return Invoice.builder().kind(kind).amount(amount != null ? new BigDecimal(amount) : null).build();
+    }
+
+    @Test
+    void buildMapsContractProjectAndEntityValuesIntoBothPathShapes() {
+        ContractTemplateData data = builder.build(project(BudgetCurrency.VND, "100000000"), contract, null,
+                SIGN_DATE);
+
+        assertThat(data.contract()).isEqualTo(new ContractTemplateData.Contract("FP-2026-0001", "05/03/2026"));
+        assertThat(data.project()).isEqualTo(new ContractTemplateData.Project("FIS-2026-0001", "Cửa hàng",
+                ProjectType.values()[0].name(), "desc", "https://example.com", "style", "100", true,
+                "100.000.000", "VND", 45));
+        assertThat(data.entity()).isEqualTo(new ContractTemplateData.Entity("household", "Hộ KD A", "Hà Nội",
+                "0101", "0900", "a@example.com", "Owner"));
+        assertThat(data.customer().entityName()).isEqualTo("Hộ KD A");
+        assertThat(data.customer().entityAddress()).isEqualTo("Hà Nội");
+        assertThat(data.customer().entityTaxId()).isEqualTo("0101");
+        assertThat(data.customer().entityPhone()).isEqualTo("0900");
+        assertThat(data.customer().entityEmail()).isEqualTo("a@example.com");
+        assertThat(data.customer().representativePosition()).isEqualTo("Owner");
+        assertThat(data.provider()).isEqualTo(ContractTemplateData.Provider.EMPTY);
+    }
+
+    @Test
+    void buildSendsNoSignerValueWhenSnapshotIsNull() {
+        ContractTemplateData data = builder.build(project(BudgetCurrency.VND, "100"), contract, null, SIGN_DATE);
+
+        assertThat(data.user()).isEqualTo(ContractTemplateData.User.EMPTY);
+        assertThat(data.customer().representativeName()).isNull();
+        assertThat(data.customer().idNumber()).isNull();
+        assertThat(data.customer().idType()).isNull();
+        assertThat(data.customer().idTitle()).isNull();
+        // position comes from the entity, not the signer
+        assertThat(data.customer().representativePosition()).isEqualTo("Owner");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"CCCD,ID number", "PASSPORT,Passport number", "OTHER,Other ID number"})
+    void buildFillsSignerValuesFromSnapshot(SignerIdType idType, String title) {
+        ContractTemplateData data = builder.build(project(BudgetCurrency.VND, "100"), contract, signer(idType),
+                SIGN_DATE);
+
+        assertThat(data.user()).isEqualTo(new ContractTemplateData.User("Nguyễn Văn A", idType.name(), title,
+                "0123456789", "0911", "signer@example.com", "Đà Nẵng"));
+        assertThat(data.customer().representativeName()).isEqualTo("Nguyễn Văn A");
+        assertThat(data.customer().idNumber()).isEqualTo("0123456789");
+        assertThat(data.customer().idType()).isEqualTo(idType.name());
+        assertThat(data.customer().idTitle()).isEqualTo(title);
+        // entity contact values are not replaced by the signer's
+        assertThat(data.customer().entityPhone()).isEqualTo("0900");
+        assertThat(data.customer().entityName()).isEqualTo("Hộ KD A");
+    }
+
+    @Test
+    void buildTreatsBlankSignerValuesAndMissingIdTypeAsNull() {
+        SignerInfo blank = SignerInfo.builder().name(" ").idNumber("").phone(" ").email("").address("  ").build();
+
+        ContractTemplateData data = builder.build(project(BudgetCurrency.VND, "100"), contract, blank, SIGN_DATE);
+
+        assertThat(data.user()).isEqualTo(ContractTemplateData.User.EMPTY);
+        assertThat(data.customer().representativeName()).isNull();
+        assertThat(data.customer().idNumber()).isNull();
+        assertThat(data.customer().idTitle()).isNull();
+    }
+
+    @Test
+    void buildKeepsMissingOptionalValuesAsJsonNull() {
+        Project bare = Project.builder().id(UUID.randomUUID()).name(" ").nda(null).budgetCurrency(null)
+                .featureSpecs(null).nonFunctional(null).build();
+
+        ContractTemplateData data = builder.build(bare, null, null, null);
+
+        assertThat(data.contract()).isEqualTo(new ContractTemplateData.Contract(null, null));
+        assertThat(data.project()).isEqualTo(new ContractTemplateData.Project(null, null, null, null, null,
+                null, null, false, null, "VND", null));
+        assertThat(data.entity()).isEqualTo(new ContractTemplateData.Entity(null, null, null, null, null, null,
+                null));
+        assertThat(data.invoice()).isEqualTo(new ContractTemplateData.Invoice(null, null));
+
+        JsonNode json = new ObjectMapper().valueToTree(data);
+        for (String path : List.of("/contract/number", "/contract/signDate", "/project/price",
+                "/project/developmentTime", "/customer/entityType", "/customer/representativeName",
+                "/entity/type", "/user/name", "/user/idTitle", "/invoice/depositAmount", "/provider/name")) {
+            assertThat(json.at(path).isNull()).as(path).isTrue();
+        }
+        assertThat(json.at("/features").isArray()).isTrue();
+        assertThat(json.at("/nonFunctional").isArray()).isTrue();
+        // without a price the invoices are not needed
+        verifyNoInteractions(invoiceRepository);
+    }
+
+    @Test
+    void buildReturnsEmptyArraysForEmptyLists() {
+        ContractTemplateData data = builder.build(project(BudgetCurrency.VND, "100"), contract, null, SIGN_DATE);
+
+        assertThat(data.features()).isEmpty();
+        assertThat(data.nonFunctional()).isEmpty();
+    }
+
+    @Test
+    void buildKeepsListOrderSkipsNullEntriesAndBlanksBecomeNull() {
+        Project project = project(BudgetCurrency.VND, "100");
+        project.setFeatureSpecs(new ArrayList<>(Arrays.asList(
+                new FeatureSpec("B", "second", " "), null, new FeatureSpec("A", "", "ok"))));
+        project.setNonFunctional(new ArrayList<>(Arrays.asList(
+                new NonFunctionalRequirement("Z", "fast", ""), null,
+                new NonFunctionalRequirement("Y", " ", "load test"))));
+
+        ContractTemplateData data = builder.build(project, contract, null, SIGN_DATE);
+
+        assertThat(data.features()).containsExactly(
+                new ContractTemplateData.Feature("B", "second", null),
+                new ContractTemplateData.Feature("A", null, "ok"));
+        assertThat(data.nonFunctional()).containsExactly(
+                new ContractTemplateData.NonFunctional("Z", "fast", null),
+                new ContractTemplateData.NonFunctional("Y", null, "load test"));
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {
+            "VND; 100000000; 100.000.000; 50.000.000; 50.000.000",
+            "VND; 100000001; 100.000.001; 50.000.001; 50.000.000",
+            "USD; 4000; 4.000,00; 2.000,00; 2.000,00",
+            "USD; 100.01; 100,01; 50,01; 50,00"
+    }, delimiter = ';')
+    void buildFormatsMoneyAndFallsBackToComputedDeposit(BudgetCurrency currency, String price, String formatted,
+                                                        String deposit, String balance) {
+        Project project = project(currency, price);
+        when(invoiceRepository.findByProject(project)).thenReturn(List.of());
+
+        ContractTemplateData data = builder.build(project, contract, null, SIGN_DATE);
+
+        assertThat(data.project().budgetCurrency()).isEqualTo(currency.name());
+        assertThat(data.project().price()).isEqualTo(formatted);
+        assertThat(data.invoice()).isEqualTo(new ContractTemplateData.Invoice(deposit, balance));
+        verify(invoiceRepository).findByProject(project);
+    }
+
+    @Test
+    void buildUsesTheDepositInvoiceAmount() {
+        Project project = project(BudgetCurrency.VND, "100000000");
+        when(invoiceRepository.findByProject(project)).thenReturn(List.of(
+                invoice(InvoiceKind.values()[InvoiceKind.values().length - 1], "1"),
+                invoice(InvoiceKind.DEPOSIT, null),
+                invoice(InvoiceKind.DEPOSIT, "30000000")));
+
+        ContractTemplateData data = builder.build(project, contract, null, SIGN_DATE);
+
+        assertThat(data.invoice()).isEqualTo(new ContractTemplateData.Invoice("30.000.000", "70.000.000"));
+    }
+
+    @Test
+    void buildFallsBackWhenRepositoryReturnsNullOrProjectHasNoId() {
+        Project stored = project(null, "100");
+        when(invoiceRepository.findByProject(stored)).thenReturn(null);
+        Project unsaved = project(null, "100");
+        unsaved.setId(null);
+
+        ContractTemplateData.Invoice expected = new ContractTemplateData.Invoice("50", "50");
+
+        assertThat(builder.build(stored, contract, null, SIGN_DATE).invoice()).isEqualTo(expected);
+        assertThat(builder.build(unsaved, contract, null, SIGN_DATE).invoice()).isEqualTo(expected);
+        verify(invoiceRepository).findByProject(stored);
+    }
+
+    @ParameterizedTest
+    @EnumSource(EntityType.class)
+    void buildPassesEntityTypeThroughAsStored(EntityType type) {
+        Project project = project(BudgetCurrency.VND, "100");
+        project.getEntity().setType(type);
+
+        ContractTemplateData data = builder.build(project, contract, null, SIGN_DATE);
+
+        assertThat(data.customer().entityType()).isEqualTo(type.name());
+        assertThat(data.entity().type()).isEqualTo(type.name());
+    }
+}
