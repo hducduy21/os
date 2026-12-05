@@ -1,5 +1,7 @@
 package com.fis.OS.service;
 
+import org.springframework.web.multipart.MultipartFile;
+import java.util.Arrays;
 import java.io.IOException;
 import org.springframework.mock.web.MockMultipartFile;
 import org.mockito.ArgumentCaptor;
@@ -1035,6 +1037,80 @@ class ProjectServiceImplTest {
                 ErrorCode.FILE_UPLOAD_FAILED);
 
         verify(projectReferenceRepository, never()).save(any());
+    }
+
+    // -------------------------------------------------------------------------
+    // empty / invalid reference parts (BUG-018, BUG-019)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void addProjectReferences_nullFiles_throwsNoFilesProvided() {
+        assertNoFilesProvided(null);
+    }
+
+    @Test
+    void addProjectReferences_emptyList_throwsNoFilesProvided() {
+        assertNoFilesProvided(List.of());
+    }
+
+    @Test
+    void addProjectReferences_onlyEmptyParts_throwsNoFilesProvided() {
+        assertNoFilesProvided(Arrays.asList(emptyPart(), null, emptyPart()));
+    }
+
+    @Test
+    void addProjectReferences_mixedParts_uploadsOnlyNonEmptyOne() throws IOException {
+        stubProjectLookup();
+        stubReferenceUpload();
+        MockMultipartFile file = new MockMultipartFile("files", "a.png", "image/png", new byte[]{1});
+
+        projectService.addProjectReferences(PROJECT_ID, Arrays.asList(emptyPart(), null, file));
+
+        assertReferenceStoredUnderPrivateKey(file);
+        verify(storageService, times(1)).uploadWithKey(any(), anyString());
+    }
+
+    @Test
+    void addProjectReferences_badTypeSecondFile_uploadsNothing() throws IOException {
+        stubProjectLookup();
+        MockMultipartFile good = new MockMultipartFile("files", "a.png", "image/png", new byte[]{1});
+        MockMultipartFile bad = new MockMultipartFile("files", "b.txt", "text/plain", new byte[]{1});
+
+        assertErrorCode(() -> projectService.addProjectReferences(PROJECT_ID, List.of(good, bad)),
+                ErrorCode.INVALID_FILE_TYPE);
+
+        verify(storageService, never()).uploadWithKey(any(), anyString());
+        verify(projectReferenceRepository, never()).save(any());
+    }
+
+    @Test
+    void addProjectReferences_oversizeSecondFile_uploadsNothing() throws IOException {
+        stubProjectLookup();
+        MockMultipartFile good = new MockMultipartFile("files", "a.png", "image/png", new byte[]{1});
+        MultipartFile big = mock(MultipartFile.class);
+        when(big.getSize()).thenReturn(20L * 1024 * 1024 + 1);
+
+        assertErrorCode(() -> projectService.addProjectReferences(PROJECT_ID, List.of(good, big)),
+                ErrorCode.FILE_TOO_LARGE);
+
+        verify(storageService, never()).uploadWithKey(any(), anyString());
+        verify(projectReferenceRepository, never()).save(any());
+    }
+
+    private void assertNoFilesProvided(List<MultipartFile> files) {
+        assertErrorCode(() -> projectService.addProjectReferences(PROJECT_ID, files),
+                ErrorCode.NO_FILES_PROVIDED);
+        verifyNoInteractions(storageService, projectReferenceRepository, projectRepository);
+    }
+
+    private MockMultipartFile emptyPart() {
+        return new MockMultipartFile("files", "", "application/octet-stream", new byte[0]);
+    }
+
+    private void stubProjectLookup() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findById(PROJECT_ID))
+                .thenReturn(Optional.of(buildProject(PROJECT_ID, ProjectStage.BUILD)));
     }
 
     private void stubReferenceUpload() throws IOException {

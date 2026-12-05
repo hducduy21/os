@@ -1,5 +1,10 @@
 package com.fis.OS.exception;
 
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.method.annotation.ExceptionHandlerMethodResolver;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import com.fis.OS.dto.response.ApiResponse;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -221,6 +226,40 @@ class GlobalExceptionHandlerTest {
         NoResourceFoundException ex = mock(NoResourceFoundException.class);
 
         assertError(handler.handleNoResource(ex), HttpStatus.NOT_FOUND, ErrorCode.RESOURCE_NOT_FOUND);
+    }
+
+    @Test
+    void handleMaxUploadSize_returns400FileTooLarge() {
+        assertError(handler.handleMaxUploadSize(new MaxUploadSizeExceededException(20L)),
+                HttpStatus.BAD_REQUEST, ErrorCode.FILE_TOO_LARGE);
+    }
+
+    @Test
+    void handleMultipart_returns400MalformedBody() {
+        assertError(handler.handleMultipart(new MultipartException("truncated")),
+                HttpStatus.BAD_REQUEST, ErrorCode.MALFORMED_REQUEST_BODY);
+    }
+
+    @Test
+    void handleMissingPart_returns400MalformedBody() {
+        assertError(handler.handleMissingPart(new MissingServletRequestPartException("data")),
+                HttpStatus.BAD_REQUEST, ErrorCode.MALFORMED_REQUEST_BODY);
+    }
+
+    @Test
+    void handleMediaTypeNotSupported_returns415() {
+        assertError(handler.handleMediaTypeNotSupported(new HttpMediaTypeNotSupportedException("text/plain")),
+                HttpStatus.UNSUPPORTED_MEDIA_TYPE, ErrorCode.UNSUPPORTED_MEDIA_TYPE);
+    }
+
+    @Test
+    void exceptionResolution_picksSpecificMultipartHandlers() {
+        ExceptionHandlerMethodResolver resolver = new ExceptionHandlerMethodResolver(GlobalExceptionHandler.class);
+
+        assertThat(resolver.resolveMethod(new MaxUploadSizeExceededException(20L)).getName())
+                .isEqualTo("handleMaxUploadSize");
+        assertThat(resolver.resolveMethod(new MultipartException("bad")).getName())
+                .isEqualTo("handleMultipart");
     }
 
     private void assertError(ResponseEntity<ApiResponse<Void>> response, HttpStatus status, ErrorCode code) {

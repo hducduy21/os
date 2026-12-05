@@ -1,5 +1,8 @@
 package com.fis.OS.controller;
 
+import org.springframework.mock.web.MockMultipartFile;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.mockito.Mockito.verify;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fis.OS.dto.request.CreateProjectRequest;
@@ -122,6 +125,38 @@ class ProjectControllerTest {
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.message").value("Project created successfully"))
                 .andExpect(jsonPath("$.data.id").value(PROJECT_ID_2.toString()));
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /api/projects/{id}/references without files (BUG-018)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void addProjectReferences_noBody_returns400NoFilesProvided() throws Exception {
+        stubNoFiles();
+
+        mockMvc.perform(post("/api/projects/" + PROJECT_ID + "/references"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(ErrorCode.NO_FILES_PROVIDED.getMessage()));
+
+        verify(projectService).addProjectReferences(PROJECT_ID, null);
+    }
+
+    @Test
+    void addProjectReferences_multipartWithoutFilesPart_returns400NoFilesProvided() throws Exception {
+        stubNoFiles();
+        MockMultipartFile other = new MockMultipartFile("other", "a.png", "image/png", new byte[]{1});
+
+        mockMvc.perform(multipart("/api/projects/" + PROJECT_ID + "/references").file(other))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(ErrorCode.NO_FILES_PROVIDED.getMessage()));
+
+        verify(projectService).addProjectReferences(PROJECT_ID, null);
+    }
+
+    private void stubNoFiles() {
+        when(projectService.addProjectReferences(PROJECT_ID, null))
+                .thenThrow(new AppException(ErrorCode.NO_FILES_PROVIDED));
     }
 
     // -------------------------------------------------------------------------
