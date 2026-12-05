@@ -98,6 +98,14 @@ class SignedPdfStoreImplTest {
         assertError(withPlace(png(), "Hanoi"), ErrorCode.STORAGE_OBJECT_NOT_FOUND);
     }
 
+    @Test
+    void signAt_placeTooWideForTheSpaceLeftOfThePageEdge_isInvalidSignPlaceAndNothingWritten() throws IOException {
+        stored(pdfAt(500, "cus_sign_place", "sign_place"));
+
+        // fits the 360 pt maximum but not the ~75 pt left before the page margin
+        assertError(withPlace(png(), "W".repeat(30)), ErrorCode.INVALID_SIGN_PLACE);
+    }
+
     private void stored(byte[] pdf) {
         when(storage.getObject(KEY)).thenReturn(new StorageService.StoredObject(pdf, "application/pdf"));
     }

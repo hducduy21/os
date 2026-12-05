@@ -31,6 +31,11 @@ public final class OverlayPdfFixtures {
 
     /** One page; each token is written at x=100, the first at y=700 and the next ones 100 pt lower. */
     public static byte[] pdf(String... tokens) throws IOException {
+        return pdfAt(100, tokens);
+    }
+
+    /** Like {@link #pdf(String...)} with the tokens starting at the given x. */
+    public static byte[] pdfAt(float x, String... tokens) throws IOException {
         try (PDDocument document = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream();
              InputStream in = OverlayPdfFixtures.class.getClassLoader()
                      .getResourceAsStream(PdfOverlayService.FONT_RESOURCE)) {
@@ -41,7 +46,7 @@ public final class OverlayPdfFixtures {
                 for (int i = 0; i < tokens.length; i++) {
                     content.beginText();
                     content.setFont(font, 10.5f);
-                    content.newLineAtOffset(100, 700 - 100f * i);
+                    content.newLineAtOffset(x, 700 - 100f * i);
                     content.showText(tokens[i]);
                     content.endText();
                 }

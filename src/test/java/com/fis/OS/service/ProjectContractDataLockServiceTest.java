@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -243,6 +244,128 @@ class ProjectContractDataLockServiceTest {
         ProjectDetailResponse result = projectService.getProjectById(PROJECT_ID);
 
         assertThat(result.isContractDataLocked()).isEqualTo(step == ProjectStep.CONFIRM_PRICE_CONFIRMED);
+    }
+
+    /** Contract fields that can be cleared: how to clear them, empty the stored value, and read it back. */
+    enum Clearable {
+        ENTITY_TYPE(r -> r.readEntityType(""), p -> p.getEntity().setType(null), p -> p.getEntity().getType()),
+        ENTITY_NAME(r -> r.setEntityName(""), p -> p.getEntity().setName(null), p -> p.getEntity().getName()),
+        ENTITY_PHONE(r -> r.setEntityPhone(""), p -> p.getEntity().setPhone(null), p -> p.getEntity().getPhone()),
+        ENTITY_EMAIL(r -> r.setEntityEmail(""), p -> p.getEntity().setEmail(""), p -> p.getEntity().getEmail()),
+        ENTITY_ADDRESS(r -> r.setEntityAddress(" "), p -> p.getEntity().setAddress(null),
+                p -> p.getEntity().getAddress()),
+        ENTITY_TAX_ID(r -> r.setEntityTaxId(""), p -> p.getEntity().setTaxId(null), p -> p.getEntity().getTaxId()),
+        ENTITY_TIMEZONE(r -> r.setEntityTimezone(""), p -> p.getEntity().setTimezone(null),
+                p -> p.getEntity().getTimezone()),
+        ENTITY_USER_POSITION(r -> r.setEntityUserPosition(""), p -> p.getEntity().setUserPosition(null),
+                p -> p.getEntity().getUserPosition()),
+        DESCRIPTION(r -> r.setDescription(""), p -> p.setDescription(null), Project::getDescription),
+        CURRENT_WEBSITE_URL(r -> r.setCurrentWebsiteUrl(""), p -> p.setCurrentWebsiteUrl(""),
+                Project::getCurrentWebsiteUrl),
+        STYLE_DESCRIPTION(r -> r.setStyleDescription("  "), p -> p.setStyleDescription(null),
+                Project::getStyleDescription),
+        EXPECTED_USERS(r -> r.setExpectedUsers(""), p -> p.setExpectedUsers(null), Project::getExpectedUsers);
+
+        private final Consumer<UpdateProjectRequest> clear;
+        private final Consumer<Project> emptyStored;
+        private final Function<Project, Object> read;
+
+        Clearable(Consumer<UpdateProjectRequest> clear, Consumer<Project> emptyStored,
+                  Function<Project, Object> read) {
+            this.clear = clear;
+            this.emptyStored = emptyStored;
+            this.read = read;
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(Clearable.class)
+    void locked_clearingAFilledContractField_isRejectedAndKept(Clearable field) {
+        Project project = stubUpdate(ProjectStep.CONFIRM_PRICE_CONFIRMED);
+        Object stored = field.read.apply(project);
+        UpdateProjectRequest request = new UpdateProjectRequest();
+        field.clear.accept(request);
+
+        assertLocked(request);
+
+        assertThat(field.read.apply(project)).isNotNull().isEqualTo(stored);
+        verify(projectRepository, never()).save(any(Project.class));
+    }
+
+    @ParameterizedTest
+    @EnumSource(Clearable.class)
+    void locked_clearingAnAlreadyEmptyContractField_isAccepted(Clearable field) {
+        Project project = stubUpdate(ProjectStep.CONFIRM_PRICE_CONFIRMED);
+        field.emptyStored.accept(project);
+        when(projectRepository.save(project)).thenReturn(project);
+        UpdateProjectRequest request = new UpdateProjectRequest();
+        field.clear.accept(request);
+
+        projectService.updateProject(PROJECT_ID, request);
+
+        verify(projectRepository).save(project);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Clearable.class)
+    void unlocked_clearing_storesNullAndKeepsTheOtherFields(Clearable field) {
+        Project project = stubUpdate(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
+        when(projectRepository.save(project)).thenReturn(project);
+        UpdateProjectRequest request = new UpdateProjectRequest();
+        field.clear.accept(request);
+
+        projectService.updateProject(PROJECT_ID, request);
+
+        assertThat(field.read.apply(project)).isNull();
+        for (Clearable other : Clearable.values()) {
+            if (other != field) {
+                assertThat(other.read.apply(project)).as(other.name()).isNotNull();
+            }
+        }
+        verify(projectActivityService).record(any(), any(), any(), any());
+    }
+
+    @Test
+    void locked_clearingNonContractFields_storesNull() {
+        Project project = stubUpdate(ProjectStep.CONFIRM_PRICE_CONFIRMED);
+        project.setBudget(new BigDecimal("5000"));
+        project.setTimeline(ProjectTimeline.FIS_ESTIMATE);
+        project.setDueDate(LocalDate.of(2027, 1, 1));
+        project.setStyleReferenceUrl("https://style");
+        project.setLinks(ProjectLinks.builder().repoLink("https://repo").boardLink("https://board").build());
+        when(projectRepository.save(project)).thenReturn(project);
+        UpdateProjectRequest request = new UpdateProjectRequest();
+        request.readBudget("");
+        request.readTimeline("");
+        request.readDueDate("");
+        request.setStyleReferenceUrl("");
+        request.setLinks(ProjectLinks.builder().repoLink("").build());
+
+        projectService.updateProject(PROJECT_ID, request);
+
+        assertThat(project.getBudget()).isNull();
+        assertThat(project.getTimeline()).isNull();
+        assertThat(project.getDueDate()).isNull();
+        assertThat(project.getStyleReferenceUrl()).isNull();
+        assertThat(project.getLinks().getRepoLink()).isNull();
+        assertThat(project.getLinks().getBoardLink()).isEqualTo("https://board");
+    }
+
+    @Test
+    void emptyRequest_keepsEveryOptionalValue() {
+        Project project = stubUpdate(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
+        project.setBudget(new BigDecimal("5000"));
+        project.setDueDate(LocalDate.of(2027, 1, 1));
+        when(projectRepository.save(project)).thenReturn(project);
+
+        projectService.updateProject(PROJECT_ID, new UpdateProjectRequest());
+
+        for (Clearable field : Clearable.values()) {
+            assertThat(field.read.apply(project)).as(field.name()).isNotNull();
+        }
+        assertThat(project.getBudget()).isEqualByComparingTo("5000");
+        assertThat(project.getDueDate()).isEqualTo(LocalDate.of(2027, 1, 1));
+        verifyNoInteractions(projectActivityService);
     }
 
     private void assertLocked(UpdateProjectRequest request) {

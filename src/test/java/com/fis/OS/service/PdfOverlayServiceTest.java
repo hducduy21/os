@@ -5,6 +5,7 @@ import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.service.PdfPlaceholderLocator.PlaceholderPosition;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
@@ -91,6 +92,73 @@ class PdfOverlayServiceTest {
             assertError(() -> service.prepareText(document, "W".repeat(100)), ErrorCode.INVALID_SIGN_PLACE);
             assertError(() -> service.prepareText(document, "東京"), ErrorCode.INVALID_SIGN_PLACE);
         }
+    }
+
+    @Test
+    void availableWidth_isTheSmallerOfMaxWidthAndSpaceToThePageMargin() {
+        assertThat(PdfOverlayService.availableWidth(595, 100, 360)).isEqualTo(360f);
+        assertThat(PdfOverlayService.availableWidth(595, 215, 360)).isEqualTo(360f);
+        assertThat(PdfOverlayService.availableWidth(595, 216, 360)).isEqualTo(359f);
+        assertThat(PdfOverlayService.availableWidth(595, 500, 360)).isEqualTo(75f);
+        assertThat(PdfOverlayService.availableWidth(595, 575, 360)).isZero();
+        assertThat(PdfOverlayService.availableWidth(595, 590, 360)).isZero();
+    }
+
+    @Test
+    void prepareText_atPosition_shrinksSoTheTextStaysInsideThePageMargin() throws IOException {
+        String place = "Thanh pho Ho Chi Minh";
+        try (PDDocument document = documentWithA4Page()) {
+            var font = service.prepareText(document, place).font();
+            float widthAtStart = font.getStringWidth(place) / 1000f * 10.5f;
+            // room for the text at about 8 pt only
+            float x = PDRectangle.A4.getWidth() - 20 - widthAtStart * 8f / 10.5f - 0.1f;
+
+            var prepared = service.prepareText(document, place, new PlaceholderPosition(0, x, 700, 40, 8));
+
+            assertThat(prepared.size()).isEqualTo(8f);
+            assertThat(x + font.getStringWidth(place) / 1000f * prepared.size())
+                    .isLessThanOrEqualTo(PDRectangle.A4.getWidth() - 20);
+        }
+    }
+
+    @Test
+    void prepareText_atPosition_farFromTheEdge_keepsStartSize() throws IOException {
+        try (PDDocument document = documentWithA4Page()) {
+            var at = new PlaceholderPosition(0, 100, 700, 40, 8);
+
+            assertThat(service.prepareText(document, "W".repeat(30), at).size()).isBetween(6f, 10.5f);
+            assertThat(service.prepareText(document, "Hue", at).size()).isEqualTo(10.5f);
+        }
+    }
+
+    @Test
+    void prepareText_atPosition_tooWideAtMinimumSizeOrPastTheMargin_isInvalidSignPlace() throws IOException {
+        try (PDDocument document = documentWithA4Page()) {
+            assertError(() -> service.prepareText(document, "W".repeat(30),
+                    new PlaceholderPosition(0, 500, 700, 40, 8)), ErrorCode.INVALID_SIGN_PLACE);
+            assertError(() -> service.prepareText(document, "I",
+                    new PlaceholderPosition(0, 590, 700, 4, 8)), ErrorCode.INVALID_SIGN_PLACE);
+        }
+    }
+
+    @Test
+    void prepareText_atPosition_usesTheCropBoxOfTheTokensPage() throws IOException {
+        try (PDDocument document = documentWithA4Page()) {
+            PDPage narrow = new PDPage(PDRectangle.A4);
+            narrow.setCropBox(new PDRectangle(0, 0, 200, 800));
+            document.addPage(narrow);
+
+            assertThat(service.prepareText(document, "W".repeat(10),
+                    new PlaceholderPosition(0, 150, 700, 40, 8)).size()).isEqualTo(10.5f);
+            assertError(() -> service.prepareText(document, "W".repeat(10),
+                    new PlaceholderPosition(1, 150, 700, 40, 8)), ErrorCode.INVALID_SIGN_PLACE);
+        }
+    }
+
+    private static PDDocument documentWithA4Page() {
+        PDDocument document = new PDDocument();
+        document.addPage(new PDPage(PDRectangle.A4));
+        return document;
     }
 
     @Test

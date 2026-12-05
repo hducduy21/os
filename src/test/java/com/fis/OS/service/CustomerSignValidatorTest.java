@@ -145,11 +145,13 @@ class CustomerSignValidatorTest {
     }
 
     @Test
-    void normalizeSignPlace_hundredCodePointsAfterNormalisation_accepted() {
+    void normalizeSignPlace_thirtyCodePointsAfterNormalisationAndTrim_accepted() {
         when(pdfOverlayService.canRender(anyString())).thenReturn(true);
 
-        assertThat(validator.normalizeSignPlace(" " + "á".repeat(100) + " ")).hasSize(100);
-        assertThat(validator.normalizeSignPlace("😀".repeat(100))).hasSize(200);
+        // 60 chars decomposed -> 30 precomposed; surrounding blanks do not count
+        assertThat(validator.normalizeSignPlace(" " + "a\u0301".repeat(30) + " ")).isEqualTo("\u00e1".repeat(30));
+        // surrogate pairs count as one code point
+        assertThat(validator.normalizeSignPlace("\uD83D\uDE00".repeat(30))).hasSize(60);
     }
 
     @ParameterizedTest
@@ -160,9 +162,10 @@ class CustomerSignValidatorTest {
         verifyNoInteractions(pdfOverlayService);
     }
 
-    @Test
-    void normalizeSignPlace_101Characters_rejected() {
-        assertPlace("a".repeat(101), "must be at most 100 characters");
+    @ParameterizedTest
+    @ValueSource(ints = {31, 100})
+    void normalizeSignPlace_overThirtyCharacters_rejected(int length) {
+        assertPlace("a".repeat(length), "must be at most 30 characters");
         verifyNoInteractions(pdfOverlayService);
     }
 
