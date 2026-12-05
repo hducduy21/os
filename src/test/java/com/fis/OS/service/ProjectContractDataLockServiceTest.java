@@ -1,0 +1,292 @@
+package com.fis.OS.service;
+
+import com.fis.OS.dto.request.UpdateProjectRequest;
+import com.fis.OS.dto.response.ProjectDetailResponse;
+import com.fis.OS.entity.*;
+import com.fis.OS.entity.enums.*;
+import com.fis.OS.exception.AppException;
+import com.fis.OS.exception.ErrorCode;
+import com.fis.OS.repository.*;
+import com.fis.OS.service.impl.ProjectServiceImpl;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Consumer;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+/**
+ * Unit tests for the contract data lock of {@link ProjectServiceImpl#updateProject} (US-40).
+ *
+ * @author Claude Code
+ */
+@ExtendWith(MockitoExtension.class)
+class ProjectContractDataLockServiceTest {
+
+    @Mock
+    private ProjectRepository projectRepository;
+    @Mock
+    private ProjectReferenceRepository projectReferenceRepository;
+    @Mock
+    private ProjectActivityRepository projectActivityRepository;
+    @Mock
+    private ProjectActivityService projectActivityService;
+    @Mock
+    private InvoiceRepository invoiceRepository;
+    @Mock
+    private InvoiceNumberAllocator invoiceNumberAllocator;
+    @Mock
+    private UserRepository userRepository;
+    @Mock
+    private ChatService chatService;
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+    @Mock
+    private EntityManager entityManager;
+    @Mock
+    private StorageService storageService;
+    @Mock
+    private ContractRepository contractRepository;
+    @Mock
+    private ProjectStateMachine projectStateMachine;
+
+    @InjectMocks
+    private ProjectServiceImpl projectService;
+
+    private static final String EMAIL = "admin@example.com";
+    private static final UUID PROJECT_ID = UUID.randomUUID();
+
+    /** Every contract field of the admin PATCH, with a request that re-sends the stored value and one that differs. */
+    enum Field {
+        ENTITY_TYPE(r -> r.setEntityType(EntityType.small),
+                r -> r.setEntityType(otherThan(EntityType.small))),
+        ENTITY_NAME(r -> r.setEntityName("Company"), r -> r.setEntityName("Other")),
+        ENTITY_PHONE(r -> r.setEntityPhone("0901"), r -> r.setEntityPhone("0902")),
+        ENTITY_EMAIL(r -> r.setEntityEmail("a@b.vn"), r -> r.setEntityEmail("c@d.vn")),
+        ENTITY_ADDRESS(r -> r.setEntityAddress("Street 1"), r -> r.setEntityAddress("Street 2")),
+        ENTITY_TAX_ID(r -> r.setEntityTaxId("031"), r -> r.setEntityTaxId("032")),
+        ENTITY_TIMEZONE(r -> r.setEntityTimezone("Asia/Ho_Chi_Minh"), r -> r.setEntityTimezone("UTC")),
+        ENTITY_USER_POSITION(r -> r.setEntityUserPosition(" Director "), r -> r.setEntityUserPosition("CEO")),
+        ENTITY_USER_POSITION_CLEAR(r -> r.setEntityUserPosition("Director"), r -> r.setEntityUserPosition(" ")),
+        NAME(r -> r.setName("Name"), r -> r.setName("Renamed")),
+        TYPE(r -> r.setType(ProjectType.WEBSITE), r -> r.setType(otherThan(ProjectType.WEBSITE))),
+        DESCRIPTION(r -> r.setDescription("Desc"), r -> r.setDescription("New desc")),
+        CURRENT_WEBSITE_URL(r -> r.setCurrentWebsiteUrl("https://old.vn"),
+                r -> r.setCurrentWebsiteUrl("https://new.vn")),
+        STYLE_DESCRIPTION(r -> r.setStyleDescription("Minimal"), r -> r.setStyleDescription("Bold")),
+        EXPECTED_USERS(r -> r.setExpectedUsers("100"), r -> r.setExpectedUsers("200")),
+        NDA(r -> r.setNda(false), r -> r.setNda(true)),
+        FEATURES(r -> r.setFeatures(List.of(" Blog ", "", "Blog")), r -> r.setFeatures(List.of("Shop"))),
+        FEATURE_SPECS(r -> r.setFeatureSpecs(List.of(new FeatureSpec(" F ", "d", "a"))),
+                r -> r.setFeatureSpecs(List.of(new FeatureSpec("F", "changed", "a")))),
+        NON_FUNCTIONAL(r -> r.setNonFunctional(List.of(new NonFunctionalRequirement(" N ", "r", "t"))),
+                r -> r.setNonFunctional(List.of()));
+
+        private final Consumer<UpdateProjectRequest> same;
+        private final Consumer<UpdateProjectRequest> changed;
+
+        Field(Consumer<UpdateProjectRequest> same, Consumer<UpdateProjectRequest> changed) {
+            this.same = same;
+            this.changed = changed;
+        }
+
+        private static <E extends Enum<E>> E otherThan(E value) {
+            for (E candidate : value.getDeclaringClass().getEnumConstants()) {
+                if (candidate != value) {
+                    return candidate;
+                }
+            }
+            throw new IllegalStateException("no other value than " + value);
+        }
+    }
+
+    @BeforeEach
+    void setUp() {
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(new UsernamePasswordAuthenticationToken(EMAIL, null, Collections.emptyList()));
+        SecurityContextHolder.setContext(context);
+    }
+
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @ParameterizedTest
+    @EnumSource(Field.class)
+    void locked_changedValue_isRejectedAndNothingSaved(Field field) {
+        Project project = stubUpdate(ProjectStep.CONFIRM_PRICE_CONFIRMED);
+        UpdateProjectRequest request = new UpdateProjectRequest();
+        field.changed.accept(request);
+        // a non-contract change in the same request must be rejected with it
+        request.setDueDate(LocalDate.of(2027, 1, 1));
+
+        assertLocked(request);
+
+        assertThat(project).usingRecursiveComparison().ignoringFields("customer")
+                .isEqualTo(project(ProjectStep.CONFIRM_PRICE_CONFIRMED));
+        verify(projectRepository, never()).save(any(Project.class));
+        verifyNoInteractions(projectActivityService);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Field.class)
+    void locked_sameValue_isAccepted(Field field) {
+        Project project = stubUpdate(ProjectStep.CONFIRM_CONTRACT_SIGNED);
+        when(projectRepository.save(project)).thenReturn(project);
+        UpdateProjectRequest request = new UpdateProjectRequest();
+        field.same.accept(request);
+
+        ProjectDetailResponse result = projectService.updateProject(PROJECT_ID, request);
+
+        assertThat(result.isContractDataLocked()).isTrue();
+        verify(projectRepository).save(project);
+        verifyNoInteractions(projectActivityService);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Field.class)
+    void unlocked_changedValue_isSaved(Field field) {
+        Project project = stubUpdate(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
+        when(projectRepository.save(project)).thenReturn(project);
+        UpdateProjectRequest request = new UpdateProjectRequest();
+        field.changed.accept(request);
+
+        ProjectDetailResponse result = projectService.updateProject(PROJECT_ID, request);
+
+        assertThat(result.isContractDataLocked()).isFalse();
+        verify(projectRepository).save(project);
+        verify(projectActivityService).record(any(), any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStage.class, names = {"BUILD", "HANDOVER"})
+    void buildAndHandoverStages_rejectContractChange(ProjectStage stage) {
+        Project project = stubUpdate(null);
+        project.setStage(stage);
+        UpdateProjectRequest request = new UpdateProjectRequest();
+        request.setName("Renamed");
+
+        assertLocked(request);
+
+        assertThat(project.getName()).isEqualTo("Name");
+        verify(projectRepository, never()).save(any(Project.class));
+    }
+
+    @Test
+    void locked_nonContractFields_areSaved() {
+        Project project = stubUpdate(ProjectStep.CONFIRM_PRICE_CONFIRMED);
+        when(projectRepository.save(project)).thenReturn(project);
+        UpdateProjectRequest request = new UpdateProjectRequest();
+        request.setLinks(ProjectLinks.builder().repoLink("https://repo").build());
+        request.setStatus(ProjectStatus.COMPLETED);
+        request.setDueDate(LocalDate.of(2027, 1, 1));
+        request.setTimeline(ProjectTimeline.FIS_ESTIMATE);
+        request.setBudget(new BigDecimal("5000"));
+        request.setStyleReferenceUrl("https://style");
+        request.setContractType(ProjectContractType.FIXED_PRICE);
+
+        projectService.updateProject(PROJECT_ID, request);
+
+        assertThat(project.getLinks().getRepoLink()).isEqualTo("https://repo");
+        assertThat(project.getStatus()).isEqualTo(ProjectStatus.COMPLETED);
+        assertThat(project.getDueDate()).isEqualTo(LocalDate.of(2027, 1, 1));
+        assertThat(project.getBudget()).isEqualByComparingTo("5000");
+        assertThat(project.getStyleReferenceUrl()).isEqualTo("https://style");
+        verify(projectRepository).save(project);
+    }
+
+    @Test
+    void lockIsEvaluatedAfterTheRowIsLockedAndReloaded() {
+        Project project = stubUpdate(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
+        // the customer confirmed concurrently: the reload reveals the locked step
+        doAnswer(invocation -> {
+            project.setStep(ProjectStep.CONFIRM_PRICE_CONFIRMED);
+            return null;
+        }).when(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
+        UpdateProjectRequest request = new UpdateProjectRequest();
+        request.setName("Renamed");
+
+        assertLocked(request);
+
+        verify(projectRepository, never()).save(any(Project.class));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class,
+            names = {"CONFIRM_PRICE_WAITING_CONFIRMATION", "CONFIRM_PRICE_CONFIRMED"})
+    void getProjectById_exposesContractDataLocked(ProjectStep step) {
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project(step)));
+
+        ProjectDetailResponse result = projectService.getProjectById(PROJECT_ID);
+
+        assertThat(result.isContractDataLocked()).isEqualTo(step == ProjectStep.CONFIRM_PRICE_CONFIRMED);
+    }
+
+    private void assertLocked(UpdateProjectRequest request) {
+        assertThatThrownBy(() -> projectService.updateProject(PROJECT_ID, request))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.CONTRACT_DATA_LOCKED);
+    }
+
+    private Project stubUpdate(ProjectStep step) {
+        Project project = project(step);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(project.getCustomer()));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        return project;
+    }
+
+    private Project project(ProjectStep step) {
+        return Project.builder()
+                .id(PROJECT_ID)
+                .name("Name")
+                .type(ProjectType.WEBSITE)
+                .description("Desc")
+                .currentWebsiteUrl("https://old.vn")
+                .styleDescription("Minimal")
+                .expectedUsers("100")
+                .nda(false)
+                .entity(ProjectEntityInfo.builder()
+                        .type(EntityType.small)
+                        .name("Company")
+                        .phone("0901")
+                        .email("a@b.vn")
+                        .address("Street 1")
+                        .taxId("031")
+                        .timezone("Asia/Ho_Chi_Minh")
+                        .userPosition("Director")
+                        .build())
+                .features(new ArrayList<>(List.of("Blog")))
+                .featureSpecs(new ArrayList<>(List.of(new FeatureSpec("F", "d", "a"))))
+                .nonFunctional(new ArrayList<>(List.of(new NonFunctionalRequirement("N", "r", "t"))))
+                .stage(ProjectStage.CONFIRM)
+                .step(step)
+                .status(ProjectStatus.ACTIVE)
+                .paid(BigDecimal.ZERO)
+                .customer(User.builder().email(EMAIL).build())
+                .build();
+    }
+}

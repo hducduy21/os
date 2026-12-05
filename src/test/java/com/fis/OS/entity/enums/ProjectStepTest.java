@@ -61,6 +61,16 @@ class ProjectStepTest {
         assertThat(step.isPriceLocked()).isEqualTo(expected);
     }
 
+    @ParameterizedTest
+    @EnumSource(ProjectStep.class)
+    void locksContractData_fromPriceConfirmedOnwards(ProjectStep step) {
+        boolean expected = List.of("CONFIRM_PRICE_CONFIRMED", "CONFIRM_CONTRACT_GENERATING",
+                "CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN", "CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION",
+                "CONFIRM_CONTRACT_AWAITING_FIS_SIGN", "CONFIRM_CONTRACT_SIGNED").contains(step.name());
+
+        assertThat(step.locksContractData()).isEqualTo(expected);
+    }
+
     @Test
     void stages_orderAndProgress() {
         assertThat(ProjectStage.values()).extracting(Enum::name)

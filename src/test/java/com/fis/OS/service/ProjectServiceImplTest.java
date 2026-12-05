@@ -942,7 +942,7 @@ class ProjectServiceImplTest {
 
     @Test
     void updateProject_appliesOnlyNonNullFields() {
-        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
         stubPriceDecision(project);
         UpdateProjectRequest req = new UpdateProjectRequest();
         req.setName("Renamed");
@@ -958,7 +958,7 @@ class ProjectServiceImplTest {
         assertThat(project.getDueDate()).isEqualTo(LocalDate.of(2026, 12, 31));
         assertThat(project.getEntity().getName()).isEqualTo("Test Company");
         assertThat(project.getBudget()).isEqualByComparingTo("2000");
-        assertThat(project.getStage()).isEqualTo(ProjectStage.BUILD);
+        assertThat(project.getStage()).isEqualTo(ProjectStage.REQUIREMENTS);
         verify(projectActivityService).record(eq(project), any(), eq("Project details updated"), eq(List.of(
                 new ActivityFieldChange("name", "Test Project", "Renamed"),
                 new ActivityFieldChange("features", null, "Blog, Online booking"),
@@ -1000,7 +1000,7 @@ class ProjectServiceImplTest {
 
     @Test
     void updateProject_entityInfo_mergesOnlyNonNullFields() {
-        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
         stubPriceDecision(project);
         UpdateProjectRequest req = new UpdateProjectRequest();
         req.setEntityName("New Company");
@@ -1130,7 +1130,7 @@ class ProjectServiceImplTest {
 
     @Test
     void updateProject_userPosition_isTrimmedStoredAndTracked() {
-        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
         ProjectEntityInfo original = project.getEntity();
         stubPriceDecision(project);
         UpdateProjectRequest req = new UpdateProjectRequest();
@@ -1147,7 +1147,7 @@ class ProjectServiceImplTest {
 
     @Test
     void updateProject_nullUserPosition_keepsStoredValue() {
-        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
         project.getEntity().setUserPosition("Director");
         stubPriceDecision(project);
         UpdateProjectRequest req = new UpdateProjectRequest();
@@ -1161,7 +1161,7 @@ class ProjectServiceImplTest {
 
     @Test
     void updateProject_blankUserPosition_clearsOnlyPosition() {
-        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
         project.getEntity().setUserPosition("Director");
         stubPriceDecision(project);
         UpdateProjectRequest req = new UpdateProjectRequest();
@@ -1177,7 +1177,7 @@ class ProjectServiceImplTest {
 
     @Test
     void updateProject_clearingTheOnlyEntityValue_nullsEntity() {
-        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
         project.setEntity(ProjectEntityInfo.builder().userPosition("Director").build());
         stubPriceDecision(project);
         UpdateProjectRequest req = new UpdateProjectRequest();
@@ -1191,7 +1191,7 @@ class ProjectServiceImplTest {
     @ParameterizedTest
     @CsvSource(value = {"' ',null", "Director,Director"}, nullValues = "null")
     void updateProject_userPositionOnProjectWithoutEntity(String raw, String expected) {
-        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
         project.setEntity(null);
         stubPriceDecision(project);
         UpdateProjectRequest req = new UpdateProjectRequest();
@@ -1221,7 +1221,7 @@ class ProjectServiceImplTest {
 
     @Test
     void updateProject_specLists_replaceWholeListInOrderAndRecordCounts() {
-        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
         project.setFeatureSpecs(new ArrayList<>(List.of(new FeatureSpec("Old", null, null))));
         List<FeatureSpec> storedBefore = project.getFeatureSpecs();
         stubPriceDecision(project);
@@ -1308,7 +1308,7 @@ class ProjectServiceImplTest {
     }
 
     private Project buildProjectWithSpecs() {
-        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
         project.setFeatureSpecs(new ArrayList<>(List.of(new FeatureSpec("F", null, null))));
         project.setNonFunctional(new ArrayList<>(List.of(new NonFunctionalRequirement("N", null, null))));
         return project;
