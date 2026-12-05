@@ -1,40 +1,66 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  SAMPLE contract template for tests only (JasperReports 7 format).
+  SAMPLE contract template for tests only (JasperReports 7 format, JSON data source, Groovy expressions).
   The production template is supplied by the user at src/main/resources/reports/contract.jrxml.
+  Field paths follow the JSON built by ContractTemplateDataBuilder (template paths and input-contract.json paths).
   Signature placeholders cus_sign_place / fis_sign_place are white, unique, single-line static texts.
 -->
-<jasperReport name="contract-sample" language="java" pageWidth="595" pageHeight="842" columnWidth="515"
+<jasperReport name="contract-sample" language="groovy" pageWidth="595" pageHeight="842" columnWidth="515"
               leftMargin="40" rightMargin="40" topMargin="40" bottomMargin="40" whenNoDataType="AllSectionsNoDetail">
-	<parameter name="contractDate" class="java.lang.String"/>
-	<parameter name="projectCode" class="java.lang.String"/>
-	<parameter name="projectName" class="java.lang.String"/>
-	<parameter name="priceText" class="java.lang.String"/>
-	<parameter name="depositAmountText" class="java.lang.String"/>
-	<field name="customerName" class="java.lang.String"/>
-	<field name="entityName" class="java.lang.String"/>
-	<field name="entityAddress" class="java.lang.String"/>
+	<field name="contract_number" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="contract.number"/>
+	</field>
+	<field name="contract_signDate" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="contract.signDate"/>
+	</field>
+	<field name="project_name" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="project.name"/>
+	</field>
+	<field name="project_price" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="project.price"/>
+	</field>
+	<field name="project_developmentTime" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="project.developmentTime"/>
+	</field>
+	<field name="invoice_depositAmount" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="invoice.depositAmount"/>
+	</field>
+	<field name="entity_type" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.type"/>
+	</field>
+	<field name="entity_name" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.name"/>
+	</field>
+	<field name="entity_address" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.address"/>
+	</field>
+	<field name="customer_representativeName" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="customer.representativeName"/>
+	</field>
+	<field name="user_name" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="user.name"/>
+	</field>
 	<title height="60">
 		<element kind="staticText" x="0" y="0" width="515" height="30" fontName="DejaVu Sans" fontSize="16.0" bold="true" hTextAlign="Center">
 			<text><![CDATA[HỢP ĐỒNG DỊCH VỤ PHÁT TRIỂN WEBSITE]]></text>
-		</element>
-		<element kind="textField" x="0" y="32" width="515" height="20" fontName="DejaVu Sans" hTextAlign="Center">
-			<expression><![CDATA["Số: " + $P{projectCode} + " - Ngày " + $P{contractDate}]]></expression>
 		</element>
 	</title>
 	<detail>
 		<band height="300">
 			<element kind="textField" x="0" y="0" width="515" height="20" fontName="DejaVu Sans">
-				<expression><![CDATA["Dự án: " + $P{projectName}]]></expression>
+				<expression><![CDATA["Số: " + ($F{contract_number} != null ? $F{contract_number} : "…………") + " - Ngày " + ($F{contract_signDate} != null ? $F{contract_signDate} : "…………")]]></expression>
 			</element>
 			<element kind="textField" x="0" y="22" width="515" height="20" fontName="DejaVu Sans">
-				<expression><![CDATA["Khách hàng: " + $F{customerName} + " (" + $F{entityName} + ")"]]></expression>
+				<expression><![CDATA["Dự án: " + ($F{project_name} != null ? $F{project_name} : "…………")]]></expression>
 			</element>
 			<element kind="textField" x="0" y="44" width="515" height="20" fontName="DejaVu Sans">
-				<expression><![CDATA["Địa chỉ: " + $F{entityAddress}]]></expression>
+				<expression><![CDATA["Bên A: " + ($F{entity_name} != null ? $F{entity_name} : "…………") + " (" + ($F{entity_type} != null ? $F{entity_type} : "…………") + ") - " + ($F{entity_address} != null ? $F{entity_address} : "…………")]]></expression>
 			</element>
 			<element kind="textField" x="0" y="66" width="515" height="20" fontName="DejaVu Sans">
-				<expression><![CDATA["Giá trị hợp đồng: " + $P{priceText} + " - Đặt cọc: " + $P{depositAmountText}]]></expression>
+				<expression><![CDATA["Người ký: " + ($F{customer_representativeName} != null ? $F{customer_representativeName} : "…………") + " / " + ($F{user_name} != null ? $F{user_name} : "…………")]]></expression>
+			</element>
+			<element kind="textField" x="0" y="88" width="515" height="20" fontName="DejaVu Sans">
+				<expression><![CDATA["Giá trị hợp đồng: " + ($F{project_price} != null ? $F{project_price} : "…………") + " - Đặt cọc: " + ($F{invoice_depositAmount} != null ? $F{invoice_depositAmount} : "…………") + " - Thời gian: " + ($F{project_developmentTime} != null ? $F{project_developmentTime} : "…………") + " ngày"]]></expression>
 			</element>
 			<element kind="staticText" x="0" y="120" width="250" height="20" fontName="DejaVu Sans" bold="true" hTextAlign="Center">
 				<text><![CDATA[BÊN A (Khách hàng)]]></text>

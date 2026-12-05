@@ -1,0 +1,155 @@
+package com.fis.OS.service;
+
+import com.fis.OS.dto.report.ContractTemplateData;
+import com.fis.OS.entity.Contract;
+import com.fis.OS.entity.FeatureSpec;
+import com.fis.OS.entity.Invoice;
+import com.fis.OS.entity.NonFunctionalRequirement;
+import com.fis.OS.entity.Project;
+import com.fis.OS.entity.ProjectEntityInfo;
+import com.fis.OS.entity.SignerInfo;
+import com.fis.OS.entity.enums.BudgetCurrency;
+import com.fis.OS.entity.enums.InvoiceKind;
+import com.fis.OS.repository.InvoiceRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Builds the JSON data of the contract template (US-37, SD-epic-3 §10.2) from the project, its contract
+ * record and, on regeneration, the signer snapshot. Missing values stay null (blank text counts as missing);
+ * lists are always arrays, in saved order. Entity type is passed as stored, with no mapping.
+ *
+ * @author Claude Code
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class ContractTemplateDataBuilder {
+
+    /** Format of {@code contract.signDate}. */
+    public static final DateTimeFormatter SIGN_DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
+    private final InvoiceRepository invoiceRepository;
+
+    /**
+     * Builds the template data. Must be called inside a transaction (reads the project's invoices).
+     *
+     * @param project        the project (price normally set)
+     * @param contract       the contract record (number)
+     * @param signerSnapshot the submitted signer info; null on first generation, so no signer value is sent
+     *                       even if the user profile holds signer info
+     * @param signDate       the sign date (latest generation date, Asia/Ho_Chi_Minh); may be null
+     * @return the immutable template data
+     */
+    public ContractTemplateData build(Project project, Contract contract, SignerInfo signerSnapshot,
+                                      LocalDate signDate) {
+        log.info("build - start: project={} signer={}", project.getId(), signerSnapshot != null);
+        ProjectEntityInfo entity = project.getEntity() != null ? project.getEntity() : new ProjectEntityInfo();
+        String entityType = entity.getType() != null ? entity.getType().name() : null;
+        SignerInfo signer = signerSnapshot != null ? signerSnapshot : new SignerInfo();
+        String idType = signer.getIdType() != null ? signer.getIdType().name() : null;
+        String idTitle = signer.getIdType() != null ? signer.getIdType().title() : null;
+
+        ContractTemplateData data = new ContractTemplateData(
+                new ContractTemplateData.Contract(
+                        contract != null ? text(contract.getContractNumber()) : null,
+                        signDate != null ? signDate.format(SIGN_DATE_FORMAT) : null),
+                new ContractTemplateData.Customer(entityType, text(entity.getName()), text(entity.getAddress()),
+                        text(entity.getTaxId()), text(entity.getPhone()), text(entity.getEmail()),
+                        text(signer.getName()), text(entity.getUserPosition()), text(signer.getIdNumber()),
+                        idType, idTitle),
+                ContractTemplateData.Provider.EMPTY,
+                project(project),
+                invoice(project),
+                features(project.getFeatureSpecs()),
+                nonFunctional(project.getNonFunctional()),
+                new ContractTemplateData.Entity(entityType, text(entity.getName()), text(entity.getAddress()),
+                        text(entity.getTaxId()), text(entity.getPhone()), text(entity.getEmail()),
+                        text(entity.getUserPosition())),
+                signerSnapshot == null ? ContractTemplateData.User.EMPTY
+                        : new ContractTemplateData.User(text(signer.getName()), idType, idTitle,
+                        text(signer.getIdNumber()), text(signer.getPhone()), text(signer.getEmail()),
+                        text(signer.getAddress())));
+        log.info("build - end: project={}", project.getId());
+        return data;
+    }
+
+    private ContractTemplateData.Project project(Project project) {
+        BudgetCurrency currency = ProjectMoney.currencyOf(project);
+        return new ContractTemplateData.Project(
+                text(project.getCode()), text(project.getName()),
+                project.getType() != null ? project.getType().name() : null,
+                text(project.getDescription()), text(project.getCurrentWebsiteUrl()),
+                text(project.getStyleDescription()), text(project.getExpectedUsers()),
+                Boolean.TRUE.equals(project.getNda()), money(project.getPrice(), currency), currency.name(),
+                project.getDevelopmentDays());
+    }
+
+    /**
+     * Deposit = amount of the project's DEPOSIT invoice, or {@link ProjectMoney#depositOf} of the price when
+     * there is none (migrated rows); balance = price - deposit. Both null without a price.
+     */
+    private ContractTemplateData.Invoice invoice(Project project) {
+        BigDecimal price = project.getPrice();
+        if (price == null) {
+            return new ContractTemplateData.Invoice(null, null);
+        }
+        BudgetCurrency currency = ProjectMoney.currencyOf(project);
+        BigDecimal deposit = depositInvoiceAmount(project);
+        if (deposit == null) {
+            deposit = ProjectMoney.depositOf(price, currency);
+        }
+        return new ContractTemplateData.Invoice(money(deposit, currency), money(price.subtract(deposit), currency));
+    }
+
+    private BigDecimal depositInvoiceAmount(Project project) {
+        if (project.getId() == null) {
+            return null;
+        }
+        List<Invoice> invoices = invoiceRepository.findByProject(project);
+        if (invoices == null) {
+            return null;
+        }
+        return invoices.stream()
+                .filter(i -> i.getKind() == InvoiceKind.DEPOSIT && i.getAmount() != null)
+                .map(Invoice::getAmount)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private static List<ContractTemplateData.Feature> features(List<FeatureSpec> specs) {
+        if (specs == null) {
+            return List.of();
+        }
+        return specs.stream().filter(Objects::nonNull)
+                .map(s -> new ContractTemplateData.Feature(text(s.getName()), text(s.getDescription()),
+                        text(s.getAcceptance())))
+                .toList();
+    }
+
+    private static List<ContractTemplateData.NonFunctional> nonFunctional(List<NonFunctionalRequirement> items) {
+        if (items == null) {
+            return List.of();
+        }
+        return items.stream().filter(Objects::nonNull)
+                .map(n -> new ContractTemplateData.NonFunctional(text(n.getItem()), text(n.getRequirement()),
+                        text(n.getTestMethod())))
+                .toList();
+    }
+
+    private static String money(BigDecimal amount, BudgetCurrency currency) {
+        return amount != null ? MoneyFormatter.format(amount, currency) : null;
+    }
+
+    /** Blank text counts as missing: the template then prints its own placeholder. */
+    private static String text(String value) {
+        return value != null && !value.isBlank() ? value : null;
+    }
+}

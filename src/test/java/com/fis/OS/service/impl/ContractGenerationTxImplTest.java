@@ -11,6 +11,7 @@ import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.ContractRepository;
 import com.fis.OS.repository.ProjectRepository;
 import com.fis.OS.service.ContractPdfService;
+import com.fis.OS.service.ContractTemplateDataBuilder;
 import com.fis.OS.service.NotificationService;
 import com.fis.OS.service.ProjectStateMachine;
 import com.fis.OS.service.StorageService;
@@ -62,6 +63,8 @@ class ContractGenerationTxImplTest {
     @Mock
     private ContractPdfService contractPdfService;
     @Mock
+    private ContractTemplateDataBuilder templateDataBuilder;
+    @Mock
     private StorageService storageService;
     @Mock
     private NotificationService notificationService;
@@ -76,7 +79,7 @@ class ContractGenerationTxImplTest {
         // 18:00 UTC on 31/12 is already 01:00 on 01/01 in Vietnam
         Clock clock = Clock.fixed(Instant.parse("2026-12-31T18:00:00Z"), ZoneOffset.UTC);
         tx = new ContractGenerationTxImpl(projectRepository, contractRepository, new ProjectStateMachine(),
-                contractPdfService, storageService, notificationService, entityManager, clock);
+                contractPdfService, templateDataBuilder, storageService, notificationService, entityManager, clock);
     }
 
     @ParameterizedTest
@@ -84,7 +87,7 @@ class ContractGenerationTxImplTest {
     void generateLocked_fromGeneratableStep_locksUploadsUpdatesRecordAndNotifies(ProjectStep step) {
         Project project = project(ProjectStatus.ACTIVE, step);
         Contract contract = record(null);
-        when(contractPdfService.render(project)).thenReturn(PDF);
+        when(contractPdfService.render(any())).thenReturn(PDF);
 
         tx.generateLocked(ID);
 
@@ -100,7 +103,7 @@ class ContractGenerationTxImplTest {
         order.verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
         order.verify(contractRepository).findByProjectId(ID);
         order.verify(entityManager).refresh(contract);
-        order.verify(contractPdfService).render(project);
+        order.verify(contractPdfService).render(any());
         order.verify(storageService).putBytes(KEY, PDF, "application/pdf");
         order.verify(contractRepository).save(contract);
         order.verify(projectRepository).save(project);
@@ -113,13 +116,13 @@ class ContractGenerationTxImplTest {
     void generateLocked_calledTwice_secondIsRejectedAndNotifiesOnlyOnce() {
         Project project = project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_CONTRACT_GENERATING);
         Contract contract = record(null);
-        when(contractPdfService.render(project)).thenReturn(PDF);
+        when(contractPdfService.render(any())).thenReturn(PDF);
 
         tx.generateLocked(ID);
         assertError(ErrorCode.INVALID_STEP);
 
         assertThat(contract.getContractNumber()).isEqualTo(NUMBER);
-        verify(contractPdfService).render(project);
+        verify(contractPdfService).render(any());
         verify(storageService).putBytes(KEY, PDF, "application/pdf");
         verify(notificationService).createNotification(any(), any(), any(), any(), any(), any());
     }
@@ -131,7 +134,7 @@ class ContractGenerationTxImplTest {
         Project project = project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
         project.setContractFileKey("contracts/old/contract.pdf");
         Contract contract = record(fileKey);
-        when(contractPdfService.render(project)).thenReturn(PDF);
+        when(contractPdfService.render(any())).thenReturn(PDF);
 
         tx.generateLocked(ID);
 
@@ -198,7 +201,7 @@ class ContractGenerationTxImplTest {
     void generateLocked_renderFails_propagatesWithoutSideEffects() {
         Project project = project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_CONTRACT_GENERATING);
         Contract contract = record(null);
-        when(contractPdfService.render(project)).thenThrow(new AppException(ErrorCode.CONTRACT_TEMPLATE_MISSING));
+        when(contractPdfService.render(any())).thenThrow(new AppException(ErrorCode.CONTRACT_TEMPLATE_MISSING));
 
         assertError(ErrorCode.CONTRACT_TEMPLATE_MISSING);
 
@@ -211,7 +214,7 @@ class ContractGenerationTxImplTest {
         Project project = project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_CONTRACT_GENERATING);
         Contract contract = record(null);
         RuntimeException cause = new RuntimeException("R2 down");
-        when(contractPdfService.render(project)).thenReturn(PDF);
+        when(contractPdfService.render(any())).thenReturn(PDF);
         when(storageService.putBytes(KEY, PDF, "application/pdf")).thenThrow(cause).thenReturn(KEY);
 
         assertThatThrownBy(() -> tx.generateLocked(ID))

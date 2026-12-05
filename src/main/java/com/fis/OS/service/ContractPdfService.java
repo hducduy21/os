@@ -1,6 +1,6 @@
 package com.fis.OS.service;
 
-import com.fis.OS.entity.Project;
+import com.fis.OS.dto.report.ContractTemplateData;
 
 /**
  * Renders the contract PDF of a project from the Jasper template {@code reports/contract.jrxml}.
@@ -16,14 +16,14 @@ public interface ContractPdfService {
     String FIS_SIGN_PLACEHOLDER = "fis_sign_place";
 
     /**
-     * Renders the contract of a project. Must be called inside a transaction (reads lazy associations).
-     * The rendered PDF is checked to contain both signature placeholders.
+     * Renders the contract from its template data (JSON data source, SD-epic-3 §10.1). The rendered PDF is
+     * checked to contain both signature placeholders.
      *
-     * @param project the project (price must be set)
+     * @param data the template data built by {@link ContractTemplateDataBuilder}
      * @return the PDF bytes
      * @throws com.fis.OS.exception.AppException {@code CONTRACT_TEMPLATE_MISSING} if the template is
      *         not on the classpath, {@code CONTRACT_GENERATION_FAILED} if compiling, filling, exporting
      *         fails or a signature placeholder is missing from the output
      */
-    byte[] render(Project project);
+    byte[] render(ContractTemplateData data);
 }

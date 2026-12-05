@@ -1,0 +1,181 @@
+package com.fis.OS.dto.report;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+
+import java.util.List;
+
+/**
+ * JSON root passed to the contract template {@code reports/contract.jrxml} through a {@code JsonDataSource}
+ * (US-37, SD-epic-3 §10). It carries both the template paths ({@code contract}, {@code customer},
+ * {@code provider}, {@code project}, {@code invoice}, {@code features}, {@code nonFunctional}) and the sample
+ * paths of {@code input-contract.json} ({@code entity}, {@code user}). Missing values are JSON {@code null}
+ * (never the text "null"); lists are always arrays. Built by
+ * {@link com.fis.OS.service.ContractTemplateDataBuilder}.
+ *
+ * @param contract      contract number and sign date
+ * @param customer      customer (Bên A) values in template paths
+ * @param provider      provider (Bên B) values; always null values (hard-coded in the template)
+ * @param project       project values
+ * @param invoice       deposit and final balance amounts
+ * @param features      agreed features in saved order
+ * @param nonFunctional non-functional requirements in saved order
+ * @param entity        entity values in sample paths
+ * @param user          signer values in sample paths (all null on first generation)
+ * @author Claude Code
+ */
+@JsonInclude(JsonInclude.Include.ALWAYS)
+public record ContractTemplateData(
+        Contract contract,
+        Customer customer,
+        Provider provider,
+        Project project,
+        Invoice invoice,
+        List<Feature> features,
+        List<NonFunctional> nonFunctional,
+        Entity entity,
+        User user) {
+
+    /**
+     * Canonical constructor: copies the lists (null -> empty).
+     */
+    public ContractTemplateData {
+        features = features != null ? List.copyOf(features) : List.of();
+        nonFunctional = nonFunctional != null ? List.copyOf(nonFunctional) : List.of();
+    }
+
+    /**
+     * Contract values.
+     *
+     * @param number   contract number, e.g. {@code FP-2026-0001}
+     * @param signDate sign date {@code dd/MM/yyyy}
+     */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record Contract(String number, String signDate) {
+    }
+
+    /**
+     * Customer (Bên A) values in template paths.
+     *
+     * @param entityType             stored entity type, as is
+     * @param entityName             entity name
+     * @param entityAddress          entity address
+     * @param entityTaxId            entity tax ID
+     * @param entityPhone            entity phone
+     * @param entityEmail            entity email
+     * @param representativeName     signer name (null on first generation)
+     * @param representativePosition position of the representative ({@code entity.userPosition})
+     * @param idNumber               signer ID number (null on first generation)
+     * @param idType                 signer ID type name (null on first generation)
+     * @param idTitle                title of the ID type (null on first generation)
+     */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record Customer(String entityType, String entityName, String entityAddress, String entityTaxId,
+                           String entityPhone, String entityEmail, String representativeName,
+                           String representativePosition, String idNumber, String idType, String idTitle) {
+    }
+
+    /**
+     * Provider (Bên B) values; no source, always null (the template hard-codes Bên B).
+     *
+     * @param name                   provider name
+     * @param bankAccount            bank account
+     * @param bankName               bank name
+     * @param representativeName     representative name
+     * @param representativePosition representative position
+     */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record Provider(String name, String bankAccount, String bankName, String representativeName,
+                           String representativePosition) {
+
+        /** Provider with every value null. */
+        public static final Provider EMPTY = new Provider(null, null, null, null, null);
+    }
+
+    /**
+     * Project values.
+     *
+     * @param code              project code
+     * @param name              project name
+     * @param type              project type enum name
+     * @param description       description
+     * @param currentWebsiteUrl current website URL
+     * @param styleDescription  style description
+     * @param expectedUsers     expected users
+     * @param nda               NDA flag (null stored -> false)
+     * @param price             formatted price in the project currency
+     * @param budgetCurrency    project currency (null stored -> VND)
+     * @param developmentTime   development days, number only
+     */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record Project(String code, String name, String type, String description, String currentWebsiteUrl,
+                          String styleDescription, String expectedUsers, boolean nda, String price,
+                          String budgetCurrency, Integer developmentTime) {
+    }
+
+    /**
+     * Invoice amounts, formatted in the project currency.
+     *
+     * @param depositAmount      deposit amount
+     * @param finalBalanceAmount price minus deposit
+     */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record Invoice(String depositAmount, String finalBalanceAmount) {
+    }
+
+    /**
+     * One agreed feature.
+     *
+     * @param name        feature name
+     * @param description description
+     * @param acceptance  acceptance criteria
+     */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record Feature(String name, String description, String acceptance) {
+    }
+
+    /**
+     * One non-functional requirement.
+     *
+     * @param item        requirement item
+     * @param requirement the requirement
+     * @param testMethod  how it is tested
+     */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record NonFunctional(String item, String requirement, String testMethod) {
+    }
+
+    /**
+     * Entity values in sample paths ({@code entity.*}).
+     *
+     * @param type         stored entity type, as is
+     * @param name         entity name
+     * @param address      entity address
+     * @param taxId        tax ID
+     * @param phone        phone
+     * @param email        email
+     * @param userPosition position of the representative
+     */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record Entity(String type, String name, String address, String taxId, String phone, String email,
+                         String userPosition) {
+    }
+
+    /**
+     * Signer values in sample paths ({@code user.*}); all null on first generation.
+     *
+     * @param name     signer name
+     * @param idType   ID type enum name
+     * @param idTitle  title of the ID type
+     * @param idNumber ID number
+     * @param phone    phone
+     * @param email    email
+     * @param address  address
+     */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record User(String name, String idType, String idTitle, String idNumber, String phone, String email,
+                       String address) {
+
+        /** Signer with every value null (first generation). */
+        public static final User EMPTY = new User(null, null, null, null, null, null, null);
+    }
+}

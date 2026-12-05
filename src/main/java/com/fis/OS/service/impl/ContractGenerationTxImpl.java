@@ -11,6 +11,7 @@ import com.fis.OS.repository.ContractRepository;
 import com.fis.OS.repository.ProjectRepository;
 import com.fis.OS.service.ContractGenerationTx;
 import com.fis.OS.service.ContractPdfService;
+import com.fis.OS.service.ContractTemplateDataBuilder;
 import com.fis.OS.service.NotificationService;
 import com.fis.OS.service.ProjectStateMachine;
 import com.fis.OS.service.StorageKeys;
@@ -51,6 +52,7 @@ public class ContractGenerationTxImpl implements ContractGenerationTx {
     private final ContractRepository contractRepository;
     private final ProjectStateMachine projectStateMachine;
     private final ContractPdfService contractPdfService;
+    private final ContractTemplateDataBuilder templateDataBuilder;
     private final StorageService storageService;
     private final NotificationService notificationService;
     private final EntityManager entityManager;
@@ -86,12 +88,14 @@ public class ContractGenerationTxImpl implements ContractGenerationTx {
                     ProjectStep.CONFIRM_CONTRACT_GENERATING);
         }
 
-        byte[] pdf = contractPdfService.render(project);
+        // generation never sends signer info (US-37): only the customer's regenerate (US-38) passes a snapshot
+        LocalDate signDate = LocalDate.now(clock.withZone(CONTRACT_ZONE));
+        byte[] pdf = contractPdfService.render(templateDataBuilder.build(project, contract, null, signDate));
         String key = StorageKeys.projectContract(projectId);
         uploadContract(key, pdf, projectId);
 
         contract.setFileKey(key);
-        contract.setSignDate(LocalDate.now(clock.withZone(CONTRACT_ZONE)));
+        contract.setSignDate(signDate);
         contract.setGeneratedAt(LocalDateTime.now(clock.withZone(CONTRACT_ZONE)));
         contractRepository.save(contract);
 

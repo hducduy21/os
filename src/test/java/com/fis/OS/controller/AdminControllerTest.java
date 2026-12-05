@@ -15,6 +15,7 @@ import com.fis.OS.exception.GlobalExceptionHandler;
 import com.fis.OS.repository.ContractRepository;
 import com.fis.OS.repository.ProjectRepository;
 import com.fis.OS.service.ContractPdfService;
+import com.fis.OS.service.ContractTemplateDataBuilder;
 import com.fis.OS.service.ContractRecordService;
 import com.fis.OS.service.ContractService;
 import com.fis.OS.service.NotificationService;
@@ -234,7 +235,8 @@ class AdminControllerTest {
         NotificationService notificationService = mock(NotificationService.class);
         ContractService realContractService = new ContractServiceImpl(projectRepository, contractRepository,
                 contractRecordService, new ContractGenerationTxImpl(projectRepository, contractRepository,
-                new ProjectStateMachine(), contractPdfService, storageService, notificationService,
+                new ProjectStateMachine(), contractPdfService, mock(ContractTemplateDataBuilder.class),
+                storageService, notificationService,
                 mock(EntityManager.class), Clock.systemUTC()));
         Project project = Project.builder().id(PROJECT_ID).name("Shop")
                 .customer(User.builder().email("c@example.com").build())
@@ -243,7 +245,7 @@ class AdminControllerTest {
         when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
         when(contractRepository.findByProjectId(PROJECT_ID)).thenReturn(Optional.of(contract));
         when(contractRecordService.ensureFor(PROJECT_ID)).thenReturn(contract);
-        when(contractPdfService.render(project)).thenReturn(new byte[]{1});
+        when(contractPdfService.render(any())).thenReturn(new byte[]{1});
         when(projectService.getProjectById(PROJECT_ID))
                 .thenReturn(ProjectDetailResponse.builder().id(PROJECT_ID).build());
         MockMvc mvc = MockMvcBuilders
@@ -257,7 +259,7 @@ class AdminControllerTest {
                 .andExpect(jsonPath("$.success").value(false));
 
         verify(contractRecordService).ensureFor(PROJECT_ID);
-        verify(contractPdfService).render(project);
+        verify(contractPdfService).render(any());
         verify(storageService).putBytes(eq(ContractService.contractKey(PROJECT_ID)), any(), eq("application/pdf"));
         verify(notificationService).createNotification(any(), any(), any(), any(), any(), eq(PROJECT_ID));
         verify(projectService).getProjectById(PROJECT_ID);

@@ -1,9 +1,6 @@
 package com.fis.OS.service.impl;
 
-import com.fis.OS.entity.Project;
-import com.fis.OS.entity.ProjectEntityInfo;
-import com.fis.OS.entity.User;
-import com.fis.OS.entity.enums.ProjectType;
+import com.fis.OS.dto.report.ContractTemplateData;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.service.ContractPdfService;
@@ -18,13 +15,9 @@ import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 
 import java.io.IOException;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneId;
+import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -40,9 +33,6 @@ import static org.mockito.Mockito.*;
 class JasperContractPdfServiceTest {
 
     private static final String LOCATION = "classpath:reports/test.jrxml";
-    /** 18:00 UTC on 2 Dec is already 3 Dec in Vietnam. */
-    private static final Clock CLOCK =
-            Clock.fixed(Instant.parse("2026-12-02T18:00:00Z"), ZoneId.of("Asia/Ho_Chi_Minh"));
 
     private final ResourceLoader resourceLoader = mock(ResourceLoader.class);
     private final PdfPlaceholderLocator locator = new PdfPlaceholderLocator();
@@ -51,12 +41,12 @@ class JasperContractPdfServiceTest {
     void render_sampleTemplate_producesFilledPdfWithBothPlaceholders() throws IOException {
         templateIs(sample());
 
-        byte[] pdf = service(locator).render(project());
+        byte[] pdf = service(locator).render(data());
 
         try (PDDocument document = Loader.loadPDF(pdf)) {
             assertThat(new PDFTextStripper().getText(document))
-                    .contains("HỢP ĐỒNG DỊCH VỤ", "FIS-2026-0001", "03/12/2026", "Cửa hàng hoa",
-                            "Nguyễn Văn A", "12.000.000", "6.000.000")
+                    .contains("HỢP ĐỒNG DỊCH VỤ", "FP-2026-0001", "03/12/2026", "Cửa hàng hoa",
+                            "Hoa Tươi", "household", "12.000.000", "6.000.000", "45 ngày")
                     .doesNotContain("null");
         }
         assertThat(locator.findFirst(pdf, ContractPdfService.CUSTOMER_SIGN_PLACEHOLDER)).isPresent();
@@ -68,8 +58,8 @@ class JasperContractPdfServiceTest {
         templateIs(sample());
         JasperContractPdfService service = service(locator);
 
-        service.render(project());
-        service.render(project());
+        service.render(data());
+        service.render(data());
 
         verify(resourceLoader, times(1)).getResource(LOCATION);
     }
@@ -82,7 +72,7 @@ class JasperContractPdfServiceTest {
         assertError(service, ErrorCode.CONTRACT_TEMPLATE_MISSING);
         templateIs(sample());
 
-        assertThat(service.render(project())).isNotEmpty();
+        assertThat(service.render(data())).isNotEmpty();
     }
 
     @Test
@@ -128,20 +118,25 @@ class JasperContractPdfServiceTest {
     }
 
     private JasperContractPdfService service(PdfPlaceholderLocator placeholderLocator) {
-        return new JasperContractPdfService(resourceLoader, placeholderLocator, CLOCK, LOCATION);
+        return new JasperContractPdfService(resourceLoader, placeholderLocator, LOCATION);
     }
 
-    private static Project project() {
-        return Project.builder()
-                .id(UUID.randomUUID()).code("FIS-2026-0001").name("Cửa hàng hoa").type(ProjectType.WEBSITE)
-                .price(new BigDecimal("12000000.00"))
-                .customer(User.builder().fullName("Nguyễn Văn A").email("a@example.com").build())
-                .entity(ProjectEntityInfo.builder().name("Hoa Tươi").address("Đà Nẵng").build())
-                .build();
+    private static ContractTemplateData data() {
+        return new ContractTemplateData(
+                new ContractTemplateData.Contract("FP-2026-0001", "03/12/2026"),
+                new ContractTemplateData.Customer("household", "Hoa Tươi", "Đà Nẵng", null, null, null,
+                        null, null, null, null, null),
+                ContractTemplateData.Provider.EMPTY,
+                new ContractTemplateData.Project("PRJ-001", "Cửa hàng hoa", "WEBSITE", null, null, null, null,
+                        false, "12.000.000", "VND", 45),
+                new ContractTemplateData.Invoice("6.000.000", "6.000.000"),
+                List.of(), List.of(),
+                new ContractTemplateData.Entity("household", "Hoa Tươi", "Đà Nẵng", null, null, null, null),
+                ContractTemplateData.User.EMPTY);
     }
 
     private static void assertError(JasperContractPdfService service, ErrorCode code) {
-        assertThatThrownBy(() -> service.render(project()))
+        assertThatThrownBy(() -> service.render(data()))
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode())
                 .isEqualTo(code);
