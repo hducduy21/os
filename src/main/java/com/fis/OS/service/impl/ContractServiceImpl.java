@@ -1,5 +1,6 @@
 package com.fis.OS.service.impl;
 
+import com.fis.OS.dto.request.CustomerSignRequest;
 import com.fis.OS.entity.Contract;
 import com.fis.OS.entity.Project;
 import com.fis.OS.entity.SignerInfo;
@@ -11,6 +12,9 @@ import com.fis.OS.repository.ProjectRepository;
 import com.fis.OS.service.ContractGenerationTx;
 import com.fis.OS.service.ContractRecordService;
 import com.fis.OS.service.ContractService;
+import com.fis.OS.service.ContractSigningTx;
+import com.fis.OS.service.CustomerSignValidator;
+import com.fis.OS.service.CustomerSignValidator.ValidatedSign;
 import com.fis.OS.service.StorageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -35,6 +39,8 @@ public class ContractServiceImpl implements ContractService {
     private final ContractRecordService contractRecordService;
     private final ContractGenerationTx contractGenerationTx;
     private final StorageService storageService;
+    private final CustomerSignValidator customerSignValidator;
+    private final ContractSigningTx contractSigningTx;
 
     /**
      * {@inheritDoc}
@@ -83,6 +89,17 @@ public class ContractServiceImpl implements ContractService {
         log.info("regenerate - start: project={}", projectId);
         contractGenerationTx.regenerate(projectId, actorId, signerInfo);
         log.info("regenerate - end: project={}", projectId);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public void customerSign(UUID projectId, UUID actorId, CustomerSignRequest request) {
+        log.info("customerSign - start: project={}", projectId);
+        ValidatedSign sign = customerSignValidator.validate(request);
+        contractSigningTx.customerSign(projectId, actorId, sign.png(), sign.signPlace());
+        log.info("customerSign - end: project={}", projectId);
     }
 
     /**

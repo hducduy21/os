@@ -1,5 +1,6 @@
 package com.fis.OS.controller;
 
+import com.fis.OS.dto.request.CustomerSignRequest;
 import com.fis.OS.dto.request.SignerInfoRequest;
 import com.fis.OS.dto.response.ApiResponse;
 import com.fis.OS.dto.response.ProjectDetailResponse;
@@ -31,7 +32,7 @@ import java.util.UUID;
 
 /**
  * Contract of a project for its owner and admins (US-38, SD-epic-3 §5.2, §6.2): inline view of the generated
- * PDF and the owner's "regenerate with signer information". Signing endpoints (US-21..23) come later.
+ * PDF, the owner's "regenerate with signer information" and the owner's signature (US-21).
  *
  * @author Claude Code
  */
@@ -90,5 +91,31 @@ public class ContractController {
         ProjectDetailResponse project = projectService.getProjectById(id);
         log.info("regenerateContract - end: project={}", id);
         return ResponseEntity.ok(ApiResponse.success(project, "Contract regenerated successfully"));
+    }
+
+    /**
+     * Signs the contract as the project owner: signature PNG at {@code cus_sign_place}, place of signing at
+     * {@code sign_place}, step -> {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION}, admins notified (US-21).
+     * Owner only (ADMIN and other customers 403).
+     *
+     * @param id             the project ID
+     * @param request        the signature request
+     * @param authentication the current authentication (principal is the calling {@link User})
+     * @return the refreshed project detail ({@code contract.signPlace} set)
+     */
+    @PostMapping("/customer-sign")
+    @PreAuthorize("hasRole('CUSTOMER') and @resourceAccess.canAccessProject(#id, authentication)")
+    public ResponseEntity<ApiResponse<ProjectDetailResponse>> customerSign(
+            @PathVariable UUID id,
+            @RequestBody(required = false) CustomerSignRequest request,
+            Authentication authentication) {
+        log.info("customerSign - start: project={}", id);
+        if (!(authentication.getPrincipal() instanceof User caller)) {
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+        contractService.customerSign(id, caller.getId(), request);
+        ProjectDetailResponse project = projectService.getProjectById(id);
+        log.info("customerSign - end: project={}", id);
+        return ResponseEntity.ok(ApiResponse.success(project, "Contract signed successfully"));
     }
 }

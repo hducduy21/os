@@ -67,6 +67,8 @@ public enum ErrorCode {
     CONTRACT_NOT_FOUND("Contract not found", HttpStatus.NOT_FOUND),
     INVALID_SIGNER_INFO("Invalid signer information", HttpStatus.BAD_REQUEST),
     INVALID_SIGN_PLACE("The place of signing is invalid or cannot be printed", HttpStatus.BAD_REQUEST),
+    INVALID_SIGNATURE("The signature is invalid or the agreement was not accepted", HttpStatus.BAD_REQUEST),
+    SIGNER_INFO_REQUIRED("Signer information must be submitted and the contract regenerated before signing", HttpStatus.BAD_REQUEST),
     SIGN_PLACEHOLDER_NOT_FOUND("A signing placeholder is missing in the contract PDF", HttpStatus.UNPROCESSABLE_CONTENT),
     CONTRACT_SIGNING_FAILED("Failed to apply the signature to the contract", HttpStatus.INTERNAL_SERVER_ERROR);
 

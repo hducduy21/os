@@ -1,5 +1,6 @@
 package com.fis.OS.service;
 
+import com.fis.OS.dto.request.CustomerSignRequest;
 import com.fis.OS.entity.SignerInfo;
 
 import java.util.UUID;
@@ -59,6 +60,21 @@ public interface ContractService {
      *         {@code CONTRACT_TEMPLATE_MISSING}, {@code CONTRACT_GENERATION_FAILED}
      */
     void regenerate(UUID projectId, UUID actorId, SignerInfo signerInfo);
+
+    /**
+     * Applies the owner's signature and place of signing to the contract (US-21, SD-epic-3 §5.3, §20.2). The request
+     * is validated first ({@link CustomerSignValidator}, nothing loaded or changed on error), then
+     * {@link ContractSigningTx#customerSign(UUID, UUID, byte[], String)} runs the locked transaction.
+     *
+     * @param projectId the project ID
+     * @param actorId   the ID of the calling user (must be the project owner)
+     * @param request   the signature request
+     * @throws com.fis.OS.exception.AppException {@code INVALID_SIGNATURE}, {@code INVALID_SIGN_PLACE},
+     *         {@code PROJECT_NOT_FOUND}, {@code FORBIDDEN_ACCESS}, {@code PROJECT_NOT_ACTIVE}, {@code INVALID_STEP},
+     *         {@code CONTRACT_NOT_FOUND}, {@code SIGNER_INFO_REQUIRED}, {@code SIGN_PLACEHOLDER_NOT_FOUND},
+     *         {@code CONTRACT_SIGNING_FAILED}
+     */
+    void customerSign(UUID projectId, UUID actorId, CustomerSignRequest request);
 
     /**
      * Contract PDF content for an inline/attachment response.
