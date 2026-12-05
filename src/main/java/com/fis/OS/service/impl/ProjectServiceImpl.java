@@ -20,6 +20,7 @@ import com.fis.OS.service.ChatService;
 import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.ProjectEntityFields;
 import com.fis.OS.service.ProjectService;
+import com.fis.OS.service.ProjectSpecs;
 import com.fis.OS.service.ProjectStateMachine;
 import com.fis.OS.service.StorageKeys;
 import com.fis.OS.service.StorageService;
@@ -428,14 +429,18 @@ public class ProjectServiceImpl implements ProjectService {
             throw new AppException(ErrorCode.INVALID_CONTRACT_TYPE);
         }
         String userPosition = ProjectEntityFields.normalizeUserPosition(request.getEntityUserPosition());
+        // Validate the spec lists before anything is loaded or changed: on error nothing is saved (US-34)
+        ProjectSpecs.Normalized specs = ProjectSpecs.normalize(request.getFeatureSpecs(), request.getNonFunctional());
         User admin = getCurrentUser();
         Project project = findProjectById(projectId);
         Map<String, String> before = ProjectChangeTracker.snapshot(project);
         applyEntityInfo(project, request, userPosition);
         applyProjectInfo(project, request);
         applyLinksAndLifecycle(project, request);
+        List<ActivityFieldChange> specChanges = applySpecs(project, specs);
         Project saved = projectRepository.save(project);
-        List<ActivityFieldChange> changes = ProjectChangeTracker.changesSince(before, saved);
+        List<ActivityFieldChange> changes = new ArrayList<>(ProjectChangeTracker.changesSince(before, saved));
+        changes.addAll(specChanges);
         if (!changes.isEmpty()) {
             projectActivityService.record(saved, admin, "Project details updated", changes);
         }
@@ -470,6 +475,44 @@ public class ProjectServiceImpl implements ProjectService {
         ProjectEntityInfo merged = current != null ? current.merge(changes) : changes;
         if (clearPosition) merged.setUserPosition(null);
         project.setEntity(toEntityInfo(merged));
+    }
+
+    /**
+     * Replaces the feature specifications / non-functional requirements that were sent (a null list keeps the
+     * stored one). Always assigns a new list instance so Hibernate detects the JSON column as dirty.
+     *
+     * @return one activity change per list whose content changed (old/new entry counts)
+     */
+    private List<ActivityFieldChange> applySpecs(Project project, ProjectSpecs.Normalized specs) {
+        List<ActivityFieldChange> changes = new ArrayList<>();
+        if (specs.featureSpecs() != null) {
+            List<FeatureSpec> current = project.getFeatureSpecs();
+            if (!specs.featureSpecs().equals(current)) {
+                changes.add(new ActivityFieldChange(ProjectSpecs.FEATURE_SPECS_FIELD,
+                        entryCount(current), entryCount(specs.featureSpecs())));
+            }
+            project.setFeatureSpecs(new ArrayList<>(specs.featureSpecs()));
+        }
+        if (specs.nonFunctional() != null) {
+            List<NonFunctionalRequirement> current = project.getNonFunctional();
+            if (!specs.nonFunctional().equals(current)) {
+                changes.add(new ActivityFieldChange(ProjectSpecs.NON_FUNCTIONAL_FIELD,
+                        entryCount(current), entryCount(specs.nonFunctional())));
+            }
+            project.setNonFunctional(new ArrayList<>(specs.nonFunctional()));
+        }
+        return changes;
+    }
+
+    /** Display value of a spec list in the activity feed, e.g. "3 entries". */
+    private static String entryCount(List<?> list) {
+        int size = list == null ? 0 : list.size();
+        return size + (size == 1 ? " entry" : " entries");
+    }
+
+    /** Returns a never-null copy of a stored spec list (legacy/in-memory projects may hold null). */
+    private static <T> List<T> listOrEmpty(List<T> list) {
+        return list != null ? list : new ArrayList<>();
     }
 
     /** Returns {@code info}, or null when it holds no value so the JSON column stays null. */
@@ -723,6 +766,8 @@ public class ProjectServiceImpl implements ProjectService {
                 .flag(resolveFlag(project))
                 .description(project.getDescription())
                 .features(project.getFeatures())
+                .featureSpecs(listOrEmpty(project.getFeatureSpecs()))
+                .nonFunctional(listOrEmpty(project.getNonFunctional()))
                 .currentWebsiteUrl(project.getCurrentWebsiteUrl())
                 .entityType(entity.getType())
                 .entityName(entity.getName())

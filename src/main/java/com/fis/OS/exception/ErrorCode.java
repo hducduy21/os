@@ -48,6 +48,7 @@ public enum ErrorCode {
     PRICE_OUT_OF_RANGE("Price must not exceed 9999999999.99", HttpStatus.BAD_REQUEST),
     PRICE_NOT_POSITIVE("Price is required and must be greater than 0", HttpStatus.BAD_REQUEST),
     VALIDATION_ERROR("Request validation failed", HttpStatus.BAD_REQUEST),
+    INVALID_PROJECT_SPECS("Invalid feature specifications or non-functional requirements", HttpStatus.BAD_REQUEST),
     MALFORMED_REQUEST_BODY("The request body is missing or malformed", HttpStatus.BAD_REQUEST),
     INVALID_REQUEST_PARAMETER("A request parameter has an invalid format", HttpStatus.BAD_REQUEST),
     RESOURCE_NOT_FOUND("Resource not found", HttpStatus.NOT_FOUND),

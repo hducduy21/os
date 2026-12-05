@@ -1,5 +1,7 @@
 package com.fis.OS.dto.request;
 
+import com.fis.OS.entity.FeatureSpec;
+import com.fis.OS.entity.NonFunctionalRequirement;
 import com.fis.OS.entity.ProjectLinks;
 import com.fis.OS.entity.enums.*;
 import lombok.Getter;
@@ -58,6 +60,18 @@ public class UpdateProjectRequest {
     private List<String> features;
 
     private String expectedUsers;
+
+    /**
+     * Feature specifications (US-34). Null/absent = no change; otherwise replaces the whole list in the order
+     * sent (empty list clears it). Invalid entries -> 400 {@code INVALID_PROJECT_SPECS}, nothing saved.
+     */
+    private List<FeatureSpec> featureSpecs;
+
+    /**
+     * Non-functional requirements (US-34). Null/absent = no change; otherwise replaces the whole list in the
+     * order sent (empty list clears it). Invalid entries -> 400 {@code INVALID_PROJECT_SPECS}, nothing saved.
+     */
+    private List<NonFunctionalRequirement> nonFunctional;
 
     // ── Collab ────────────────────────────────────────────────────────────────
 

@@ -1,5 +1,7 @@
 package com.fis.OS.dto.response;
 
+import com.fis.OS.entity.FeatureSpec;
+import com.fis.OS.entity.NonFunctionalRequirement;
 import com.fis.OS.entity.ProjectLinks;
 import com.fis.OS.entity.enums.*;
 import lombok.AllArgsConstructor;
@@ -58,6 +60,10 @@ public class ProjectDetailResponse {
 
     private String description;
     private List<String> features;
+    /** Feature specifications (US-34); always an array, empty when none. */
+    private List<FeatureSpec> featureSpecs;
+    /** Non-functional requirements (US-34); always an array, empty when none. */
+    private List<NonFunctionalRequirement> nonFunctional;
     private String currentWebsiteUrl;
     private List<ProjectReferenceResponse> references;
     private List<ProjectActivityResponse> recentActivity;

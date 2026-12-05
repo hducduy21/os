@@ -51,6 +51,18 @@ public class Project {
     @Builder.Default
     private List<String> features = new ArrayList<>();
 
+    /** Agreed feature specifications (US-34), admin-entered on project detail; never null (empty list). */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "feature_specs", nullable = false)
+    @Builder.Default
+    private List<FeatureSpec> featureSpecs = new ArrayList<>();
+
+    /** Agreed non-functional requirements (US-34), admin-entered on project detail; never null (empty list). */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "non_functional", nullable = false)
+    @Builder.Default
+    private List<NonFunctionalRequirement> nonFunctional = new ArrayList<>();
+
     /** URL of the customer's current live website, if this is a redesign project. */
     @Column(name = "current_website_url", length = 2048)
     private String currentWebsiteUrl;
@@ -120,6 +132,10 @@ public class Project {
     /** Final price quoted by admin after reviewing the project. */
     @Column(precision = 12, scale = 2)
     private BigDecimal price;
+
+    /** Development time in days, entered by the admin with the price (US-40); null until then. */
+    @Column(name = "development_days")
+    private Integer developmentDays;
 
     /** Detailed step within {@link #stage}; null where no steps are defined (BUILD/HANDOVER). */
     @Enumerated(EnumType.STRING)
