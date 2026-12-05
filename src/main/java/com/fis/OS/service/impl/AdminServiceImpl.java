@@ -2,12 +2,15 @@ package com.fis.OS.service.impl;
 
 import com.fis.OS.dto.response.AdminActivityResponse;
 import com.fis.OS.dto.response.AdminDashboardResponse;
+import com.fis.OS.dto.response.ClientCurrencyTotalsResponse;
 import com.fis.OS.dto.response.ClientProjectResponse;
 import com.fis.OS.dto.response.ClientSummaryResponse;
+import com.fis.OS.dto.response.DashboardCurrencyTotalsResponse;
 import com.fis.OS.dto.response.ProjectSummaryResponse;
 import com.fis.OS.entity.Project;
 import com.fis.OS.entity.ProjectActivity;
 import com.fis.OS.entity.User;
+import com.fis.OS.entity.enums.BudgetCurrency;
 import com.fis.OS.entity.enums.ProjectStage;
 import com.fis.OS.entity.enums.ProjectStatus;
 import com.fis.OS.entity.enums.Role;
@@ -16,6 +19,7 @@ import com.fis.OS.repository.ProjectActivityRepository;
 import com.fis.OS.repository.ProjectRepository;
 import com.fis.OS.repository.UserRepository;
 import com.fis.OS.service.AdminService;
+import com.fis.OS.service.CurrencyTotals;
 import com.fis.OS.service.ProjectService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -51,14 +55,10 @@ public class AdminServiceImpl implements AdminService {
         log.info("getDashboard - start");
         List<ProjectSummaryResponse> projects = projectService.getAllProjects();
 
-        BigDecimal collected = projects.stream()
-                .map(ProjectSummaryResponse::getPaid)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal totalValue = projects.stream()
-                .map(ProjectSummaryResponse::getPrice)
-                .filter(java.util.Objects::nonNull)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal outstanding = totalValue.subtract(collected);
+        Map<BudgetCurrency, DashboardCurrencyTotalsResponse> byCurrency = CurrencyTotals.mapGroups(
+                CurrencyTotals.groupByCurrency(projects, ProjectSummaryResponse::getCurrency),
+                this::toDashboardTotals);
+        DashboardCurrencyTotalsResponse vnd = byCurrency.getOrDefault(BudgetCurrency.VND, toDashboardTotals(List.of()));
 
         int activeProjectCount = (int) projects.stream()
                 .filter(p -> p.getStatus() == ProjectStatus.ACTIVE)
@@ -90,9 +90,10 @@ public class AdminServiceImpl implements AdminService {
                 .toList();
 
         AdminDashboardResponse response = AdminDashboardResponse.builder()
-                .collectedAmount(collected)
-                .totalValue(totalValue)
-                .outstandingAmount(outstanding)
+                .collectedAmount(vnd.getCollectedAmount())
+                .totalValue(vnd.getTotalValue())
+                .outstandingAmount(vnd.getOutstandingAmount())
+                .byCurrency(byCurrency)
                 .activeProjectCount(activeProjectCount)
                 .totalProjectCount(projects.size())
                 .attentionCount(needsAttention.size())
@@ -130,9 +131,14 @@ public class AdminServiceImpl implements AdminService {
         int activeProjectCount = (int) projects.stream()
                 .filter(p -> p.getStatus() == ProjectStatus.ACTIVE)
                 .count();
-        BigDecimal totalPaid = projects.stream()
-                .map(Project::getPaid)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        Map<BudgetCurrency, ClientCurrencyTotalsResponse> byCurrency = CurrencyTotals.mapGroups(
+                CurrencyTotals.groupByCurrency(projects, Project::getBudgetCurrency),
+                group -> ClientCurrencyTotalsResponse.builder()
+                        .totalPaid(CurrencyTotals.sum(group, Project::getPaid))
+                        .build());
+        BigDecimal totalPaid = byCurrency.containsKey(BudgetCurrency.VND)
+                ? byCurrency.get(BudgetCurrency.VND).getTotalPaid()
+                : BigDecimal.ZERO;
         List<ClientProjectResponse> projectRefs = projects.stream()
                 .map(p -> ClientProjectResponse.builder()
                         .id(p.getId())
@@ -153,7 +159,21 @@ public class AdminServiceImpl implements AdminService {
                 .projectCount(projects.size())
                 .activeProjectCount(activeProjectCount)
                 .totalPaid(totalPaid)
+                .byCurrency(byCurrency)
                 .projects(projectRefs)
+                .build();
+    }
+
+    /**
+     * Money totals of projects that all share one currency (US-32); never called with mixed currencies.
+     */
+    private DashboardCurrencyTotalsResponse toDashboardTotals(List<ProjectSummaryResponse> projects) {
+        BigDecimal collected = CurrencyTotals.sum(projects, ProjectSummaryResponse::getPaid);
+        BigDecimal totalValue = CurrencyTotals.sum(projects, ProjectSummaryResponse::getPrice);
+        return DashboardCurrencyTotalsResponse.builder()
+                .collectedAmount(collected)
+                .totalValue(totalValue)
+                .outstandingAmount(totalValue.subtract(collected))
                 .build();
     }
 

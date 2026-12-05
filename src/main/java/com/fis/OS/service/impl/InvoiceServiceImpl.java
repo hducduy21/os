@@ -2,6 +2,7 @@ package com.fis.OS.service.impl;
 
 import com.fis.OS.config.PayOsProperties;
 import com.fis.OS.dto.request.PayInvoiceRequest;
+import com.fis.OS.dto.response.InvoiceCurrencyTotalsResponse;
 import com.fis.OS.dto.response.InvoiceResponse;
 import com.fis.OS.dto.response.InvoiceStatsResponse;
 import com.fis.OS.dto.response.PayOsPaymentResponse;
@@ -14,6 +15,7 @@ import com.fis.OS.entity.enums.ProjectStatus;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.*;
+import com.fis.OS.service.CurrencyTotals;
 import com.fis.OS.service.InvoiceService;
 import com.fis.OS.service.MoneyFormatter;
 import com.fis.OS.service.NotificationService;
@@ -85,21 +87,22 @@ public class InvoiceServiceImpl implements InvoiceService {
         log.info("getMyInvoiceStats - start");
         User user = getCurrentUser();
         List<Invoice> invoices = invoiceRepository.findByProjectCustomer(user);
-        BigDecimal totalPaid = invoices.stream()
-                .filter(i -> i.getStatus() == InvoiceStatus.PAID)
-                .map(Invoice::getAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        List<Invoice> upcoming = invoices.stream()
+        Map<BudgetCurrency, InvoiceCurrencyTotalsResponse> byCurrency = CurrencyTotals.mapGroups(
+                CurrencyTotals.groupByCurrency(invoices, i -> i.getProject().getBudgetCurrency()),
+                group -> InvoiceCurrencyTotalsResponse.builder()
+                        .totalPaid(CurrencyTotals.sum(group, i -> i.getStatus() == InvoiceStatus.PAID, Invoice::getAmount))
+                        .upcomingAmount(CurrencyTotals.sum(group, i -> i.getStatus() != InvoiceStatus.PAID, Invoice::getAmount))
+                        .build());
+        InvoiceCurrencyTotalsResponse vnd = byCurrency.get(BudgetCurrency.VND);
+        int upcomingCount = (int) invoices.stream()
                 .filter(i -> i.getStatus() != InvoiceStatus.PAID)
-                .toList();
-        BigDecimal upcomingAmount = upcoming.stream()
-                .map(Invoice::getAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .count();
         InvoiceStatsResponse response = InvoiceStatsResponse.builder()
-                .totalPaid(totalPaid)
-                .upcomingAmount(upcomingAmount)
+                .totalPaid(vnd != null ? vnd.getTotalPaid() : BigDecimal.ZERO)
+                .upcomingAmount(vnd != null ? vnd.getUpcomingAmount() : BigDecimal.ZERO)
+                .byCurrency(byCurrency)
                 .totalInvoices(invoices.size())
-                .upcomingCount(upcoming.size())
+                .upcomingCount(upcomingCount)
                 .build();
         log.info("getMyInvoiceStats - end");
         return response;

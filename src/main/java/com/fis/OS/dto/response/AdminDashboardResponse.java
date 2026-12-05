@@ -1,5 +1,6 @@
 package com.fis.OS.dto.response;
 
+import com.fis.OS.entity.enums.BudgetCurrency;
 import com.fis.OS.entity.enums.ProjectStage;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -21,14 +22,20 @@ import java.util.Map;
 @AllArgsConstructor
 public class AdminDashboardResponse {
 
-    /** Total amount collected (sum of {@code paid}) across all projects. */
+    /** Deprecated (US-32): VND projects only (null currency = VND); use {@code byCurrency}. */
     private BigDecimal collectedAmount;
 
-    /** Total quoted value (sum of {@code price}, ignoring projects not yet quoted). */
+    /** Deprecated (US-32): VND projects only, sum of {@code price} of quoted projects; use {@code byCurrency}. */
     private BigDecimal totalValue;
 
-    /** {@code totalValue} minus {@code collectedAmount}. */
+    /** Deprecated (US-32): VND only, {@code totalValue} minus {@code collectedAmount}; use {@code byCurrency}. */
     private BigDecimal outstandingAmount;
+
+    /**
+     * Money totals per project currency (US-32): keys only for currencies present, a null project currency
+     * counts as VND; amounts of different currencies are never summed.
+     */
+    private Map<BudgetCurrency, DashboardCurrencyTotalsResponse> byCurrency;
 
     /** Number of projects with status ACTIVE. */
     private int activeProjectCount;

@@ -3,6 +3,7 @@ package com.fis.OS.repository;
 import com.fis.OS.entity.Invoice;
 import com.fis.OS.entity.Project;
 import com.fis.OS.entity.User;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
@@ -17,11 +18,13 @@ import java.util.UUID;
 public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
 
     /**
-     * Finds all invoices belonging to projects owned by the given customer.
+     * Finds all invoices belonging to projects owned by the given customer. The project is fetched
+     * eagerly because callers group amounts by project currency (US-32).
      *
      * @param customer the customer user
      * @return list of invoices
      */
+    @EntityGraph(attributePaths = "project")
     List<Invoice> findByProjectCustomer(User customer);
 
     /**
