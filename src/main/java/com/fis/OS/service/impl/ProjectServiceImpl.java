@@ -17,6 +17,7 @@ import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.*;
 import com.fis.OS.service.ChatService;
+import com.fis.OS.service.DevelopmentDays;
 import com.fis.OS.service.MoneyFormatter;
 import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.ProjectEntityFields;
@@ -211,6 +212,8 @@ public class ProjectServiceImpl implements ProjectService {
     @Transactional
     public ProjectSummaryResponse setPrice(UUID projectId, SetPriceRequest request) {
         log.info("setPrice - start");
+        // US-40: days first, then the existing price checks and step guards; nothing is saved on error
+        int developmentDays = DevelopmentDays.parse(request.getDevelopmentDays());
         validatePriceRange(request.getPrice());
         User admin = getCurrentUser();
         Project project = findProjectById(projectId);
@@ -224,10 +227,13 @@ public class ProjectServiceImpl implements ProjectService {
         boolean isRevision = project.getPrice() != null;
         BigDecimal price = request.getPrice().setScale(2, RoundingMode.HALF_UP);
         project.setPrice(price);
+        // saved with the price in the same tx; a re-estimate overwrites the previous value
+        project.setDevelopmentDays(developmentDays);
         Project saved = projectRepository.save(project);
         projectActivityService.record(saved, admin,
                 (isRevision ? "Revised the project cost estimate to " : "Estimated the project cost at ")
-                + MoneyFormatter.formatWithCode(price, currency));
+                + MoneyFormatter.formatWithCode(price, currency)
+                + " with " + developmentDays + " development days");
         log.info("setPrice - end");
         return toSummary(saved);
     }
@@ -768,6 +774,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .progress(project.getStage().getProgress())
                 .budget(project.getBudget())
                 .price(project.getPrice())
+                .developmentDays(project.getDevelopmentDays())
                 .paid(project.getPaid())
                 .dueDate(project.getDueDate())
                 .createdAt(project.getCreatedAt())

@@ -40,6 +40,8 @@ public class ProjectDetailResponse {
 
     /** Admin-quoted price; null until admin reviews and sets it. */
     private BigDecimal price;
+    /** Development time in days set with the price (US-40); null until set (old rows stay null). */
+    private Integer developmentDays;
     private BigDecimal paid;
     private LocalDate dueDate;
     private LocalDateTime createdAt;

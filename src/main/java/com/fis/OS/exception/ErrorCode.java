@@ -48,6 +48,7 @@ public enum ErrorCode {
     PRICE_OUT_OF_RANGE("Price must not exceed 9999999999.99", HttpStatus.BAD_REQUEST),
     PRICE_NOT_POSITIVE("Price is required and must be greater than 0", HttpStatus.BAD_REQUEST),
     PRICE_DECIMALS_NOT_ALLOWED("A VND price must be a whole number", HttpStatus.BAD_REQUEST),
+    INVALID_DEVELOPMENT_DAYS("Development days are required and must be a whole number from 1 to 3650", HttpStatus.BAD_REQUEST),
     UNSUPPORTED_CURRENCY("Currency must be VND or USD", HttpStatus.BAD_REQUEST),
     CURRENCY_NOT_CHANGEABLE("The project currency cannot be changed", HttpStatus.BAD_REQUEST),
     PAYMENT_CURRENCY_NOT_SUPPORTED("Online payment is only available for VND invoices", HttpStatus.BAD_REQUEST),
