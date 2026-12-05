@@ -217,7 +217,9 @@ public class ProjectServiceImpl implements ProjectService {
         int developmentDays = DevelopmentDays.parse(request.getDevelopmentDays());
         validatePriceRange(request.getPrice());
         User admin = getCurrentUser();
-        Project project = findProjectById(projectId);
+        // BUG-025: lock + reload before the step guards, so a concurrent customer confirmation is either
+        // seen here (-> PRICE_ALREADY_CONFIRMED) or waits and then confirms the new price; never both
+        Project project = findProjectForUpdate(projectId);
         BudgetCurrency currency = ProjectMoney.currencyOf(project);
         // whole VND only (US-32): checked on the raw value, before it is rounded to the column scale
         ProjectMoney.requireAllowedDecimals(request.getPrice(), currency);
@@ -259,10 +261,8 @@ public class ProjectServiceImpl implements ProjectService {
             throw new AppException(ErrorCode.INVALID_PRICE_CONFIRMATION_STATUS);
         }
         User customer = getCurrentUser();
-        Project project = findProjectById(projectId);
-        // Lock the row and reload it: the entity may already be cached (open-in-view, @PreAuthorize),
-        // so a plain SELECT FOR UPDATE would keep stale state. The loser of a race sees the new step -> 409.
-        entityManager.refresh(project, LockModeType.PESSIMISTIC_WRITE);
+        // The loser of a race (customer double click, admin re-price) sees the new step -> 409.
+        Project project = findProjectForUpdate(projectId);
         if (project.getStep() != ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION) {
             throw new AppException(ErrorCode.PRICE_NOT_AWAITING_CONFIRMATION);
         }
@@ -300,7 +300,7 @@ public class ProjectServiceImpl implements ProjectService {
     public ProjectSummaryResponse advanceStage(UUID projectId) {
         log.info("advanceStage - start");
         User admin = getCurrentUser();
-        Project project = findProjectById(projectId);
+        Project project = findProjectForUpdate(projectId);
         ProjectStage next = projectStateMachine.advanceStage(project);
         Project saved = projectRepository.save(project);
         projectActivityService.record(saved, admin, "Stage advanced to " + next.name());
@@ -320,7 +320,8 @@ public class ProjectServiceImpl implements ProjectService {
     public ProjectSummaryResponse assignLead(UUID projectId, AssignLeadRequest request) {
         log.info("assignLead - start");
         User admin = getCurrentUser();
-        Project project = findProjectById(projectId);
+        // every row write rewrites step/price too: lock + reload so a stale copy never overwrites them (BUG-025)
+        Project project = findProjectForUpdate(projectId);
         User lead = userRepository.findById(request.getLeadId())
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
         project.setLead(lead);
@@ -412,7 +413,8 @@ public class ProjectServiceImpl implements ProjectService {
     public ProjectDetailResponse updateProjectLinks(UUID projectId, ProjectLinks request) {
         log.info("updateProjectLinks - start");
         User user = getCurrentUser();
-        Project project = findProjectById(projectId);
+        // every row write rewrites step/price too: lock + reload so a stale copy never overwrites them (BUG-025)
+        Project project = findProjectForUpdate(projectId);
         applyLinks(project, request);
         Project saved = projectRepository.save(project);
         projectActivityService.record(saved, user, "Project links updated");
@@ -452,10 +454,9 @@ public class ProjectServiceImpl implements ProjectService {
         ProjectSpecs.Normalized specs = ProjectSpecs.normalize(request.getFeatureSpecs(), request.getNonFunctional());
         List<String> features = request.getFeatures() != null ? normalizeFeatures(request.getFeatures()) : null;
         User admin = getCurrentUser();
-        Project project = findProjectById(projectId);
         // Lock the row and reload it so the contract-data lock below sees the current step even when the
         // customer confirms the price concurrently (same pattern as submitPriceDecision).
-        entityManager.refresh(project, LockModeType.PESSIMISTIC_WRITE);
+        Project project = findProjectForUpdate(projectId);
         // the currency is fixed at creation (US-32): reject a different value before anything changes
         ProjectMoney.requireUnchangedCurrency(project, request.getBudgetCurrency());
         // contract data is frozen once the price is confirmed (US-40): any differing value rejects the request
@@ -655,6 +656,12 @@ public class ProjectServiceImpl implements ProjectService {
      * the balance is {@code price - deposit} ({@link ProjectMoney#balanceOf}).
      */
     private void createDepositInvoice(Project project, BigDecimal price) {
+        // at most one deposit per project (BUG-025); the caller holds the project row lock, so this check
+        // cannot race with another confirmation of the same project
+        if (invoiceRepository.existsByProjectIdAndKind(project.getId(), InvoiceKind.DEPOSIT)) {
+            log.warn("createDepositInvoice - project {} already has a DEPOSIT invoice, none created", project.getId());
+            return;
+        }
         BigDecimal depositAmount = ProjectMoney.depositOf(price, project.getBudgetCurrency());
         // atomic per-year counter, never count()+1: concurrent confirmations must not collide (BUG-020)
         String invoiceNumber = invoiceNumberAllocator.next();
@@ -694,6 +701,22 @@ public class ProjectServiceImpl implements ProjectService {
     private Project findProjectById(UUID id) {
         return projectRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.PROJECT_NOT_FOUND));
+    }
+
+    /**
+     * Loads the project, takes its row lock and reloads its state. Use it in every method that writes the
+     * project row: the entity may already be cached (open-in-view, {@code @PreAuthorize}), where a plain
+     * {@code SELECT ... FOR UPDATE} would keep stale state, and Hibernate writes all columns, so a stale copy
+     * would overwrite a concurrent step/price change (BUG-025).
+     *
+     * @param id the project ID
+     * @return the locked, fresh project
+     * @throws AppException {@code PROJECT_NOT_FOUND} if the project does not exist
+     */
+    private Project findProjectForUpdate(UUID id) {
+        Project project = findProjectById(id);
+        entityManager.refresh(project, LockModeType.PESSIMISTIC_WRITE);
+        return project;
     }
 
     private ProjectSummaryResponse toSummary(Project project) {

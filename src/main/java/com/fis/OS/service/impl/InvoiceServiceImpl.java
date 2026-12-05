@@ -21,6 +21,8 @@ import com.fis.OS.service.MoneyFormatter;
 import com.fis.OS.service.NotificationService;
 import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.ProjectMoney;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -58,6 +60,7 @@ public class InvoiceServiceImpl implements InvoiceService {
     private final NotificationService notificationService;
     private final PayOS payOsClient;
     private final PayOsProperties payOsProperties;
+    private final EntityManager entityManager;
 
     /**
      * Returns all invoices belonging to the currently authenticated customer.
@@ -121,6 +124,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         log.info("payInvoice - start");
         User user = getCurrentUser();
         Invoice invoice = findInvoiceById(invoiceId);
+        Project project = lockProjectAndReload(invoice);
         if (invoice.getStatus() == InvoiceStatus.PAID) {
             throw new AppException(ErrorCode.PAYMENT_ALREADY_PROCESSED);
         }
@@ -129,7 +133,6 @@ public class InvoiceServiceImpl implements InvoiceService {
         invoice.setPaidAt(LocalDateTime.now());
         Invoice saved = invoiceRepository.save(invoice);
 
-        Project project = invoice.getProject();
         project.setPaid(project.getPaid().add(invoice.getAmount()));
         if (invoice.getKind() == InvoiceKind.FINAL_BALANCE) {
             project.setStatus(ProjectStatus.COMPLETED);
@@ -179,6 +182,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         log.info("confirmPayment - start");
         User admin = getCurrentUser();
         Invoice invoice = findInvoiceById(invoiceId);
+        Project project = lockProjectAndReload(invoice);
         if (invoice.getStatus() == InvoiceStatus.PAID) {
             throw new AppException(ErrorCode.PAYMENT_ALREADY_PROCESSED);
         }
@@ -186,7 +190,6 @@ public class InvoiceServiceImpl implements InvoiceService {
         invoice.setPaidAt(LocalDateTime.now());
         Invoice saved = invoiceRepository.save(invoice);
 
-        Project project = invoice.getProject();
         project.setPaid(project.getPaid().add(invoice.getAmount()));
         if (invoice.getKind() == InvoiceKind.FINAL_BALANCE) {
             project.setStatus(ProjectStatus.COMPLETED);
@@ -292,6 +295,7 @@ public class InvoiceServiceImpl implements InvoiceService {
             log.info("handlePayosWebhook - end: no invoice for orderCode={}", data.getOrderCode());
             return;
         }
+        Project project = lockProjectAndReload(invoice);
         if (invoice.getStatus() == InvoiceStatus.PAID) {
             log.info("handlePayosWebhook - end: invoice {} already paid", invoice.getInvoiceNumber());
             return;
@@ -302,7 +306,6 @@ public class InvoiceServiceImpl implements InvoiceService {
         invoice.setPaidAt(LocalDateTime.now());
         invoiceRepository.save(invoice);
 
-        Project project = invoice.getProject();
         project.setPaid(project.getPaid().add(invoice.getAmount()));
         if (invoice.getKind() == InvoiceKind.FINAL_BALANCE) {
             project.setStatus(ProjectStatus.COMPLETED);
@@ -367,5 +370,21 @@ public class InvoiceServiceImpl implements InvoiceService {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         return userRepository.findByEmail(email)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+    }
+
+    /**
+     * Takes the row lock of the invoice's project and reloads both the project and the invoice. Payment
+     * writes the whole project row (incl. step/price), so a stale copy would overwrite a concurrent price
+     * confirmation or re-price (BUG-025); the reloaded invoice status also stops a double payment.
+     * Lock order is always project first.
+     *
+     * @param invoice the invoice being paid
+     * @return the locked, fresh project
+     */
+    private Project lockProjectAndReload(Invoice invoice) {
+        Project project = invoice.getProject();
+        entityManager.refresh(project, LockModeType.PESSIMISTIC_WRITE);
+        entityManager.refresh(invoice);
+        return project;
     }
 }

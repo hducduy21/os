@@ -44,8 +44,9 @@ public final class ProjectMoney {
 
     /**
      * Parses the currency sent when a project is created: null (absent) -> VND; exactly {@code VND} or
-     * {@code USD} (surrounding whitespace ignored) -> that currency; anything else, including EUR/SGD/AUD,
-     * blank and unknown values -> {@code UNSUPPORTED_CURRENCY}.
+     * {@code USD} (exact, case-sensitive, no surrounding whitespace) -> that currency; anything else,
+     * including EUR/SGD/AUD, padded ({@code " VND "}, BUG-026), lowercase, blank and unknown values ->
+     * {@code UNSUPPORTED_CURRENCY}.
      *
      * @param raw the request value; may be null
      * @return the project currency
@@ -55,9 +56,8 @@ public final class ProjectMoney {
         if (raw == null) {
             return ProjectCurrency.VND;
         }
-        String value = raw.trim();
         for (ProjectCurrency currency : ProjectCurrency.values()) {
-            if (currency.name().equals(value)) {
+            if (currency.name().equals(raw)) {
                 return currency;
             }
         }
@@ -66,7 +66,8 @@ public final class ProjectMoney {
 
     /**
      * Rejects an attempt to change the project currency: a non-null request value must equal the stored
-     * currency (null stored = VND). Unknown values never equal the stored one and are rejected as well.
+     * currency (null stored = VND), compared exactly like on create (BUG-026: no trimming, case-sensitive).
+     * Unknown or padded values never equal the stored one and are rejected as well.
      *
      * @param project   the project being updated
      * @param requested the request value; null/absent means no change and is accepted
@@ -76,7 +77,7 @@ public final class ProjectMoney {
         if (requested == null) {
             return;
         }
-        if (!currencyOf(project).name().equals(requested.trim())) {
+        if (!currencyOf(project).name().equals(requested)) {
             throw new AppException(ErrorCode.CURRENCY_NOT_CHANGEABLE);
         }
     }
