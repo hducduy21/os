@@ -11,6 +11,7 @@ import com.fis.OS.service.ContractPdfService;
 import com.fis.OS.service.ContractService;
 import com.fis.OS.service.NotificationService;
 import com.fis.OS.service.ProjectStateMachine;
+import com.fis.OS.service.StorageKeys;
 import com.fis.OS.service.StorageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -68,7 +69,7 @@ public class ContractServiceImpl implements ContractService {
         }
 
         byte[] pdf = contractPdfService.render(project);
-        String key = ContractService.contractKey(projectId);
+        String key = StorageKeys.projectContract(projectId);
         uploadContract(key, pdf, projectId);
 
         project.setContractFileKey(key);

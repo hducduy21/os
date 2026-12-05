@@ -23,12 +23,18 @@ public class R2Properties {
     /** R2 API token secret key. */
     private String secretKey;
 
-    /** Target R2 bucket name. */
+    /** Existing R2 bucket: avatars and legacy keys (public access as configured today). */
     private String bucket;
 
     /**
-     * Optional custom public URL (e.g. a Cloudflare R2 public bucket domain or a CDN URL).
-     * Required to generate public (non-presigned) object links.
+     * Private R2 bucket for every project asset key ({@code project/...}); no public host.
+     * Required: {@link com.fis.OS.service.StorageBucketResolver} fails startup if it is blank.
+     */
+    private String privateBucket;
+
+    /**
+     * Optional custom public URL of the existing bucket (e.g. a Cloudflare R2 public bucket domain or a CDN URL).
+     * Required to generate public (non-presigned) avatar links; never used for project assets.
      */
     private String publicUrl;
 }

@@ -9,13 +9,16 @@ import java.util.UUID;
  */
 public interface ContractService {
 
-    /** R2 key pattern of the single contract PDF of a project. */
-    String CONTRACT_KEY_PATTERN = "contracts/%s/contract.pdf";
+    /**
+     * R2 key pattern of the single contract PDF of a project (private bucket). Mirrors
+     * {@link StorageKeys#projectContract(UUID)}, which is the single source of the key.
+     */
+    String CONTRACT_KEY_PATTERN = StorageKeys.PROJECT_PREFIX + "%s/contract/" + StorageKeys.CONTRACT_FILE_NAME;
 
     /**
      * Generates the contract PDF of a project in its own transaction: locks the project row,
      * requires status ACTIVE and step {@code CONFIRM_PRICE_CONFIRMED} or {@code CONFIRM_CONTRACT_GENERATING},
-     * renders the template, uploads it to the private R2 key {@code contracts/{projectId}/contract.pdf}
+     * renders the template, uploads it to the private R2 key {@code project/{projectId}/contract/contract.pdf}
      * (overwriting), stores the key, moves the step to {@code CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN}
      * and notifies the owner. Any failure rolls the generation transaction back, so the step stays
      * where it was (the admin retry can run again; the same key is overwritten).
@@ -30,9 +33,9 @@ public interface ContractService {
      * Builds the private R2 key of a project's contract PDF.
      *
      * @param projectId the project ID
-     * @return {@code contracts/{projectId}/contract.pdf}
+     * @return {@code project/{projectId}/contract/contract.pdf}
      */
     static String contractKey(UUID projectId) {
-        return String.format(CONTRACT_KEY_PATTERN, projectId);
+        return StorageKeys.projectContract(projectId);
     }
 }

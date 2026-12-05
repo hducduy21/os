@@ -28,6 +28,7 @@ public enum ErrorCode {
     PAYMENT_ALREADY_PROCESSED("This invoice has already been paid", HttpStatus.CONFLICT),
     PROJECT_REFERENCE_NOT_FOUND("Reference not found", HttpStatus.NOT_FOUND),
     FILE_UPLOAD_FAILED("Failed to upload file", HttpStatus.INTERNAL_SERVER_ERROR),
+    STORAGE_OBJECT_NOT_FOUND("The requested file no longer exists", HttpStatus.NOT_FOUND),
     STORAGE_PUBLIC_URL_NOT_CONFIGURED("Public URL is not configured for this bucket", HttpStatus.INTERNAL_SERVER_ERROR),
     INVALID_FILE_TYPE("Only PNG, JPG, and PDF files are allowed", HttpStatus.BAD_REQUEST),
     FILE_TOO_LARGE("File size must not exceed 20 MB", HttpStatus.BAD_REQUEST),

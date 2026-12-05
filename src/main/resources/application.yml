@@ -45,6 +45,8 @@ app:
     access-key: ${R2_ACCESS_KEY}
     secret-key: ${R2_SECRET_KEY}
     bucket: ${R2_BUCKET}
+    # Private bucket for project assets (keys starting with project/); required, no public access
+    private-bucket: ${R2_PRIVATE_BUCKET}
     # Optional: public CDN / bucket URL — required for getPublicUrl()
     public-url: ${R2_PUBLIC_URL:}
   payos:

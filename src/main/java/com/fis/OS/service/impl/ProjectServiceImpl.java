@@ -19,6 +19,7 @@ import com.fis.OS.service.ChatService;
 import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.ProjectService;
 import com.fis.OS.service.ProjectStateMachine;
+import com.fis.OS.service.StorageKeys;
 import com.fis.OS.service.StorageService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -506,7 +507,8 @@ public class ProjectServiceImpl implements ProjectService {
             if (file.isEmpty()) continue;
             validateFile(file);
             try {
-                String key = storageService.upload(file, "projects/" + project.getId() + "/references");
+                String key = storageService.uploadWithKey(file,
+                        StorageKeys.projectReference(project.getId(), StorageKeys.extensionOf(file.getOriginalFilename())));
                 ProjectReference ref = ProjectReference.builder()
                         .project(project)
                         .name(file.getOriginalFilename() != null ? file.getOriginalFilename() : key)
