@@ -24,7 +24,10 @@ import java.util.Objects;
 /**
  * Builds the JSON data of the contract template (US-37, SD-epic-3 §10.2) from the project, its contract
  * record and, on regeneration, the signer snapshot. Missing values stay null (blank text counts as missing);
- * lists are always arrays, in saved order. Entity type is passed as stored, with no mapping.
+ * lists are always arrays, in saved order. Entity type is passed as stored, with no mapping. User/admin text
+ * printed by the template's HTML-markup fields (entity, signer and project values) is escaped with
+ * {@link ContractMarkup} so it prints literally with its line breaks (BUG-030); feature and non-functional
+ * values stay raw because the template prints them in plain-text table cells.
  *
  * @author Claude Code
  */
@@ -61,22 +64,22 @@ public class ContractTemplateDataBuilder {
                 new ContractTemplateData.Contract(
                         contract != null ? text(contract.getContractNumber()) : null,
                         signDate != null ? signDate.format(SIGN_DATE_FORMAT) : null),
-                new ContractTemplateData.Customer(entityType, text(entity.getName()), text(entity.getAddress()),
-                        text(entity.getTaxId()), text(entity.getPhone()), text(entity.getEmail()),
-                        text(signer.getName()), text(entity.getUserPosition()), text(signer.getIdNumber()),
+                new ContractTemplateData.Customer(entityType, markup(entity.getName()), markup(entity.getAddress()),
+                        markup(entity.getTaxId()), markup(entity.getPhone()), markup(entity.getEmail()),
+                        markup(signer.getName()), markup(entity.getUserPosition()), markup(signer.getIdNumber()),
                         idType, idTitle),
                 ContractTemplateData.Provider.EMPTY,
                 project(project),
                 invoice(project),
                 features(project.getFeatureSpecs()),
                 nonFunctional(project.getNonFunctional()),
-                new ContractTemplateData.Entity(entityType, text(entity.getName()), text(entity.getAddress()),
-                        text(entity.getTaxId()), text(entity.getPhone()), text(entity.getEmail()),
-                        text(entity.getUserPosition())),
+                new ContractTemplateData.Entity(entityType, markup(entity.getName()), markup(entity.getAddress()),
+                        markup(entity.getTaxId()), markup(entity.getPhone()), markup(entity.getEmail()),
+                        markup(entity.getUserPosition())),
                 signerSnapshot == null ? ContractTemplateData.User.EMPTY
-                        : new ContractTemplateData.User(text(signer.getName()), idType, idTitle,
-                        text(signer.getIdNumber()), text(signer.getPhone()), text(signer.getEmail()),
-                        text(signer.getAddress())));
+                        : new ContractTemplateData.User(markup(signer.getName()), idType, idTitle,
+                        markup(signer.getIdNumber()), markup(signer.getPhone()), markup(signer.getEmail()),
+                        markup(signer.getAddress())));
         log.info("build - end: project={}", project.getId());
         return data;
     }
@@ -84,10 +87,10 @@ public class ContractTemplateDataBuilder {
     private ContractTemplateData.Project project(Project project) {
         BudgetCurrency currency = ProjectMoney.currencyOf(project);
         return new ContractTemplateData.Project(
-                text(project.getCode()), text(project.getName()),
+                markup(project.getCode()), markup(project.getName()),
                 project.getType() != null ? project.getType().name() : null,
-                text(project.getDescription()), text(project.getCurrentWebsiteUrl()),
-                text(project.getStyleDescription()), text(project.getExpectedUsers()),
+                markup(project.getDescription()), markup(project.getCurrentWebsiteUrl()),
+                markup(project.getStyleDescription()), markup(project.getExpectedUsers()),
                 Boolean.TRUE.equals(project.getNda()), money(project.getPrice(), currency), currency.name(),
                 project.getDevelopmentDays());
     }
@@ -148,7 +151,18 @@ public class ContractTemplateDataBuilder {
         return amount != null ? MoneyFormatter.format(amount, currency) : null;
     }
 
-    /** Blank text counts as missing: the template then prints its own placeholder. */
+    /**
+     * User/admin text printed by a {@code markup="html"} field of the template: missing as in {@link #text},
+     * otherwise escaped by {@link ContractMarkup#escapeHtml} so it prints literally (BUG-030).
+     */
+    private static String markup(String value) {
+        return ContractMarkup.escapeHtml(text(value));
+    }
+
+    /**
+     * Blank text counts as missing: the template then prints its own placeholder. Used as is only for values
+     * printed by plain-text fields (feature / non-functional table cells) or generated by the system.
+     */
     private static String text(String value) {
         return value != null && !value.isBlank() ? value : null;
     }
