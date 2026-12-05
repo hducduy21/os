@@ -6,6 +6,8 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.method.annotation.ExceptionHandlerMethodResolver;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import com.fis.OS.dto.response.ApiResponse;
+import com.fis.OS.dto.response.ValidationErrorResponse;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -260,6 +262,28 @@ class GlobalExceptionHandlerTest {
                 .isEqualTo("handleMaxUploadSize");
         assertThat(resolver.resolveMethod(new MultipartException("bad")).getName())
                 .isEqualTo("handleMultipart");
+    }
+
+    @Test
+    void handleFieldValidation_returns400WithFieldErrors() {
+        FieldValidationException ex = new FieldValidationException("entityUserPosition", "too long");
+
+        ResponseEntity<ApiResponse<ValidationErrorResponse>> response = handler.handleFieldValidation(ex);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().isSuccess()).isFalse();
+        assertThat(response.getBody().getMessage()).isEqualTo(ErrorCode.VALIDATION_ERROR.getMessage());
+        assertThat(response.getBody().getData().getFieldErrors())
+                .containsExactly(Map.entry("entityUserPosition", "too long"));
+    }
+
+    @Test
+    void exceptionResolution_picksFieldValidationHandlerOverAppException() {
+        ExceptionHandlerMethodResolver resolver = new ExceptionHandlerMethodResolver(GlobalExceptionHandler.class);
+
+        assertThat(resolver.resolveMethod(new FieldValidationException("f", "m")).getName())
+                .isEqualTo("handleFieldValidation");
     }
 
     private void assertError(ResponseEntity<ApiResponse<Void>> response, HttpStatus status, ErrorCode code) {

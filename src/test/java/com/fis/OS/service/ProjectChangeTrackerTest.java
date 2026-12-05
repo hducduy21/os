@@ -82,6 +82,16 @@ class ProjectChangeTrackerTest {
         assertThat(ProjectChangeTracker.changesSince(before, project)).isEmpty();
     }
 
+    @Test
+    void changesSince_userPosition_isReported() {
+        Project project = buildProject();
+        Map<String, String> before = ProjectChangeTracker.snapshot(project);
+        project.setEntity(project.getEntity().merge(ProjectEntityInfo.builder().userPosition("Director").build()));
+
+        assertThat(ProjectChangeTracker.changesSince(before, project))
+                .containsExactly(new ActivityFieldChange("entity.userPosition", null, "Director"));
+    }
+
     private Project buildProject() {
         return Project.builder()
                 .name("Project")

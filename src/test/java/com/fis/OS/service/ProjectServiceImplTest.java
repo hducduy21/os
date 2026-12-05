@@ -18,6 +18,7 @@ import com.fis.OS.entity.*;
 import com.fis.OS.entity.enums.*;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
+import com.fis.OS.exception.FieldValidationException;
 import com.fis.OS.repository.*;
 import com.fis.OS.service.ChatService;
 import com.fis.OS.service.ProjectActivityService;
@@ -990,6 +991,139 @@ class ProjectServiceImplTest {
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode())
                 .isEqualTo(ErrorCode.PROJECT_NOT_FOUND);
+    }
+
+    // -------------------------------------------------------------------------
+    // entity position (US-33)
+    // -------------------------------------------------------------------------
+
+    @ParameterizedTest
+    @CsvSource(value = {"'  Director  ',Director", "'   ',null", "'',null", "null,null"}, nullValues = "null")
+    void createProject_storesNormalisedUserPosition(String raw, String expected) {
+        CreateProjectRequest req = buildCreateRequest();
+        req.setEntityUserPosition(raw);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.save(any(Project.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        projectService.createProject(req, null);
+
+        ArgumentCaptor<Project> captor = ArgumentCaptor.forClass(Project.class);
+        verify(projectRepository, times(2)).save(captor.capture());
+        assertThat(captor.getValue().getEntity().getUserPosition()).isEqualTo(expected);
+    }
+
+    @Test
+    void createProject_onlyUserPosition_keepsEntityInfo() {
+        CreateProjectRequest req = buildCreateRequest();
+        req.setEntityType(null);
+        req.setEntityName(null);
+        req.setEntityPhone(null);
+        req.setEntityUserPosition("a".repeat(255));
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.save(any(Project.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        projectService.createProject(req, null);
+
+        verify(projectRepository, atLeastOnce()).save(argThat(p -> p.getEntity() != null
+                && "a".repeat(255).equals(p.getEntity().getUserPosition())));
+    }
+
+    @Test
+    void createProject_userPositionTooLong_savesNothing() {
+        CreateProjectRequest req = buildCreateRequest();
+        req.setEntityUserPosition("a".repeat(256));
+
+        assertThatThrownBy(() -> projectService.createProject(req, null))
+                .isInstanceOf(FieldValidationException.class);
+
+        verifyNoInteractions(projectRepository, storageService, projectActivityService, chatService);
+    }
+
+    @Test
+    void updateProject_userPosition_isTrimmedStoredAndTracked() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        ProjectEntityInfo original = project.getEntity();
+        stubPriceDecision(project);
+        UpdateProjectRequest req = new UpdateProjectRequest();
+        req.setEntityUserPosition("  Director ");
+
+        ProjectDetailResponse result = projectService.updateProject(PROJECT_ID, req);
+
+        assertThat(result.getEntityUserPosition()).isEqualTo("Director");
+        assertThat(result.getEntityName()).isEqualTo("Test Company");
+        assertThat(project.getEntity()).isNotSameAs(original);
+        verify(projectActivityService).record(eq(project), any(), eq("Project details updated"),
+                eq(List.of(new ActivityFieldChange("entity.userPosition", null, "Director"))));
+    }
+
+    @Test
+    void updateProject_nullUserPosition_keepsStoredValue() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        project.getEntity().setUserPosition("Director");
+        stubPriceDecision(project);
+        UpdateProjectRequest req = new UpdateProjectRequest();
+        req.setEntityName("New Company");
+
+        ProjectDetailResponse result = projectService.updateProject(PROJECT_ID, req);
+
+        assertThat(result.getEntityUserPosition()).isEqualTo("Director");
+        assertThat(result.getEntityName()).isEqualTo("New Company");
+    }
+
+    @Test
+    void updateProject_blankUserPosition_clearsOnlyPosition() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        project.getEntity().setUserPosition("Director");
+        stubPriceDecision(project);
+        UpdateProjectRequest req = new UpdateProjectRequest();
+        req.setEntityUserPosition("   ");
+
+        ProjectDetailResponse result = projectService.updateProject(PROJECT_ID, req);
+
+        assertThat(result.getEntityUserPosition()).isNull();
+        assertThat(result.getEntityName()).isEqualTo("Test Company");
+        verify(projectActivityService).record(eq(project), any(), eq("Project details updated"),
+                eq(List.of(new ActivityFieldChange("entity.userPosition", "Director", null))));
+    }
+
+    @Test
+    void updateProject_clearingTheOnlyEntityValue_nullsEntity() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        project.setEntity(ProjectEntityInfo.builder().userPosition("Director").build());
+        stubPriceDecision(project);
+        UpdateProjectRequest req = new UpdateProjectRequest();
+        req.setEntityUserPosition("");
+
+        projectService.updateProject(PROJECT_ID, req);
+
+        assertThat(project.getEntity()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"' ',null", "Director,Director"}, nullValues = "null")
+    void updateProject_userPositionOnProjectWithoutEntity(String raw, String expected) {
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        project.setEntity(null);
+        stubPriceDecision(project);
+        UpdateProjectRequest req = new UpdateProjectRequest();
+        req.setEntityUserPosition(raw);
+
+        ProjectDetailResponse result = projectService.updateProject(PROJECT_ID, req);
+
+        assertThat(result.getEntityUserPosition()).isEqualTo(expected);
+        assertThat(project.getEntity() == null).isEqualTo(expected == null);
+    }
+
+    @Test
+    void updateProject_userPositionTooLong_loadsAndSavesNothing() {
+        UpdateProjectRequest req = new UpdateProjectRequest();
+        req.setName("Renamed");
+        req.setEntityUserPosition("a".repeat(256));
+
+        assertThatThrownBy(() -> projectService.updateProject(PROJECT_ID, req))
+                .isInstanceOf(FieldValidationException.class);
+
+        verifyNoInteractions(projectRepository, projectActivityService);
     }
 
     // -------------------------------------------------------------------------
