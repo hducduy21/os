@@ -137,7 +137,7 @@ public class JasperContractPdfService implements ContractPdfService {
         for (String placeholder : List.of(CUSTOMER_SIGN_PLACEHOLDER, FIS_SIGN_PLACEHOLDER)) {
             boolean found;
             try {
-                found = placeholderLocator.findFirst(pdf, placeholder).isPresent();
+                found = placeholderLocator.findFirstToken(pdf, placeholder).isPresent();
             } catch (IOException e) {
                 log.error("verifyPlaceholders - rendered PDF unreadable for contract {}", number, e);
                 throw new AppException(ErrorCode.CONTRACT_GENERATION_FAILED, e);

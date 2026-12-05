@@ -65,7 +65,10 @@ public enum ErrorCode {
     CONTRACT_TEMPLATE_MISSING("The contract template (reports/contract.jrxml) is missing", HttpStatus.INTERNAL_SERVER_ERROR),
     CONTRACT_GENERATION_FAILED("Failed to generate the contract", HttpStatus.INTERNAL_SERVER_ERROR),
     CONTRACT_NOT_FOUND("Contract not found", HttpStatus.NOT_FOUND),
-    INVALID_SIGNER_INFO("Invalid signer information", HttpStatus.BAD_REQUEST);
+    INVALID_SIGNER_INFO("Invalid signer information", HttpStatus.BAD_REQUEST),
+    INVALID_SIGN_PLACE("The place of signing is invalid or cannot be printed", HttpStatus.BAD_REQUEST),
+    SIGN_PLACEHOLDER_NOT_FOUND("A signing placeholder is missing in the contract PDF", HttpStatus.UNPROCESSABLE_CONTENT),
+    CONTRACT_SIGNING_FAILED("Failed to apply the signature to the contract", HttpStatus.INTERNAL_SERVER_ERROR);
 
     private final String message;
     private final HttpStatus status;
