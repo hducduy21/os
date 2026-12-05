@@ -52,6 +52,7 @@
 		<property name="net.sf.jasperreports.json.field.expression" value="contract.signDate"/>
 	</field>
 	<field name="entity_type" class="java.lang.String">
+		<description><![CDATA[individual | household | shop | store | restaurant | sole | small | medium | large]]></description>
 		<property name="net.sf.jasperreports.json.field.expression" value="entity.type"/>
 	</field>
 	<field name="entity_name" class="java.lang.String">
@@ -77,6 +78,10 @@
 	</field>
 	<field name="user_idNumber" class="java.lang.String">
 		<property name="net.sf.jasperreports.json.field.expression" value="user.idNumber"/>
+	</field>
+	<field name="user_idTitle" class="java.lang.String">
+		<description><![CDATA[SignerIdType.title(): ID number | Passport number | Other ID number; null on first generation]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="user.idTitle"/>
 	</field>
 	<field name="user_address" class="java.lang.String">
 		<property name="net.sf.jasperreports.json.field.expression" value="user.address"/>
@@ -131,6 +136,13 @@
 		<description><![CDATA[true nếu áp dụng bảo mật mở rộng (NDA)]]></description>
 		<property name="net.sf.jasperreports.json.field.expression" value="project.nda"/>
 	</field>
+	<variable name="customerKind" calculation="Nothing" class="java.lang.String">
+		<description><![CDATA[Groups the stored entity type: company = sole, small, medium, large; household = household, shop, store, restaurant; anything else (individual, null, unknown) = individual]]></description>
+		<expression><![CDATA[java.util.Arrays.asList("sole", "small", "medium", "large").contains($F{entity_type}) ? "company" : (java.util.Arrays.asList("household", "shop", "store", "restaurant").contains($F{entity_type}) ? "household" : "individual")]]></expression>
+	</variable>
+	<variable name="idTitle" calculation="Nothing" class="java.lang.String">
+		<expression><![CDATA[$F{user_idTitle} != null ? $F{user_idTitle} : "ID number"]]></expression>
+	</variable>
 	<detail>
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="9d9ede0f-8493-43a4-b379-0d4df11292a4" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Body">
@@ -232,7 +244,7 @@
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA["Số CCCD"]]></expression>
+					<expression><![CDATA[$V{idTitle}]]></expression>
 				</element>
 				<element kind="textField" uuid="31bff8d4-0cf7-474c-b88c-7bedacd8eff8" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
@@ -291,7 +303,7 @@
 			</element>
 		</band>
 		<band height="27">
-			<printWhenExpression><![CDATA[!"individual".equals($F{entity_type})]]></printWhenExpression>
+			<printWhenExpression><![CDATA[!"individual".equals($V{customerKind})]]></printWhenExpression>
 			<element kind="textField" uuid="c0b87a90-3fc2-4d06-b6f4-d40e3268d848" x="0" y="5" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<property name="com.jaspersoft.studio.unit.y" value="px"/>
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
@@ -299,7 +311,7 @@
 			</element>
 		</band>
 		<band height="14" splitType="Prevent">
-			<printWhenExpression><![CDATA["company".equals($F{entity_type})]]></printWhenExpression>
+			<printWhenExpression><![CDATA["company".equals($V{customerKind})]]></printWhenExpression>
 			<element kind="elementGroup">
 				<element kind="textField" uuid="44437f15-8a5e-417e-b217-baf8c76bea65" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
@@ -316,7 +328,7 @@
 			</element>
 		</band>
 		<band height="14" splitType="Prevent">
-			<printWhenExpression><![CDATA["company".equals($F{entity_type})]]></printWhenExpression>
+			<printWhenExpression><![CDATA["company".equals($V{customerKind})]]></printWhenExpression>
 			<element kind="elementGroup">
 				<element kind="textField" uuid="d5674264-3db5-47fc-bc36-009d0503d5f9" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
@@ -333,7 +345,7 @@
 			</element>
 		</band>
 		<band height="14" splitType="Prevent">
-			<printWhenExpression><![CDATA["company".equals($F{entity_type})]]></printWhenExpression>
+			<printWhenExpression><![CDATA["company".equals($V{customerKind})]]></printWhenExpression>
 			<element kind="elementGroup">
 				<element kind="textField" uuid="e6b3ebdc-f2c9-40e5-a245-29492c74bf2a" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
@@ -350,7 +362,7 @@
 			</element>
 		</band>
 		<band height="14" splitType="Prevent">
-			<printWhenExpression><![CDATA["company".equals($F{entity_type})]]></printWhenExpression>
+			<printWhenExpression><![CDATA["company".equals($V{customerKind})]]></printWhenExpression>
 			<element kind="elementGroup">
 				<element kind="textField" uuid="104acf71-cff1-4385-b6f3-0c101203f1f2" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
@@ -367,7 +379,7 @@
 			</element>
 		</band>
 		<band height="14" splitType="Prevent">
-			<printWhenExpression><![CDATA["company".equals($F{entity_type})]]></printWhenExpression>
+			<printWhenExpression><![CDATA["company".equals($V{customerKind})]]></printWhenExpression>
 			<element kind="elementGroup">
 				<element kind="textField" uuid="08dcc259-b40b-49cd-bd93-43f95f4b54ff" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
@@ -384,7 +396,7 @@
 			</element>
 		</band>
 		<band height="14" splitType="Prevent">
-			<printWhenExpression><![CDATA["company".equals($F{entity_type})]]></printWhenExpression>
+			<printWhenExpression><![CDATA["company".equals($V{customerKind})]]></printWhenExpression>
 			<element kind="elementGroup">
 				<element kind="textField" uuid="a42dd49b-d84a-434f-aca4-81fcb8505a1c" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
@@ -401,10 +413,10 @@
 			</element>
 		</band>
 		<band height="20">
-			<printWhenExpression><![CDATA["company".equals($F{entity_type})]]></printWhenExpression>
+			<printWhenExpression><![CDATA["company".equals($V{customerKind})]]></printWhenExpression>
 		</band>
 		<band height="14" splitType="Prevent">
-			<printWhenExpression><![CDATA["household".equals($F{entity_type})]]></printWhenExpression>
+			<printWhenExpression><![CDATA["household".equals($V{customerKind})]]></printWhenExpression>
 			<element kind="elementGroup">
 				<element kind="textField" uuid="b1a45499-59ac-4e88-a2e0-f47a640c042b" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
@@ -421,7 +433,7 @@
 			</element>
 		</band>
 		<band height="14" splitType="Prevent">
-			<printWhenExpression><![CDATA["household".equals($F{entity_type})]]></printWhenExpression>
+			<printWhenExpression><![CDATA["household".equals($V{customerKind})]]></printWhenExpression>
 			<element kind="elementGroup">
 				<element kind="textField" uuid="667fe7c2-099c-4ac6-a878-fa34a0bdd5e7" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
@@ -438,7 +450,7 @@
 			</element>
 		</band>
 		<band height="14" splitType="Prevent">
-			<printWhenExpression><![CDATA["household".equals($F{entity_type})]]></printWhenExpression>
+			<printWhenExpression><![CDATA["household".equals($V{customerKind})]]></printWhenExpression>
 			<element kind="elementGroup">
 				<element kind="textField" uuid="4de91a58-626d-4f66-91cf-c264d70c099f" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
@@ -455,7 +467,7 @@
 			</element>
 		</band>
 		<band height="14" splitType="Prevent">
-			<printWhenExpression><![CDATA["household".equals($F{entity_type})]]></printWhenExpression>
+			<printWhenExpression><![CDATA["household".equals($V{customerKind})]]></printWhenExpression>
 			<element kind="elementGroup">
 				<element kind="textField" uuid="cd99d489-637c-4545-9179-cc52db4ff870" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
@@ -472,13 +484,13 @@
 			</element>
 		</band>
 		<band height="14" splitType="Prevent">
-			<printWhenExpression><![CDATA["household".equals($F{entity_type})]]></printWhenExpression>
+			<printWhenExpression><![CDATA["household".equals($V{customerKind})]]></printWhenExpression>
 			<element kind="elementGroup">
 				<element kind="textField" uuid="43fe7861-dc47-44d7-85ee-d8718cb4ff05" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA["Số CCCD của chủ hộ"]]></expression>
+					<expression><![CDATA[$V{idTitle}]]></expression>
 				</element>
 				<element kind="textField" uuid="62c140d7-6dec-4b4d-9bbc-bd60d0fa3d8b" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
@@ -489,7 +501,7 @@
 			</element>
 		</band>
 		<band height="14" splitType="Prevent">
-			<printWhenExpression><![CDATA["household".equals($F{entity_type})]]></printWhenExpression>
+			<printWhenExpression><![CDATA["household".equals($V{customerKind})]]></printWhenExpression>
 			<element kind="elementGroup">
 				<element kind="textField" uuid="8f4c0178-43a5-4576-8ff8-775d8284fdc0" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
@@ -506,7 +518,7 @@
 			</element>
 		</band>
 		<band height="14" splitType="Prevent">
-			<printWhenExpression><![CDATA["household".equals($F{entity_type})]]></printWhenExpression>
+			<printWhenExpression><![CDATA["household".equals($V{customerKind})]]></printWhenExpression>
 			<element kind="elementGroup">
 				<element kind="textField" uuid="52e58ca6-df9c-4969-a0cf-7880f1226eb4" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
@@ -523,10 +535,10 @@
 			</element>
 		</band>
 		<band height="8">
-			<printWhenExpression><![CDATA["household".equals($F{entity_type})]]></printWhenExpression>
+			<printWhenExpression><![CDATA["household".equals($V{customerKind})]]></printWhenExpression>
 		</band>
 		<band height="8">
-			<printWhenExpression><![CDATA["individual".equals($F{entity_type})]]></printWhenExpression>
+			<printWhenExpression><![CDATA["individual".equals($V{customerKind})]]></printWhenExpression>
 		</band>
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="1438436b-d0b6-4732-9673-70c5885f8190" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
@@ -1997,7 +2009,7 @@
 				<expression><![CDATA["<b>ĐẠI DIỆN BÊN B</b>"]]></expression>
 			</element>
 			<element kind="textField" uuid="7b3d8d39-9403-460c-a6c7-5b643a9d9fb1" x="0" y="53" width="293" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
-				<expression><![CDATA[("company".equals($F{entity_type}) ? "<i>(Ký, ghi rõ họ tên, chức vụ và đóng dấu)</i>" : "") + " " + ("household".equals($F{entity_type}) ? "<i>(Chủ hộ kinh doanh ký, ghi rõ họ tên)</i>" : "") + " " + ("individual".equals($F{entity_type}) ? "<i>(Ký, ghi rõ họ tên)</i>" : "")]]></expression>
+				<expression><![CDATA[("company".equals($V{customerKind}) ? "<i>(Ký, ghi rõ họ tên, chức vụ và đóng dấu)</i>" : "") + " " + ("household".equals($V{customerKind}) ? "<i>(Chủ hộ kinh doanh ký, ghi rõ họ tên)</i>" : "") + " " + ("individual".equals($V{customerKind}) ? "<i>(Ký, ghi rõ họ tên)</i>" : "")]]></expression>
 			</element>
 			<element kind="textField" uuid="4c840dea-50d0-41af-8aa7-59ec8f5c04e4" x="293" y="53" width="174" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
 				<expression><![CDATA["<i>(Ký, ghi rõ họ tên)</i>"]]></expression>
@@ -2015,13 +2027,13 @@
 				<expression><![CDATA["fis_sign_place"]]></expression>
 			</element>
 			<element kind="textField" uuid="379fc7e3-afc9-4c83-9b49-11e3b307ea9c" x="0" y="122" width="293" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
-				<expression><![CDATA[("individual".equals($F{entity_type}) ? "<b>" + ($F{user_name} != null ? $F{user_name} : "…………") + "</b>" : "") + (!"individual".equals($F{entity_type}) ? "<b>" + ($F{user_name} != null ? $F{user_name} : "…………") + "</b>" : "")]]></expression>
+				<expression><![CDATA["<b>" + ($F{user_name} != null ? $F{user_name} : "…………") + "</b>"]]></expression>
 			</element>
 			<element kind="textField" uuid="c807ec08-9e58-4a40-bc27-62627dbd77f1" x="293" y="122" width="174" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
 				<expression><![CDATA["<b>Hoàng Đức Duy</b>"]]></expression>
 			</element>
 			<element kind="textField" uuid="ab3bef09-950a-4ee5-88e4-1683b8c02bb2" x="0" y="135" width="293" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
-				<expression><![CDATA[("company".equals($F{entity_type}) ? ($F{entity_userPosition} != null ? $F{entity_userPosition} : "…………") : "")]]></expression>
+				<expression><![CDATA[("company".equals($V{customerKind}) ? ($F{entity_userPosition} != null ? $F{entity_userPosition} : "…………") : "")]]></expression>
 			</element>
 			<element kind="textField" uuid="f097ffdf-27ac-4f3a-b9ac-b58e87d8cfbd" x="293" y="135" width="174" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
 				<expression><![CDATA[""]]></expression>
