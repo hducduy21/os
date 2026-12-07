@@ -40,6 +40,30 @@ class GlobalExceptionHandlerTest {
     private GlobalExceptionHandler handler;
 
     // -------------------------------------------------------------------------
+    // handleRateLimited (US-7)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void handleRateLimited_returns429WithRetryAfterHeaderAndCode() {
+        RateLimitedException ex = new RateLimitedException(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS, 90);
+
+        ResponseEntity<ApiResponse<Void>> response = handler.handleRateLimited(ex);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(response.getHeaders().getFirst("Retry-After")).isEqualTo("90");
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().isSuccess()).isFalse();
+        assertThat(response.getBody().getCode()).isEqualTo("TOO_MANY_LOGIN_ATTEMPTS");
+        assertThat(response.getBody().getMessage()).isEqualTo(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS.getMessage());
+    }
+
+    @Test
+    void rateLimitedException_retryAfterBelowOne_isClampedToOne() {
+        assertThat(new RateLimitedException(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS, 0).getRetryAfterSeconds()).isEqualTo(1);
+        assertThat(new RateLimitedException(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS, -5).getRetryAfterSeconds()).isEqualTo(1);
+    }
+
+    // -------------------------------------------------------------------------
     // handleAppException
     // -------------------------------------------------------------------------
 

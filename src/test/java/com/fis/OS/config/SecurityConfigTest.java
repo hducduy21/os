@@ -78,6 +78,20 @@ class SecurityConfigTest {
         mockMvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
     }
 
+    @Autowired
+    private org.springframework.web.cors.CorsConfigurationSource corsConfigurationSource;
+
+    @Test
+    void corsConfiguration_exposesRetryAfterHeaderOnApiPaths() {
+        var request = new org.springframework.mock.web.MockHttpServletRequest("POST", "/api/auth/login");
+        request.setServletPath("/api/auth/login");
+
+        var cors = corsConfigurationSource.getCorsConfiguration(request);
+
+        org.junit.jupiter.api.Assertions.assertNotNull(cors);
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of("Retry-After"), cors.getExposedHeaders());
+    }
+
     @Test
     @WithMockUser(roles = "CUSTOMER")
     void adminUrlAsCustomer_returnsJson403() throws Exception {

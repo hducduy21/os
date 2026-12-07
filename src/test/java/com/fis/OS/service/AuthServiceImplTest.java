@@ -11,6 +11,7 @@ import com.fis.OS.entity.enums.Role;
 import com.fis.OS.entity.enums.UserStatus;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
+import com.fis.OS.exception.RateLimitedException;
 import com.fis.OS.repository.NotificationPreferenceRepository;
 import com.fis.OS.repository.UserRepository;
 import com.fis.OS.service.ChatService;
@@ -266,9 +267,130 @@ class AuthServiceImplTest {
         verifyNoInteractions(refreshTokenService, jwtService, userRepository);
     }
 
+    // ---- login throttle (US-7) ----
+
+    @Test
+    void login_throttleLocked_throwsRateLimitedBeforeAnyLookupOrPasswordCheck() {
+        doThrow(new RateLimitedException(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS, 120))
+                .when(loginAttemptService).checkAllowed("alice@example.com", "1.2.3.4");
+
+        assertThatThrownBy(() -> authService.login(loginRequest("alice@example.com", "pw"), "1.2.3.4"))
+                .isInstanceOfSatisfying(RateLimitedException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS);
+                    assertThat(e.getRetryAfterSeconds()).isEqualTo(120);
+                });
+
+        verifyNoInteractions(userRepository, passwordEncoder, jwtService, refreshTokenService);
+        verify(loginAttemptService, never()).recordFailure(any(), any());
+        verify(loginAttemptService, never()).reset(any());
+    }
+
+    @Test
+    void login_unknownEmail_comparesDummyHashAndCountsFailure() {
+        when(userRepository.findByEmail("ghost@example.com")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> authService.login(loginRequest("ghost@example.com", "pw"), "1.2.3.4"))
+                .isInstanceOfSatisfying(AppException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_CREDENTIALS));
+
+        var order = inOrder(loginAttemptService, userRepository, passwordEncoder);
+        order.verify(loginAttemptService).checkAllowed("ghost@example.com", "1.2.3.4");
+        order.verify(userRepository).findByEmail("ghost@example.com");
+        order.verify(passwordEncoder).matches("pw", dummyHash());
+        order.verify(loginAttemptService).recordFailure("ghost@example.com", "1.2.3.4");
+        verify(loginAttemptService, never()).reset(any());
+    }
+
+    @Test
+    void login_wrongPassword_countsFailureForEmailAndIp() {
+        User user = buildUser(UUID.randomUUID(), "alice@example.com", UserStatus.ACTIVE);
+        when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("wrong", "encoded")).thenReturn(false);
+
+        assertThatThrownBy(() -> authService.login(loginRequest("alice@example.com", "wrong"), "1.2.3.4"))
+                .isInstanceOfSatisfying(AppException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_CREDENTIALS));
+
+        verify(loginAttemptService).recordFailure("alice@example.com", "1.2.3.4");
+        verify(loginAttemptService, never()).reset(any());
+    }
+
+    @Test
+    void login_correctPasswordBanned_returns403AndIsNotCounted() {
+        User user = buildUser(UUID.randomUUID(), "alice@example.com", UserStatus.BANNED);
+        when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("pw", "encoded")).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.login(loginRequest("alice@example.com", "pw"), "1.2.3.4"))
+                .isInstanceOfSatisfying(AppException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.ACCOUNT_BANNED));
+
+        verify(loginAttemptService, never()).recordFailure(any(), any());
+        verify(loginAttemptService, never()).reset(any());
+    }
+
+    @Test
+    void login_correctPasswordInactive_returns403AndIsNotCounted() {
+        User user = buildUser(UUID.randomUUID(), "alice@example.com", UserStatus.INACTIVE);
+        when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("pw", "encoded")).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.login(loginRequest("alice@example.com", "pw"), "1.2.3.4"))
+                .isInstanceOfSatisfying(AppException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.ACCOUNT_DISABLED));
+
+        verify(loginAttemptService, never()).recordFailure(any(), any());
+        verify(loginAttemptService, never()).reset(any());
+    }
+
+    @Test
+    void login_success_resetsEmailCounterOnly() {
+        User user = buildUser(UUID.randomUUID(), "alice@example.com", UserStatus.ACTIVE);
+        when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("pw", "encoded")).thenReturn(true);
+        when(jwtService.generateAccessToken(user)).thenReturn("access");
+        when(refreshTokenService.issue(user)).thenReturn("refresh");
+
+        authService.login(loginRequest("alice@example.com", "pw"), "1.2.3.4");
+
+        verify(loginAttemptService).checkAllowed("alice@example.com", "1.2.3.4");
+        verify(loginAttemptService).reset("alice@example.com");
+        verify(loginAttemptService, never()).recordFailure(any(), any());
+    }
+
+    @Test
+    void login_nullPassword_returns401AndIsCounted() {
+        User user = buildUser(UUID.randomUUID(), "alice@example.com", UserStatus.ACTIVE);
+        when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("", "encoded")).thenReturn(false);
+
+        assertThatThrownBy(() -> authService.login(loginRequest("alice@example.com", null), "1.2.3.4"))
+                .isInstanceOfSatisfying(AppException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_CREDENTIALS));
+
+        verify(passwordEncoder, never()).matches(isNull(), any());
+        verify(loginAttemptService).recordFailure("alice@example.com", "1.2.3.4");
+    }
+
+    @Test
+    void login_nullPasswordUnknownEmail_returns401AndIsCounted() {
+        when(userRepository.findByEmail("ghost@example.com")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> authService.login(loginRequest("ghost@example.com", null), null))
+                .isInstanceOfSatisfying(AppException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_CREDENTIALS));
+
+        verify(passwordEncoder).matches("", dummyHash());
+        verify(loginAttemptService).recordFailure("ghost@example.com", null);
+    }
+
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+
+    private static String dummyHash() {
+        return (String) org.springframework.test.util.ReflectionTestUtils.getField(AuthServiceImpl.class, "DUMMY_PASSWORD_HASH");
+    }
 
     private User buildUser(UUID id, String email, UserStatus status) {
         return User.builder()
