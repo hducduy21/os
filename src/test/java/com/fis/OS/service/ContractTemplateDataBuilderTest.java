@@ -245,6 +245,20 @@ class ContractTemplateDataBuilderTest {
         verify(invoiceRepository).findByProject(stored);
     }
 
+    @Test
+    void buildJsonRootHoldsBothPathShapesAndNoSignPlace() {
+        ContractTemplateData data = builder.build(project(BudgetCurrency.VND, "100"), contract, null, SIGN_DATE);
+
+        JsonNode json = new ObjectMapper().valueToTree(data);
+
+        List<String> rootKeys = new java.util.ArrayList<>();
+        json.fieldNames().forEachRemaining(rootKeys::add);
+        assertThat(rootKeys).containsExactlyInAnyOrder("contract", "customer", "provider", "project", "invoice",
+                "features", "nonFunctional", "entity", "user");
+        assertThat(json.at("/contract").has("signPlace")).isFalse();
+        assertThat(json.toString()).doesNotContain("signPlace");
+    }
+
     @ParameterizedTest
     @EnumSource(EntityType.class)
     void buildPassesEntityTypeThroughAsStored(EntityType type) {

@@ -181,6 +181,24 @@ class ContractTemplateRenderTest {
         assertThat(String.join(" ", lines)).doesNotContain("<br>", "&lt;", "&amp;", "&quot;", "&#39;");
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void render_printsFixedTextDefectsOfBug036(boolean regeneration) throws IOException {
+        List<String> lines = render(EntityType.household, regeneration ? signer(SignerIdType.CCCD) : null);
+        String text = String.join(" ", lines);
+
+        // deposit line has a space after the colon (price 100.000.000 -> deposit 50.000.000)
+        assertThat(text).contains("Đặt cọc: 50.000.000 VND").doesNotContain("Đặt cọc:50");
+        // sections renumbered 3.3 / 3.4, no gap and no second 3.4 left behind
+        assertThat(text).contains("3.3. Giá trị");
+        assertThat(Pattern.compile("(?<!\\d)3\\.5\\.").matcher(text).find()).isFalse();
+        // development days end the sentence without a space before the dot
+        assertThat(text).contains("45 ngày.").doesNotContain("45 ngày .");
+        // the date line never starts with a bare comma
+        assertThat(lines).anyMatch(l -> l.contains("ngày 05 tháng 03 năm 2026"));
+        assertThat(lines).noneMatch(l -> l.startsWith(","));
+    }
+
     private static void assertCommonRules(String text) {
         for (String token : List.of("cus_sign_place", "fis_sign_place", "sign_place")) {
             assertThat(Pattern.compile("(?<![\\p{L}\\p{N}_])" + token + "(?![\\p{L}\\p{N}_])")

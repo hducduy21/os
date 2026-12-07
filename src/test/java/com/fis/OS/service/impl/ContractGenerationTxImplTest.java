@@ -24,6 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -117,6 +118,23 @@ class ContractGenerationTxImplTest {
         order.verify(notificationService).createNotification(customer, "Contract ready",
                 "The contract for project \"Shop\" is ready. Please review and sign it.",
                 NotificationKind.GENERAL, "Shop", ID);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2026-12-31T16:59:59Z, 2026-12-31", "2026-12-31T17:00:00Z, 2027-01-01"})
+    void generateLocked_signDateFollowsVietnamTimeAtYearBoundary(String instant, LocalDate expected) {
+        Clock boundary = Clock.fixed(Instant.parse(instant), ZoneOffset.UTC);
+        tx = new ContractGenerationTxImpl(projectRepository, contractRepository, new ProjectStateMachine(),
+                contractPdfService, templateDataBuilder, storageService, notificationService, entityManager,
+                boundary, projectActivityService);
+        project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_PRICE_CONFIRMED);
+        Contract contract = record(null);
+        when(contractPdfService.render(any())).thenReturn(PDF);
+
+        tx.generateLocked(ID);
+
+        assertThat(contract.getSignDate()).isEqualTo(expected);
+        verify(templateDataBuilder).build(any(), eq(contract), isNull(), eq(expected));
     }
 
     @Test
