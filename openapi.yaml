@@ -18,6 +18,14 @@ info:
     endpoint (admins included); STOMP CONNECT -> ERROR frame whose message is that code.
     Clients must not refresh on these 403s.
 
+    ## WebSocket (STOMP) session re-validation (US-6)
+    CONNECT stores the access-token expiry and user id in the session; every SEND and SUBSCRIBE
+    frame is re-validated (user re-loaded each frame). Failure -> STOMP ERROR frame whose
+    `message` header is the code, the frame is dropped and the connection is closed:
+    `TOKEN_EXPIRED` (token `exp` passed: refresh via `POST /api/auth/refresh`, then reconnect
+    with the new token), `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` (log out, do not reconnect),
+    `UNAUTHORIZED` (no session auth data or user deleted). Channel membership checks unchanged.
+
     ## Roles
     | Role | Description |
     |------|-------------|

@@ -23,8 +23,10 @@ import java.util.UUID;
  * STOMP channel interceptor that authenticates CONNECT with an access token through
  * {@link AccessTokenAuthenticator} (refresh, untyped, expired or tampered tokens are rejected with
  * an ERROR frame; a BANNED / not-ACTIVE account gets an ERROR frame whose message is the error code
- * {@code ACCOUNT_BANNED} / {@code ACCOUNT_DISABLED}, US-4) and validates channel membership on
- * subscription.
+ * {@code ACCOUNT_BANNED} / {@code ACCOUNT_DISABLED}, US-4), stores the token expiry and user id in
+ * the session attributes, re-validates the session on every SEND and SUBSCRIBE (US-6: ERROR frame
+ * {@code TOKEN_EXPIRED} / {@code ACCOUNT_BANNED} / {@code ACCOUNT_DISABLED} / {@code UNAUTHORIZED},
+ * frame dropped) and validates channel membership on subscription.
  *
  * @author Claude Code
  */
@@ -39,8 +41,8 @@ public class StompChannelInterceptor implements ChannelInterceptor {
     private final ChatChannelMemberRepository memberRepository;
 
     /**
-     * Intercepts inbound STOMP frames to enforce JWT auth on CONNECT
-     * and membership checks on SUBSCRIBE.
+     * Intercepts inbound STOMP frames to enforce JWT auth on CONNECT, session re-validation on
+     * SEND / SUBSCRIBE and membership checks on SUBSCRIBE.
      *
      * @param message the STOMP message
      * @param channel the message channel
@@ -52,11 +54,17 @@ public class StompChannelInterceptor implements ChannelInterceptor {
                 MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
         if (accessor == null) return message;
 
-        if (StompCommand.CONNECT.equals(accessor.getCommand())) {
+        StompCommand command = accessor.getCommand();
+        if (StompCommand.CONNECT.equals(command)) {
             authenticateConnection(accessor);
         }
 
-        if (StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
+        if (StompCommand.SEND.equals(command) || StompCommand.SUBSCRIBE.equals(command)) {
+            // US-6: throws MessagingException(code) -> ERROR frame, frame dropped.
+            accessTokenAuthenticator.revalidate(accessor.getSessionAttributes());
+        }
+
+        if (StompCommand.SUBSCRIBE.equals(command)) {
             validateSubscription(accessor);
         }
 
@@ -70,7 +78,9 @@ public class StompChannelInterceptor implements ChannelInterceptor {
             throw new MessagingException("Missing or invalid Authorization header");
         }
         try {
-            User user = accessTokenAuthenticator.authenticate(token).user();
+            AuthenticatedPrincipal principal = accessTokenAuthenticator.authenticate(token);
+            User user = principal.user();
+            AccessTokenAuthenticator.storeSession(accessor.getSessionAttributes(), principal);
             accessor.setUser(new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities()));
         } catch (InvalidTokenException e) {
             // Never log the token itself.
