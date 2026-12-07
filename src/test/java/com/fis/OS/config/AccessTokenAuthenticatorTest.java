@@ -13,7 +13,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -172,5 +177,99 @@ class AccessTokenAuthenticatorTest {
         assertThatThrownBy(() -> authenticator.authenticate(token))
                 .isInstanceOf(AppException.class)
                 .satisfies(e -> assertThat(((AppException) e).getErrorCode()).isEqualTo(ErrorCode.ACCOUNT_BANNED));
+    }
+
+    // ---- US-6: STOMP session store / revalidate ----
+
+    private static final Instant NOW = Instant.parse("2026-12-07T10:00:00Z");
+
+    private AccessTokenAuthenticator withClock(Instant now) {
+        return new AccessTokenAuthenticator(jwtService, userRepository,
+                new com.fis.OS.service.UserStatusPolicy(), Clock.fixed(now, ZoneOffset.UTC));
+    }
+
+    private Map<String, Object> session(Instant exp) {
+        Map<String, Object> attrs = new HashMap<>();
+        attrs.put(AccessTokenAuthenticator.SESSION_USER_ID, user.getId());
+        attrs.put(AccessTokenAuthenticator.SESSION_EXPIRES_AT, exp);
+        return attrs;
+    }
+
+    @Test
+    void storeSession_putsUserIdAndExpiry() {
+        Map<String, Object> attrs = new HashMap<>();
+
+        AccessTokenAuthenticator.storeSession(attrs, new AuthenticatedPrincipal(user, NOW));
+
+        assertThat(attrs).containsEntry(AccessTokenAuthenticator.SESSION_USER_ID, user.getId())
+                .containsEntry(AccessTokenAuthenticator.SESSION_EXPIRES_AT, NOW);
+    }
+
+    @Test
+    void storeSession_nullAttributes_unauthorized() {
+        assertThatThrownBy(() -> AccessTokenAuthenticator.storeSession(null, new AuthenticatedPrincipal(user, NOW)))
+                .isInstanceOf(org.springframework.messaging.MessagingException.class).hasMessage("UNAUTHORIZED");
+    }
+
+    @Test
+    void revalidate_validSession_returnsUserWithSingleFindById() {
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+
+        User result = withClock(NOW).revalidate(session(NOW.plusSeconds(60)));
+
+        assertThat(result).isSameAs(user);
+        verify(userRepository, times(1)).findById(user.getId());
+        verifyNoMoreInteractions(userRepository);
+    }
+
+    @Test
+    void revalidate_nowEqualsExp_stillValid() {
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+
+        assertThat(withClock(NOW).revalidate(session(NOW))).isSameAs(user);
+    }
+
+    @Test
+    void revalidate_nowAfterExp_tokenExpiredWithoutQuery() {
+        assertThatThrownBy(() -> withClock(NOW.plusMillis(1)).revalidate(session(NOW)))
+                .isInstanceOf(org.springframework.messaging.MessagingException.class).hasMessage("TOKEN_EXPIRED");
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void revalidate_bannedOrInactiveUser_throwsStatusCode() {
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+        user.setStatus(UserStatus.BANNED);
+        assertThatThrownBy(() -> withClock(NOW).revalidate(session(NOW.plusSeconds(60))))
+                .isInstanceOf(org.springframework.messaging.MessagingException.class).hasMessage("ACCOUNT_BANNED");
+
+        user.setStatus(UserStatus.INACTIVE);
+        assertThatThrownBy(() -> withClock(NOW).revalidate(session(NOW.plusSeconds(60))))
+                .isInstanceOf(org.springframework.messaging.MessagingException.class).hasMessage("ACCOUNT_DISABLED");
+    }
+
+    @Test
+    void revalidate_missingOrMalformedAttributes_unauthorizedWithoutQuery() {
+        Map<String, Object> noExp = new HashMap<>();
+        noExp.put(AccessTokenAuthenticator.SESSION_USER_ID, user.getId());
+        Map<String, Object> noUser = new HashMap<>();
+        noUser.put(AccessTokenAuthenticator.SESSION_EXPIRES_AT, NOW.plusSeconds(60));
+        Map<String, Object> wrongTypes = new HashMap<>();
+        wrongTypes.put(AccessTokenAuthenticator.SESSION_USER_ID, "not-a-uuid");
+        wrongTypes.put(AccessTokenAuthenticator.SESSION_EXPIRES_AT, "soon");
+
+        for (Map<String, Object> attrs : java.util.Arrays.<Map<String, Object>>asList(null, new HashMap<String, Object>(), noExp, noUser, wrongTypes)) {
+            assertThatThrownBy(() -> withClock(NOW).revalidate(attrs))
+                    .isInstanceOf(org.springframework.messaging.MessagingException.class).hasMessage("UNAUTHORIZED");
+        }
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void revalidate_deletedUser_unauthorized() {
+        when(userRepository.findById(user.getId())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> withClock(NOW).revalidate(session(NOW.plusSeconds(60))))
+                .isInstanceOf(org.springframework.messaging.MessagingException.class).hasMessage("UNAUTHORIZED");
     }
 }
