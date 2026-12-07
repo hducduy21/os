@@ -4,6 +4,7 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -34,6 +35,12 @@ public class JwtService {
 
     /** Claim holding the epoch second of the original sign-in, carried unchanged across refreshes. */
     public static final String AUTH_TIME_CLAIM = "auth_time";
+
+    /** Minimum length of {@code app.jwt.secret} ({@code JWT_SECRET}); 64 chars keep HS512 with raw-byte keys (US-8). */
+    public static final int MIN_SECRET_LENGTH = 64;
+
+    /** Startup failure message when the secret is missing or too short (US-8). */
+    public static final String SECRET_TOO_SHORT_MESSAGE = "JWT_SECRET must be at least 64 characters";
 
     private final Clock clock;
 
@@ -68,6 +75,23 @@ public class JwtService {
     @Autowired
     public JwtService(Clock clock) {
         this.clock = clock;
+    }
+
+    /**
+     * Fails application startup when {@code app.jwt.secret} ({@code JWT_SECRET}) is null, blank or
+     * shorter than {@value #MIN_SECRET_LENGTH} characters (US-8, SD-epic-1 §3). The secret value is never logged.
+     *
+     * @throws IllegalStateException with {@link #SECRET_TOO_SHORT_MESSAGE} when the secret is invalid
+     * @author Claude Code
+     */
+    @PostConstruct
+    public void validateSecret() {
+        log.info("validateSecret - start");
+        if (jwtSecret == null || jwtSecret.isBlank() || jwtSecret.length() < MIN_SECRET_LENGTH) {
+            log.error("validateSecret - JWT secret missing or shorter than {} characters", MIN_SECRET_LENGTH);
+            throw new IllegalStateException(SECRET_TOO_SHORT_MESSAGE);
+        }
+        log.info("validateSecret - end");
     }
 
     /**

@@ -115,12 +115,21 @@ docker compose -f docker/docker-compose.test.yml -p os-test up -d   # os_test_po
 ./mvnw clean verify
 docker compose -f docker/docker-compose.test.yml -p os-test down
 
-# Run the application (dev)
-./mvnw spring-boot:run
+# Run the application (dev) - either export the env vars below, or use the local profile
+./mvnw spring-boot:run -Dspring-boot.run.profiles=local   # local-dev-only dummy JWT secret + postgres/postgres
+JWT_SECRET=$(openssl rand -hex 32) DB_URL=jdbc:postgresql://localhost:5432/os_db DB_USERNAME=... DB_PASSWORD=... ./mvnw spring-boot:run
 
 # Package (skip tests)
 ./mvnw clean package -DskipTests
 ```
+
+### 8.1 Environment variables (US-8; no secrets committed)
+The default profile (`application.yml`) has **no** secret or credential literals; values come only from env vars (template: `OS/.env.example`, owned by d3d-devops).
+- Required, no default: `JWT_SECRET` (>= 64 chars, e.g. `openssl rand -hex 32`; startup fails with `JWT_SECRET must be at least 64 characters` when missing/short), `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY`, `R2_SECRET_KEY`, `R2_BUCKET`, `R2_PRIVATE_BUCKET`, `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY`.
+- Optional (default): `APP_JWT_MAX_SESSION` (`P30D`), `APP_CORS_ALLOWED_ORIGINS` (`http://localhost:5173`, comma-separated), `R2_PUBLIC_URL` (empty), `PAYOS_RETURN_URL` (`http://localhost:5173/app/payos/success`), `PAYOS_CANCEL_URL` (`http://localhost:5173/app/payos/cancel`), `APP_SECURITY_LOGIN_*` (US-7).
+- `local` profile: `local-dev-only` dummy JWT secret, DB `postgres/postgres`, `show-sql: true`. Never use it outside a developer machine.
+- `test` profile (`src/test/resources/application-test.properties`): test-only dummy secret; needs no env vars.
+- `spring.jpa.show-sql` is off in the default profile.
 
 ## 9. Conventions
 - Write javadoc comments for all public methods and classes with author is `Claude Code`
