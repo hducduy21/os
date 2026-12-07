@@ -16,6 +16,7 @@ import com.fis.OS.repository.UserRepository;
 import com.fis.OS.service.AuthService;
 import com.fis.OS.service.ChatService;
 import com.fis.OS.service.RefreshTokenService;
+import com.fis.OS.service.UserStatusPolicy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -42,6 +43,7 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
     private final RefreshTokenService refreshTokenService;
     private final NotificationPreferenceRepository notificationPreferenceRepository;
     private final ChatService chatService;
+    private final UserStatusPolicy userStatusPolicy;
 
     /**
      * Loads a user by email for Spring Security authentication.
@@ -75,13 +77,7 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
             throw new AppException(ErrorCode.INVALID_CREDENTIALS);
         }
 
-        if (user.getStatus() == UserStatus.BANNED) {
-            throw new AppException(ErrorCode.ACCOUNT_BANNED);
-        }
-
-        if (user.getStatus() != UserStatus.ACTIVE) {
-            throw new AppException(ErrorCode.ACCOUNT_DISABLED);
-        }
+        userStatusPolicy.check(user);
 
         String accessToken = jwtService.generateAccessToken(user);
         String refreshToken = refreshTokenService.createRefreshToken(user);

@@ -2,6 +2,7 @@ package com.fis.OS.config;
 
 import com.fis.OS.repository.ChatChannelMemberRepository;
 import com.fis.OS.entity.User;
+import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.InvalidTokenException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,7 +22,9 @@ import java.util.UUID;
 /**
  * STOMP channel interceptor that authenticates CONNECT with an access token through
  * {@link AccessTokenAuthenticator} (refresh, untyped, expired or tampered tokens are rejected with
- * an ERROR frame) and validates channel membership on subscription.
+ * an ERROR frame; a BANNED / not-ACTIVE account gets an ERROR frame whose message is the error code
+ * {@code ACCOUNT_BANNED} / {@code ACCOUNT_DISABLED}, US-4) and validates channel membership on
+ * subscription.
  *
  * @author Claude Code
  */
@@ -73,6 +76,10 @@ public class StompChannelInterceptor implements ChannelInterceptor {
             // Never log the token itself.
             log.warn("authenticateConnection - bearer rejected: {}", e.getMessage());
             throw new MessagingException("Authentication failed");
+        } catch (AppException e) {
+            // Status rejection (UserStatusPolicy): the ERROR frame message is the code itself.
+            log.warn("authenticateConnection - account rejected: {}", e.getErrorCode());
+            throw new MessagingException(e.getErrorCode().name());
         }
         log.info("authenticateConnection - end");
     }

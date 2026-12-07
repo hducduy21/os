@@ -1,6 +1,7 @@
 package com.fis.OS.config;
 
 import com.fis.OS.entity.User;
+import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.InvalidTokenException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -21,7 +22,10 @@ import java.io.IOException;
  * Thin filter that authenticates the {@code Authorization: Bearer} access token through
  * {@link AccessTokenAuthenticator}. An invalid, expired or non-access token (e.g. a refresh token)
  * leaves the request anonymous, so protected URLs get the entry point's 401 {@code UNAUTHORIZED}.
- * Auth endpoints and the PayOS webhook are skipped so a stale bearer never breaks them.
+ * A valid access token of a BANNED / not-ACTIVE account (admins included, US-4) is answered here
+ * with 403 {@code ACCOUNT_BANNED} / {@code ACCOUNT_DISABLED} through {@link SecurityErrorWriter}
+ * and the chain stops. Auth endpoints and the PayOS webhook are skipped so a stale bearer never
+ * breaks them.
  *
  * @author Claude Code
  */
@@ -37,6 +41,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     static final String PAYOS_WEBHOOK_PATH = "/api/payments/payos/webhook";
 
     private final AccessTokenAuthenticator accessTokenAuthenticator;
+    private final SecurityErrorWriter securityErrorWriter;
 
     /**
      * Skips auth endpoints and the PayOS webhook.
@@ -54,7 +59,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     /**
-     * Authenticates the bearer access token, if any, and continues the chain.
+     * Authenticates the bearer access token, if any, and continues the chain; a status rejection
+     * (403 {@code ACCOUNT_BANNED} / {@code ACCOUNT_DISABLED}) is written directly and stops the chain.
      *
      * @param request     the incoming HTTP request
      * @param response    the HTTP response
@@ -70,7 +76,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         log.info("doFilterInternal - start");
         String token = AccessTokenAuthenticator.bearerTokenOf(request.getHeader("Authorization"));
         if (token != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-            authenticate(token, request);
+            try {
+                authenticate(token, request);
+            } catch (AppException e) {
+                // Valid token, account not usable (UserStatusPolicy): 403 with its code, chain stops.
+                log.warn("doFilterInternal - account rejected: {}", e.getErrorCode());
+                securityErrorWriter.write(response, e.getErrorCode());
+                log.info("doFilterInternal - end");
+                return;
+            }
         }
         filterChain.doFilter(request, response);
         log.info("doFilterInternal - end");

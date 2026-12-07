@@ -168,12 +168,18 @@ class SecurityConfigTest {
 
         @Bean
         JwtAuthenticationFilter jwtAuthenticationFilter() {
-            return new JwtAuthenticationFilter(new AccessTokenAuthenticator(jwtService, userRepository));
+            return new JwtAuthenticationFilter(new AccessTokenAuthenticator(jwtService, userRepository,
+                    new com.fis.OS.service.UserStatusPolicy()), securityErrorWriter());
         }
 
         @Bean
         PasswordEncoder passwordEncoder() {
             return new BCryptPasswordEncoder();
+        }
+
+        @Bean
+        SecurityErrorWriter securityErrorWriter() {
+            return new SecurityErrorWriter(objectMapper());
         }
 
         @Bean

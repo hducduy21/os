@@ -13,6 +13,10 @@ info:
     Only access tokens (claim `type=access`, plus `jti`) authenticate; a refresh token, a legacy
     token without `type`, an expired or tampered token -> 401 `UNAUTHORIZED` (also rejected at
     STOMP CONNECT). The bearer header is ignored on `/api/auth/**` and the PayOS webhook.
+    Account status (US-4, `UserStatusPolicy`): a valid access token of a `BANNED` user -> 403
+    `ACCOUNT_BANNED`, of any other non-`ACTIVE` user -> 403 `ACCOUNT_DISABLED`, on every protected
+    endpoint (admins included); STOMP CONNECT -> ERROR frame whose message is that code.
+    Clients must not refresh on these 403s.
 
     ## Roles
     | Role | Description |
@@ -2660,7 +2664,7 @@ components:
             data: null
             code: UNAUTHORIZED
     Forbidden:
-      description: Authenticated but insufficient role or ownership (403 FORBIDDEN_ACCESS; also a non-admin requesting a non-existent project/invoice id)
+      description: Authenticated but insufficient role or ownership (403 FORBIDDEN_ACCESS; also a non-admin requesting a non-existent project/invoice id). Any protected endpoint may also return 403 ACCOUNT_BANNED ("Account has been banned") / ACCOUNT_DISABLED ("Account is disabled") when the token is valid but the account is BANNED / not ACTIVE (US-4, admins included).
       content:
         application/json:
           schema:

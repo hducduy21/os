@@ -3,6 +3,8 @@ package com.fis.OS.config;
 import com.fis.OS.entity.User;
 import com.fis.OS.exception.InvalidTokenException;
 import com.fis.OS.repository.UserRepository;
+import com.fis.OS.service.UserStatusPolicy;
+import com.fis.OS.exception.AppException;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
@@ -14,10 +16,10 @@ import java.util.Date;
 
 /**
  * Shared access-token pipeline (SD-epic-1 §2) used by the HTTP filter and the STOMP CONNECT
- * interceptor: parse once, require {@code type=access}, load the user by subject (the only query).
+ * interceptor: parse once, require {@code type=access}, load the user by subject (the only query),
+ * then check the account status with {@link UserStatusPolicy} on the already-loaded user (US-4).
  * <p>
- * Extension points: US-4 adds the user status check in {@link #checkUser(User)};
- * US-6 adds {@code revalidate(...)} for STOMP SEND/SUBSCRIBE.
+ * Extension point: US-6 adds {@code revalidate(...)} for STOMP SEND/SUBSCRIBE.
  *
  * @author Claude Code
  */
@@ -30,6 +32,7 @@ public class AccessTokenAuthenticator {
 
     private final JwtService jwtService;
     private final UserRepository userRepository;
+    private final UserStatusPolicy userStatusPolicy;
 
     /**
      * Extracts the compact token from an {@code Authorization} header value.
@@ -55,6 +58,8 @@ public class AccessTokenAuthenticator {
      * @throws InvalidTokenException when the token is missing, malformed, tampered, expired,
      *                               not an access token (refresh or legacy untyped) or its
      *                               subject is unknown
+     * @throws AppException          {@code ACCOUNT_BANNED} / {@code ACCOUNT_DISABLED} (403) when the
+     *                               token is valid but the account is not active (admins included)
      * @author Claude Code
      */
     public AuthenticatedPrincipal authenticate(String token) {
@@ -70,7 +75,7 @@ public class AccessTokenAuthenticator {
         }
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new InvalidTokenException("unknown subject"));
-        checkUser(user);
+        userStatusPolicy.check(user);
         log.info("authenticate - end (userId={})", user.getId());
         return new AuthenticatedPrincipal(user, expiration.toInstant());
     }
@@ -86,16 +91,5 @@ public class AccessTokenAuthenticator {
         } catch (JwtException | IllegalArgumentException e) {
             throw new InvalidTokenException("invalid (" + e.getClass().getSimpleName() + ")");
         }
-    }
-
-    /**
-     * Checks on the already-loaded user, without another query.
-     * US-4 extension point: call {@code UserStatusPolicy.check(user)} here
-     * (BANNED -> ACCOUNT_BANNED, not ACTIVE -> ACCOUNT_DISABLED).
-     *
-     * @param user the user identified by the token
-     */
-    private void checkUser(User user) {
-        // No user checks yet (status enforcement is US-4).
     }
 }

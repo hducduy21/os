@@ -14,6 +14,7 @@ import com.fis.OS.repository.UserRepository;
 import com.fis.OS.service.ChatService;
 import com.fis.OS.service.GoogleAuthService;
 import com.fis.OS.service.RefreshTokenService;
+import com.fis.OS.service.UserStatusPolicy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -55,6 +56,7 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
     private final RefreshTokenService refreshTokenService;
     private final PasswordEncoder passwordEncoder;
     private final ChatService chatService;
+    private final UserStatusPolicy userStatusPolicy;
 
     private final RestClientAuthorizationCodeTokenResponseClient tokenResponseClient =
             new RestClientAuthorizationCodeTokenResponseClient();
@@ -130,12 +132,7 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
             user = existingUser.get();
         }
 
-        if (user.getStatus() == UserStatus.BANNED) {
-            throw new AppException(ErrorCode.ACCOUNT_BANNED);
-        }
-        if (user.getStatus() != UserStatus.ACTIVE) {
-            throw new AppException(ErrorCode.ACCOUNT_DISABLED);
-        }
+        userStatusPolicy.check(user);
 
         String accessToken = jwtService.generateAccessToken(user);
         String refreshToken = refreshTokenService.createRefreshToken(user);

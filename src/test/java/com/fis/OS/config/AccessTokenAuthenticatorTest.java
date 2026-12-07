@@ -40,7 +40,7 @@ class AccessTokenAuthenticatorTest {
         ReflectionTestUtils.setField(jwtService, "jwtExpiration", 900_000L);
         ReflectionTestUtils.setField(jwtService, "jwtRefreshExpiration", 604_800_000L);
         userRepository = mock(UserRepository.class);
-        authenticator = new AccessTokenAuthenticator(jwtService, userRepository);
+        authenticator = new AccessTokenAuthenticator(jwtService, userRepository, new com.fis.OS.service.UserStatusPolicy());
         user = User.builder().id(UUID.randomUUID()).email("alice@example.com").password("x")
                 .fullName("Alice").role(Role.CUSTOMER).status(UserStatus.ACTIVE).build();
     }

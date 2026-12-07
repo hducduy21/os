@@ -34,7 +34,7 @@ class JwtAuthenticationFilterTest {
     void setUp() {
         SecurityContextHolder.clearContext();
         authenticator = mock(AccessTokenAuthenticator.class);
-        filter = new JwtAuthenticationFilter(authenticator);
+        filter = new JwtAuthenticationFilter(authenticator, new SecurityErrorWriter(new tools.jackson.databind.ObjectMapper()));
         chain = mock(FilterChain.class);
         user = User.builder().id(UUID.randomUUID()).email("a@example.com").password("x")
                 .fullName("A").role(Role.CUSTOMER).status(UserStatus.ACTIVE).build();
