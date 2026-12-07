@@ -3,6 +3,8 @@ package com.fis.OS.config;
 import com.fis.OS.entity.User;
 import com.fis.OS.entity.enums.Role;
 import com.fis.OS.entity.enums.UserStatus;
+import com.fis.OS.exception.AppException;
+import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.exception.InvalidTokenException;
 import jakarta.servlet.FilterChain;
 import org.junit.jupiter.api.AfterEach;
@@ -121,5 +123,34 @@ class JwtAuthenticationFilterTest {
 
         verifyNoInteractions(authenticator);
         verify(chain).doFilter(eq(req), any());
+    }
+
+    @Test
+    void bannedOrDisabledAccount_writes403WithCodeAndStopsChain() throws Exception {
+        for (ErrorCode code : new ErrorCode[]{ErrorCode.ACCOUNT_BANNED, ErrorCode.ACCOUNT_DISABLED}) {
+            reset(authenticator, chain);
+            SecurityContextHolder.clearContext();
+            when(authenticator.authenticate("tok")).thenThrow(new AppException(code));
+            MockHttpServletResponse res = new MockHttpServletResponse();
+
+            filter.doFilter(request("/api/projects", "Bearer tok"), res, chain);
+
+            assertThat(res.getStatus()).isEqualTo(403);
+            assertThat(res.getContentType()).startsWith("application/json");
+            assertThat(res.getContentAsString()).contains("\"code\":\"" + code.name() + "\"")
+                    .contains("\"success\":false");
+            assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+            verifyNoInteractions(chain);
+        }
+    }
+
+    @Test
+    void validToken_authenticatesExactlyOnce() throws Exception {
+        when(authenticator.authenticate("tok")).thenReturn(new AuthenticatedPrincipal(user, Instant.now()));
+
+        filter.doFilter(request("/api/projects", "Bearer tok"), new MockHttpServletResponse(), chain);
+
+        verify(authenticator, times(1)).authenticate("tok");
+        verifyNoMoreInteractions(authenticator);
     }
 }

@@ -3,6 +3,8 @@ package com.fis.OS.config;
 import com.fis.OS.entity.User;
 import com.fis.OS.entity.enums.Role;
 import com.fis.OS.entity.enums.UserStatus;
+import com.fis.OS.exception.AppException;
+import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.exception.InvalidTokenException;
 import com.fis.OS.repository.UserRepository;
 import io.jsonwebtoken.Jwts;
@@ -138,5 +140,37 @@ class AccessTokenAuthenticatorTest {
                 .isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> new AuthenticatedPrincipal(user, null))
                 .isInstanceOf(NullPointerException.class);
+    }
+
+    @Test
+    void authenticate_bannedOrInactiveUser_throwsStatusErrorAfterSingleLookup() {
+        Object[][] cases = {
+                {UserStatus.BANNED, ErrorCode.ACCOUNT_BANNED},
+                {UserStatus.INACTIVE, ErrorCode.ACCOUNT_DISABLED},
+                {null, ErrorCode.ACCOUNT_DISABLED}};
+        for (Object[] c : cases) {
+            reset(userRepository);
+            user.setStatus((UserStatus) c[0]);
+            when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user));
+            String token = jwtService.generateAccessToken(user);
+
+            assertThatThrownBy(() -> authenticator.authenticate(token))
+                    .isInstanceOf(AppException.class)
+                    .satisfies(e -> assertThat(((AppException) e).getErrorCode()).isEqualTo(c[1]));
+            verify(userRepository, times(1)).findByEmail("alice@example.com");
+            verifyNoMoreInteractions(userRepository);
+        }
+    }
+
+    @Test
+    void authenticate_bannedAdmin_isRejected() {
+        user.setRole(Role.ADMIN);
+        user.setStatus(UserStatus.BANNED);
+        when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user));
+        String token = jwtService.generateAccessToken(user);
+
+        assertThatThrownBy(() -> authenticator.authenticate(token))
+                .isInstanceOf(AppException.class)
+                .satisfies(e -> assertThat(((AppException) e).getErrorCode()).isEqualTo(ErrorCode.ACCOUNT_BANNED));
     }
 }

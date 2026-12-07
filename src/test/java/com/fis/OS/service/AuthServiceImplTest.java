@@ -141,6 +141,8 @@ class AuthServiceImplTest {
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode())
                 .isEqualTo(ErrorCode.ACCOUNT_BANNED);
+        verify(userStatusPolicy).check(user);
+        verify(jwtService, never()).generateAccessToken(any());
     }
 
     @Test

@@ -3,6 +3,8 @@ package com.fis.OS.config;
 import com.fis.OS.entity.User;
 import com.fis.OS.entity.enums.Role;
 import com.fis.OS.entity.enums.UserStatus;
+import com.fis.OS.exception.AppException;
+import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.exception.InvalidTokenException;
 import com.fis.OS.repository.ChatChannelMemberRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -85,5 +87,27 @@ class StompChannelInterceptorTest {
                 .isInstanceOf(MessagingException.class);
 
         verifyNoInteractions(authenticator);
+    }
+
+    @Test
+    void connect_bannedOrDisabledAccount_throwsMessagingExceptionWithCode() {
+        for (ErrorCode code : new ErrorCode[]{ErrorCode.ACCOUNT_BANNED, ErrorCode.ACCOUNT_DISABLED}) {
+            reset(authenticator);
+            when(authenticator.authenticate("tok")).thenThrow(new AppException(code));
+
+            assertThatThrownBy(() -> interceptor.preSend(connect("Bearer tok"), null))
+                    .isInstanceOf(MessagingException.class)
+                    .hasMessage(code.name());
+        }
+    }
+
+    @Test
+    void connect_bannedAccount_doesNotSetUser() {
+        when(authenticator.authenticate("tok")).thenThrow(new AppException(ErrorCode.ACCOUNT_BANNED));
+        Message<byte[]> message = connect("Bearer tok");
+
+        assertThatThrownBy(() -> interceptor.preSend(message, null)).isInstanceOf(MessagingException.class);
+
+        assertThat(MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class).getUser()).isNull();
     }
 }
