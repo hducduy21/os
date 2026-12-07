@@ -83,7 +83,7 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
             throw new AppException(ErrorCode.ACCOUNT_DISABLED);
         }
 
-        String accessToken = jwtService.generateToken(user);
+        String accessToken = jwtService.generateAccessToken(user);
         String refreshToken = refreshTokenService.createRefreshToken(user);
         log.info("login - end");
         return buildAuthResponse(accessToken, refreshToken, user);
@@ -120,7 +120,7 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
         notificationPreferenceRepository.save(NotificationPreference.builder().user(savedUser).build());
         chatService.createSupportChannel(savedUser);
 
-        String accessToken = jwtService.generateToken(savedUser);
+        String accessToken = jwtService.generateAccessToken(savedUser);
         String refreshToken = refreshTokenService.createRefreshToken(savedUser);
         log.info("register - end");
         return buildAuthResponse(accessToken, refreshToken, savedUser);
@@ -136,7 +136,7 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
     public AuthResponse refreshToken(RefreshTokenRequest request) {
         log.info("refreshToken - start");
         User user = refreshTokenService.validateRefreshToken(request.getRefreshToken());
-        String newAccessToken = jwtService.generateToken(user);
+        String newAccessToken = jwtService.generateAccessToken(user);
         String newRefreshToken = refreshTokenService.createRefreshToken(user);
         log.info("refreshToken - end");
         return buildAuthResponse(newAccessToken, newRefreshToken, user);

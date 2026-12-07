@@ -1,6 +1,7 @@
 package com.fis.OS.config;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import lombok.extern.slf4j.Slf4j;
@@ -10,12 +11,14 @@ import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
 import java.util.Date;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.function.Function;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
- * Service responsible for JWT creation and validation.
+ * Service responsible for JWT creation and verification.
+ * <p>
+ * Rule (US-3, SD-epic-1 §2): {@link #parse(String)} is the only place that parses a token.
+ * Every issued token carries a {@code type} claim ({@link TokenType}) and a unique {@code jti}.
  *
  * @author Claude Code
  */
@@ -33,113 +36,73 @@ public class JwtService {
     private long jwtRefreshExpiration;
 
     /**
-     * Generates a JWT token for the given user with no extra claims.
+     * Generates a short-lived access token ({@code type=access}, random {@code jti}).
      *
-     * @param userDetails the authenticated user
-     * @return a signed JWT string
+     * @param userDetails the authenticated user; its username (email) becomes the subject
+     * @return a signed JWT access token
+     * @author Claude Code
      */
-    public String generateToken(UserDetails userDetails) {
-        log.info("generateToken - start");
-        String token = generateToken(new HashMap<>(), userDetails);
-        log.info("generateToken - end");
+    public String generateAccessToken(UserDetails userDetails) {
+        log.info("generateAccessToken - start");
+        String token = buildToken(userDetails, TokenType.ACCESS, jwtExpiration);
+        log.info("generateAccessToken - end");
         return token;
     }
 
     /**
-     * Generates a JWT token for the given user with additional claims.
+     * Generates a long-lived refresh token ({@code type=refresh}, random {@code jti}).
      *
-     * @param extraClaims additional claims to embed in the token
-     * @param userDetails the authenticated user
-     * @return a signed JWT string
-     */
-    public String generateToken(Map<String, Object> extraClaims, UserDetails userDetails) {
-        log.info("generateToken with claims - start");
-        String token = Jwts.builder()
-                .claims(extraClaims)
-                .subject(userDetails.getUsername())
-                .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + jwtExpiration))
-                .signWith(getSigningKey())
-                .compact();
-        log.info("generateToken with claims - end");
-        return token;
-    }
-
-    /**
-     * Generates a JWT refresh token for the given user with a {@code type: "refresh"} claim.
-     *
-     * @param userDetails the authenticated user
-     * @return a signed JWT refresh token string
+     * @param userDetails the authenticated user; its username (email) becomes the subject
+     * @return a signed JWT refresh token
+     * @author Claude Code
      */
     public String generateRefreshToken(UserDetails userDetails) {
         log.info("generateRefreshToken - start");
-        Map<String, Object> claims = new HashMap<>();
-        claims.put("type", "refresh");
-        String token = Jwts.builder()
-                .claims(claims)
-                .subject(userDetails.getUsername())
-                .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + jwtRefreshExpiration))
-                .signWith(getSigningKey())
-                .compact();
+        String token = buildToken(userDetails, TokenType.REFRESH, jwtRefreshExpiration);
         log.info("generateRefreshToken - end");
         return token;
     }
 
     /**
-     * Returns true if the token carries the {@code type: "refresh"} claim.
+     * Verifies the token signature and expiry and returns its claims. Call once per token.
      *
-     * @param token the JWT to inspect
-     * @return true when the token is a refresh token
+     * @param token the compact JWT (without the {@code Bearer } prefix)
+     * @return the verified claims
+     * @throws io.jsonwebtoken.ExpiredJwtException when the token is expired
+     * @throws JwtException                       when the token is malformed, unsigned or tampered
+     * @throws IllegalArgumentException           when the token is null or blank
+     * @author Claude Code
      */
-    public boolean isRefreshToken(String token) {
-        return "refresh".equals(extractClaim(token, claims -> claims.get("type", String.class)));
-    }
-
-    /**
-     * Validates that the token belongs to the given user and has not expired.
-     *
-     * @param token       the JWT to validate
-     * @param userDetails the user to validate against
-     * @return true if the token is valid
-     */
-    public boolean isTokenValid(String token, UserDetails userDetails) {
-        log.info("isTokenValid - start");
-        final String username = extractUsername(token);
-        boolean valid = username.equals(userDetails.getUsername()) && !isTokenExpired(token);
-        log.info("isTokenValid - end");
-        return valid;
-    }
-
-    /**
-     * Extracts the username (subject) from a JWT token.
-     *
-     * @param token the JWT to parse
-     * @return the subject claim value
-     */
-    public String extractUsername(String token) {
-        return extractClaim(token, Claims::getSubject);
-    }
-
-    private boolean isTokenExpired(String token) {
-        return extractExpiration(token).before(new Date());
-    }
-
-    private Date extractExpiration(String token) {
-        return extractClaim(token, Claims::getExpiration);
-    }
-
-    private <T> T extractClaim(String token, Function<Claims, T> claimsResolver) {
-        final Claims claims = extractAllClaims(token);
-        return claimsResolver.apply(claims);
-    }
-
-    private Claims extractAllClaims(String token) {
+    public Claims parse(String token) {
         return Jwts.parser()
                 .verifyWith(getSigningKey())
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
+    }
+
+    /**
+     * Reads the {@link TokenType} from already verified claims.
+     *
+     * @param claims claims returned by {@link #parse(String)}
+     * @return the token type, or empty for legacy tokens without {@code type} or unknown values
+     * @author Claude Code
+     */
+    public Optional<TokenType> tokenTypeOf(Claims claims) {
+        Object raw = claims.get(TokenType.CLAIM);
+        return raw instanceof String value ? TokenType.fromClaim(value) : Optional.empty();
+    }
+
+    private String buildToken(UserDetails userDetails, TokenType type, long lifetimeMillis) {
+        long now = System.currentTimeMillis();
+        return Jwts.builder()
+                .claim(TokenType.CLAIM, type.claimValue())
+                .id(UUID.randomUUID().toString())
+                .subject(userDetails.getUsername())
+                .issuedAt(new Date(now))
+                .expiration(new Date(now + lifetimeMillis))
+                .signWith(getSigningKey())
+                .compact();
     }
 
     private SecretKey getSigningKey() {

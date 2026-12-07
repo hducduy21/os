@@ -1,6 +1,7 @@
 package com.fis.OS.config;
 
-import io.jsonwebtoken.JwtException;
+import com.fis.OS.entity.User;
+import com.fis.OS.exception.InvalidTokenException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -10,8 +11,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -19,8 +18,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 
 /**
- * Filter that validates the JWT Bearer token on every incoming request and populates
- * the SecurityContext when the token is valid.
+ * Thin filter that authenticates the {@code Authorization: Bearer} access token through
+ * {@link AccessTokenAuthenticator}. An invalid, expired or non-access token (e.g. a refresh token)
+ * leaves the request anonymous, so protected URLs get the entry point's 401 {@code UNAUTHORIZED}.
+ * Auth endpoints and the PayOS webhook are skipped so a stale bearer never breaks them.
  *
  * @author Claude Code
  */
@@ -29,16 +30,36 @@ import java.io.IOException;
 @Slf4j
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
-    private final JwtService jwtService;
-    private final UserDetailsService userDetailsService;
+    /** Path prefix of the public auth endpoints (login, register, refresh, logout, Google). */
+    static final String AUTH_PATH_PREFIX = "/api/auth/";
+
+    /** PayOS webhook path (authenticated by the PayOS signature, not by a bearer). */
+    static final String PAYOS_WEBHOOK_PATH = "/api/payments/payos/webhook";
+
+    private final AccessTokenAuthenticator accessTokenAuthenticator;
 
     /**
-     * Extracts the Bearer token from the Authorization header, validates it, and
-     * sets the authentication in the SecurityContext if valid.
+     * Skips auth endpoints and the PayOS webhook.
+     *
+     * @param request the incoming HTTP request
+     * @return true when the filter must not run for this request
+     * @author Claude Code
+     */
+    @Override
+    protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
+        String path = pathOf(request);
+        return path.startsWith(AUTH_PATH_PREFIX)
+                || path.equals(AUTH_PATH_PREFIX.substring(0, AUTH_PATH_PREFIX.length() - 1))
+                || path.equals(PAYOS_WEBHOOK_PATH);
+    }
+
+    /**
+     * Authenticates the bearer access token, if any, and continues the chain.
      *
      * @param request     the incoming HTTP request
      * @param response    the HTTP response
      * @param filterChain the remaining filter chain
+     * @author Claude Code
      */
     @Override
     protected void doFilterInternal(
@@ -47,32 +68,36 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             @NonNull FilterChain filterChain
     ) throws ServletException, IOException {
         log.info("doFilterInternal - start");
-        final String authHeader = request.getHeader("Authorization");
-
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            filterChain.doFilter(request, response);
-            log.info("doFilterInternal - end (no bearer token)");
-            return;
+        String token = AccessTokenAuthenticator.bearerTokenOf(request.getHeader("Authorization"));
+        if (token != null && SecurityContextHolder.getContext().getAuthentication() == null) {
+            authenticate(token, request);
         }
-
-        final String jwt = authHeader.substring(7);
-        try {
-            final String userEmail = jwtService.extractUsername(jwt);
-            if (userEmail != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-                UserDetails userDetails = userDetailsService.loadUserByUsername(userEmail);
-                if (jwtService.isTokenValid(jwt, userDetails)) {
-                    UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
-                            userDetails, null, userDetails.getAuthorities()
-                    );
-                    authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                    SecurityContextHolder.getContext().setAuthentication(authToken);
-                }
-            }
-        } catch (JwtException ex) {
-            log.warn("doFilterInternal - invalid JWT: {}", ex.getMessage());
-        }
-
         filterChain.doFilter(request, response);
         log.info("doFilterInternal - end");
+    }
+
+    private void authenticate(String token, HttpServletRequest request) {
+        try {
+            User user = accessTokenAuthenticator.authenticate(token).user();
+            UsernamePasswordAuthenticationToken authToken =
+                    new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
+            authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+            SecurityContextHolder.getContext().setAuthentication(authToken);
+        } catch (InvalidTokenException e) {
+            // Never log the token itself; the request continues anonymously.
+            log.warn("doFilterInternal - bearer rejected: {}", e.getMessage());
+        }
+    }
+
+    private static String pathOf(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        String contextPath = request.getContextPath();
+        if (uri == null) {
+            return "";
+        }
+        if (contextPath != null && !contextPath.isEmpty() && uri.startsWith(contextPath)) {
+            return uri.substring(contextPath.length());
+        }
+        return uri;
     }
 }

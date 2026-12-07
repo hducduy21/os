@@ -1,11 +1,13 @@
 package com.fis.OS.service.impl;
 
 import com.fis.OS.config.JwtService;
+import com.fis.OS.config.TokenType;
 import com.fis.OS.entity.User;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.UserRepository;
 import com.fis.OS.service.RefreshTokenService;
+import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import lombok.RequiredArgsConstructor;
@@ -40,7 +42,8 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
     }
 
     /**
-     * Validates the refresh token's signature, expiry, and type claim, then returns the owning user.
+     * Validates the refresh token's signature, expiry, and type claim (parsed once), then returns
+     * the owning user. An access token posted here -> 401 {@code INVALID_TOKEN}.
      *
      * @param token the JWT refresh token string
      * @return the user identified by the token
@@ -48,20 +51,30 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
     @Override
     public User validateRefreshToken(String token) {
         log.info("validateRefreshToken - start");
+        Claims claims = parseRefreshClaims(token);
+        if (jwtService.tokenTypeOf(claims).filter(TokenType.REFRESH::equals).isEmpty()) {
+            log.warn("validateRefreshToken - rejected: not a refresh token");
+            throw new AppException(ErrorCode.INVALID_TOKEN);
+        }
+        String email = claims.getSubject();
+        if (email == null || email.isBlank()) {
+            throw new AppException(ErrorCode.INVALID_TOKEN);
+        }
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new AppException(ErrorCode.REFRESH_TOKEN_NOT_FOUND));
+        log.info("validateRefreshToken - end (userId={})", user.getId());
+        return user;
+    }
+
+    private Claims parseRefreshClaims(String token) {
+        if (token == null || token.isBlank()) {
+            throw new AppException(ErrorCode.INVALID_TOKEN);
+        }
         try {
-            if (!jwtService.isRefreshToken(token)) {
-                throw new AppException(ErrorCode.INVALID_TOKEN);
-            }
-            String email = jwtService.extractUsername(token);
-            User user = userRepository.findByEmail(email)
-                    .orElseThrow(() -> new AppException(ErrorCode.REFRESH_TOKEN_NOT_FOUND));
-            log.info("validateRefreshToken - end");
-            return user;
-        } catch (AppException e) {
-            throw e;
+            return jwtService.parse(token);
         } catch (ExpiredJwtException e) {
             throw new AppException(ErrorCode.REFRESH_TOKEN_EXPIRED);
-        } catch (JwtException e) {
+        } catch (JwtException | IllegalArgumentException e) {
             throw new AppException(ErrorCode.INVALID_TOKEN);
         }
     }

@@ -137,7 +137,7 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
             throw new AppException(ErrorCode.ACCOUNT_DISABLED);
         }
 
-        String accessToken = jwtService.generateToken(user);
+        String accessToken = jwtService.generateAccessToken(user);
         String refreshToken = refreshTokenService.createRefreshToken(user);
 
         log.info("googleAuth - end");

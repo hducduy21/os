@@ -10,6 +10,9 @@ info:
     Authorization: Bearer <token>
     ```
     Obtain a token by calling `POST /api/auth/login` or `POST /api/auth/register`.
+    Only access tokens (claim `type=access`, plus `jti`) authenticate; a refresh token, a legacy
+    token without `type`, an expired or tampered token -> 401 `UNAUTHORIZED` (also rejected at
+    STOMP CONNECT). The bearer header is ignored on `/api/auth/**` and the PayOS webhook.
 
     ## Roles
     | Role | Description |
@@ -1420,7 +1423,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: JWT token from `/api/auth/login` or `/api/auth/register`.
+      description: Access token only (claim `type=access`) from `/api/auth/login` or `/api/auth/register`. Refresh tokens -> 401.
 
   parameters:
     pathId:
