@@ -64,7 +64,7 @@ class SecurityConfigTest {
     private static JwtService newJwtService() {
         JwtService service = new JwtService();
         ReflectionTestUtils.setField(service, "jwtSecret",
-                "5a7134743777217a25432a462d4a614e645267556b58703273357538782f413f");
+                "unit-test-only-dummy-jwt-secret-not-for-real-use-0123456789-abcdefghijklmnopqrstuvwxyz");
         ReflectionTestUtils.setField(service, "jwtExpiration", 900_000L);
         ReflectionTestUtils.setField(service, "jwtRefreshExpiration", 604_800_000L);
         return service;
@@ -147,7 +147,7 @@ class SecurityConfigTest {
         String legacy = Jwts.builder().subject("c@example.com")
                 .expiration(new Date(System.currentTimeMillis() + 60_000))
                 .signWith(Keys.hmacShaKeyFor(
-                        "5a7134743777217a25432a462d4a614e645267556b58703273357538782f413f".getBytes()))
+                        "unit-test-only-dummy-jwt-secret-not-for-real-use-0123456789-abcdefghijklmnopqrstuvwxyz".getBytes()))
                 .compact();
 
         mockMvc.perform(get("/api/admin/projects").header("Authorization", "Bearer " + legacy))

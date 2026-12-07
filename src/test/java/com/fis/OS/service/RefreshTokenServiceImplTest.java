@@ -46,7 +46,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class RefreshTokenServiceImplTest {
 
-    private static final String SECRET = "5a7134743777217a25432a462d4a614e645267556b58703273357538782f413f";
+    private static final String SECRET = "unit-test-only-dummy-jwt-secret-not-for-real-use-0123456789-abcdefghijklmnopqrstuvwxyz";
     private static final long ACCESS_MS = 900_000L;
     private static final long REFRESH_MS = 604_800_000L;
     private static final Instant T0 = Instant.parse("2026-01-01T00:00:00Z");

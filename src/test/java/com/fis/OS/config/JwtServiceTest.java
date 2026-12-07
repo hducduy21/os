@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class JwtServiceTest {
 
-    private static final String SECRET = "5a7134743777217a25432a462d4a614e645267556b58703273357538782f413f";
+    private static final String SECRET = "unit-test-only-dummy-jwt-secret-not-for-real-use-0123456789-abcdefghijklmnopqrstuvwxyz";
     private static final long ACCESS_MS = 900_000L;
     private static final long REFRESH_MS = 604_800_000L;
 
@@ -189,5 +189,54 @@ class JwtServiceTest {
                 .role(Role.CUSTOMER)
                 .status(UserStatus.ACTIVE)
                 .build();
+    }
+
+    // ---- US-8: validateSecret (fail-fast on missing / short JWT_SECRET) ----
+
+    private static JwtService serviceWithSecret(String secret) {
+        JwtService svc = new JwtService();
+        ReflectionTestUtils.setField(svc, "jwtSecret", secret);
+        return svc;
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.NullSource
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"", "   ", "\t\n"})
+    void validateSecret_nullOrBlank_throwsWithMessage(String secret) {
+        JwtService svc = serviceWithSecret(secret);
+
+        assertThatThrownBy(svc::validateSecret)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(JwtService.SECRET_TOO_SHORT_MESSAGE);
+    }
+
+    @Test
+    void validateSecret_63Chars_throwsWithoutLeakingSecret() {
+        String secret = "s3cr3t-value-".repeat(5).substring(0, 63);
+        assertThat(secret).hasSize(63);
+        JwtService svc = serviceWithSecret(secret);
+
+        assertThatThrownBy(svc::validateSecret)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(JwtService.SECRET_TOO_SHORT_MESSAGE)
+                .satisfies(e -> assertThat(String.valueOf(e.getMessage())).doesNotContain(secret));
+    }
+
+    @Test
+    void validateSecret_exactly64Chars_ok() {
+        String secret = "a".repeat(64);
+
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(serviceWithSecret(secret)::validateSecret);
+    }
+
+    @Test
+    void validateSecret_longerThan64Chars_ok() {
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(serviceWithSecret("b".repeat(200))::validateSecret);
+    }
+
+    @Test
+    void validateSecret_committedDummySecretIsValid() {
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(serviceWithSecret(SECRET)::validateSecret);
+        assertThat(SECRET.length()).isGreaterThanOrEqualTo(JwtService.MIN_SECRET_LENGTH);
     }
 }

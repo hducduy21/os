@@ -33,7 +33,7 @@ import static org.mockito.Mockito.*;
  */
 class AccessTokenAuthenticatorTest {
 
-    private static final String SECRET = "5a7134743777217a25432a462d4a614e645267556b58703273357538782f413f";
+    private static final String SECRET = "unit-test-only-dummy-jwt-secret-not-for-real-use-0123456789-abcdefghijklmnopqrstuvwxyz";
 
     private JwtService jwtService;
     private UserRepository userRepository;
