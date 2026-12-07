@@ -93,7 +93,7 @@ class AuthServiceImplTest {
 
         when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("password", "encoded")).thenReturn(true);
-        when(jwtService.generateToken(user)).thenReturn("access-token");
+        when(jwtService.generateAccessToken(user)).thenReturn("access-token");
         when(refreshTokenService.createRefreshToken(user)).thenReturn("refresh-jwt");
 
         AuthResponse response = authService.login(req);
@@ -165,7 +165,7 @@ class AuthServiceImplTest {
         when(userRepository.save(any(User.class))).thenReturn(savedUser);
         when(notificationPreferenceRepository.save(any(NotificationPreference.class)))
                 .thenReturn(NotificationPreference.builder().user(savedUser).build());
-        when(jwtService.generateToken(savedUser)).thenReturn("access-token");
+        when(jwtService.generateAccessToken(savedUser)).thenReturn("access-token");
         when(refreshTokenService.createRefreshToken(savedUser)).thenReturn("refresh-jwt");
 
         AuthResponse response = authService.register(req);
@@ -199,7 +199,7 @@ class AuthServiceImplTest {
             return buildUser(UUID.randomUUID(), "new@example.com", UserStatus.ACTIVE);
         });
         when(notificationPreferenceRepository.save(any())).thenReturn(null);
-        when(jwtService.generateToken(any(User.class))).thenReturn("token");
+        when(jwtService.generateAccessToken(any(User.class))).thenReturn("token");
         when(refreshTokenService.createRefreshToken(any(User.class))).thenReturn("refresh-jwt");
 
         authService.register(req);
@@ -216,7 +216,7 @@ class AuthServiceImplTest {
         req.setRefreshToken("old-refresh-jwt");
 
         when(refreshTokenService.validateRefreshToken("old-refresh-jwt")).thenReturn(user);
-        when(jwtService.generateToken(user)).thenReturn("new-access-token");
+        when(jwtService.generateAccessToken(user)).thenReturn("new-access-token");
         when(refreshTokenService.createRefreshToken(user)).thenReturn("new-refresh-jwt");
 
         AuthResponse response = authService.refreshToken(req);

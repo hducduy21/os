@@ -290,8 +290,8 @@ class ContractSecurityTest {
         }
 
         @Bean
-        JwtAuthenticationFilter jwtAuthenticationFilter(UserDetailsService userDetailsService) {
-            return new JwtAuthenticationFilter(mock(JwtService.class), userDetailsService);
+        JwtAuthenticationFilter jwtAuthenticationFilter() {
+            return new JwtAuthenticationFilter(mock(AccessTokenAuthenticator.class));
         }
 
         @Bean

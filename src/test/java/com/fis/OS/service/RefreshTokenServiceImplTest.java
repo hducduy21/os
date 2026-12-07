@@ -1,6 +1,8 @@
 package com.fis.OS.service;
 
 import com.fis.OS.config.JwtService;
+import com.fis.OS.config.TokenType;
+import io.jsonwebtoken.Claims;
 import com.fis.OS.entity.User;
 import com.fis.OS.entity.enums.Role;
 import com.fis.OS.entity.enums.UserStatus;
@@ -61,55 +63,81 @@ class RefreshTokenServiceImplTest {
     @Test
     void validateRefreshToken_validToken_returnsUser() {
         User user = buildUser();
-        when(jwtService.isRefreshToken("valid-token")).thenReturn(true);
-        when(jwtService.extractUsername("valid-token")).thenReturn("user@example.com");
+        stubClaims("valid-token", "user@example.com", TokenType.REFRESH);
         when(userRepository.findByEmail("user@example.com")).thenReturn(Optional.of(user));
 
         User result = refreshTokenService.validateRefreshToken("valid-token");
 
         assertThat(result).isSameAs(user);
+        verify(jwtService, times(1)).parse("valid-token");
     }
 
     @Test
-    void validateRefreshToken_notRefreshType_throwsInvalidToken() {
-        when(jwtService.isRefreshToken("access-token")).thenReturn(false);
+    void validateRefreshToken_accessToken_throwsInvalidToken() {
+        stubClaims("access-token", "user@example.com", TokenType.ACCESS);
 
-        assertThatThrownBy(() -> refreshTokenService.validateRefreshToken("access-token"))
-                .isInstanceOf(AppException.class)
-                .extracting(e -> ((AppException) e).getErrorCode())
-                .isEqualTo(ErrorCode.INVALID_TOKEN);
+        assertInvalid("access-token", ErrorCode.INVALID_TOKEN);
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void validateRefreshToken_untypedLegacyToken_throwsInvalidToken() {
+        Claims claims = mock(Claims.class);
+        when(jwtService.parse("legacy")).thenReturn(claims);
+        when(jwtService.tokenTypeOf(claims)).thenReturn(Optional.empty());
+
+        assertInvalid("legacy", ErrorCode.INVALID_TOKEN);
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void validateRefreshToken_blankSubject_throwsInvalidToken() {
+        stubClaims("no-sub", " ", TokenType.REFRESH);
+
+        assertInvalid("no-sub", ErrorCode.INVALID_TOKEN);
+    }
+
+    @Test
+    void validateRefreshToken_nullOrBlankToken_throwsInvalidToken() {
+        assertInvalid(null, ErrorCode.INVALID_TOKEN);
+        assertInvalid("  ", ErrorCode.INVALID_TOKEN);
+        verifyNoInteractions(jwtService);
     }
 
     @Test
     void validateRefreshToken_expiredToken_throwsRefreshTokenExpired() {
-        when(jwtService.isRefreshToken("expired-token")).thenThrow(ExpiredJwtException.class);
+        when(jwtService.parse("expired-token")).thenThrow(ExpiredJwtException.class);
 
-        assertThatThrownBy(() -> refreshTokenService.validateRefreshToken("expired-token"))
-                .isInstanceOf(AppException.class)
-                .extracting(e -> ((AppException) e).getErrorCode())
-                .isEqualTo(ErrorCode.REFRESH_TOKEN_EXPIRED);
+        assertInvalid("expired-token", ErrorCode.REFRESH_TOKEN_EXPIRED);
     }
 
     @Test
     void validateRefreshToken_malformedToken_throwsInvalidToken() {
-        when(jwtService.isRefreshToken("bad-token")).thenThrow(JwtException.class);
+        when(jwtService.parse("bad-token")).thenThrow(JwtException.class);
 
-        assertThatThrownBy(() -> refreshTokenService.validateRefreshToken("bad-token"))
-                .isInstanceOf(AppException.class)
-                .extracting(e -> ((AppException) e).getErrorCode())
-                .isEqualTo(ErrorCode.INVALID_TOKEN);
+        assertInvalid("bad-token", ErrorCode.INVALID_TOKEN);
     }
 
     @Test
     void validateRefreshToken_userNotFound_throwsRefreshTokenNotFound() {
-        when(jwtService.isRefreshToken("orphan-token")).thenReturn(true);
-        when(jwtService.extractUsername("orphan-token")).thenReturn("ghost@example.com");
+        stubClaims("orphan-token", "ghost@example.com", TokenType.REFRESH);
         when(userRepository.findByEmail("ghost@example.com")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> refreshTokenService.validateRefreshToken("orphan-token"))
+        assertInvalid("orphan-token", ErrorCode.REFRESH_TOKEN_NOT_FOUND);
+    }
+
+    private void stubClaims(String token, String subject, TokenType type) {
+        Claims claims = mock(Claims.class);
+        lenient().when(claims.getSubject()).thenReturn(subject);
+        when(jwtService.parse(token)).thenReturn(claims);
+        when(jwtService.tokenTypeOf(claims)).thenReturn(Optional.of(type));
+    }
+
+    private void assertInvalid(String token, ErrorCode expected) {
+        assertThatThrownBy(() -> refreshTokenService.validateRefreshToken(token))
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode())
-                .isEqualTo(ErrorCode.REFRESH_TOKEN_NOT_FOUND);
+                .isEqualTo(expected);
     }
 
     // -------------------------------------------------------------------------

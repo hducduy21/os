@@ -1,8 +1,16 @@
 package com.fis.OS.config;
 
 import com.fis.OS.exception.ErrorCode;
-import io.jsonwebtoken.ExpiredJwtException;
-import io.jsonwebtoken.MalformedJwtException;
+import com.fis.OS.entity.User;
+import com.fis.OS.entity.enums.Role;
+import com.fis.OS.entity.enums.UserStatus;
+import com.fis.OS.repository.UserRepository;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
+import org.springframework.test.util.ReflectionTestUtils;
+import java.util.Date;
+import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -47,14 +55,26 @@ class SecurityConfigTest {
     @Autowired
     private WebApplicationContext context;
 
-    /** Shared with the filter built in {@link TestConfig}; not a bean (a bean mock would get field injection). */
-    private static final JwtService jwtService = mock(JwtService.class);
+    /** Real service (signs and parses real tokens); shared with the filter chain built in {@link TestConfig}. */
+    private static final JwtService jwtService = newJwtService();
+
+    /** Mocked user lookup used by the real {@link AccessTokenAuthenticator}. */
+    private static final UserRepository userRepository = mock(UserRepository.class);
+
+    private static JwtService newJwtService() {
+        JwtService service = new JwtService();
+        ReflectionTestUtils.setField(service, "jwtSecret",
+                "5a7134743777217a25432a462d4a614e645267556b58703273357538782f413f");
+        ReflectionTestUtils.setField(service, "jwtExpiration", 900_000L);
+        ReflectionTestUtils.setField(service, "jwtRefreshExpiration", 604_800_000L);
+        return service;
+    }
 
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
-        reset(jwtService);
+        reset(userRepository);
         mockMvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
     }
 
@@ -79,9 +99,11 @@ class SecurityConfigTest {
 
     @Test
     void expiredBearerToken_returnsJson401Unauthorized() throws Exception {
-        when(jwtService.extractUsername("expired")).thenThrow(new ExpiredJwtException(null, null, "expired"));
+        ReflectionTestUtils.setField(jwtService, "jwtExpiration", -1_000L);
+        String expired = jwtService.generateAccessToken(customer());
+        ReflectionTestUtils.setField(jwtService, "jwtExpiration", 900_000L);
 
-        mockMvc.perform(get("/api/admin/projects").header("Authorization", "Bearer expired"))
+        mockMvc.perform(get("/api/admin/projects").header("Authorization", "Bearer " + expired))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
@@ -89,11 +111,50 @@ class SecurityConfigTest {
 
     @Test
     void garbageBearerToken_returnsJson401Unauthorized() throws Exception {
-        when(jwtService.extractUsername("garbage")).thenThrow(new MalformedJwtException("bad"));
-
         mockMvc.perform(get("/api/admin/projects").header("Authorization", "Bearer garbage"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void refreshTokenAsBearer_returnsJson401Unauthorized() throws Exception {
+        User user = customer();
+        when(userRepository.findByEmail(user.getEmail())).thenReturn(Optional.of(user));
+        String refresh = jwtService.generateRefreshToken(user);
+
+        mockMvc.perform(get("/api/admin/projects").header("Authorization", "Bearer " + refresh))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void untypedLegacyTokenAsBearer_returnsJson401Unauthorized() throws Exception {
+        String legacy = Jwts.builder().subject("c@example.com")
+                .expiration(new Date(System.currentTimeMillis() + 60_000))
+                .signWith(Keys.hmacShaKeyFor(
+                        "5a7134743777217a25432a462d4a614e645267556b58703273357538782f413f".getBytes()))
+                .compact();
+
+        mockMvc.perform(get("/api/admin/projects").header("Authorization", "Bearer " + legacy))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    void accessTokenAsBearer_authenticatesButCustomerIsForbiddenOnAdminUrl() throws Exception {
+        User user = customer();
+        when(userRepository.findByEmail(user.getEmail())).thenReturn(Optional.of(user));
+        String access = jwtService.generateAccessToken(user);
+
+        mockMvc.perform(get("/api/admin/projects").header("Authorization", "Bearer " + access))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN_ACCESS"));
+    }
+
+    private static User customer() {
+        return User.builder().id(UUID.randomUUID()).email("c@example.com").password("x")
+                .fullName("C").role(Role.CUSTOMER).status(UserStatus.ACTIVE).build();
     }
 
     @Configuration
@@ -106,8 +167,8 @@ class SecurityConfigTest {
         }
 
         @Bean
-        JwtAuthenticationFilter jwtAuthenticationFilter(UserDetailsService userDetailsService) {
-            return new JwtAuthenticationFilter(jwtService, userDetailsService);
+        JwtAuthenticationFilter jwtAuthenticationFilter() {
+            return new JwtAuthenticationFilter(new AccessTokenAuthenticator(jwtService, userRepository));
         }
 
         @Bean
