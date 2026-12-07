@@ -138,17 +138,31 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * Keeps one reason per field: the first one, unless a later one is a required-field violation.
+     * Keeps one reason per field: the first one, unless a later one is a required-field violation. List
+     * element indexes are dropped from the key (US-10: {@code features[3]} is reported as {@code features}), so
+     * the key is always the JSON property path the client sent.
      *
      * @param fieldErrors the field-to-reason map being built
-     * @param field       the request field name
+     * @param field       the request field name (may contain list indexes)
      * @param error       the constraint violation (its default message is a fixed text)
      */
     static void putFieldError(Map<String, String> fieldErrors, String field, MessageSourceResolvable error) {
+        String key = fieldKey(field);
         String message = error.getDefaultMessage() != null ? error.getDefaultMessage() : "is invalid";
-        if (!fieldErrors.containsKey(field) || isRequiredViolation(error)) {
-            fieldErrors.put(field, message);
+        if (!fieldErrors.containsKey(key) || isRequiredViolation(error)) {
+            fieldErrors.put(key, message);
         }
+    }
+
+    /**
+     * Removes list/map index segments from a field path ({@code features[3]} -> {@code features},
+     * {@code links.designLink} unchanged).
+     *
+     * @param field the field path; may be null
+     * @return the path without index segments (null stays null)
+     */
+    static String fieldKey(String field) {
+        return field == null ? null : field.replaceAll("\\[[^\\]]*]", "");
     }
 
     private static boolean isRequiredViolation(MessageSourceResolvable error) {

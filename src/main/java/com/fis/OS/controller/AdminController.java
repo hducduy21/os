@@ -13,6 +13,7 @@ import com.fis.OS.service.AdminService;
 import com.fis.OS.service.ContractService;
 import com.fis.OS.service.InvoiceService;
 import com.fis.OS.service.ProjectService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
@@ -88,7 +89,7 @@ public class AdminController {
     @PatchMapping("/projects/{id}")
     public ResponseEntity<ApiResponse<ProjectDetailResponse>> updateProject(
             @PathVariable UUID id,
-            @RequestBody UpdateProjectRequest request) {
+            @RequestBody @Valid UpdateProjectRequest request) {
         log.info("updateProject - start");
         ProjectDetailResponse project = projectService.updateProject(id, request);
         log.info("updateProject - end");
@@ -119,7 +120,7 @@ public class AdminController {
     @PostMapping("/projects/{id}/lead")
     public ResponseEntity<ApiResponse<ProjectSummaryResponse>> assignLead(
             @PathVariable UUID id,
-            @RequestBody AssignLeadRequest request) {
+            @RequestBody @Valid AssignLeadRequest request) {
         log.info("assignLead - start");
         ProjectSummaryResponse project = projectService.assignLead(id, request);
         log.info("assignLead - end");

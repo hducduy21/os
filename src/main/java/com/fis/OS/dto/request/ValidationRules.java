@@ -29,6 +29,12 @@ public final class ValidationRules {
      */
     public static final String PHONE_REGEX = "^$|^\\+?[0-9 .-]{8,20}$";
 
+    /**
+     * Phone pattern for partial updates where a blank value clears the field (BUG-021): like
+     * {@link #PHONE_REGEX} but any whitespace-only value is accepted too.
+     */
+    public static final String PHONE_OR_BLANK_REGEX = "^\\s*$|^\\+?[0-9 .-]{8,20}$";
+
     /** Max length of a refresh token. */
     public static final int REFRESH_TOKEN_MAX = 4096;
 
@@ -71,6 +77,80 @@ public final class ValidationRules {
 
     /** Message for a text longer than 4096 characters. */
     public static final String MAX_4096 = "must be at most 4096 characters";
+
+    // ── Project / chat limits (US-10, SD-epic-1 §9) ──────────────────────────
+
+    /** Max length of a project description. */
+    public static final int DESCRIPTION_MAX = 10000;
+
+    /** Max length of a postal address (entity address). */
+    public static final int ADDRESS_MAX = 500;
+
+    /** Max length of a tax id. */
+    public static final int TAX_ID_MAX = 50;
+
+    /** Max length of a timezone id. */
+    public static final int TIMEZONE_MAX = 64;
+
+    /** Max length of a URL / link. */
+    public static final int URL_MAX = 2048;
+
+    /** Max length of a long free text (style description, chat message). */
+    public static final int LONG_TEXT_MAX = 5000;
+
+    /** Max length of the expected-users text. */
+    public static final int EXPECTED_USERS_MAX = 500;
+
+    /** Max number of features on a project. */
+    public static final int FEATURES_MAX_ITEMS = 50;
+
+    /** Max length of one feature entry. */
+    public static final int FEATURE_MAX = 255;
+
+    /** Minimum budget (inclusive). */
+    public static final String BUDGET_MIN = "0";
+
+    /** Maximum budget (inclusive), the DECIMAL(12,2) range. */
+    public static final String BUDGET_MAX = "9999999999.99";
+
+    /** Integer digits allowed in a budget. */
+    public static final int BUDGET_INTEGER_DIGITS = 10;
+
+    /** Fraction digits allowed in a budget. */
+    public static final int BUDGET_FRACTION_DIGITS = 2;
+
+    /** Message for a text longer than 50 characters. */
+    public static final String MAX_50 = "must be at most 50 characters";
+
+    /** Message for a text longer than 64 characters. */
+    public static final String MAX_64 = "must be at most 64 characters";
+
+    /** Message for a text longer than 500 characters. */
+    public static final String MAX_500 = "must be at most 500 characters";
+
+    /** Message for a text longer than 5000 characters. */
+    public static final String MAX_5000 = "must be at most 5000 characters";
+
+    /** Message for a text longer than 10000 characters. */
+    public static final String MAX_10000 = "must be at most 10000 characters";
+
+    /** Message for a features list with too many items. */
+    public static final String FEATURES_TOO_MANY = "must contain at most 50 items";
+
+    /** Message for a blank feature entry. */
+    public static final String FEATURE_ITEM_BLANK = "items must not be blank";
+
+    /** Message for a feature entry longer than 255 characters. */
+    public static final String FEATURE_ITEM_MAX_255 = "items must be at most 255 characters";
+
+    /** Message for a negative budget. */
+    public static final String BUDGET_NEGATIVE = "must be greater than or equal to 0";
+
+    /** Message for a budget above the DECIMAL(12,2) range. */
+    public static final String BUDGET_TOO_LARGE = "must be at most 9999999999.99";
+
+    /** Message for a budget with more than 2 decimals (or too many integer digits). */
+    public static final String BUDGET_DIGITS = "must have at most 10 integer digits and 2 decimals";
 
     private ValidationRules() {
     }

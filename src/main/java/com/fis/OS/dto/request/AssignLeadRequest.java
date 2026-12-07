@@ -1,5 +1,6 @@
 package com.fis.OS.dto.request;
 
+import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -14,6 +15,7 @@ import lombok.Setter;
 @NoArgsConstructor
 public class AssignLeadRequest {
 
-    /** ID of the user to assign as the project lead. */
+    /** Required: ID of the user to assign as the project lead (null -> 400 {@code VALIDATION_ERROR}, US-10). */
+    @NotNull(message = ValidationRules.REQUIRED)
     private java.util.UUID leadId;
 }

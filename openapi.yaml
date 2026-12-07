@@ -539,6 +539,7 @@ paths:
         '400':
           description: |
             Bad request — one of:
+            - `VALIDATION_ERROR` — the `data` part breaks a CreateProjectRequest rule (US-10); `data.fieldErrors {field: reason}`
             - `INVALID_FILE_TYPE` — file is not PNG, JPG, or PDF
             - `FILE_TOO_LARGE` — file exceeds 20 MB
           content:
@@ -655,6 +656,8 @@ paths:
                     properties:
                       data:
                         $ref: '#/components/schemas/ProjectDetailResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -709,7 +712,7 @@ paths:
                       data:
                         $ref: '#/components/schemas/ProjectDetailResponse'
         '400':
-          description: "`INVALID_PRICE_CONFIRMATION_STATUS` — `status` is missing or not `CONFIRMED` / `RE_ESTIMATE`"
+          description: "`VALIDATION_ERROR` (`fieldErrors.status`) — `status` is missing/null (US-10); `INVALID_PRICE_CONFIRMATION_STATUS` — `status` is not `CONFIRMED` / `RE_ESTIMATE`"
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1258,7 +1261,7 @@ paths:
                       data:
                         $ref: '#/components/schemas/ProjectDetailResponse'
         '400':
-          description: "`INVALID_CONTRACT_TYPE` — contract type other than `FIXED_PRICE`"
+          description: "`VALIDATION_ERROR` — a field breaks an UpdateProjectRequest size/format rule (US-10), `data.fieldErrors`; `INVALID_CONTRACT_TYPE` — contract type other than `FIXED_PRICE`"
           content:
             application/json:
               schema:
@@ -1334,6 +1337,8 @@ paths:
                     properties:
                       data:
                         $ref: '#/components/schemas/ProjectSummaryResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1754,50 +1759,68 @@ components:
 
     CreateProjectRequest:
       type: object
-      required: [entityType, entityName, entityPhone, name, type, description, timeline, contractType]
+      description: |
+        Multipart part `data` (JSON). Bean Validation (US-10, SD-epic-1 §9): `name`, `type`, `description` are
+        required by the server; violations -> 400 VALIDATION_ERROR with `data.fieldErrors {field: reason}` keyed by
+        JSON property name (list items under `features`). The wizard also asks for the other fields.
+      required: [name, type, description]
       properties:
         # Step 1: Entity / legal info
         entityType:
           $ref: '#/components/schemas/EntityType'
         entityName:
           type: string
+          maxLength: 255
           description: Full legal name of the individual, shop, or company.
           example: Yume Studio Co., Ltd.
         entityPhone:
           type: string
+          maxLength: 20
+          pattern: '^$|^\+?[0-9 .-]{8,20}$'
           description: Contact phone in E.164 format.
           example: "+84901234567"
         entityAddress:
           type: string
+          maxLength: 500
           nullable: true
           example: 12 Nguyen Hue, District 1, HCMC
         entityEmail:
           type: string
+          maxLength: 255
           format: email
           nullable: true
           example: contact@yumestudio.vn
         entityTaxId:
           type: string
+          maxLength: 50
           nullable: true
           example: "0123456789"
         entityTimezone:
           type: string
+          maxLength: 64
           nullable: true
           example: Asia/Ho_Chi_Minh
         # Step 2: General project info
         name:
           type: string
+          minLength: 1
+          maxLength: 255
           example: Yume Studio · Marketing site
         type:
           $ref: '#/components/schemas/ProjectType'
         description:
           type: string
+          minLength: 1
+          maxLength: 10000
           description: Description of current business operations and desired outcome.
           example: We need a clean marketing site with blog and contact form.
         timeline:
           $ref: '#/components/schemas/ProjectTimeline'
         budget:
           type: number
+          minimum: 0
+          maximum: 9999999999.99
+          multipleOf: 0.01
           format: decimal
           nullable: true
           description: Customer's estimated budget. Team confirms the official price separately.
@@ -1807,29 +1830,36 @@ components:
         # Step 3: Project details (optional)
         currentWebsiteUrl:
           type: string
+          maxLength: 2048
           format: uri
           nullable: true
           description: URL of the customer's current live website if this is a redesign project.
           example: https://old.yumestudio.vn
         styleDescription:
           type: string
+          maxLength: 5000
           nullable: true
           example: Clean and minimal, inspired by Stripe and Linear.
         styleReferenceUrl:
           type: string
+          maxLength: 2048
           format: uri
           nullable: true
           example: https://stripe.com
         features:
           type: array
+          maxItems: 50
           description: |
-            Free-text features. Entries are trimmed; blank and duplicate entries are dropped,
-            keeping the first-seen order.
+            Free-text features: at most 50 items, each not blank and at most 255 characters (US-10).
+            Entries are trimmed; duplicate entries are dropped, keeping the first-seen order.
           items:
             type: string
+            minLength: 1
+            maxLength: 255
           example: [Contact form, Blog, Online booking with deposit]
         expectedUsers:
           type: string
+          maxLength: 500
           nullable: true
           description: Expected number of concurrent or monthly users.
           example: "~5 000 monthly visitors"
@@ -1848,6 +1878,7 @@ components:
         status:
           type: string
           enum: [CONFIRMED, RE_ESTIMATE]
+          description: Required; missing/null -> 400 VALIDATION_ERROR (US-10).
           example: CONFIRMED
 
     PayInvoiceRequest:
@@ -1865,7 +1896,7 @@ components:
         leadId:
           type: integer
           format: int64
-          description: User ID of the admin to assign as lead
+          description: Required (missing/null -> 400 VALIDATION_ERROR, US-10). User ID of the admin to assign as lead
           example: 5
 
     SetPriceRequest:
@@ -1875,40 +1906,45 @@ components:
         price:
           type: number
           format: decimal
-          description: The admin-estimated price for the project. The customer must confirm it before the 50% deposit invoice is created.
+          description: The admin-estimated price for the project. The customer must confirm it before the 50% deposit invoice is created. No Bean Validation (US-10); null/<= 0 -> PRICE_NOT_POSITIVE, > 9999999999.99 -> PRICE_OUT_OF_RANGE.
           example: 3000.00
 
     ProjectLinks:
       type: object
-      description: Collaboration links of a project, stored as one JSON object.
+      description: Collaboration links of a project, stored as one JSON object. Each link at most 2048 characters (US-10) -> else 400 VALIDATION_ERROR.
       properties:
         designLink:
           type: string
           format: uri
+          maxLength: 2048
           nullable: true
           description: Link to the design workspace (e.g. Figma).
           example: https://www.figma.com/file/abc123/yume-studio
         documentsLink:
           type: string
           format: uri
+          maxLength: 2048
           nullable: true
           description: Link to the project documentation (e.g. Notion, Confluence).
           example: https://yumestudio.notion.site/project-docs
         repoLink:
           type: string
           format: uri
+          maxLength: 2048
           nullable: true
           description: Link to the source code repository (e.g. GitHub, GitLab).
           example: https://github.com/yumestudio/marketing-site
         meetingLink:
           type: string
           format: uri
+          maxLength: 2048
           nullable: true
           description: Link to the meeting workspace (e.g. Google Meet, Zoom).
           example: https://meet.google.com/abc-defg-hij
         boardLink:
           type: string
           format: uri
+          maxLength: 2048
           nullable: true
           description: Link to the task board (e.g. Jira, Trello).
           example: https://yumestudio.atlassian.net/jira/software/projects/YS/boards/1
@@ -1918,61 +1954,81 @@ components:
       description: |
         Partial update of a project (admin only). Every field is optional; only non-null
         fields are applied. `features`, when present, replaces the whole list.
+        Bean Validation (US-10): same size/format limits as CreateProjectRequest, nothing required, blank allowed
+        (blank = clear, BUG-021); violations -> 400 VALIDATION_ERROR (`features` for list items, `links.<key>`).
       properties:
         entityType:
           $ref: '#/components/schemas/EntityType'
         entityName:
           type: string
+          maxLength: 255
           example: Yume Studio Co., Ltd.
         entityPhone:
           type: string
+          maxLength: 20
+          pattern: '^\s*$|^\+?[0-9 .-]{8,20}$'
           example: "+84901234567"
         entityEmail:
           type: string
+          maxLength: 255
           format: email
           example: contact@yumestudio.vn
         entityAddress:
           type: string
+          maxLength: 500
           example: 12 Nguyen Hue, District 1, HCMC
         entityTaxId:
           type: string
+          maxLength: 50
           example: "0123456789"
         entityTimezone:
           type: string
+          maxLength: 64
           example: Asia/Ho_Chi_Minh
         name:
           type: string
+          maxLength: 255
           example: Yume Studio · Marketing site
         type:
           $ref: '#/components/schemas/ProjectType'
         description:
           type: string
+          maxLength: 10000
         timeline:
           $ref: '#/components/schemas/ProjectTimeline'
         budget:
           type: number
+          minimum: 0
+          maximum: 9999999999.99
+          multipleOf: 0.01
           format: decimal
           example: 2000.00
         budgetCurrency:
           $ref: '#/components/schemas/BudgetCurrency'
         currentWebsiteUrl:
           type: string
+          maxLength: 2048
           format: uri
         styleDescription:
           type: string
+          maxLength: 5000
         styleReferenceUrl:
           type: string
+          maxLength: 2048
           format: uri
         features:
           type: array
+          maxItems: 50
           description: |
-            Free-text features. Entries are trimmed; blank and duplicate entries are dropped,
-            keeping the first-seen order.
+            Free-text features: at most 50 items, each at most 255 characters (US-10).
+            Entries are trimmed; blank and duplicate entries are dropped, keeping the first-seen order.
           items:
             type: string
+            maxLength: 255
           example: [Contact form, Blog, Online booking with deposit]
         expectedUsers:
           type: string
+          maxLength: 500
         contractType:
           $ref: '#/components/schemas/ProjectContractType'
         nda:

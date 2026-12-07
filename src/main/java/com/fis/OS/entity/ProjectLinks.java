@@ -1,5 +1,7 @@
 package com.fis.OS.entity;
 
+import com.fis.OS.dto.request.ValidationRules;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.EqualsAndHashCode;
@@ -12,6 +14,8 @@ import java.io.Serializable;
 /**
  * Collaboration links of a project, stored as a single JSON column on {@link Project}.
  * Also used as the {@code links} object in project request/response payloads.
+ * Bean Validation (US-10): each link at most 2048 characters, checked on {@code PATCH /api/projects/{id}/links}
+ * and on the {@code links} object of the admin project PATCH.
  *
  * @author Claude Code
  */
@@ -24,18 +28,23 @@ import java.io.Serializable;
 public class ProjectLinks implements Serializable {
 
     /** Link to the design workspace, e.g. a Figma file URL. */
+    @Size(max = ValidationRules.URL_MAX, message = ValidationRules.MAX_2048)
     private String designLink;
 
     /** Link to the project documentation, e.g. a Notion or Confluence page URL. */
+    @Size(max = ValidationRules.URL_MAX, message = ValidationRules.MAX_2048)
     private String documentsLink;
 
     /** Link to the source code repository, e.g. a GitHub or GitLab repo URL. */
+    @Size(max = ValidationRules.URL_MAX, message = ValidationRules.MAX_2048)
     private String repoLink;
 
     /** Link to the meeting workspace, e.g. a Google Meet or Zoom room URL. */
+    @Size(max = ValidationRules.URL_MAX, message = ValidationRules.MAX_2048)
     private String meetingLink;
 
     /** Link to the task board, e.g. a Jira or Trello board URL. */
+    @Size(max = ValidationRules.URL_MAX, message = ValidationRules.MAX_2048)
     private String boardLink;
 
     /**
