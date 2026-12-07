@@ -7,7 +7,11 @@ import org.springframework.web.method.annotation.ExceptionHandlerMethodResolver;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import com.fis.OS.dto.response.ApiResponse;
 import com.fis.OS.dto.response.ValidationErrorResponse;
+import java.sql.SQLException;
 import java.util.Map;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -284,6 +288,81 @@ class GlobalExceptionHandlerTest {
 
         assertThat(resolver.resolveMethod(new FieldValidationException("f", "m")).getName())
                 .isEqualTo("handleFieldValidation");
+    }
+
+    @Test
+    void handleDataIntegrityViolation_returns409DataConflictWithoutConstraintName() {
+        DataIntegrityViolationException ex = new DataIntegrityViolationException("boom",
+                new ConstraintViolationException("dup", new SQLException("x"), "uk_users_email"));
+
+        ResponseEntity<ApiResponse<Void>> response = handler.handleDataIntegrityViolation(ex);
+
+        assertError(response, HttpStatus.CONFLICT, ErrorCode.DATA_CONFLICT);
+        assertThat(response.getBody().getCode()).isEqualTo("DATA_CONFLICT");
+        assertThat(response.getBody().getMessage()).doesNotContain("uk_users_email");
+        assertThat(response.getBody().getData()).isNull();
+    }
+
+    @Test
+    void handleMissingParameter_returns400InvalidRequestParameter() {
+        assertError(handler.handleMissingParameter(new MissingServletRequestParameterException("q", "String")),
+                HttpStatus.BAD_REQUEST, ErrorCode.INVALID_REQUEST_PARAMETER);
+    }
+
+    @Test
+    void handleGenericException_returns500InternalErrorWithoutCause() {
+        ResponseEntity<ApiResponse<Void>> response =
+                handler.handleGenericException(new RuntimeException("jdbc:postgresql://secret-host"));
+
+        assertError(response, HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.INTERNAL_ERROR);
+        assertThat(response.getBody().getCode()).isEqualTo("INTERNAL_ERROR");
+        assertThat(response.getBody().getMessage()).doesNotContain("secret-host");
+    }
+
+    @Test
+    void everyHandler_setsCodeToErrorCodeName() {
+        assertThat(handler.handleAppException(new AppException(ErrorCode.USER_NOT_FOUND)).getBody().getCode())
+                .isEqualTo("USER_NOT_FOUND");
+        assertThat(handler.handleFieldValidation(new FieldValidationException("f", "m")).getBody().getCode())
+                .isEqualTo("VALIDATION_ERROR");
+        assertThat(handler.handleAccessDenied(new AccessDeniedException("d")).getBody().getCode())
+                .isEqualTo("FORBIDDEN_ACCESS");
+        assertThat(handler.handleMethodNotSupported(new HttpRequestMethodNotSupportedException("PUT")).getBody().getCode())
+                .isEqualTo("METHOD_NOT_ALLOWED");
+        assertThat(handler.handleMaxUploadSize(new MaxUploadSizeExceededException(1L)).getBody().getCode())
+                .isEqualTo("FILE_TOO_LARGE");
+        assertThat(handler.handleMediaTypeNotSupported(new HttpMediaTypeNotSupportedException("x")).getBody().getCode())
+                .isEqualTo("UNSUPPORTED_MEDIA_TYPE");
+    }
+
+    @Test
+    void exceptionResolution_dataIntegrityNotSwallowedByCatchAll() {
+        ExceptionHandlerMethodResolver resolver = new ExceptionHandlerMethodResolver(GlobalExceptionHandler.class);
+
+        assertThat(resolver.resolveMethod(new DataIntegrityViolationException("x")).getName())
+                .isEqualTo("handleDataIntegrityViolation");
+        assertThat(resolver.resolveMethod(new MissingServletRequestParameterException("q", "String")).getName())
+                .isEqualTo("handleMissingParameter");
+    }
+
+    // -------------------------------------------------------------------------
+    // constraintNameOf
+    // -------------------------------------------------------------------------
+
+    @Test
+    void constraintNameOf_findsHibernateConstraintInCauseChain() {
+        DataIntegrityViolationException ex = new DataIntegrityViolationException("x",
+                new RuntimeException(new ConstraintViolationException("m", new SQLException(), "uk_a")));
+
+        assertThat(GlobalExceptionHandler.constraintNameOf(ex)).isEqualTo("uk_a");
+    }
+
+    @Test
+    void constraintNameOf_noConstraintOrNullName_returnsUnknown() {
+        assertThat(GlobalExceptionHandler.constraintNameOf(new DataIntegrityViolationException("x")))
+                .isEqualTo("unknown");
+        assertThat(GlobalExceptionHandler.constraintNameOf(new DataIntegrityViolationException("x",
+                new ConstraintViolationException("m", new SQLException(), null)))).isEqualTo("unknown");
     }
 
     private void assertError(ResponseEntity<ApiResponse<Void>> response, HttpStatus status, ErrorCode code) {
