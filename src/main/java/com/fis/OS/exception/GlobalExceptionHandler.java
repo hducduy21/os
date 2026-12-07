@@ -5,6 +5,7 @@ import com.fis.OS.dto.response.ValidationErrorResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
@@ -41,6 +42,23 @@ public class GlobalExceptionHandler {
         log.error("handleAppException - {}", ex.getMessage());
         return ResponseEntity
                 .status(ex.getErrorCode().getStatus())
+                .body(ApiResponse.error(ex.getErrorCode(), ex.getMessage(), null));
+    }
+
+    /**
+     * Maps throttle rejections (US-7) to the error code's status (429) with a {@code Retry-After}
+     * header in whole seconds and the usual {@code code}. More specific than {@link #handleAppException}.
+     *
+     * @param ex the rate-limit exception
+     * @return a 429 error response with {@code Retry-After}
+     * @author Claude Code
+     */
+    @ExceptionHandler(RateLimitedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleRateLimited(RateLimitedException ex) {
+        log.warn("handleRateLimited - {} retryAfter={}s", ex.getErrorCode(), ex.getRetryAfterSeconds());
+        return ResponseEntity
+                .status(ex.getErrorCode().getStatus())
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
                 .body(ApiResponse.error(ex.getErrorCode(), ex.getMessage(), null));
     }
 

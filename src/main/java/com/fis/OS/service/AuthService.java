@@ -13,12 +13,13 @@ import com.fis.OS.dto.response.AuthResponse;
 public interface AuthService {
 
     /**
-     * Authenticates a user with email and password.
+     * Authenticates a user with email and password, throttled per email and per client IP (US-7).
      *
-     * @param request login credentials
+     * @param request  login credentials
+     * @param clientIp the client IP ({@code request.getRemoteAddr()}, no {@code X-Forwarded-For})
      * @return a JWT token along with basic user info
      */
-    AuthResponse login(LoginRequest request);
+    AuthResponse login(LoginRequest request, String clientIp);
 
     /**
      * Registers a new customer account.

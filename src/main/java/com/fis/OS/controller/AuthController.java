@@ -8,6 +8,7 @@ import com.fis.OS.dto.response.ApiResponse;
 import com.fis.OS.dto.response.AuthResponse;
 import com.fis.OS.service.AuthService;
 import com.fis.OS.service.GoogleAuthService;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -47,13 +48,17 @@ public class AuthController {
     /**
      * Authenticates a user and returns JWT and refresh tokens.
      *
-     * @param request login credentials (email + password)
+     * Throttled per email and per client IP (US-7): 429 {@code TOO_MANY_LOGIN_ATTEMPTS} + {@code Retry-After}.
+     *
+     * @param request     login credentials (email + password)
+     * @param httpRequest the servlet request; {@code getRemoteAddr()} is the throttle IP (no {@code X-Forwarded-For})
      * @return 200 with both tokens on success
      */
     @PostMapping("/login")
-    public ResponseEntity<ApiResponse<AuthResponse>> login(@RequestBody LoginRequest request) {
+    public ResponseEntity<ApiResponse<AuthResponse>> login(@RequestBody LoginRequest request,
+                                                           HttpServletRequest httpRequest) {
         log.info("login - start");
-        AuthResponse response = authService.login(request);
+        AuthResponse response = authService.login(request, httpRequest.getRemoteAddr());
         log.info("login - end");
         return ResponseEntity.ok(ApiResponse.success(response, "Login successful"));
     }

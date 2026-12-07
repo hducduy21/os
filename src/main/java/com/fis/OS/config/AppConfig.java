@@ -1,5 +1,6 @@
 package com.fis.OS.config;
 
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -15,6 +16,7 @@ import java.time.ZoneId;
  * @author Claude Code
  */
 @Configuration
+@EnableConfigurationProperties(LoginThrottleProperties.class)
 public class AppConfig {
 
     /**

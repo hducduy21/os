@@ -35,6 +35,13 @@ server:
 app:
   cors:
     allowed-origins: http://localhost:5173
+  security:
+    # In-memory login throttle (US-7, single instance only): fixed window from the first failure
+    login:
+      max-failures-per-email: ${APP_SECURITY_LOGIN_MAX_FAILURES_PER_EMAIL:5}
+      max-failures-per-ip: ${APP_SECURITY_LOGIN_MAX_FAILURES_PER_IP:20}
+      window: ${APP_SECURITY_LOGIN_WINDOW:PT15M}
+      max-keys: ${APP_SECURITY_LOGIN_MAX_KEYS:100000}
   jwt:
     # Replace with a secure random 256-bit value in production
     secret: 5a7134743777217a25432a462d4a614e645267556b58703273357538782f413f

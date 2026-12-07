@@ -131,6 +131,17 @@ paths:
       description: |
         Authenticates with email and password. Returns a JWT access token valid for
         **15 minutes** and a refresh token valid for **7 days**.
+        **Throttle (US-7)**, in memory (single backend instance): failed logins (bad password or unknown
+        email) are counted per email (trimmed, lower-case) and per client IP (`remoteAddr`, no
+        `X-Forwarded-For`) in a fixed window from the first failure. At 5 failures per email or 20 per IP
+        within 15 min the key is locked until its window ends: every further attempt (even with the
+        correct password) → 429 `TOO_MANY_LOGIN_ATTEMPTS` with `Retry-After` (seconds, rounded up;
+        exposed via CORS) and no password check. Success clears the email counter (the IP counter only
+        decays). Unknown email → same 401 `INVALID_CREDENTIALS` (dummy hash compare, counted). Correct
+        password of a BANNED/INACTIVE user → 403, not counted. Google sign-in is not throttled.
+        Configurable via `app.security.login.*` / env `APP_SECURITY_LOGIN_MAX_FAILURES_PER_EMAIL` (5),
+        `APP_SECURITY_LOGIN_MAX_FAILURES_PER_IP` (20), `APP_SECURITY_LOGIN_WINDOW` (ISO-8601, `PT15M`;
+        QA may set e.g. `PT1M`), `APP_SECURITY_LOGIN_MAX_KEYS` (100000).
       operationId: login
       security: []
       requestBody:
@@ -153,6 +164,16 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '429':
+          description: |
+            Login throttled (US-7): `{"success":false,"message":"Too many failed login attempts. Try again later.","code":"TOO_MANY_LOGIN_ATTEMPTS"}`.
+          headers:
+            Retry-After:
+              description: Seconds until the locked email/IP may retry (integer, rounded up, >= 1).
+              schema: { type: integer, minimum: 1 }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorApiResponse' }
         '500':
           $ref: '#/components/responses/InternalServerError'
 

@@ -15,6 +15,7 @@ import com.fis.OS.repository.NotificationPreferenceRepository;
 import com.fis.OS.repository.UserRepository;
 import com.fis.OS.service.AuthService;
 import com.fis.OS.service.ChatService;
+import com.fis.OS.service.LoginAttemptService;
 import com.fis.OS.service.RefreshTokenService;
 import com.fis.OS.service.UserStatusPolicy;
 import lombok.RequiredArgsConstructor;
@@ -44,6 +45,13 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
     private final NotificationPreferenceRepository notificationPreferenceRepository;
     private final ChatService chatService;
     private final UserStatusPolicy userStatusPolicy;
+    private final LoginAttemptService loginAttemptService;
+
+    /**
+     * Fixed BCrypt hash (cost 10, same as {@code BCryptPasswordEncoder} default) compared against when
+     * the email is unknown, so the response time does not reveal whether an account exists (US-7).
+     */
+    static final String DUMMY_PASSWORD_HASH = "$2a$10$Y2yNnHCxQSNrb3qF8jMzZuhALzKj8v.Ut6RGW/DFxwPEyc.u6Aeia";
 
     /**
      * Loads a user by email for Spring Security authentication.
@@ -63,21 +71,35 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
 
     /**
      * Authenticates a user with their email and password and returns JWT and refresh tokens.
+     * Throttled (US-7): a locked email/IP gets 429 before any lookup or password check; unknown email
+     * and bad password both count as a failure (unknown email compared against a dummy hash for equal
+     * timing, same 401); a correct password of a BANNED/INACTIVE user is 403 and not counted; success
+     * clears the email counter.
      *
-     * @param request login credentials
+     * @param request  login credentials
+     * @param clientIp the client IP used as throttle key (null skips the IP key)
      * @return authentication response with both tokens and user details
      */
     @Override
-    public AuthResponse login(LoginRequest request) {
+    public AuthResponse login(LoginRequest request, String clientIp) {
         log.info("login - start");
-        User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new AppException(ErrorCode.INVALID_CREDENTIALS));
+        String email = request.getEmail();
+        loginAttemptService.checkAllowed(email, clientIp);
 
-        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+        String rawPassword = request.getPassword() == null ? "" : request.getPassword();
+        User user = userRepository.findByEmail(email).orElse(null);
+        if (user == null) {
+            passwordEncoder.matches(rawPassword, DUMMY_PASSWORD_HASH);
+            loginAttemptService.recordFailure(email, clientIp);
+            throw new AppException(ErrorCode.INVALID_CREDENTIALS);
+        }
+        if (!passwordEncoder.matches(rawPassword, user.getPassword())) {
+            loginAttemptService.recordFailure(email, clientIp);
             throw new AppException(ErrorCode.INVALID_CREDENTIALS);
         }
 
         userStatusPolicy.check(user);
+        loginAttemptService.reset(email);
 
         String accessToken = jwtService.generateAccessToken(user);
         String refreshToken = refreshTokenService.issue(user);

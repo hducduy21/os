@@ -14,6 +14,7 @@ import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.NotificationPreferenceRepository;
 import com.fis.OS.repository.UserRepository;
 import com.fis.OS.service.ChatService;
+import com.fis.OS.service.LoginAttemptService;
 import com.fis.OS.service.impl.AuthServiceImpl;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -59,6 +60,9 @@ class AuthServiceImplTest {
     @Mock
     private ChatService chatService;
 
+    @Mock
+    private LoginAttemptService loginAttemptService;
+
     @Spy
     private UserStatusPolicy userStatusPolicy = new UserStatusPolicy();
 
@@ -101,7 +105,7 @@ class AuthServiceImplTest {
         when(jwtService.generateAccessToken(user)).thenReturn("access-token");
         when(refreshTokenService.issue(user)).thenReturn("refresh-jwt");
 
-        AuthResponse response = authService.login(req);
+        AuthResponse response = authService.login(req, "127.0.0.1");
 
         assertThat(response.getToken()).isEqualTo("access-token");
         assertThat(response.getRefreshToken()).isEqualTo("refresh-jwt");
@@ -114,7 +118,7 @@ class AuthServiceImplTest {
     void login_unknownEmail_throwsInvalidCredentials() {
         when(userRepository.findByEmail(anyString())).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> authService.login(loginRequest("x@x.com", "pw")))
+        assertThatThrownBy(() -> authService.login(loginRequest("x@x.com", "pw"), "127.0.0.1"))
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode())
                 .isEqualTo(ErrorCode.INVALID_CREDENTIALS);
@@ -126,7 +130,7 @@ class AuthServiceImplTest {
         when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("wrong", "encoded")).thenReturn(false);
 
-        assertThatThrownBy(() -> authService.login(loginRequest("alice@example.com", "wrong")))
+        assertThatThrownBy(() -> authService.login(loginRequest("alice@example.com", "wrong"), "127.0.0.1"))
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode())
                 .isEqualTo(ErrorCode.INVALID_CREDENTIALS);
@@ -138,7 +142,7 @@ class AuthServiceImplTest {
         when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("pw", "encoded")).thenReturn(true);
 
-        assertThatThrownBy(() -> authService.login(loginRequest("alice@example.com", "pw")))
+        assertThatThrownBy(() -> authService.login(loginRequest("alice@example.com", "pw"), "127.0.0.1"))
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode())
                 .isEqualTo(ErrorCode.ACCOUNT_BANNED);
@@ -152,7 +156,7 @@ class AuthServiceImplTest {
         when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("pw", "encoded")).thenReturn(true);
 
-        assertThatThrownBy(() -> authService.login(loginRequest("alice@example.com", "pw")))
+        assertThatThrownBy(() -> authService.login(loginRequest("alice@example.com", "pw"), "127.0.0.1"))
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode())
                 .isEqualTo(ErrorCode.ACCOUNT_DISABLED);

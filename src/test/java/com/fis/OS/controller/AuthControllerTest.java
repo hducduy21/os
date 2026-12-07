@@ -58,7 +58,7 @@ class AuthControllerTest {
     @Test
     void login_validCredentials_returns200WithTokens() throws Exception {
         AuthResponse authResponse = buildAuthResponse();
-        when(authService.login(any())).thenReturn(authResponse);
+        when(authService.login(any(), any())).thenReturn(authResponse);
 
         LoginRequest req = new LoginRequest();
         req.setEmail("user@example.com");
@@ -77,7 +77,7 @@ class AuthControllerTest {
 
     @Test
     void login_invalidCredentials_returns401() throws Exception {
-        when(authService.login(any())).thenThrow(new AppException(ErrorCode.INVALID_CREDENTIALS));
+        when(authService.login(any(), any())).thenThrow(new AppException(ErrorCode.INVALID_CREDENTIALS));
 
         LoginRequest req = new LoginRequest();
         req.setEmail("user@example.com");
@@ -92,7 +92,7 @@ class AuthControllerTest {
 
     @Test
     void login_bannedAccount_returns403() throws Exception {
-        when(authService.login(any())).thenThrow(new AppException(ErrorCode.ACCOUNT_BANNED));
+        when(authService.login(any(), any())).thenThrow(new AppException(ErrorCode.ACCOUNT_BANNED));
 
         LoginRequest req = new LoginRequest();
         req.setEmail("banned@example.com");
