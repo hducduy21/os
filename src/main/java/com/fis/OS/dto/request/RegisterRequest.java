@@ -1,10 +1,16 @@
 package com.fis.OS.dto.request;
 
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
 
 /**
- * Request body for the customer registration endpoint.
+ * Request body for the customer registration endpoint. Bean Validation rules (US-9, SD-epic-1 §9): email
+ * required, valid, at most 255; password 8 to 72; fullName required at most 255; phone optional (pattern,
+ * at most 20); companyName at most 255. Violations -> 400 {@code VALIDATION_ERROR} with {@code data.fieldErrors}.
  *
  * @author Claude Code
  */
@@ -12,10 +18,25 @@ import lombok.Setter;
 @Setter
 public class RegisterRequest {
 
+    @NotBlank(message = ValidationRules.REQUIRED)
+    @Email(message = ValidationRules.INVALID_EMAIL)
+    @Size(max = ValidationRules.EMAIL_MAX, message = ValidationRules.MAX_255)
     private String email;
+
+    @NotBlank(message = ValidationRules.REQUIRED)
+    @Size(min = ValidationRules.PASSWORD_MIN, max = ValidationRules.PASSWORD_MAX,
+            message = ValidationRules.PASSWORD_LENGTH)
     private String password;
+
+    @NotBlank(message = ValidationRules.REQUIRED)
+    @Size(max = ValidationRules.NAME_MAX, message = ValidationRules.MAX_255)
     private String fullName;
+
+    @Size(max = ValidationRules.PHONE_MAX, message = ValidationRules.MAX_20)
+    @Pattern(regexp = ValidationRules.PHONE_REGEX, message = ValidationRules.INVALID_PHONE)
     private String phone;
+
+    @Size(max = ValidationRules.NAME_MAX, message = ValidationRules.MAX_255)
     private String companyName;
 
     /**

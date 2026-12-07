@@ -7,10 +7,15 @@ import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
+import org.springframework.context.MessageSourceResolvable;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.validation.FieldError;
+import org.springframework.validation.method.ParameterErrors;
+import org.springframework.validation.method.ParameterValidationResult;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -18,7 +23,12 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Centralised exception handler that maps exceptions to structured API responses. Every error body
@@ -30,6 +40,9 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 @RestControllerAdvice
 @Slf4j
 public class GlobalExceptionHandler {
+
+    /** Constraint codes that mean "missing value"; their reason replaces any other reason of the field. */
+    private static final Set<String> REQUIRED_CODES = Set.of("NotBlank", "NotNull", "NotEmpty");
 
     /**
      * Handles known application errors and returns the appropriate HTTP status.
@@ -75,6 +88,83 @@ public class GlobalExceptionHandler {
         ApiResponse<ValidationErrorResponse> body = ApiResponse.error(
                 ex.getErrorCode(), ex.getMessage(), new ValidationErrorResponse(ex.getFieldErrors()));
         return ResponseEntity.status(ex.getErrorCode().getStatus()).body(body);
+    }
+
+    /**
+     * Maps a failed {@code @Valid} request body (Bean Validation, US-9) to 400 {@code VALIDATION_ERROR} with
+     * {@code data.fieldErrors {field: reason}}: one reason per field (a required-field violation wins over the
+     * others), fixed constraint messages only; rejected values are never logged or returned.
+     *
+     * @param ex the method-argument-not-valid exception
+     * @return a 400 error response carrying the field errors
+     */
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ApiResponse<ValidationErrorResponse>> handleMethodArgumentNotValid(
+            MethodArgumentNotValidException ex) {
+        Map<String, String> fieldErrors = new LinkedHashMap<>();
+        for (FieldError error : ex.getBindingResult().getFieldErrors()) {
+            putFieldError(fieldErrors, error.getField(), error);
+        }
+        ex.getBindingResult().getGlobalErrors()
+                .forEach(error -> putFieldError(fieldErrors, error.getObjectName(), error));
+        return validationErrorResponse(fieldErrors);
+    }
+
+    /**
+     * Maps method-parameter validation failures ({@code HandlerMethodValidationException}, e.g. constraints on
+     * a {@code @RequestParam} or a {@code @Valid} body next to constrained parameters) to 400
+     * {@code VALIDATION_ERROR} with {@code data.fieldErrors}: bean fields keyed by field name, simple
+     * parameters by parameter name.
+     *
+     * @param ex the handler-method-validation exception
+     * @return a 400 error response carrying the field errors
+     */
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ResponseEntity<ApiResponse<ValidationErrorResponse>> handleHandlerMethodValidation(
+            HandlerMethodValidationException ex) {
+        Map<String, String> fieldErrors = new LinkedHashMap<>();
+        for (ParameterValidationResult result : ex.getParameterValidationResults()) {
+            if (result instanceof ParameterErrors parameterErrors) {
+                for (FieldError error : parameterErrors.getFieldErrors()) {
+                    putFieldError(fieldErrors, error.getField(), error);
+                }
+                continue;
+            }
+            String name = result.getMethodParameter().getParameterName();
+            String key = name != null ? name : "arg" + result.getMethodParameter().getParameterIndex();
+            result.getResolvableErrors().forEach(error -> putFieldError(fieldErrors, key, error));
+        }
+        return validationErrorResponse(fieldErrors);
+    }
+
+    /**
+     * Keeps one reason per field: the first one, unless a later one is a required-field violation.
+     *
+     * @param fieldErrors the field-to-reason map being built
+     * @param field       the request field name
+     * @param error       the constraint violation (its default message is a fixed text)
+     */
+    static void putFieldError(Map<String, String> fieldErrors, String field, MessageSourceResolvable error) {
+        String message = error.getDefaultMessage() != null ? error.getDefaultMessage() : "is invalid";
+        if (!fieldErrors.containsKey(field) || isRequiredViolation(error)) {
+            fieldErrors.put(field, message);
+        }
+    }
+
+    private static boolean isRequiredViolation(MessageSourceResolvable error) {
+        String[] codes = error.getCodes();
+        if (codes == null || codes.length == 0) {
+            return false;
+        }
+        return REQUIRED_CODES.contains(codes[codes.length - 1]);
+    }
+
+    private ResponseEntity<ApiResponse<ValidationErrorResponse>> validationErrorResponse(
+            Map<String, String> fieldErrors) {
+        log.warn("handleValidation - invalid fields {}", fieldErrors.keySet());
+        ErrorCode code = ErrorCode.VALIDATION_ERROR;
+        return ResponseEntity.status(code.getStatus())
+                .body(ApiResponse.error(code, new ValidationErrorResponse(fieldErrors)));
     }
 
     /**

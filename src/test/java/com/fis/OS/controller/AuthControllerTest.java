@@ -177,6 +177,7 @@ class AuthControllerTest {
         RegisterRequest req = new RegisterRequest();
         req.setEmail("existing@example.com");
         req.setPassword("password");
+        req.setFullName("Existing User");
 
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)

@@ -9,6 +9,7 @@ import com.fis.OS.dto.response.AuthResponse;
 import com.fis.OS.service.AuthService;
 import com.fis.OS.service.GoogleAuthService;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -38,7 +39,7 @@ public class AuthController {
      * @return 200 with JWT and refresh tokens on success
      */
     @PostMapping("/google")
-    public ResponseEntity<ApiResponse<AuthResponse>> googleAuth(@RequestBody GoogleAuthRequest request) {
+    public ResponseEntity<ApiResponse<AuthResponse>> googleAuth(@Valid @RequestBody GoogleAuthRequest request) {
         log.info("googleAuth - start");
         AuthResponse response = googleAuthService.googleAuth(request);
         log.info("googleAuth - end");
@@ -55,7 +56,7 @@ public class AuthController {
      * @return 200 with both tokens on success
      */
     @PostMapping("/login")
-    public ResponseEntity<ApiResponse<AuthResponse>> login(@RequestBody LoginRequest request,
+    public ResponseEntity<ApiResponse<AuthResponse>> login(@Valid @RequestBody LoginRequest request,
                                                            HttpServletRequest httpRequest) {
         log.info("login - start");
         AuthResponse response = authService.login(request, httpRequest.getRemoteAddr());
@@ -70,7 +71,7 @@ public class AuthController {
      * @return 201 with both tokens on success
      */
     @PostMapping("/register")
-    public ResponseEntity<ApiResponse<AuthResponse>> register(@RequestBody RegisterRequest request) {
+    public ResponseEntity<ApiResponse<AuthResponse>> register(@Valid @RequestBody RegisterRequest request) {
         log.info("register - start");
         AuthResponse response = authService.register(request);
         log.info("register - end");
@@ -85,7 +86,7 @@ public class AuthController {
      * @return 200 with new access token and rotated refresh token
      */
     @PostMapping("/refresh")
-    public ResponseEntity<ApiResponse<AuthResponse>> refreshToken(@RequestBody RefreshTokenRequest request) {
+    public ResponseEntity<ApiResponse<AuthResponse>> refreshToken(@Valid @RequestBody RefreshTokenRequest request) {
         log.info("refreshToken - start");
         AuthResponse response = authService.refreshToken(request);
         log.info("refreshToken - end");
@@ -99,7 +100,7 @@ public class AuthController {
      * @return 200 always
      */
     @PostMapping("/logout")
-    public ResponseEntity<ApiResponse<Void>> logout(@RequestBody RefreshTokenRequest request) {
+    public ResponseEntity<ApiResponse<Void>> logout(@Valid @RequestBody RefreshTokenRequest request) {
         log.info("logout - start");
         authService.logout(request);
         log.info("logout - end");

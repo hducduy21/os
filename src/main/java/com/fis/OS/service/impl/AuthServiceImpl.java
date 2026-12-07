@@ -11,6 +11,7 @@ import com.fis.OS.entity.enums.Role;
 import com.fis.OS.entity.enums.UserStatus;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
+import com.fis.OS.exception.FieldValidationException;
 import com.fis.OS.repository.NotificationPreferenceRepository;
 import com.fis.OS.repository.UserRepository;
 import com.fis.OS.service.AuthService;
@@ -89,11 +90,11 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
         String rawPassword = request.getPassword() == null ? "" : request.getPassword();
         User user = userRepository.findByEmail(email).orElse(null);
         if (user == null) {
-            passwordEncoder.matches(rawPassword, DUMMY_PASSWORD_HASH);
+            passwordMatches(rawPassword, DUMMY_PASSWORD_HASH);
             loginAttemptService.recordFailure(email, clientIp);
             throw new AppException(ErrorCode.INVALID_CREDENTIALS);
         }
-        if (!passwordEncoder.matches(rawPassword, user.getPassword())) {
+        if (!passwordMatches(rawPassword, user.getPassword())) {
             loginAttemptService.recordFailure(email, clientIp);
             throw new AppException(ErrorCode.INVALID_CREDENTIALS);
         }
@@ -123,7 +124,7 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
         LocalDateTime now = LocalDateTime.now();
         User user = User.builder()
                 .email(request.getEmail())
-                .password(passwordEncoder.encode(request.getPassword()))
+                .password(encodePassword(request.getPassword()))
                 .fullName(request.getFullName())
                 .phone(request.getPhone())
                 .companyName(request.getCompanyName())
@@ -170,6 +171,42 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
     public void logout(RefreshTokenRequest request) {
         log.info("logout - start");
         log.info("logout - end");
+    }
+
+    /**
+     * Compares a raw password with a stored hash. The BCrypt encoder rejects passwords over 72 bytes with an
+     * {@link IllegalArgumentException} (US-9); such a password can never match, so it counts as a mismatch
+     * (login answers 401 {@code INVALID_CREDENTIALS}).
+     *
+     * @param rawPassword the submitted password (not null)
+     * @param hash        the stored BCrypt hash
+     * @return true only if the password matches
+     */
+    boolean passwordMatches(String rawPassword, String hash) {
+        try {
+            return passwordEncoder.matches(rawPassword, hash);
+        } catch (IllegalArgumentException ex) {
+            log.warn("passwordMatches - password rejected by the encoder");
+            return false;
+        }
+    }
+
+    /**
+     * Hashes a registration password. The BCrypt encoder rejects passwords over 72 bytes (possible within 72
+     * characters when multi-byte characters are used) with an {@link IllegalArgumentException}, mapped to
+     * 400 {@code VALIDATION_ERROR} with {@code fieldErrors.password} (US-9).
+     *
+     * @param rawPassword the validated registration password
+     * @return the BCrypt hash
+     * @throws FieldValidationException when the encoder rejects the password
+     */
+    String encodePassword(String rawPassword) {
+        try {
+            return passwordEncoder.encode(rawPassword);
+        } catch (IllegalArgumentException ex) {
+            log.warn("encodePassword - password rejected by the encoder");
+            throw new FieldValidationException("password", "must be at most 72 bytes");
+        }
     }
 
     private AuthResponse buildAuthResponse(String accessToken, String refreshToken, User user) {
