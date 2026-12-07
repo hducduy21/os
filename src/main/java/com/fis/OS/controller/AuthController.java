@@ -74,7 +74,7 @@ public class AuthController {
     }
 
     /**
-     * Issues a new access token and rotates the refresh token.
+     * Issues a new access + refresh pair of the same session (old refresh token not revoked).
      *
      * @param request the current refresh token
      * @return 200 with new access token and rotated refresh token
@@ -88,10 +88,10 @@ public class AuthController {
     }
 
     /**
-     * Revokes the refresh token, ending the current session.
+     * Acknowledges a logout; always 200, nothing is revoked server-side (stateless tokens, US-5).
      *
-     * @param request the refresh token to revoke
-     * @return 200 on successful logout
+     * @param request the client's refresh token (not inspected)
+     * @return 200 always
      */
     @PostMapping("/logout")
     public ResponseEntity<ApiResponse<Void>> logout(@RequestBody RefreshTokenRequest request) {

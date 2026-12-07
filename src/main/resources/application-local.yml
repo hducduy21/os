@@ -41,6 +41,8 @@ app:
     secret: 5a7134743777217a25432a462d4a614e645267556b58703273357538782f413f
     expiration: 900000
     refresh-expiration: 604800000
+    # Absolute session cap counted from the original sign-in (auth_time); refresh fails after it (US-5)
+    max-session: ${APP_JWT_MAX_SESSION:P30D}
   r2:
     account-id: ${R2_ACCOUNT_ID}
     access-key: ${R2_ACCESS_KEY}

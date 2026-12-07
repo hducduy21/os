@@ -29,17 +29,17 @@ public interface AuthService {
     AuthResponse register(RegisterRequest request);
 
     /**
-     * Validates the refresh token, issues a new access token, and rotates the refresh token.
+     * Exchanges a refresh token for a new pair of the same session; the old token is not revoked.
      *
      * @param request the current refresh token
-     * @return new access token and rotated refresh token
+     * @return new access token and new refresh token
      */
     AuthResponse refreshToken(RefreshTokenRequest request);
 
     /**
-     * Revokes the refresh token, effectively logging the user out of the current session.
+     * Acknowledges a logout; always succeeds and revokes nothing server-side (stateless tokens).
      *
-     * @param request the refresh token to revoke
+     * @param request the client's refresh token (not inspected)
      */
     void logout(RefreshTokenRequest request);
 }

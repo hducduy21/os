@@ -151,10 +151,14 @@ paths:
   /api/auth/refresh:
     post:
       tags: [Authentication]
-      summary: Refresh access token
+      summary: Exchange a refresh token for a new access + refresh token pair
       description: |
-        Validates the refresh token, issues a new access token, and rotates the
-        refresh token (the old one is invalidated).
+        Stateless (US-5); full contract in the workspace `openapi.yaml`.
+        401 `INVALID_TOKEN` (malformed, bad signature, not `type=refresh`, legacy token without
+        `jti`/`auth_time`), 401 `REFRESH_TOKEN_EXPIRED` (JWT expired or `now >= auth_time + 30 days`),
+        401 `REFRESH_TOKEN_NOT_FOUND` (user gone), 403 `ACCOUNT_BANNED` / `ACCOUNT_DISABLED`.
+        The new refresh token keeps the same `auth_time`; the old refresh token is not revoked;
+        the session is capped at 30 days from sign-in.
       operationId: refreshToken
       security: []
       requestBody:
@@ -172,14 +176,18 @@ paths:
                 $ref: '#/components/schemas/AuthApiResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
   /api/auth/logout:
     post:
       tags: [Authentication]
-      summary: Log out and revoke refresh token
-      description: Revokes the refresh token, ending the current session.
+      summary: Log out (no server-side effect)
+      description: |
+        Always 200 for any token (valid, expired, invalid or unknown). Does not revoke tokens
+        server-side (stateless); the client discards its tokens.
       operationId: logout
       security: []
       requestBody:
@@ -195,8 +203,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/VoidApiResponse'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
 

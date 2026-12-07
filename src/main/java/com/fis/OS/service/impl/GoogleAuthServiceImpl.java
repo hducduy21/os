@@ -135,7 +135,7 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
         userStatusPolicy.check(user);
 
         String accessToken = jwtService.generateAccessToken(user);
-        String refreshToken = refreshTokenService.createRefreshToken(user);
+        String refreshToken = refreshTokenService.issue(user);
 
         log.info("googleAuth - end");
         return AuthResponse.builder()

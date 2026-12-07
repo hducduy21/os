@@ -80,7 +80,7 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
         userStatusPolicy.check(user);
 
         String accessToken = jwtService.generateAccessToken(user);
-        String refreshToken = refreshTokenService.createRefreshToken(user);
+        String refreshToken = refreshTokenService.issue(user);
         log.info("login - end");
         return buildAuthResponse(accessToken, refreshToken, user);
     }
@@ -117,38 +117,36 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
         chatService.createSupportChannel(savedUser);
 
         String accessToken = jwtService.generateAccessToken(savedUser);
-        String refreshToken = refreshTokenService.createRefreshToken(savedUser);
+        String refreshToken = refreshTokenService.issue(savedUser);
         log.info("register - end");
         return buildAuthResponse(accessToken, refreshToken, savedUser);
     }
 
     /**
-     * Validates the refresh token, issues a new access token, and rotates the refresh token.
+     * Exchanges a refresh token for a new access + refresh pair of the same session (stateless,
+     * US-5). The presented refresh token is not revoked; the session is capped at
+     * {@code auth_time + app.jwt.max-session}.
      *
      * @param request the current refresh token
-     * @return new access token, rotated refresh token, and user details
+     * @return new access token, new refresh token, and user details
      */
     @Override
     public AuthResponse refreshToken(RefreshTokenRequest request) {
         log.info("refreshToken - start");
-        User user = refreshTokenService.validateRefreshToken(request.getRefreshToken());
-        String newAccessToken = jwtService.generateAccessToken(user);
-        String newRefreshToken = refreshTokenService.createRefreshToken(user);
+        RefreshTokenService.RefreshedSession session = refreshTokenService.refresh(request.getRefreshToken());
         log.info("refreshToken - end");
-        return buildAuthResponse(newAccessToken, newRefreshToken, user);
+        return buildAuthResponse(session.accessToken(), session.refreshToken(), session.user());
     }
 
     /**
-     * Revokes the refresh token associated with the request, logging the user out.
+     * Acknowledges a logout. Tokens are stateless, so nothing is revoked server-side and the token
+     * is not inspected: the call always succeeds and the client discards its tokens (US-5).
      *
-     * @param request the refresh token to revoke
+     * @param request the client's refresh token (ignored)
      */
     @Override
     public void logout(RefreshTokenRequest request) {
         log.info("logout - start");
-        // Validate the token is a legitimate refresh JWT before acknowledging logout.
-        // Tokens are stateless; the client is responsible for discarding them.
-        refreshTokenService.validateRefreshToken(request.getRefreshToken());
         log.info("logout - end");
     }
 
