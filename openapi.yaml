@@ -284,7 +284,7 @@ paths:
     put:
       tags: [User]
       summary: Update my profile
-      description: Updates the profile of the currently authenticated user.
+      description: Updates the profile of the currently authenticated user (null/absent fields are kept). Bean Validation (US-9) -> 400 VALIDATION_ERROR with data.fieldErrors keyed fullName, companyName, displayTitle, phone.
       operationId: updateProfile
       requestBody:
         required: true
@@ -309,6 +309,8 @@ paths:
                     properties:
                       data:
                         $ref: '#/components/schemas/UserProfileResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -1700,18 +1702,32 @@ components:
 
     UpdateProfileRequest:
       type: object
+      description: Partial update; null/absent fields are kept. Bean Validation (US-9).
       properties:
         fullName:
           type: string
+          nullable: true
+          minLength: 1
+          maxLength: 255
+          pattern: '\S'
+          description: Optional; if present not blank and <= 255
           example: Jane Doe
         phone:
           type: string
+          nullable: true
+          maxLength: 20
+          pattern: '^$|^\+?[0-9 .-]{8,20}$'
+          description: Optional (null or empty accepted); 8-20 digits, spaces, dots or hyphens, optional leading +
           example: "0909123456"
         companyName:
           type: string
+          nullable: true
+          maxLength: 255
           example: Acme Corp
         displayTitle:
           type: string
+          nullable: true
+          maxLength: 255
           example: Head of Marketing
 
     NotificationPreferenceRequest:

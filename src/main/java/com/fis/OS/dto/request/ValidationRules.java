@@ -38,6 +38,15 @@ public final class ValidationRules {
     /** Message for a missing / blank required field. */
     public static final String REQUIRED = "is required";
 
+    /**
+     * Matches a value containing at least one non-whitespace character; used with {@code @Pattern} for optional
+     * fields that must not be blank when present ({@code null} passes).
+     */
+    public static final String NOT_BLANK_REGEX = "(?s).*\\S.*";
+
+    /** Message for an optional field sent as an empty or whitespace-only value. */
+    public static final String NOT_BLANK = "must not be blank";
+
     /** Message for an invalid email address. */
     public static final String INVALID_EMAIL = "must be a valid email address";
 

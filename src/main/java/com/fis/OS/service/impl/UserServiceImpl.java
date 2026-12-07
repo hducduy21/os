@@ -140,8 +140,9 @@ public class UserServiceImpl implements UserService {
     public UserProfileResponse updatePrivacyPolicyConsent(PrivacyPolicyConsentRequest request) {
         log.info("updatePrivacyPolicyConsent - start");
         User user = getCurrentUser();
-        user.setPrivacyPolicyAccepted(request.isAccepted());
-        user.setPrivacyPolicyAcceptedAt(request.isAccepted() ? LocalDateTime.now() : null);
+        boolean accepted = Boolean.TRUE.equals(request.getAccepted());
+        user.setPrivacyPolicyAccepted(accepted);
+        user.setPrivacyPolicyAcceptedAt(accepted ? LocalDateTime.now() : null);
         User saved = userRepository.save(user);
         log.info("updatePrivacyPolicyConsent - end");
         return toProfileResponse(saved);
