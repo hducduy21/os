@@ -47,5 +47,6 @@
     <include file="migrations/040-add-user-signer-info.xml" relativeToChangelogFile="true"/>
     <include file="migrations/041-create-contracts.xml" relativeToChangelogFile="true"/>
     <include file="migrations/042-create-invoice-number-counters.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/047-drop-refresh-tokens.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>
