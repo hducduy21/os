@@ -137,6 +137,49 @@ class JwtServiceTest {
         }
     }
 
+    @Test
+    void generateRefreshToken_carriesJtiAuthTimeAndCappedExp() {
+        java.time.Instant t0 = java.time.Instant.parse("2026-01-01T00:00:00Z");
+        JwtService svc = new JwtService(java.time.Clock.fixed(t0.plus(java.time.Duration.ofDays(28)), java.time.ZoneOffset.UTC));
+        ReflectionTestUtils.setField(svc, "jwtSecret", SECRET);
+        ReflectionTestUtils.setField(svc, "jwtExpiration", ACCESS_MS);
+        ReflectionTestUtils.setField(svc, "jwtRefreshExpiration", REFRESH_MS);
+        ReflectionTestUtils.setField(svc, "maxSession", java.time.Duration.ofDays(30));
+
+        Claims claims = svc.parse(svc.generateRefreshToken(buildUser("a@example.com"), t0));
+
+        assertThat(claims.getId()).isNotBlank();
+        assertThat(svc.authTimeOf(claims)).contains(t0);
+        assertThat(claims.getExpiration().toInstant()).isEqualTo(t0.plus(java.time.Duration.ofDays(30)));
+    }
+
+    @Test
+    void generateRefreshToken_earlySession_expIsNowPlusRefreshLifetime() {
+        java.time.Instant t0 = java.time.Instant.parse("2026-01-01T00:00:00Z");
+        JwtService svc = new JwtService(java.time.Clock.fixed(t0, java.time.ZoneOffset.UTC));
+        ReflectionTestUtils.setField(svc, "jwtSecret", SECRET);
+        ReflectionTestUtils.setField(svc, "jwtRefreshExpiration", REFRESH_MS);
+        ReflectionTestUtils.setField(svc, "maxSession", java.time.Duration.ofDays(30));
+
+        Claims claims = svc.parse(svc.generateRefreshToken(buildUser("a@example.com"), t0));
+
+        assertThat(claims.getExpiration().toInstant()).isEqualTo(t0.plusMillis(REFRESH_MS));
+    }
+
+    @Test
+    void authTimeOf_missingOrNonNumeric_isEmpty() {
+        for (Object value : new Object[]{null, "123"}) {
+            var b = Jwts.builder().subject("a@example.com")
+                    .expiration(new Date(System.currentTimeMillis() + 60_000));
+            if (value != null) {
+                b.claim("auth_time", value);
+            }
+            String token = b.signWith(Keys.hmacShaKeyFor(SECRET.getBytes())).compact();
+
+            assertThat(jwtService.authTimeOf(jwtService.parse(token))).isEmpty();
+        }
+    }
+
     private User buildUser(String email) {
         return User.builder()
                 .id(UUID.randomUUID())
