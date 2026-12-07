@@ -385,6 +385,55 @@ class AuthServiceImplTest {
     }
 
     // -------------------------------------------------------------------------
+    // BCrypt > 72 bytes (US-9)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void register_passwordRejectedByEncoder_throwsFieldValidationOnPasswordAndSavesNothing() {
+        String longPassword = "\u20ac".repeat(40);
+        when(userRepository.existsByEmail("bob@example.com")).thenReturn(false);
+        when(passwordEncoder.encode(longPassword)).thenThrow(new IllegalArgumentException("password cannot be more than 72 bytes"));
+
+        assertThatThrownBy(() -> authService.register(registerRequest("bob@example.com", longPassword)))
+                .isInstanceOfSatisfying(com.fis.OS.exception.FieldValidationException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+                    assertThat(e.getFieldErrors()).containsOnlyKeys("password");
+                    assertThat(e.getFieldErrors().get("password")).doesNotContain(longPassword);
+                });
+
+        verify(userRepository, never()).save(any());
+        verify(notificationPreferenceRepository, never()).save(any());
+    }
+
+    @Test
+    void login_passwordRejectedByEncoder_returns401AndCountsFailure() {
+        String longPassword = "\u20ac".repeat(40);
+        User user = buildUser(UUID.randomUUID(), "alice@example.com", UserStatus.ACTIVE);
+        when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches(longPassword, "encoded")).thenThrow(new IllegalArgumentException("too long"));
+
+        assertThatThrownBy(() -> authService.login(loginRequest("alice@example.com", longPassword), "1.2.3.4"))
+                .isInstanceOfSatisfying(AppException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_CREDENTIALS));
+
+        verify(loginAttemptService).recordFailure("alice@example.com", "1.2.3.4");
+        verify(jwtService, never()).generateAccessToken(any());
+    }
+
+    @Test
+    void login_unknownEmailPasswordRejectedByEncoder_returns401AndCountsFailure() {
+        String longPassword = "p".repeat(100);
+        when(userRepository.findByEmail("ghost@example.com")).thenReturn(Optional.empty());
+        when(passwordEncoder.matches(longPassword, dummyHash())).thenThrow(new IllegalArgumentException("too long"));
+
+        assertThatThrownBy(() -> authService.login(loginRequest("ghost@example.com", longPassword), "1.2.3.4"))
+                .isInstanceOfSatisfying(AppException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_CREDENTIALS));
+
+        verify(loginAttemptService).recordFailure("ghost@example.com", "1.2.3.4");
+    }
+
+    // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
 

@@ -395,4 +395,103 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getBody().isSuccess()).isFalse();
         assertThat(response.getBody().getMessage()).isEqualTo(code.getMessage());
     }
+
+    // -------------------------------------------------------------------------
+    // Bean Validation handlers (US-9)
+    // -------------------------------------------------------------------------
+
+    private static org.springframework.validation.FieldError fieldError(String field, String code, String message) {
+        return new org.springframework.validation.FieldError("registerRequest", field, "REJECTED-VALUE", false,
+                new String[]{code + ".registerRequest." + field, code}, null, message);
+    }
+
+    @Test
+    void handleMethodArgumentNotValid_returns400WithCodeAndOneReasonPerField() throws Exception {
+        org.springframework.validation.BeanPropertyBindingResult binding =
+                new org.springframework.validation.BeanPropertyBindingResult(new Object(), "registerRequest");
+        binding.addError(fieldError("password", "Size", "must be between 8 and 72 characters"));
+        binding.addError(fieldError("password", "Pattern", "second reason"));
+        binding.addError(fieldError("email", "Email", "must be a valid email address"));
+        binding.addError(fieldError("email", "NotBlank", "is required"));
+        org.springframework.web.bind.MethodArgumentNotValidException ex =
+                new org.springframework.web.bind.MethodArgumentNotValidException(
+                        new org.springframework.core.MethodParameter(
+                                GlobalExceptionHandlerTest.class.getDeclaredMethod("dummy", String.class), 0), binding);
+
+        ResponseEntity<ApiResponse<ValidationErrorResponse>> response = handler.handleMethodArgumentNotValid(ex);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        ApiResponse<ValidationErrorResponse> body = response.getBody();
+        assertThat(body).isNotNull();
+        assertThat(body.isSuccess()).isFalse();
+        assertThat(body.getCode()).isEqualTo("VALIDATION_ERROR");
+        assertThat(body.getData().getFieldErrors())
+                .containsEntry("password", "must be between 8 and 72 characters")
+                .containsEntry("email", "is required")
+                .hasSize(2);
+        assertThat(body.toString()).doesNotContain("REJECTED-VALUE");
+    }
+
+    @Test
+    void handleMethodArgumentNotValid_globalError_keyedByObjectName() throws Exception {
+        org.springframework.validation.BeanPropertyBindingResult binding =
+                new org.springframework.validation.BeanPropertyBindingResult(new Object(), "registerRequest");
+        binding.addError(new org.springframework.validation.ObjectError("registerRequest", "object level problem"));
+        org.springframework.web.bind.MethodArgumentNotValidException ex =
+                new org.springframework.web.bind.MethodArgumentNotValidException(
+                        new org.springframework.core.MethodParameter(
+                                GlobalExceptionHandlerTest.class.getDeclaredMethod("dummy", String.class), 0), binding);
+
+        ResponseEntity<ApiResponse<ValidationErrorResponse>> response = handler.handleMethodArgumentNotValid(ex);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody().getData().getFieldErrors()).containsEntry("registerRequest", "object level problem");
+    }
+
+    @Test
+    void handleHandlerMethodValidation_returns400WithCodeForBeanAndSimpleParameters() throws Exception {
+        java.lang.reflect.Method method = GlobalExceptionHandlerTest.class.getDeclaredMethod("dummy", String.class);
+        org.springframework.core.MethodParameter parameter = new org.springframework.core.MethodParameter(method, 0);
+        parameter.initParameterNameDiscovery(new org.springframework.core.DefaultParameterNameDiscoverer());
+
+        org.springframework.validation.BeanPropertyBindingResult errors =
+                new org.springframework.validation.BeanPropertyBindingResult(new Object(), "body");
+        errors.addError(fieldError("fullName", "Size", "must be at most 255 characters"));
+        org.springframework.validation.method.ParameterErrors bean =
+                new org.springframework.validation.method.ParameterErrors(parameter, new Object(), errors, null, null, null);
+        org.springframework.validation.method.ParameterValidationResult simple =
+                new org.springframework.validation.method.ParameterValidationResult(parameter, "REJECTED-VALUE",
+                        java.util.List.of(new org.springframework.context.support.DefaultMessageSourceResolvable(
+                                new String[]{"Size.value", "Size"}, null, "must be short")), null, null, null,
+                        (r, t) -> null);
+
+        org.springframework.validation.method.MethodValidationResult result = org.springframework.validation.method.MethodValidationResult
+                .create(new Object(), method, java.util.List.of(bean, simple));
+        org.springframework.web.method.annotation.HandlerMethodValidationException ex =
+                new org.springframework.web.method.annotation.HandlerMethodValidationException(result);
+
+        ResponseEntity<ApiResponse<ValidationErrorResponse>> response = handler.handleHandlerMethodValidation(ex);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody().getCode()).isEqualTo("VALIDATION_ERROR");
+        assertThat(response.getBody().getData().getFieldErrors())
+                .containsEntry("fullName", "must be at most 255 characters")
+                .containsEntry("arg0".equals(parameter.getParameterName()) ? "arg0" : parameter.getParameterName(), "must be short");
+        assertThat(response.getBody().toString()).doesNotContain("REJECTED-VALUE");
+    }
+
+    @Test
+    void putFieldError_keepsFirstReasonUnlessLaterIsRequired() {
+        Map<String, String> map = new java.util.LinkedHashMap<>();
+        GlobalExceptionHandler.putFieldError(map, "f", fieldError("f", "Size", "first"));
+        GlobalExceptionHandler.putFieldError(map, "f", fieldError("f", "Email", "second"));
+        assertThat(map).containsEntry("f", "first");
+
+        GlobalExceptionHandler.putFieldError(map, "f", fieldError("f", "NotNull", "is required"));
+        assertThat(map).containsEntry("f", "is required");
+    }
+
+    @SuppressWarnings("unused")
+    private void dummy(String value) {
+    }
 }
