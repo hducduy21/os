@@ -70,7 +70,9 @@ public enum ErrorCode {
     INVALID_SIGNATURE("The signature is invalid or the agreement was not accepted", HttpStatus.BAD_REQUEST),
     SIGNER_INFO_REQUIRED("Signer information must be submitted and the contract regenerated before signing", HttpStatus.BAD_REQUEST),
     SIGN_PLACEHOLDER_NOT_FOUND("A signing placeholder is missing in the contract PDF", HttpStatus.UNPROCESSABLE_CONTENT),
-    CONTRACT_SIGNING_FAILED("Failed to apply the signature to the contract", HttpStatus.INTERNAL_SERVER_ERROR);
+    CONTRACT_SIGNING_FAILED("Failed to apply the signature to the contract", HttpStatus.INTERNAL_SERVER_ERROR),
+    DATA_CONFLICT("The request conflicts with existing data", HttpStatus.CONFLICT),
+    INTERNAL_ERROR("An unexpected error occurred", HttpStatus.INTERNAL_SERVER_ERROR);
 
     private final String message;
     private final HttpStatus status;

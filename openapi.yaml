@@ -2625,6 +2625,10 @@ components:
 
     ErrorApiResponse:
       type: object
+      description: |
+        Error envelope. `code` (US-11, additive) is the ErrorCode name and is present on every error
+        response; success responses never carry it. Non-admins requesting a non-existent
+        project/invoice id get 403 FORBIDDEN_ACCESS (no id enumeration); admins get 404.
       properties:
         success:
           type: boolean
@@ -2635,10 +2639,14 @@ components:
         data:
           nullable: true
           example: null
+        code:
+          type: string
+          description: ErrorCode name, e.g. UNAUTHORIZED, FORBIDDEN_ACCESS, DATA_CONFLICT, INTERNAL_ERROR
+          example: RESOURCE_NOT_FOUND
 
   responses:
     Unauthorized:
-      description: Missing or invalid JWT token
+      description: Missing, invalid or expired JWT token (401 UNAUTHORIZED)
       content:
         application/json:
           schema:
@@ -2647,8 +2655,9 @@ components:
             success: false
             message: Unauthorized access
             data: null
+            code: UNAUTHORIZED
     Forbidden:
-      description: Authenticated but insufficient role or ownership
+      description: Authenticated but insufficient role or ownership (403 FORBIDDEN_ACCESS; also a non-admin requesting a non-existent project/invoice id)
       content:
         application/json:
           schema:
@@ -2657,6 +2666,7 @@ components:
             success: false
             message: You do not have access to this resource
             data: null
+            code: FORBIDDEN_ACCESS
     NotFound:
       description: Resource not found
       content:
@@ -2667,8 +2677,9 @@ components:
             success: false
             message: Project not found
             data: null
+            code: PROJECT_NOT_FOUND
     Conflict:
-      description: Conflict with existing data
+      description: Conflict with existing data (an ErrorCode such as EMAIL_ALREADY_EXISTS, or 409 DATA_CONFLICT "The request conflicts with existing data" for an unhandled DB constraint violation; the constraint name is never returned)
       content:
         application/json:
           schema:
@@ -2677,8 +2688,9 @@ components:
             success: false
             message: Email is already in use
             data: null
+            code: EMAIL_ALREADY_EXISTS
     InternalServerError:
-      description: Unexpected server error
+      description: Unexpected server error (500 INTERNAL_ERROR, generic message, nothing about the cause returned)
       content:
         application/json:
           schema:
@@ -2687,6 +2699,7 @@ components:
             success: false
             message: An unexpected error occurred
             data: null
+            code: INTERNAL_ERROR
 
 security:
   - bearerAuth: []

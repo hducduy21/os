@@ -3,11 +3,14 @@ package com.fis.OS.exception;
 import com.fis.OS.dto.response.ApiResponse;
 import com.fis.OS.dto.response.ValidationErrorResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -17,7 +20,9 @@ import org.springframework.web.multipart.support.MissingServletRequestPartExcept
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
- * Centralised exception handler that maps exceptions to structured API responses.
+ * Centralised exception handler that maps exceptions to structured API responses. Every error body
+ * carries the additive {@code code} field (the {@link ErrorCode} name, US-11); stack traces, constraint
+ * names and rejected values are logged at most, never returned.
  *
  * @author Claude Code
  */
@@ -36,7 +41,7 @@ public class GlobalExceptionHandler {
         log.error("handleAppException - {}", ex.getMessage());
         return ResponseEntity
                 .status(ex.getErrorCode().getStatus())
-                .body(ApiResponse.error(ex.getMessage()));
+                .body(ApiResponse.error(ex.getErrorCode(), ex.getMessage(), null));
     }
 
     /**
@@ -49,11 +54,8 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(FieldValidationException.class)
     public ResponseEntity<ApiResponse<ValidationErrorResponse>> handleFieldValidation(FieldValidationException ex) {
         log.warn("handleFieldValidation - {}", ex.getFieldErrors().keySet());
-        ApiResponse<ValidationErrorResponse> body = ApiResponse.<ValidationErrorResponse>builder()
-                .success(false)
-                .message(ex.getMessage())
-                .data(new ValidationErrorResponse(ex.getFieldErrors()))
-                .build();
+        ApiResponse<ValidationErrorResponse> body = ApiResponse.error(
+                ex.getErrorCode(), ex.getMessage(), new ValidationErrorResponse(ex.getFieldErrors()));
         return ResponseEntity.status(ex.getErrorCode().getStatus()).body(body);
     }
 
@@ -92,6 +94,32 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
         log.warn("handleTypeMismatch - parameter '{}': {}", ex.getName(), ex.getMessage());
         return toResponse(ErrorCode.INVALID_REQUEST_PARAMETER);
+    }
+
+    /**
+     * Maps a missing required query/form parameter ({@code @RequestParam}) to 400.
+     *
+     * @param ex the missing-parameter exception
+     * @return a 400 error response
+     */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMissingParameter(MissingServletRequestParameterException ex) {
+        log.warn("handleMissingParameter - parameter '{}'", ex.getParameterName());
+        return toResponse(ErrorCode.INVALID_REQUEST_PARAMETER);
+    }
+
+    /**
+     * Maps a database constraint violation (unique, foreign key, not-null, check) that escaped the service
+     * layer to 409 {@code DATA_CONFLICT}. The constraint name is logged at warn level only and never
+     * returned; the response message is generic.
+     *
+     * @param ex the data-integrity exception
+     * @return a 409 error response
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
+        log.warn("handleDataIntegrityViolation - constraint '{}'", constraintNameOf(ex));
+        return toResponse(ErrorCode.DATA_CONFLICT);
     }
 
     /**
@@ -169,7 +197,8 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * Catch-all handler for unexpected runtime errors.
+     * Catch-all handler for unexpected errors: 500 {@code INTERNAL_ERROR} with a generic message; the stack
+     * trace is logged, nothing about the cause is returned.
      *
      * @param ex the unhandled exception
      * @return a 500 error response
@@ -177,14 +206,31 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleGenericException(Exception ex) {
         log.error("handleGenericException - unexpected error", ex);
-        return ResponseEntity
-                .internalServerError()
-                .body(ApiResponse.error("An unexpected error occurred"));
+        return toResponse(ErrorCode.INTERNAL_ERROR);
     }
 
     private ResponseEntity<ApiResponse<Void>> toResponse(ErrorCode errorCode) {
         return ResponseEntity
                 .status(errorCode.getStatus())
-                .body(ApiResponse.error(errorCode.getMessage()));
+                .body(ApiResponse.error(errorCode));
+    }
+
+    /**
+     * Finds the violated constraint name in the cause chain (Hibernate {@link ConstraintViolationException}),
+     * for logging only.
+     *
+     * @param ex the data-integrity exception
+     * @return the constraint name, or {@code "unknown"} if none is available
+     */
+    static String constraintNameOf(DataIntegrityViolationException ex) {
+        for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
+            if (cause instanceof ConstraintViolationException cve && cve.getConstraintName() != null) {
+                return cve.getConstraintName();
+            }
+            if (cause.getCause() == cause) {
+                break;
+            }
+        }
+        return "unknown";
     }
 }

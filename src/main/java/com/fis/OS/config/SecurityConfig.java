@@ -65,7 +65,7 @@ public class SecurityConfig {
                             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
                             objectMapper.writeValue(response.getWriter(),
-                                    ApiResponse.error("Unauthorized access"));
+                                    ApiResponse.error(ErrorCode.UNAUTHORIZED));
                         })
                         // URL-level role denial (e.g. CUSTOMER on /api/admin/**): write 403 directly;
                         // the default sendError(403) re-dispatches to /error unauthenticated -> 401.
@@ -73,7 +73,7 @@ public class SecurityConfig {
                             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
                             objectMapper.writeValue(response.getWriter(),
-                                    ApiResponse.error(ErrorCode.FORBIDDEN_ACCESS.getMessage()));
+                                    ApiResponse.error(ErrorCode.FORBIDDEN_ACCESS));
                         }))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
