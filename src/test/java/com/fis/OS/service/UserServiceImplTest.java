@@ -268,6 +268,43 @@ class UserServiceImplTest {
     }
 
     // -------------------------------------------------------------------------
+    // updatePrivacyPolicyConsent (US-9: accepted is a nullable Boolean)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void updatePrivacyPolicyConsent_true_setsAcceptedAndTimestamp() {
+        User user = buildUser();
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        com.fis.OS.dto.request.PrivacyPolicyConsentRequest request = new com.fis.OS.dto.request.PrivacyPolicyConsentRequest();
+        request.setAccepted(true);
+
+        userService.updatePrivacyPolicyConsent(request);
+
+        assertThat(user.isPrivacyPolicyAccepted()).isTrue();
+        assertThat(user.getPrivacyPolicyAcceptedAt()).isNotNull();
+        verify(userRepository).save(user);
+    }
+
+    @Test
+    void updatePrivacyPolicyConsent_falseOrNull_withdrawsConsentAndClearsTimestamp() {
+        for (Boolean value : new Boolean[]{Boolean.FALSE, null}) {
+            User user = buildUser();
+            user.setPrivacyPolicyAccepted(true);
+            user.setPrivacyPolicyAcceptedAt(java.time.LocalDateTime.now());
+            when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+            when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+            com.fis.OS.dto.request.PrivacyPolicyConsentRequest request = new com.fis.OS.dto.request.PrivacyPolicyConsentRequest();
+            request.setAccepted(value);
+
+            userService.updatePrivacyPolicyConsent(request);
+
+            assertThat(user.isPrivacyPolicyAccepted()).isFalse();
+            assertThat(user.getPrivacyPolicyAcceptedAt()).isNull();
+        }
+    }
+
+    // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
 
