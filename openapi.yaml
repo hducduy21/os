@@ -1315,7 +1315,11 @@ paths:
     post:
       tags: [Admin]
       summary: Assign project lead
-      description: Assigns an admin user as the lead for the project. Requires `ADMIN` role.
+      description: |
+        Assigns an admin user as the lead for the project. Requires `ADMIN` role.
+        The lead must be an existing user with role ADMIN (US-14); any other role → 400 `INVALID_LEAD`
+        ("The project lead must be an admin"), the project lead is unchanged and no activity is recorded.
+        Checked on assignment only: existing projects whose lead is not an admin are left as-is and keep working.
       operationId: assignLead
       parameters:
         - $ref: '#/components/parameters/pathId'
@@ -1340,7 +1344,17 @@ paths:
                       data:
                         $ref: '#/components/schemas/ProjectSummaryResponse'
         '400':
-          $ref: '#/components/responses/ValidationError'
+          description: "`INVALID_LEAD` — the user is not an ADMIN (US-14); `VALIDATION_ERROR` — `leadId` missing (`data.fieldErrors.leadId`); `MALFORMED_REQUEST_BODY`"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorApiResponse'
+              examples:
+                invalidLead:
+                  value:
+                    success: false
+                    message: The project lead must be an admin
+                    code: INVALID_LEAD
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':

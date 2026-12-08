@@ -310,7 +310,8 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     /**
-     * Assigns a new lead to the project (admin only).
+     * Assigns a new lead to the project (admin only). The lead must have role ADMIN,
+     * otherwise {@code INVALID_LEAD} (400) and the project is unchanged.
      *
      * @param projectId the project ID
      * @param request   the assign lead request containing the lead's user ID
@@ -325,6 +326,11 @@ public class ProjectServiceImpl implements ProjectService {
         Project project = findProjectForUpdate(projectId);
         User lead = userRepository.findById(request.getLeadId())
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+        // US-14: only admins may be assigned; checked on assignment only, existing non-admin leads stay as-is
+        if (lead.getRole() != Role.ADMIN) {
+            log.warn("assignLead - rejected non-admin lead userId={} projectId={}", lead.getId(), projectId);
+            throw new AppException(ErrorCode.INVALID_LEAD);
+        }
         project.setLead(lead);
         Project saved = projectRepository.save(project);
         projectActivityService.record(saved, admin, "Lead assigned: " + lead.getFullName());
