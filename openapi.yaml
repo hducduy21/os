@@ -81,6 +81,8 @@ tags:
     description: In-app notifications for project events
   - name: Admin
     description: Admin-only operations — manage projects, assign leads, confirm payments
+  - name: Chat
+    description: Project / support chat (REST fallback; real-time via STOMP)
 
 paths:
 
@@ -1486,6 +1488,43 @@ paths:
 # ─────────────────────────────────────────────────────────────
 # Components
 # ─────────────────────────────────────────────────────────────
+  /api/chat/channels/{id}/messages:
+    post:
+      tags: [Chat]
+      summary: Send a chat message (REST fallback for STOMP /app/chat/{id})
+      description: |
+        Persists the message, broadcasts it to `/topic/channel/{id}` and pushes unread counts to other
+        members on `/user/queue/unread`. Caller must be a channel member. Full chat contract: root `../openapi.yaml`.
+
+        Content validation (US-10, SD-epic-1 §9): `content` required, not blank, <= 5000 characters ->
+        otherwise 400 `VALIDATION_ERROR` with `data.fieldErrors.content`; nothing is stored or broadcast.
+        STOMP `SEND /app/chat/{id}` bypasses `@Valid`; `ChatService.sendMessage` enforces the same rule, so an
+        invalid frame is rejected (logged server-side) and not stored or broadcast.
+      operationId: sendChatMessage
+      parameters:
+        - $ref: '#/components/parameters/pathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendMessageRequest'
+      responses:
+        '200':
+          description: Message sent successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseWrapper'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1898,6 +1937,18 @@ components:
           format: int64
           description: Required (missing/null -> 400 VALIDATION_ERROR, US-10). User ID of the admin to assign as lead
           example: 5
+
+    SendMessageRequest:
+      type: object
+      required: [content]
+      description: Used by REST `POST /api/chat/channels/{id}/messages` and STOMP `SEND /app/chat/{id}`.
+      properties:
+        content:
+          type: string
+          minLength: 1
+          maxLength: 5000
+          description: Required, not blank (whitespace-only rejected), at most 5000 characters (US-10).
+          example: Hi, can we move the review to Friday?
 
     SetPriceRequest:
       type: object

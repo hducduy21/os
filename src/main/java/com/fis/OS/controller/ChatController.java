@@ -6,6 +6,7 @@ import com.fis.OS.dto.response.ChatChannelListResponse;
 import com.fis.OS.dto.response.ChatChannelResponse;
 import com.fis.OS.dto.response.ChatMessageResponse;
 import com.fis.OS.service.ChatService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
@@ -69,7 +70,8 @@ public class ChatController {
     }
 
     /**
-     * REST fallback for sending a message to a channel.
+     * REST fallback for sending a message to a channel. Blank or over-long content -> 400
+     * {@code VALIDATION_ERROR} with {@code data.fieldErrors.content}.
      *
      * @param id      the channel ID
      * @param request message payload
@@ -80,7 +82,7 @@ public class ChatController {
     @PreAuthorize("@resourceAccess.isChannelMember(#id, authentication)")
     public ResponseEntity<ApiResponse<ChatMessageResponse>> sendMessage(
             @PathVariable UUID id,
-            @RequestBody SendMessageRequest request,
+            @RequestBody @Valid SendMessageRequest request,
             Principal principal) {
         log.info("sendMessage (REST) - start");
         ChatMessageResponse response = chatService.sendMessage(id, request.getContent(), principal.getName());
@@ -108,6 +110,8 @@ public class ChatController {
      * WebSocket handler for real-time message delivery.
      * Client publishes to {@code /app/chat/{channelId}}.
      * The message is persisted and broadcast to {@code /topic/channel/{channelId}}.
+     * {@code @Valid} does not apply here; content rules are enforced by {@link ChatService#sendMessage}
+     * (an invalid frame is rejected and nothing is stored or broadcast).
      *
      * @param channelId      the target channel ID
      * @param request        the message payload

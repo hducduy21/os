@@ -1,5 +1,6 @@
 package com.fis.OS.service.impl;
 
+import com.fis.OS.dto.request.ValidationRules;
 import com.fis.OS.dto.response.ChatChannelListResponse;
 import com.fis.OS.dto.response.ChatChannelResponse;
 import com.fis.OS.dto.response.ChatMessageResponse;
@@ -9,6 +10,7 @@ import com.fis.OS.entity.enums.ChannelType;
 import com.fis.OS.entity.enums.Role;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
+import com.fis.OS.exception.FieldValidationException;
 import com.fis.OS.entity.Project;
 import com.fis.OS.repository.*;
 import com.fis.OS.service.ChatService;
@@ -148,15 +150,21 @@ public class ChatServiceImpl implements ChatService {
      * Saves a message, broadcasts it to {@code /topic/channel/{channelId}},
      * and pushes updated unread counts to all channel members except the sender.
      *
+     * <p>Content must not be blank and at most {@value ValidationRules#LONG_TEXT_MAX} characters (US-10). It is
+     * checked here, before anything is loaded or saved, because the STOMP path bypasses {@code @Valid}.
+     *
      * @param channelId   the target channel ID
      * @param content     message text
      * @param senderEmail email of the sender (resolved from JWT principal)
      * @return the persisted message response
+     * @throws FieldValidationException 400 {@code VALIDATION_ERROR} ({@code fieldErrors.content}) when the
+     *                                  content is null, blank or longer than 5000 characters
      */
     @Override
     @Transactional
     public ChatMessageResponse sendMessage(UUID channelId, String content, String senderEmail) {
         log.info("sendMessage - start");
+        validateContent(content);
         User sender = userRepository.findByEmail(senderEmail)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
         ChatChannel channel = findChannel(channelId);
@@ -201,6 +209,16 @@ public class ChatServiceImpl implements ChatService {
     // -------------------------------------------------------------------------
     // Private helpers
     // -------------------------------------------------------------------------
+
+    /** Same rule as {@code SendMessageRequest.content}: required, not blank, at most 5000 characters. */
+    private void validateContent(String content) {
+        if (content == null || content.isBlank()) {
+            throw new FieldValidationException("content", ValidationRules.REQUIRED);
+        }
+        if (content.length() > ValidationRules.LONG_TEXT_MAX) {
+            throw new FieldValidationException("content", ValidationRules.MAX_5000);
+        }
+    }
 
     /** Creates PROJECT channels for any existing projects that don't have one yet. */
     private void backfillProjectChannels(User user) {
