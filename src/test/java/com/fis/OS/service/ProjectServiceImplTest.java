@@ -448,6 +448,59 @@ class ProjectServiceImplTest {
         verify(projectActivityService).record(any(), any(), argThat((String a) -> a.contains("Lead assigned: Lead Person")));
     }
 
+    @Test
+    void assignLead_customerLead_throwsInvalidLeadAndChangesNothing() {
+        User existing = User.builder().id(UUID.randomUUID()).email("old@example.com")
+                .fullName("Old Lead").role(Role.CUSTOMER).status(UserStatus.ACTIVE).build();
+        User customerLead = User.builder().id(LEAD_ID).email("c@example.com")
+                .fullName("Some Customer").role(Role.CUSTOMER).status(UserStatus.ACTIVE).build();
+        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
+        project.setLead(existing);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        when(userRepository.findById(LEAD_ID)).thenReturn(Optional.of(customerLead));
+        AssignLeadRequest req = new AssignLeadRequest();
+        req.setLeadId(LEAD_ID);
+
+        assertErrorCode(() -> projectService.assignLead(PROJECT_ID, req), ErrorCode.INVALID_LEAD);
+
+        assertThat(project.getLead()).isSameAs(existing);
+        verify(projectRepository, never()).save(any(Project.class));
+        verifyNoInteractions(projectActivityService);
+    }
+
+    @Test
+    void assignLead_adminLead_locksReloadsSavesAndRecordsActivity() {
+        User lead = User.builder().id(LEAD_ID).email("lead@example.com")
+                .fullName("Lead Person").role(Role.ADMIN).status(UserStatus.ACTIVE).build();
+        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
+        stubAdvance(project);
+        when(userRepository.findById(LEAD_ID)).thenReturn(Optional.of(lead));
+        AssignLeadRequest req = new AssignLeadRequest();
+        req.setLeadId(LEAD_ID);
+
+        projectService.assignLead(PROJECT_ID, req);
+
+        assertLockedBeforeSave(project);
+        assertThat(project.getLead()).isSameAs(lead);
+        verify(projectActivityService).record(eq(project), any(), eq("Lead assigned: Lead Person"));
+    }
+
+    @Test
+    void updateProject_legacyNonAdminLead_notRevalidated() {
+        User legacy = User.builder().id(LEAD_ID).email("legacy@example.com")
+                .fullName("Legacy Lead").role(Role.CUSTOMER).status(UserStatus.ACTIVE).build();
+        Project project = buildProjectWithSpecs();
+        project.setLead(legacy);
+        stubPriceDecision(project);
+
+        ProjectDetailResponse result = projectService.updateProject(PROJECT_ID, new UpdateProjectRequest());
+
+        assertThat(result).isNotNull();
+        assertThat(project.getLead()).isSameAs(legacy);
+        verify(userRepository, never()).findById(any());
+    }
+
     // -------------------------------------------------------------------------
     // getAllProjects
     // -------------------------------------------------------------------------
@@ -1670,7 +1723,9 @@ class ProjectServiceImplTest {
     void assignLead_locksAndReloadsRowBeforeSaving() {
         Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
         stubAdvance(project);
-        when(userRepository.findById(LEAD_ID)).thenReturn(Optional.of(customer));
+        User adminLead = User.builder().id(LEAD_ID).email("lead@example.com")
+                .fullName("Lead Person").role(Role.ADMIN).status(UserStatus.ACTIVE).build();
+        when(userRepository.findById(LEAD_ID)).thenReturn(Optional.of(adminLead));
         AssignLeadRequest req = new AssignLeadRequest();
         req.setLeadId(LEAD_ID);
 
