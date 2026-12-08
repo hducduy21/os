@@ -555,6 +555,95 @@ class InvoiceServiceImplTest {
         assertNothingWritten();
     }
 
+    @Test
+    void confirmPayment_addsToThePaidAmountReloadedUnderTheLock() {
+        pendingInvoiceIn(BudgetCurrency.VND);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        paidAmountChangedBeforeLockReturns();
+
+        invoiceService.confirmPayment(INVOICE_ID);
+
+        assertThat(project.getPaid()).isEqualByComparingTo("50001000");
+    }
+
+    @Test
+    void handlePayosWebhook_addsToThePaidAmountReloadedUnderTheLock() {
+        Invoice invoice = pendingInvoice();
+        Map<String, Object> payload = stubWebhookFor(invoice);
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+        when(projectRepository.save(project)).thenReturn(project);
+        paidAmountChangedBeforeLockReturns();
+
+        invoiceService.handlePayosWebhook(payload);
+
+        assertThat(project.getPaid()).isEqualByComparingTo("1495");
+    }
+
+    @Test
+    void confirmPayment_depositInvoice_updatesProjectPaidAndKeepsStatus() {
+        Invoice invoice = pendingInvoice();
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+        when(projectRepository.save(project)).thenReturn(project);
+
+        invoiceService.confirmPayment(INVOICE_ID);
+
+        assertThat(project.getPaid()).isEqualByComparingTo("495");
+        assertThat(project.getStatus()).isEqualTo(ProjectStatus.ACTIVE);
+    }
+
+    @Test
+    void confirmPayment_finalBalanceInvoice_marksProjectCompleted() {
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.FINAL_BALANCE, InvoiceStatus.PENDING,
+                new BigDecimal("995"));
+        project.setPaid(new BigDecimal("495"));
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+        when(projectRepository.save(project)).thenReturn(project);
+
+        invoiceService.confirmPayment(INVOICE_ID);
+
+        assertThat(project.getStatus()).isEqualTo(ProjectStatus.COMPLETED);
+        assertThat(project.getPaid()).isEqualByComparingTo("1490");
+    }
+
+    @Test
+    void handlePayosWebhook_finalBalanceInvoice_marksProjectCompleted() {
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.FINAL_BALANCE, InvoiceStatus.PENDING,
+                new BigDecimal("995"));
+        project.setPaid(new BigDecimal("495"));
+        Map<String, Object> payload = stubWebhookFor(invoice);
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+        when(projectRepository.save(project)).thenReturn(project);
+
+        invoiceService.handlePayosWebhook(payload);
+
+        assertThat(project.getStatus()).isEqualTo(ProjectStatus.COMPLETED);
+        assertThat(project.getPaid()).isEqualByComparingTo("1490");
+    }
+
+    @Test
+    void handlePayosWebhook_depositInvoice_keepsProjectStatus() {
+        Invoice invoice = pendingInvoice();
+        Map<String, Object> payload = stubWebhookFor(invoice);
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+        when(projectRepository.save(project)).thenReturn(project);
+
+        invoiceService.handlePayosWebhook(payload);
+
+        assertThat(project.getStatus()).isEqualTo(ProjectStatus.ACTIVE);
+    }
+
+    private void paidAmountChangedBeforeLockReturns() {
+        // another payment committed first: the locked reload brings in its total
+        doAnswer(invocation -> {
+            project.setPaid(new BigDecimal("1000"));
+            return null;
+        }).when(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
+    }
+
     private Invoice pendingInvoice() {
         return buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
     }

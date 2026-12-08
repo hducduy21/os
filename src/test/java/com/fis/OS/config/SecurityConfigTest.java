@@ -37,6 +37,8 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -166,6 +168,40 @@ class SecurityConfigTest {
                 .andExpect(jsonPath("$.code").value("FORBIDDEN_ACCESS"));
     }
 
+    // US-1: the customer self-pay endpoint is removed; PayOS (webhook) and admin confirm are the only paths.
+
+    @Test
+    @WithMockUser(roles = "CUSTOMER")
+    void removedPayEndpoint_asCustomer_returnsJson404() throws Exception {
+        mockMvc.perform(post("/api/invoices/{id}/pay", UUID.randomUUID()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void removedPayEndpoint_asAdmin_returnsJson404() throws Exception {
+        mockMvc.perform(post("/api/invoices/{id}/pay", UUID.randomUUID()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESOURCE_NOT_FOUND"));
+    }
+
+    @Test
+    void removedPayEndpoint_unauthenticated_returnsJson401() throws Exception {
+        mockMvc.perform(post("/api/invoices/{id}/pay", UUID.randomUUID()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    @WithMockUser(roles = "CUSTOMER")
+    void adminConfirmUrl_asCustomer_isForbidden() throws Exception {
+        mockMvc.perform(patch("/api/admin/invoices/{id}/confirm", UUID.randomUUID()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN_ACCESS"));
+    }
+
     private static User customer() {
         return User.builder().id(UUID.randomUUID()).email("c@example.com").password("x")
                 .fullName("C").role(Role.CUSTOMER).status(UserStatus.ACTIVE).build();
@@ -174,7 +210,24 @@ class SecurityConfigTest {
     @Configuration
     @EnableWebMvc
     @Import(SecurityConfig.class)
-    static class TestConfig {
+    static class TestConfig implements org.springframework.web.servlet.config.annotation.WebMvcConfigurer {
+        /** Like Spring Boot's static-resource mapping: an unmapped URL raises NoResourceFoundException (404). */
+        @Override
+        public void addResourceHandlers(org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry registry) {
+            registry.addResourceHandler("/**").addResourceLocations("classpath:/static/");
+        }
+
+        /** Real controller + advice so a re-added `/pay` handler would make the 404 tests fail. */
+        @Bean
+        com.fis.OS.controller.InvoiceController invoiceController() {
+            return new com.fis.OS.controller.InvoiceController(mock(com.fis.OS.service.InvoiceService.class));
+        }
+
+        @Bean
+        com.fis.OS.exception.GlobalExceptionHandler globalExceptionHandler() {
+            return new com.fis.OS.exception.GlobalExceptionHandler();
+        }
+
         @Bean
         UserDetailsService userDetailsService() {
             return mock(UserDetailsService.class);
