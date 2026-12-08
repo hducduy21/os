@@ -43,6 +43,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -378,7 +379,7 @@ class InvoiceServiceImplTest {
         Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
         invoice.setPayosOrderCode(123456L);
         project.setPaid(BigDecimal.ZERO);
-        Map<String, Object> payload = Map.of("orderCode", 123456L);
+        Map<String, Object> payload = successPayload(123456L);
         WebhookData data = buildWebhookData(123456L, 495L);
 
         when(payOsClient.webhooks()).thenReturn(webhooksService);
@@ -410,7 +411,7 @@ class InvoiceServiceImplTest {
 
     @Test
     void handlePayosWebhook_noMatchingInvoice_doesNothing() {
-        Map<String, Object> payload = Map.of("orderCode", 999L);
+        Map<String, Object> payload = successPayload(999L);
         WebhookData data = buildWebhookData(999L, 495L);
 
         when(payOsClient.webhooks()).thenReturn(webhooksService);
@@ -426,7 +427,7 @@ class InvoiceServiceImplTest {
     void handlePayosWebhook_alreadyPaid_isIdempotent() {
         Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PAID, new BigDecimal("495"));
         invoice.setPayosOrderCode(123456L);
-        Map<String, Object> payload = Map.of("orderCode", 123456L);
+        Map<String, Object> payload = successPayload(123456L);
         WebhookData data = buildWebhookData(123456L, 495L);
 
         when(payOsClient.webhooks()).thenReturn(webhooksService);
@@ -480,7 +481,7 @@ class InvoiceServiceImplTest {
         project.setBudgetCurrency(BudgetCurrency.VND);
         Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING,
                 new BigDecimal("50000000.00"));
-        Map<String, Object> payload = Map.of("orderCode", 123456L);
+        Map<String, Object> payload = successPayload(123456L);
         when(payOsClient.webhooks()).thenReturn(webhooksService);
         when(webhooksService.verify(payload)).thenReturn(buildWebhookData(123456L, 50000000L));
         when(invoiceRepository.findByPayosOrderCode(123456L)).thenReturn(Optional.of(invoice));
@@ -649,9 +650,9 @@ class InvoiceServiceImplTest {
     }
 
     private Map<String, Object> stubWebhookFor(Invoice invoice) {
-        Map<String, Object> payload = Map.of("orderCode", 123456L);
+        Map<String, Object> payload = successPayload(123456L);
         when(payOsClient.webhooks()).thenReturn(webhooksService);
-        when(webhooksService.verify(payload)).thenReturn(buildWebhookData(123456L, 495L));
+        when(webhooksService.verify(payload)).thenReturn(buildWebhookData(123456L, invoice.getAmount().longValue()));
         when(invoiceRepository.findByPayosOrderCode(123456L)).thenReturn(Optional.of(invoice));
         return payload;
     }
@@ -683,6 +684,146 @@ class InvoiceServiceImplTest {
         assertThat(project.getPaid()).isEqualByComparingTo("0");
         verify(invoiceRepository, never()).save(any());
         verifyNoInteractions(projectRepository, notificationService, projectActivityService);
+    }
+
+    // -------------------------------------------------------------------------
+    // handlePayosWebhook: success code and amount checks (US-2)
+    // -------------------------------------------------------------------------
+
+    private static final long ORDER_CODE = 123456L;
+
+    @ParameterizedTest
+    @CsvSource({"01,00", "00,01", "01,01", "99,00", "00,99"})
+    void handlePayosWebhook_nonSuccessCode_changesNothingAndReturns(String topCode, String dataCode) {
+        Invoice invoice = pendingInvoice();
+        Map<String, Object> payload = Map.of("code", topCode, "orderCode", ORDER_CODE);
+        WebhookData data = buildWebhookData(ORDER_CODE, 495L, dataCode);
+        when(payOsClient.webhooks()).thenReturn(webhooksService);
+        when(webhooksService.verify(payload)).thenReturn(data);
+
+        assertThatCode(() -> invoiceService.handlePayosWebhook(payload)).doesNotThrowAnyException();
+
+        assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.PENDING);
+        verifyNoInteractions(invoiceRepository, projectRepository, notificationService,
+                projectActivityService, entityManager);
+    }
+
+    @Test
+    void handlePayosWebhook_missingTopLevelCode_isIgnored() {
+        Map<String, Object> payload = Map.of("orderCode", ORDER_CODE);
+        when(payOsClient.webhooks()).thenReturn(webhooksService);
+        when(webhooksService.verify(payload)).thenReturn(buildWebhookData(ORDER_CODE, 495L));
+
+        invoiceService.handlePayosWebhook(payload);
+
+        verifyNoInteractions(invoiceRepository, projectRepository, notificationService, entityManager);
+    }
+
+    @Test
+    void handlePayosWebhook_unknownOrderCode_doesNotLockOrWrite() {
+        Map<String, Object> payload = successPayload(999L);
+        when(payOsClient.webhooks()).thenReturn(webhooksService);
+        when(webhooksService.verify(payload)).thenReturn(buildWebhookData(999L, 495L));
+        when(invoiceRepository.findByPayosOrderCode(999L)).thenReturn(Optional.empty());
+
+        invoiceService.handlePayosWebhook(payload);
+
+        verify(invoiceRepository, never()).save(any());
+        verifyNoInteractions(projectRepository, notificationService, projectActivityService, entityManager);
+    }
+
+    @Test
+    void handlePayosWebhook_alreadyPaid_isNoOpWithoutSideEffects() {
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PAID, new BigDecimal("495"));
+        Map<String, Object> payload = stubWebhookFor(invoice);
+
+        invoiceService.handlePayosWebhook(payload);
+
+        assertNothingWritten();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "495, 494",        // one less
+            "495, 496",        // one more
+            "495, 100",        // much less
+            "495, 99999",      // much more
+            "495, 0",
+            "495.50, 495",     // rounds up to 496
+            "495.49, 496",     // rounds down to 495
+            "495.50, 497"
+    })
+    void handlePayosWebhook_amountMismatch_staysPendingAndWritesNothing(String invoiceAmount, long received) {
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING,
+                new BigDecimal(invoiceAmount));
+        Map<String, Object> payload = successPayload(ORDER_CODE);
+        when(payOsClient.webhooks()).thenReturn(webhooksService);
+        when(webhooksService.verify(payload)).thenReturn(buildWebhookData(ORDER_CODE, received));
+        when(invoiceRepository.findByPayosOrderCode(ORDER_CODE)).thenReturn(Optional.of(invoice));
+
+        invoiceService.handlePayosWebhook(payload);
+
+        assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.PENDING);
+        assertThat(invoice.getPaidAt()).isNull();
+        assertNothingWritten();
+        // the project row was locked and reloaded before the amount check
+        verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"495.50, 496", "495.49, 495", "495.00, 495"})
+    void handlePayosWebhook_fractionalInvoiceAmountRoundedHalfUp_marksPaid(String invoiceAmount, long received) {
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING,
+                new BigDecimal(invoiceAmount));
+        Map<String, Object> payload = successPayload(ORDER_CODE);
+        when(payOsClient.webhooks()).thenReturn(webhooksService);
+        when(webhooksService.verify(payload)).thenReturn(buildWebhookData(ORDER_CODE, received));
+        when(invoiceRepository.findByPayosOrderCode(ORDER_CODE)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+        when(projectRepository.save(project)).thenReturn(project);
+
+        invoiceService.handlePayosWebhook(payload);
+
+        assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.PAID);
+        verify(invoiceRepository, times(1)).save(invoice);
+        verify(notificationService, times(1)).createNotification(
+                eq(customer), any(), any(), eq(NotificationKind.PAYMENT), any());
+    }
+
+    @Test
+    void handlePayosWebhook_matchingAmount_marksPaidOnceAfterLockAndUpdatesProject() {
+        Invoice invoice = pendingInvoice();
+        Map<String, Object> payload = stubWebhookFor(invoice);
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+        when(projectRepository.save(project)).thenReturn(project);
+
+        invoiceService.handlePayosWebhook(payload);
+
+        assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.PAID);
+        assertThat(invoice.getPaidAt()).isNotNull();
+        assertThat(project.getPaid()).isEqualByComparingTo("495");
+        assertLockedBeforeWrites(invoice);
+        verify(invoiceRepository, times(1)).save(invoice);
+        verify(projectActivityService).record(eq(project), eq(customer), any());
+    }
+
+    @Test
+    void handlePayosWebhook_repeatedSuccess_paysOnlyOnce() {
+        Invoice invoice = pendingInvoice();
+        Map<String, Object> payload = stubWebhookFor(invoice);
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+        when(projectRepository.save(project)).thenReturn(project);
+
+        invoiceService.handlePayosWebhook(payload);
+        invoiceService.handlePayosWebhook(payload);
+
+        assertThat(project.getPaid()).isEqualByComparingTo("495");
+        verify(invoiceRepository, times(1)).save(invoice);
+        verify(notificationService, times(1)).createNotification(any(), any(), any(), any(), any());
+    }
+
+    private static Map<String, Object> successPayload(long orderCode) {
+        return Map.of("code", "00", "orderCode", orderCode);
     }
 
     // -------------------------------------------------------------------------
@@ -732,6 +873,10 @@ class InvoiceServiceImplTest {
     }
 
     private WebhookData buildWebhookData(long orderCode, long amount) {
+        return buildWebhookData(orderCode, Long.valueOf(amount), "00");
+    }
+
+    private WebhookData buildWebhookData(long orderCode, Long amount, String code) {
         return WebhookData.builder()
                 .orderCode(orderCode)
                 .amount(amount)
@@ -741,7 +886,7 @@ class InvoiceServiceImplTest {
                 .transactionDateTime("2026-06-25 10:00:00")
                 .currency("VND")
                 .paymentLinkId("link-1")
-                .code("00")
+                .code(code)
                 .desc("success")
                 .counterAccountBankId("")
                 .counterAccountBankName("")
