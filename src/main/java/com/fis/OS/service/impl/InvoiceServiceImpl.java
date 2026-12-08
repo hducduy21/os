@@ -1,7 +1,6 @@
 package com.fis.OS.service.impl;
 
 import com.fis.OS.config.PayOsProperties;
-import com.fis.OS.dto.request.PayInvoiceRequest;
 import com.fis.OS.dto.response.InvoiceCurrencyTotalsResponse;
 import com.fis.OS.dto.response.InvoiceResponse;
 import com.fis.OS.dto.response.InvoiceStatsResponse;
@@ -109,49 +108,6 @@ public class InvoiceServiceImpl implements InvoiceService {
                 .build();
         log.info("getMyInvoiceStats - end");
         return response;
-    }
-
-    /**
-     * Marks an invoice as paid by the currently authenticated customer.
-     *
-     * @param invoiceId the invoice ID
-     * @param request   payment details including the payment method
-     * @return the updated invoice response
-     */
-    @Override
-    @Transactional
-    public InvoiceResponse payInvoice(UUID invoiceId, PayInvoiceRequest request) {
-        log.info("payInvoice - start");
-        User user = getCurrentUser();
-        Invoice invoice = findInvoiceById(invoiceId);
-        Project project = lockProjectAndReload(invoice);
-        if (invoice.getStatus() == InvoiceStatus.PAID) {
-            throw new AppException(ErrorCode.PAYMENT_ALREADY_PROCESSED);
-        }
-        invoice.setStatus(InvoiceStatus.PAID);
-        invoice.setPaymentMethod(request.getPaymentMethod());
-        invoice.setPaidAt(LocalDateTime.now());
-        Invoice saved = invoiceRepository.save(invoice);
-
-        project.setPaid(project.getPaid().add(invoice.getAmount()));
-        if (invoice.getKind() == InvoiceKind.FINAL_BALANCE) {
-            project.setStatus(ProjectStatus.COMPLETED);
-        }
-        projectRepository.save(project);
-
-        projectActivityService.record(project, user, "Invoice " + invoice.getInvoiceNumber() + " paid");
-
-        notificationService.createNotification(
-                user,
-                "Payment received",
-                "Your payment of " + MoneyFormatter.formatWithCode(invoice.getAmount(), project.getBudgetCurrency())
-                        + " for " + project.getName() + " has been received.",
-                NotificationKind.PAYMENT,
-                project.getName()
-        );
-
-        log.info("payInvoice - end");
-        return toResponse(saved);
     }
 
     /**

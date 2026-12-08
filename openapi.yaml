@@ -913,52 +913,6 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
-  /api/invoices/{id}/pay:
-    post:
-      tags: [Invoices]
-      summary: Pay an invoice
-      description: |
-        Marks an invoice as **PAID**, records the payment method, updates the project's
-        `paid` balance, and fires a payment notification.
-        If this is the `FINAL_BALANCE` invoice, the project status is set to `COMPLETED`.
-      operationId: payInvoice
-      parameters:
-        - $ref: '#/components/parameters/pathId'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PayInvoiceRequest'
-            example:
-              paymentMethod: Visa ··4982
-      responses:
-        '200':
-          description: Invoice paid successfully
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/ApiResponseWrapper'
-                  - type: object
-                    properties:
-                      data:
-                        $ref: '#/components/schemas/InvoiceResponse'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          description: Invoice has already been paid
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorApiResponse'
-              example:
-                success: false
-                message: This invoice has already been paid
-                data: null
-
   /api/invoices/{id}/payos:
     post:
       tags: [Invoices]
@@ -1934,14 +1888,6 @@ components:
           description: Required; missing/null -> 400 VALIDATION_ERROR (US-10).
           example: CONFIRMED
 
-    PayInvoiceRequest:
-      type: object
-      required: [paymentMethod]
-      properties:
-        paymentMethod:
-          type: string
-          example: Visa ··4982
-
     AssignLeadRequest:
       type: object
       required: [leadId]
@@ -2489,7 +2435,8 @@ components:
         paymentMethod:
           type: string
           nullable: true
-          example: Visa ··4982
+          description: "`PAYOS_QR` or null (admin confirm). Legacy rows may hold free text from the removed `/pay` endpoint (US-1)."
+          example: PAYOS_QR
         paidAt:
           type: string
           format: date-time

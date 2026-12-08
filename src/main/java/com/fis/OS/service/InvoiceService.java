@@ -1,6 +1,5 @@
 package com.fis.OS.service;
 
-import com.fis.OS.dto.request.PayInvoiceRequest;
 import com.fis.OS.dto.response.InvoiceResponse;
 import com.fis.OS.dto.response.InvoiceStatsResponse;
 import com.fis.OS.dto.response.PayOsPaymentResponse;
@@ -29,15 +28,6 @@ public interface InvoiceService {
      * @return invoice statistics response
      */
     InvoiceStatsResponse getMyInvoiceStats();
-
-    /**
-     * Marks an invoice as paid by the currently authenticated customer.
-     *
-     * @param invoiceId the invoice ID
-     * @param request   payment details including the payment method
-     * @return the updated invoice response
-     */
-    InvoiceResponse payInvoice(UUID invoiceId, PayInvoiceRequest request);
 
     /**
      * Returns all invoices across all customers (admin only).

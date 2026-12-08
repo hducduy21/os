@@ -1,6 +1,5 @@
 package com.fis.OS.controller;
 
-import com.fis.OS.dto.request.PayInvoiceRequest;
 import com.fis.OS.dto.response.ApiResponse;
 import com.fis.OS.dto.response.InvoiceResponse;
 import com.fis.OS.dto.response.InvoiceStatsResponse;
@@ -52,24 +51,6 @@ public class InvoiceController {
         InvoiceStatsResponse stats = invoiceService.getMyInvoiceStats();
         log.info("getMyInvoiceStats - end");
         return ResponseEntity.ok(ApiResponse.success(stats, "Invoice stats retrieved successfully"));
-    }
-
-    /**
-     * Initiates payment for a specific invoice.
-     *
-     * @param id      the invoice ID
-     * @param request payment details
-     * @return updated invoice response wrapped in ApiResponse
-     */
-    @PostMapping("/{id}/pay")
-    @PreAuthorize("@resourceAccess.isInvoiceOwner(#id, authentication)")
-    public ResponseEntity<ApiResponse<InvoiceResponse>> payInvoice(
-            @PathVariable UUID id,
-            @RequestBody PayInvoiceRequest request) {
-        log.info("payInvoice - start");
-        InvoiceResponse invoice = invoiceService.payInvoice(id, request);
-        log.info("payInvoice - end");
-        return ResponseEntity.ok(ApiResponse.success(invoice, "Invoice paid successfully"));
     }
 
     /**

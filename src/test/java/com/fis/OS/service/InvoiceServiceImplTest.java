@@ -1,7 +1,6 @@
 package com.fis.OS.service;
 
 import com.fis.OS.config.PayOsProperties;
-import com.fis.OS.dto.request.PayInvoiceRequest;
 import com.fis.OS.dto.response.InvoiceResponse;
 import com.fis.OS.dto.response.InvoiceStatsResponse;
 import com.fis.OS.dto.response.PayOsPaymentResponse;
@@ -240,103 +239,6 @@ class InvoiceServiceImplTest {
     }
 
     // -------------------------------------------------------------------------
-    // payInvoice
-    // -------------------------------------------------------------------------
-
-    @Test
-    void payInvoice_pendingInvoice_marksAsPaid() {
-        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
-        PayInvoiceRequest req = new PayInvoiceRequest();
-        req.setPaymentMethod("bank_transfer");
-
-        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
-        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
-        when(invoiceRepository.save(invoice)).thenReturn(invoice);
-        when(projectRepository.save(project)).thenReturn(project);
-
-        invoiceService.payInvoice(INVOICE_ID, req);
-
-        assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.PAID);
-        assertThat(invoice.getPaymentMethod()).isEqualTo("bank_transfer");
-        assertThat(invoice.getPaidAt()).isNotNull();
-    }
-
-    @Test
-    void payInvoice_depositInvoice_updatesProjectPaid() {
-        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
-        project.setPaid(BigDecimal.ZERO);
-        PayInvoiceRequest req = new PayInvoiceRequest();
-        req.setPaymentMethod("credit_card");
-
-        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
-        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
-        when(invoiceRepository.save(invoice)).thenReturn(invoice);
-        when(projectRepository.save(project)).thenReturn(project);
-
-        invoiceService.payInvoice(INVOICE_ID, req);
-
-        assertThat(project.getPaid()).isEqualByComparingTo("495");
-    }
-
-    @Test
-    void payInvoice_finalBalanceInvoice_marksProjectCompleted() {
-        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.FINAL_BALANCE, InvoiceStatus.PENDING, new BigDecimal("995"));
-        project.setPaid(new BigDecimal("495"));
-        PayInvoiceRequest req = new PayInvoiceRequest();
-        req.setPaymentMethod("bank_transfer");
-
-        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
-        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
-        when(invoiceRepository.save(invoice)).thenReturn(invoice);
-        when(projectRepository.save(project)).thenReturn(project);
-
-        invoiceService.payInvoice(INVOICE_ID, req);
-
-        assertThat(project.getStatus()).isEqualTo(ProjectStatus.COMPLETED);
-    }
-
-    @Test
-    void payInvoice_alreadyPaid_throwsPaymentAlreadyProcessed() {
-        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PAID, new BigDecimal("495"));
-
-        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
-        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
-
-        assertThatThrownBy(() -> invoiceService.payInvoice(INVOICE_ID, new PayInvoiceRequest()))
-                .isInstanceOf(AppException.class)
-                .extracting(e -> ((AppException) e).getErrorCode())
-                .isEqualTo(ErrorCode.PAYMENT_ALREADY_PROCESSED);
-    }
-
-    @Test
-    void payInvoice_notFound_throwsInvoiceNotFound() {
-        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
-        when(invoiceRepository.findById(INVOICE_ID_NOT_FOUND)).thenReturn(Optional.empty());
-
-        assertThatThrownBy(() -> invoiceService.payInvoice(INVOICE_ID_NOT_FOUND, new PayInvoiceRequest()))
-                .isInstanceOf(AppException.class)
-                .extracting(e -> ((AppException) e).getErrorCode())
-                .isEqualTo(ErrorCode.INVOICE_NOT_FOUND);
-    }
-
-    @Test
-    void payInvoice_sendsNotificationToUser() {
-        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
-        PayInvoiceRequest req = new PayInvoiceRequest();
-        req.setPaymentMethod("bank_transfer");
-
-        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
-        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
-        when(invoiceRepository.save(invoice)).thenReturn(invoice);
-        when(projectRepository.save(project)).thenReturn(project);
-
-        invoiceService.payInvoice(INVOICE_ID, req);
-
-        verify(notificationService).createNotification(
-                eq(customer), any(), any(), eq(NotificationKind.PAYMENT), any());
-    }
-
-    // -------------------------------------------------------------------------
     // getAllInvoices
     // -------------------------------------------------------------------------
 
@@ -562,22 +464,6 @@ class InvoiceServiceImplTest {
         verify(invoiceRepository, never()).save(any());
     }
 
-    @ParameterizedTest
-    @CsvSource(nullValues = "NULL", value = {
-            "VND, 50.000.000 VND", "NULL, 50.000.000 VND", "USD, '50.000.000,00 USD'"})
-    void payInvoice_notificationTextAndResponseUseProjectCurrency(BudgetCurrency currency, String money) {
-        Invoice invoice = pendingInvoiceIn(currency);
-        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
-        PayInvoiceRequest req = new PayInvoiceRequest();
-        req.setPaymentMethod("bank_transfer");
-
-        InvoiceResponse result = invoiceService.payInvoice(INVOICE_ID, req);
-
-        assertThat(result.getCurrency()).isEqualTo(currency != null ? currency : BudgetCurrency.VND);
-        assertNotificationText("Payment received",
-                "Your payment of " + money + " for Test Project has been received.");
-    }
-
     @Test
     void confirmPayment_notificationTextUsesProjectCurrency() {
         pendingInvoiceIn(BudgetCurrency.USD);
@@ -627,16 +513,6 @@ class InvoiceServiceImplTest {
     // -------------------------------------------------------------------------
 
     @Test
-    void payInvoice_locksProjectAndReloadsInvoiceBeforeWriting() {
-        Invoice invoice = pendingInvoiceIn(BudgetCurrency.VND);
-        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
-
-        invoiceService.payInvoice(INVOICE_ID, new PayInvoiceRequest());
-
-        assertLockedBeforeWrites(invoice);
-    }
-
-    @Test
     void confirmPayment_locksProjectAndReloadsInvoiceBeforeWriting() {
         Invoice invoice = pendingInvoiceIn(BudgetCurrency.VND);
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
@@ -654,33 +530,6 @@ class InvoiceServiceImplTest {
         invoiceService.handlePayosWebhook(payload);
 
         assertLockedBeforeWrites(invoice);
-    }
-
-    @Test
-    void payInvoice_addsToThePaidAmountReloadedUnderTheLock() {
-        pendingInvoiceIn(BudgetCurrency.VND);
-        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
-        // another payment committed first: the locked reload brings in its total
-        doAnswer(invocation -> {
-            project.setPaid(new BigDecimal("1000"));
-            return null;
-        }).when(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
-
-        invoiceService.payInvoice(INVOICE_ID, new PayInvoiceRequest());
-
-        assertThat(project.getPaid()).isEqualByComparingTo("50001000");
-    }
-
-    @Test
-    void payInvoice_paidMeanwhile_isRejectedAfterTheLock() {
-        Invoice invoice = pendingInvoice();
-        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
-        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
-        paidByConcurrentRequest(invoice);
-
-        assertAlreadyProcessed(() -> invoiceService.payInvoice(INVOICE_ID, new PayInvoiceRequest()));
-
-        assertNothingWritten();
     }
 
     @Test
