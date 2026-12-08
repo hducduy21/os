@@ -18,6 +18,7 @@ import com.fis.OS.service.CurrencyTotals;
 import com.fis.OS.service.InvoiceService;
 import com.fis.OS.service.MoneyFormatter;
 import com.fis.OS.service.NotificationService;
+import com.fis.OS.service.PayosWebhookGuard;
 import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.ProjectMoney;
 import jakarta.persistence.EntityManager;
@@ -231,6 +232,9 @@ public class InvoiceServiceImpl implements InvoiceService {
 
     /**
      * Verifies and processes a PayOS webhook callback, marking the matching invoice as paid.
+     * Order (US-2): signature (bad -> {@code INVALID_WEBHOOK_PAYLOAD}) -> success code (else ignored) ->
+     * unknown order code (ignored) -> project lock + reload -> already PAID (ignored) -> amount match
+     * (else logged, invoice stays PENDING) -> PAID. Every ignored case returns normally (HTTP 200).
      *
      * @param payload the raw webhook payload as sent by PayOS
      */
@@ -246,6 +250,14 @@ public class InvoiceServiceImpl implements InvoiceService {
             throw new AppException(ErrorCode.INVALID_WEBHOOK_PAYLOAD);
         }
 
+        // US-2: only a successful payment (top-level and data code "00") may mark an invoice PAID
+        String topLevelCode = payload.get("code") != null ? String.valueOf(payload.get("code")) : null;
+        if (!PayosWebhookGuard.isSuccess(topLevelCode, data.getCode())) {
+            log.warn("handlePayosWebhook - end: non-success webhook ignored, orderCode={}, code={}, dataCode={}, desc={}",
+                    data.getOrderCode(), topLevelCode, data.getCode(), data.getDesc());
+            return;
+        }
+
         Invoice invoice = invoiceRepository.findByPayosOrderCode(data.getOrderCode()).orElse(null);
         if (invoice == null) {
             log.info("handlePayosWebhook - end: no invoice for orderCode={}", data.getOrderCode());
@@ -254,6 +266,13 @@ public class InvoiceServiceImpl implements InvoiceService {
         Project project = lockProjectAndReload(invoice);
         if (invoice.getStatus() == InvoiceStatus.PAID) {
             log.info("handlePayosWebhook - end: invoice {} already paid", invoice.getInvoiceNumber());
+            return;
+        }
+        // US-2: the paid amount must equal the invoice amount (whole units, HALF_UP as on link creation)
+        if (!PayosWebhookGuard.amountMatches(data.getAmount(), invoice.getAmount())) {
+            log.error("handlePayosWebhook - end: amount mismatch for invoice {}, expected={}, received={}; invoice stays {}",
+                    invoice.getInvoiceNumber(), PayosWebhookGuard.expectedAmount(invoice.getAmount()),
+                    data.getAmount(), invoice.getStatus());
             return;
         }
 

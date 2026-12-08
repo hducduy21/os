@@ -994,11 +994,17 @@ paths:
         no JWT required — authenticity is instead verified via the PayOS signature embedded
         in the payload, checked server-side against the configured checksum key.
 
-        On a valid, successful payment the matching invoice (looked up by `orderCode`) is
-        marked `PAID`, the project's `paid` balance is updated, and a payment notification
-        is sent to the customer. Already-paid invoices and unrecognized order codes are
-        acknowledged with `200` and ignored — this also lets PayOS's webhook URL
-        registration test ping succeed without a real invoice on file.
+        Invalid signature -> `400 INVALID_WEBHOOK_PAYLOAD`, no change. After the signature (US-2),
+        in order: (1) top-level `code` and `data.code` must both be `"00"`, else `200` and
+        ignored (warn logged); (2) unrecognized `orderCode` -> `200` no-op — this also lets
+        PayOS's webhook URL registration test ping succeed without a real invoice on file;
+        (3) project locked, invoice reloaded, already `PAID` -> `200` no-op (idempotent);
+        (4) `data.amount` must equal the invoice amount rounded to whole units (HALF_UP, as
+        when the payment link is created), else `200`, invoice stays `PENDING`, error logged
+        (invoice number, expected, received); no auto-refund. Only then is the invoice marked
+        `PAID`, the project's `paid` balance updated, and a payment notification sent to the
+        customer. Every non-signature case returns the same `200` body; the reason is never
+        returned to the caller.
 
         This URL must be registered with PayOS (one-time setup, e.g. via the PayOS dashboard
         or the `confirm` API) as the merchant's webhook endpoint before payments can be
