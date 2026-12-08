@@ -145,6 +145,30 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.message").value("Preferences updated successfully"));
     }
 
+    /**
+     * US-17: an old client still sending the removed proposal preference fields must succeed
+     * (unknown properties ignored) and the response must not contain them.
+     */
+    @Test
+    void updateNotificationPreferences_withRemovedProposalFields_returns200WithoutThem() throws Exception {
+        NotificationPreferenceResponse prefs = buildPrefsResponse();
+        when(userService.updateNotificationPreferences(any())).thenReturn(prefs);
+
+        String legacyBody = """
+                {"stageChanges":true,"productUpdates":false,
+                 "proposalReady":true,"proposalReadyEmail":false}
+                """;
+
+        mockMvc.perform(put("/api/users/me/notification-preferences")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(legacyBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.stageChanges").value(true))
+                .andExpect(jsonPath("$.data.proposalReady").doesNotExist())
+                .andExpect(jsonPath("$.data.proposalReadyEmail").doesNotExist());
+    }
+
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
