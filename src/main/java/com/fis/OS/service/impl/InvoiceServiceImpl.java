@@ -242,11 +242,24 @@ public class InvoiceServiceImpl implements InvoiceService {
     @Transactional
     public void handlePayosWebhook(Map<String, Object> payload) {
         log.info("handlePayosWebhook - start");
+        // BUG-038/039: missing signature or data object -> 400, never reaches the SDK (which would NPE -> 500)
+        if (!PayosWebhookGuard.hasVerifiableShape(payload)) {
+            log.warn("handlePayosWebhook - end: malformed webhook payload (missing signature or data object)");
+            throw new AppException(ErrorCode.INVALID_WEBHOOK_PAYLOAD);
+        }
         WebhookData data;
         try {
             data = payOsClient.webhooks().verify(payload);
         } catch (PayOSException e) {
             log.warn("handlePayosWebhook - invalid webhook signature: {}", e.getMessage());
+            throw new AppException(ErrorCode.INVALID_WEBHOOK_PAYLOAD);
+        } catch (RuntimeException e) {
+            // any other SDK failure while normalizing/signing an unverifiable body is a client error, not a 500
+            log.warn("handlePayosWebhook - unverifiable webhook payload: {}", e.toString());
+            throw new AppException(ErrorCode.INVALID_WEBHOOK_PAYLOAD);
+        }
+        if (data == null) {
+            log.warn("handlePayosWebhook - end: webhook verified without data");
             throw new AppException(ErrorCode.INVALID_WEBHOOK_PAYLOAD);
         }
 

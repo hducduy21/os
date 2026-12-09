@@ -2,6 +2,7 @@ package com.fis.OS.service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.Map;
 
 /**
  * Pure checks applied to a signature-verified PayOS webhook before an invoice is marked PAID
@@ -15,6 +16,23 @@ public final class PayosWebhookGuard {
     public static final String SUCCESS_CODE = "00";
 
     private PayosWebhookGuard() {
+    }
+
+    /**
+     * Returns true when the raw webhook body carries the fields needed for signature verification:
+     * a non-blank string {@code signature} and an object {@code data} (BUG-038, BUG-039).
+     * The PayOS SDK fails with an unchecked exception (500) instead of a signature error when they are absent.
+     *
+     * @param payload the raw webhook body; may be null
+     * @return whether the body is structurally verifiable
+     */
+    public static boolean hasVerifiableShape(Map<String, Object> payload) {
+        if (payload == null) {
+            return false;
+        }
+        return payload.get("signature") instanceof String signature
+                && !signature.isBlank()
+                && payload.get("data") instanceof Map<?, ?>;
     }
 
     /**

@@ -994,7 +994,8 @@ paths:
         no JWT required — authenticity is instead verified via the PayOS signature embedded
         in the payload, checked server-side against the configured checksum key.
 
-        Invalid signature -> `400 INVALID_WEBHOOK_PAYLOAD`, no change. After the signature (US-2),
+        Invalid signature -> `400 INVALID_WEBHOOK_PAYLOAD`, no change; so does a body without a
+        non-blank string `signature` or without a `data` object, e.g. `{}` (BUG-038/039). After the signature (US-2),
         in order: (1) top-level `code` and `data.code` must both be `"00"`, else `200` and
         ignored (warn logged); (2) unrecognized `orderCode` -> `200` no-op — this also lets
         PayOS's webhook URL registration test ping succeed without a real invoice on file;
