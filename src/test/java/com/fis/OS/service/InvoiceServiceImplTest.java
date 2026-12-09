@@ -399,7 +399,7 @@ class InvoiceServiceImplTest {
 
     @Test
     void handlePayosWebhook_invalidSignature_throwsInvalidWebhookPayload() {
-        Map<String, Object> payload = Map.of("orderCode", 123456L);
+        Map<String, Object> payload = Map.of("orderCode", 123456L, "signature", "sig", "data", Map.of());
         when(payOsClient.webhooks()).thenReturn(webhooksService);
         when(webhooksService.verify(payload)).thenThrow(new WebhookException("invalid signature"));
 
@@ -696,7 +696,7 @@ class InvoiceServiceImplTest {
     @CsvSource({"01,00", "00,01", "01,01", "99,00", "00,99"})
     void handlePayosWebhook_nonSuccessCode_changesNothingAndReturns(String topCode, String dataCode) {
         Invoice invoice = pendingInvoice();
-        Map<String, Object> payload = Map.of("code", topCode, "orderCode", ORDER_CODE);
+        Map<String, Object> payload = Map.of("code", topCode, "orderCode", ORDER_CODE, "signature", "sig", "data", Map.of());
         WebhookData data = buildWebhookData(ORDER_CODE, 495L, dataCode);
         when(payOsClient.webhooks()).thenReturn(webhooksService);
         when(webhooksService.verify(payload)).thenReturn(data);
@@ -710,7 +710,7 @@ class InvoiceServiceImplTest {
 
     @Test
     void handlePayosWebhook_missingTopLevelCode_isIgnored() {
-        Map<String, Object> payload = Map.of("orderCode", ORDER_CODE);
+        Map<String, Object> payload = Map.of("orderCode", ORDER_CODE, "signature", "sig", "data", Map.of());
         when(payOsClient.webhooks()).thenReturn(webhooksService);
         when(webhooksService.verify(payload)).thenReturn(buildWebhookData(ORDER_CODE, 495L));
 
@@ -822,8 +822,55 @@ class InvoiceServiceImplTest {
         verify(notificationService, times(1)).createNotification(any(), any(), any(), any(), any());
     }
 
+    @Test
+    void handlePayosWebhook_missingSignature_throws400WithoutVerifyOrRepositories() {
+        Map<String, Object> payload = Map.of("code", "00", "data", Map.of());
+
+        assertInvalidWebhook(payload);
+
+        verifyNoInteractions(payOsClient, webhooksService, invoiceRepository, projectRepository,
+                notificationService, projectActivityService, entityManager);
+    }
+
+    @Test
+    void handlePayosWebhook_emptyBody_throws400WithoutVerifyOrRepositories() {
+        assertInvalidWebhook(Map.of());
+
+        verifyNoInteractions(payOsClient, webhooksService, invoiceRepository, projectRepository,
+                notificationService, projectActivityService, entityManager);
+    }
+
+    @Test
+    void handlePayosWebhook_verifyThrowsRuntimeException_throws400AndWritesNothing() {
+        Map<String, Object> payload = Map.of("code", "00", "signature", "sig", "data", Map.of());
+        when(payOsClient.webhooks()).thenReturn(webhooksService);
+        when(webhooksService.verify(payload)).thenThrow(new NullPointerException("boom"));
+
+        assertInvalidWebhook(payload);
+
+        verifyNoInteractions(invoiceRepository, projectRepository, notificationService, entityManager);
+    }
+
+    @Test
+    void handlePayosWebhook_verifyReturnsNullData_throws400AndWritesNothing() {
+        Map<String, Object> payload = Map.of("code", "00", "signature", "sig", "data", Map.of());
+        when(payOsClient.webhooks()).thenReturn(webhooksService);
+        when(webhooksService.verify(payload)).thenReturn(null);
+
+        assertInvalidWebhook(payload);
+
+        verifyNoInteractions(invoiceRepository, projectRepository, notificationService, entityManager);
+    }
+
+    private void assertInvalidWebhook(Map<String, Object> payload) {
+        assertThatThrownBy(() -> invoiceService.handlePayosWebhook(payload))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.INVALID_WEBHOOK_PAYLOAD);
+    }
+
     private static Map<String, Object> successPayload(long orderCode) {
-        return Map.of("code", "00", "orderCode", orderCode);
+        return Map.of("code", "00", "orderCode", orderCode, "signature", "sig", "data", Map.of());
     }
 
     // -------------------------------------------------------------------------

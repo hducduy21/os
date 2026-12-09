@@ -6,6 +6,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
+import java.util.HashMap;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -15,6 +17,67 @@ import static org.assertj.core.api.Assertions.assertThat;
  * @author Claude Code
  */
 class PayosWebhookGuardTest {
+
+    // ---- hasVerifiableShape ----
+
+    @Test
+    void hasVerifiableShape_nullPayload_isFalse() {
+        assertThat(PayosWebhookGuard.hasVerifiableShape(null)).isFalse();
+    }
+
+    @Test
+    void hasVerifiableShape_emptyPayload_isFalse() {
+        assertThat(PayosWebhookGuard.hasVerifiableShape(Map.of())).isFalse();
+    }
+
+    @Test
+    void hasVerifiableShape_missingSignature_isFalse() {
+        assertThat(PayosWebhookGuard.hasVerifiableShape(Map.of("data", Map.of()))).isFalse();
+    }
+
+    @Test
+    void hasVerifiableShape_nullSignature_isFalse() {
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("signature", null);
+        payload.put("data", Map.of());
+        assertThat(PayosWebhookGuard.hasVerifiableShape(payload)).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "   "})
+    void hasVerifiableShape_blankSignature_isFalse(String signature) {
+        assertThat(PayosWebhookGuard.hasVerifiableShape(Map.of("signature", signature, "data", Map.of()))).isFalse();
+    }
+
+    @Test
+    void hasVerifiableShape_nonStringSignature_isFalse() {
+        assertThat(PayosWebhookGuard.hasVerifiableShape(Map.of("signature", 123, "data", Map.of()))).isFalse();
+    }
+
+    @Test
+    void hasVerifiableShape_missingData_isFalse() {
+        assertThat(PayosWebhookGuard.hasVerifiableShape(Map.of("signature", "sig"))).isFalse();
+    }
+
+    @Test
+    void hasVerifiableShape_nullData_isFalse() {
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("signature", "sig");
+        payload.put("data", null);
+        assertThat(PayosWebhookGuard.hasVerifiableShape(payload)).isFalse();
+    }
+
+    @Test
+    void hasVerifiableShape_nonMapData_isFalse() {
+        assertThat(PayosWebhookGuard.hasVerifiableShape(Map.of("signature", "sig", "data", "text"))).isFalse();
+        assertThat(PayosWebhookGuard.hasVerifiableShape(Map.of("signature", "sig", "data", java.util.List.of()))).isFalse();
+    }
+
+    @Test
+    void hasVerifiableShape_signatureAndMapData_isTrue() {
+        assertThat(PayosWebhookGuard.hasVerifiableShape(Map.of("signature", "sig", "data", Map.of()))).isTrue();
+        assertThat(PayosWebhookGuard.hasVerifiableShape(Map.of("signature", "sig", "data", Map.of("orderCode", 1L)))).isTrue();
+    }
 
     // ---- isSuccess ----
 
