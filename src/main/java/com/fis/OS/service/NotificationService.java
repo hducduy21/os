@@ -44,4 +44,17 @@ public interface NotificationService {
      * @param projectName optional denormalised project name for display
      */
     void createNotification(User user, String title, String body, NotificationKind kind, String projectName);
+
+    /**
+     * Creates and persists a new notification linked to a project.
+     *
+     * @param user        the recipient user
+     * @param title       notification title
+     * @param body        notification body text
+     * @param kind        notification category
+     * @param projectName optional denormalised project name for display
+     * @param projectId   optional id of the project the notification refers to
+     */
+    void createNotification(User user, String title, String body, NotificationKind kind, String projectName,
+                            UUID projectId);
 }

@@ -192,14 +192,18 @@ public class ProjectController {
      * a project's references. Accessible by the project's customer and any admin.
      *
      * @param id    the project ID
+     * <p>{@code consumes} is intentionally not restricted and the part is optional: a request
+     * without a multipart body or without a {@code files} part reaches the service, which answers
+     * 400 {@code NO_FILES_PROVIDED} (BUG-018) instead of a framework 415/500.
+     *
      * @param files the reference files to upload (part named {@code files}; PNG, JPG, PDF — max 20 MB each)
      * @return the newly added reference responses wrapped in ApiResponse with 201 status
      */
-    @PostMapping(value = "/{id}/references", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PostMapping("/{id}/references")
     @PreAuthorize("@resourceAccess.canAccessProject(#id, authentication)")
     public ResponseEntity<ApiResponse<List<ProjectReferenceResponse>>> addProjectReferences(
             @PathVariable UUID id,
-            @RequestPart("files") List<MultipartFile> files) {
+            @RequestPart(value = "files", required = false) List<MultipartFile> files) {
         log.info("addProjectReferences - start");
         List<ProjectReferenceResponse> references = projectService.addProjectReferences(id, files);
         log.info("addProjectReferences - end");

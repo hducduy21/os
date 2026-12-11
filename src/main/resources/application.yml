@@ -45,8 +45,17 @@ app:
     access-key: ${R2_ACCESS_KEY}
     secret-key: ${R2_SECRET_KEY}
     bucket: ${R2_BUCKET}
+    # Private bucket for project assets (keys starting with project/); required, no public access
+    private-bucket: ${R2_PRIVATE_BUCKET}
     # Optional: public CDN / bucket URL — required for getPublicUrl()
     public-url: ${R2_PUBLIC_URL:}
+  contract:
+    # Signing overlays (US-21, SD-epic-3 §20.2); all values in PDF points
+    sign-place:
+      max-width: 360
+    signature:
+      width: 120
+      height: 46
   payos:
     client-id: ${PAYOS_CLIENT_ID}
     api-key: ${PAYOS_API_KEY}

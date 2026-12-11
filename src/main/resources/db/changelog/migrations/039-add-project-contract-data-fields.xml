@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <property name="jsonType" value="JSONB" dbms="postgresql"/>
+    <property name="jsonType" value="JSON"/>
+
+    <!--
+        US-34 / SD-epic-3 §7.2: contract data fields on projects. Additive only.
+        - development_days: entered by the admin with the price (used from US-40); nullable, no backfill.
+        - feature_specs: [{name, description, acceptance}], existing rows get [].
+        - non_functional: [{item, requirement, testMethod}], existing rows get [].
+    -->
+    <changeSet id="039-add-project-development-days" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="projects" columnName="development_days"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="projects">
+            <column name="development_days" type="INTEGER"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="039-add-project-feature-specs" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="projects" columnName="feature_specs"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="projects">
+            <column name="feature_specs" type="${jsonType}" defaultValueComputed="'[]'">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="039-add-project-non-functional" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="projects" columnName="non_functional"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="projects">
+            <column name="non_functional" type="${jsonType}" defaultValueComputed="'[]'">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+</databaseChangeLog>

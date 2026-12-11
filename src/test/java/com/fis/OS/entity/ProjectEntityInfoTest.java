@@ -40,4 +40,37 @@ class ProjectEntityInfoTest {
 
         assertThat(result.getName()).isEqualTo("Test Company");
     }
+
+    @Test
+    void deserialize_legacyJsonWithoutUserPosition_loadsNull() throws Exception {
+        ProjectEntityInfo result = mapper.readValue("{\"name\":\"Test Company\"}", ProjectEntityInfo.class);
+
+        assertThat(result.getName()).isEqualTo("Test Company");
+        assertThat(result.getUserPosition()).isNull();
+    }
+
+    @Test
+    void userPosition_roundTripsThroughJson() throws Exception {
+        ProjectEntityInfo info = ProjectEntityInfo.builder().userPosition("Gi\u00e1m \u0111\u1ed1c").build();
+
+        ProjectEntityInfo result = mapper.readValue(mapper.writeValueAsString(info), ProjectEntityInfo.class);
+
+        assertThat(result).isEqualTo(info);
+    }
+
+    @Test
+    void merge_userPosition_nullKeepsAndValueOverrides() {
+        ProjectEntityInfo current = ProjectEntityInfo.builder().userPosition("Director").build();
+
+        assertThat(current.merge(new ProjectEntityInfo()).getUserPosition()).isEqualTo("Director");
+        assertThat(current.merge(ProjectEntityInfo.builder().userPosition("CEO").build()).getUserPosition())
+                .isEqualTo("CEO");
+        assertThat(current.getUserPosition()).isEqualTo("Director");
+    }
+
+    @Test
+    void isEmpty_onlyUserPosition_isFalse() {
+        assertThat(ProjectEntityInfo.builder().userPosition("Director").build().isEmpty()).isFalse();
+        assertThat(new ProjectEntityInfo().isEmpty()).isTrue();
+    }
 }

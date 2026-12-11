@@ -1,10 +1,20 @@
 package com.fis.OS.exception;
 
 import com.fis.OS.dto.response.ApiResponse;
+import com.fis.OS.dto.response.ValidationErrorResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 /**
  * Centralised exception handler that maps exceptions to structured API responses.
@@ -30,6 +40,135 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * Maps request validation failures to 400 {@code VALIDATION_ERROR} with the per-field reasons in
+     * {@code data.fieldErrors}. More specific than {@link #handleAppException}, so it takes precedence.
+     *
+     * @param ex the field validation exception
+     * @return a 400 error response carrying the field errors
+     */
+    @ExceptionHandler(FieldValidationException.class)
+    public ResponseEntity<ApiResponse<ValidationErrorResponse>> handleFieldValidation(FieldValidationException ex) {
+        log.warn("handleFieldValidation - {}", ex.getFieldErrors().keySet());
+        ApiResponse<ValidationErrorResponse> body = ApiResponse.<ValidationErrorResponse>builder()
+                .success(false)
+                .message(ex.getMessage())
+                .data(new ValidationErrorResponse(ex.getFieldErrors()))
+                .build();
+        return ResponseEntity.status(ex.getErrorCode().getStatus()).body(body);
+    }
+
+    /**
+     * Maps method-security denials ({@code @PreAuthorize}, incl. {@code AuthorizationDeniedException})
+     * to 403 instead of letting them fall into the catch-all 500 (security.md S6).
+     *
+     * @param ex the access-denied exception
+     * @return a 403 error response
+     */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleAccessDenied(AccessDeniedException ex) {
+        log.warn("handleAccessDenied - {}", ex.getMessage());
+        return toResponse(ErrorCode.FORBIDDEN_ACCESS);
+    }
+
+    /**
+     * Maps a missing or unparseable JSON body (incl. unknown enum values) to 400.
+     *
+     * @param ex the message-not-readable exception
+     * @return a 400 error response
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<Void>> handleNotReadable(HttpMessageNotReadableException ex) {
+        log.warn("handleNotReadable - {}", ex.getMessage());
+        return toResponse(ErrorCode.MALFORMED_REQUEST_BODY);
+    }
+
+    /**
+     * Maps a path/query parameter that cannot be converted (e.g. a malformed UUID) to 400.
+     *
+     * @param ex the type-mismatch exception
+     * @return a 400 error response
+     */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiResponse<Void>> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        log.warn("handleTypeMismatch - parameter '{}': {}", ex.getName(), ex.getMessage());
+        return toResponse(ErrorCode.INVALID_REQUEST_PARAMETER);
+    }
+
+    /**
+     * Maps a request to an existing path with an unsupported HTTP method to 405.
+     *
+     * @param ex the method-not-supported exception
+     * @return a 405 error response
+     */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMethodNotSupported(HttpRequestMethodNotSupportedException ex) {
+        log.warn("handleMethodNotSupported - {}", ex.getMessage());
+        return toResponse(ErrorCode.METHOD_NOT_ALLOWED);
+    }
+
+    /**
+     * Maps a request to an unmapped path to 404.
+     *
+     * @param ex the no-resource exception
+     * @return a 404 error response
+     */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ApiResponse<Void>> handleNoResource(NoResourceFoundException ex) {
+        log.warn("handleNoResource - {}", ex.getMessage());
+        return toResponse(ErrorCode.RESOURCE_NOT_FOUND);
+    }
+
+    /**
+     * Maps a multipart upload rejected by the container size limits
+     * ({@code spring.servlet.multipart.max-file-size} / {@code max-request-size}) to 400
+     * {@code FILE_TOO_LARGE} instead of 500 (BUG-018). Raised before the controller runs.
+     *
+     * @param ex the max-upload-size exception
+     * @return a 400 error response
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMaxUploadSize(MaxUploadSizeExceededException ex) {
+        log.warn("handleMaxUploadSize - {}", ex.getMessage());
+        return toResponse(ErrorCode.FILE_TOO_LARGE);
+    }
+
+    /**
+     * Maps any other multipart parsing failure (e.g. a truncated or malformed multipart body) to 400.
+     *
+     * @param ex the multipart exception
+     * @return a 400 error response
+     */
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMultipart(MultipartException ex) {
+        log.warn("handleMultipart - {}", ex.getMessage());
+        return toResponse(ErrorCode.MALFORMED_REQUEST_BODY);
+    }
+
+    /**
+     * Maps a multipart request missing a required part to 400.
+     *
+     * @param ex the missing-part exception
+     * @return a 400 error response
+     */
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMissingPart(MissingServletRequestPartException ex) {
+        log.warn("handleMissingPart - part '{}'", ex.getRequestPartName());
+        return toResponse(ErrorCode.MALFORMED_REQUEST_BODY);
+    }
+
+    /**
+     * Maps a request whose Content-Type the endpoint does not consume to 415 instead of 500.
+     *
+     * @param ex the media-type-not-supported exception
+     * @return a 415 error response
+     */
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMediaTypeNotSupported(HttpMediaTypeNotSupportedException ex) {
+        log.warn("handleMediaTypeNotSupported - {}", ex.getMessage());
+        return toResponse(ErrorCode.UNSUPPORTED_MEDIA_TYPE);
+    }
+
+    /**
      * Catch-all handler for unexpected runtime errors.
      *
      * @param ex the unhandled exception
@@ -41,5 +180,11 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .internalServerError()
                 .body(ApiResponse.error("An unexpected error occurred"));
+    }
+
+    private ResponseEntity<ApiResponse<Void>> toResponse(ErrorCode errorCode) {
+        return ResponseEntity
+                .status(errorCode.getStatus())
+                .body(ApiResponse.error(errorCode.getMessage()));
     }
 }

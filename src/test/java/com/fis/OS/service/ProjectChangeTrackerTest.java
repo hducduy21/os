@@ -74,12 +74,22 @@ class ProjectChangeTrackerTest {
     void changesSince_fieldsOutsideAdminUpdate_areNotTracked() {
         Project project = buildProject();
         Map<String, String> before = ProjectChangeTracker.snapshot(project);
-        project.setStage(ProjectStage.SIGN_OFF);
+        project.setStage(ProjectStage.CONFIRM);
         project.setPrice(new BigDecimal("500"));
         project.setPaid(new BigDecimal("500"));
         project.setLead(User.builder().fullName("Lead Person").build());
 
         assertThat(ProjectChangeTracker.changesSince(before, project)).isEmpty();
+    }
+
+    @Test
+    void changesSince_userPosition_isReported() {
+        Project project = buildProject();
+        Map<String, String> before = ProjectChangeTracker.snapshot(project);
+        project.setEntity(project.getEntity().merge(ProjectEntityInfo.builder().userPosition("Director").build()));
+
+        assertThat(ProjectChangeTracker.changesSince(before, project))
+                .containsExactly(new ActivityFieldChange("entity.userPosition", null, "Director"));
     }
 
     private Project buildProject() {

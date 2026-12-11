@@ -1,6 +1,7 @@
 package com.fis.OS.dto.response;
 
 import com.fis.OS.entity.enums.ProjectStage;
+import com.fis.OS.entity.enums.ProjectStep;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -20,4 +21,7 @@ public class ClientProjectResponse {
     private java.util.UUID id;
     private String name;
     private ProjectStage stage;
+
+    /** Detailed step within the stage; may be null. */
+    private ProjectStep step;
 }

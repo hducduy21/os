@@ -5,8 +5,10 @@ import com.fis.OS.dto.request.UpdateProfileRequest;
 import com.fis.OS.dto.response.NotificationPreferenceResponse;
 import com.fis.OS.dto.response.UserProfileResponse;
 import com.fis.OS.entity.NotificationPreference;
+import com.fis.OS.entity.SignerInfo;
 import com.fis.OS.entity.User;
 import com.fis.OS.entity.enums.Role;
+import com.fis.OS.entity.enums.SignerIdType;
 import com.fis.OS.entity.enums.UserStatus;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
@@ -109,6 +111,36 @@ class UserServiceImplTest {
         UserProfileResponse response = userService.getMyProfile();
 
         assertThat(response.getAvatarHue()).isEqualTo(180);
+    }
+
+    @Test
+    void getMyProfile_withSignerInfo_returnsOwnSignerInfo() {
+        User user = buildUser();
+        user.setSignerInfo(SignerInfo.builder()
+                .name("Signer Name").idType(SignerIdType.PASSPORT).idNumber("B1234567")
+                .phone("0987654321").email("signer@example.com").address("Ha Noi").build());
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+
+        UserProfileResponse response = userService.getMyProfile();
+
+        assertThat(response.getSignerInfo().getName()).isEqualTo("Signer Name");
+        assertThat(response.getSignerInfo().getIdNumber()).isEqualTo("B1234567");
+        assertThat(response.getSignerInfo().getIdTitle()).isEqualTo("Passport number");
+        assertThat(response.getSignerInfo().getEmail()).isEqualTo("signer@example.com");
+        // account values stay independent of the signer values
+        assertThat(response.getEmail()).isEqualTo(EMAIL);
+        assertThat(response.getFullName()).isEqualTo("Test User");
+        assertThat(response.getPhone()).isEqualTo("0912345678");
+        // only the caller's own account is looked up
+        verify(userRepository).findByEmail(EMAIL);
+        verifyNoMoreInteractions(userRepository);
+    }
+
+    @Test
+    void getMyProfile_withoutSignerInfo_returnsNullSignerInfo() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(buildUser()));
+
+        assertThat(userService.getMyProfile().getSignerInfo()).isNull();
     }
 
     // -------------------------------------------------------------------------

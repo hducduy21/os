@@ -24,6 +24,8 @@ public class NotificationResponse {
     private String body;
     private NotificationKind kind;
     private String projectName;
+    /** Project the notification refers to, or null when not project-specific. */
+    private java.util.UUID projectId;
     private boolean read;
     private LocalDateTime createdAt;
 }

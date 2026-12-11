@@ -1,0 +1,254 @@
+package com.fis.OS.service;
+
+import com.fis.OS.dto.request.CustomerSignRequest;
+import com.fis.OS.entity.Contract;
+import com.fis.OS.entity.Project;
+import com.fis.OS.entity.SignerInfo;
+import com.fis.OS.entity.enums.ProjectStatus;
+import com.fis.OS.entity.enums.ProjectStep;
+import com.fis.OS.exception.AppException;
+import com.fis.OS.exception.ErrorCode;
+import com.fis.OS.repository.ContractRepository;
+import com.fis.OS.repository.ProjectRepository;
+import com.fis.OS.service.impl.ContractServiceImpl;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.*;
+
+/**
+ * Unit tests of the {@link ContractServiceImpl} facade: precheck and call order.
+ *
+ * @author Claude Code
+ */
+@ExtendWith(MockitoExtension.class)
+class ContractServiceImplTest {
+
+    private static final UUID ID = UUID.randomUUID();
+
+    @Mock
+    private ProjectRepository projectRepository;
+    @Mock
+    private ContractRepository contractRepository;
+    @Mock
+    private ContractRecordService contractRecordService;
+    @Mock
+    private ContractGenerationTx contractGenerationTx;
+    @Mock
+    private StorageService storageService;
+    @Mock
+    private CustomerSignValidator customerSignValidator;
+    @Mock
+    private ContractSigningTx contractSigningTx;
+    @InjectMocks
+    private ContractServiceImpl contractService;
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class, names = {"CONFIRM_PRICE_CONFIRMED", "CONFIRM_CONTRACT_GENERATING"})
+    void generate_generatableStep_prechecksThenEnsuresRecordThenGeneratesLocked(ProjectStep step) {
+        project(ProjectStatus.ACTIVE, step);
+        when(contractRecordService.ensureFor(ID)).thenReturn(Contract.builder().contractNumber("FP-2026-0001").build());
+
+        contractService.generate(ID);
+
+        InOrder order = inOrder(projectRepository, contractRepository, contractRecordService, contractGenerationTx);
+        order.verify(projectRepository).findById(ID);
+        order.verify(contractRepository).findByProjectId(ID);
+        order.verify(contractRecordService).ensureFor(ID);
+        order.verify(contractGenerationTx).generateLocked(ID);
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {"NULL, false", "NULL, true", "'', true", "'  ', true"})
+    void generate_legacyAwaitingSignWithoutFile_isAllowed(String fileKey, boolean hasRecord) {
+        project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
+        Contract contract = Contract.builder().contractNumber("FP-2026-0001").fileKey(fileKey).build();
+        when(contractRepository.findByProjectId(ID))
+                .thenReturn(hasRecord ? Optional.of(contract) : Optional.empty());
+        when(contractRecordService.ensureFor(ID)).thenReturn(contract);
+
+        contractService.generate(ID);
+
+        verify(contractGenerationTx).generateLocked(ID);
+    }
+
+    @Test
+    void generate_awaitingSignWithFile_isRejected() {
+        project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
+        when(contractRepository.findByProjectId(ID))
+                .thenReturn(Optional.of(Contract.builder().fileKey(StorageKeys.projectContract(ID)).build()));
+
+        assertError(ErrorCode.INVALID_STEP);
+
+        verifyNoInteractions(contractRecordService, contractGenerationTx);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @EnumSource(value = ProjectStep.class, mode = EnumSource.Mode.EXCLUDE, names = {"CONFIRM_PRICE_CONFIRMED",
+            "CONFIRM_CONTRACT_GENERATING", "CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN"})
+    void generate_otherStep_isRejectedBeforeAnyRecord(ProjectStep step) {
+        project(ProjectStatus.ACTIVE, step);
+
+        assertError(ErrorCode.INVALID_STEP);
+
+        verifyNoInteractions(contractRecordService, contractGenerationTx);
+    }
+
+    @Test
+    void generate_unknownProject_throwsNotFound() {
+        assertError(ErrorCode.PROJECT_NOT_FOUND);
+
+        verifyNoInteractions(contractRepository, contractRecordService, contractGenerationTx);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "ACTIVE")
+    void generate_inactiveProject_isRejected(ProjectStatus status) {
+        project(status, ProjectStep.CONFIRM_CONTRACT_GENERATING);
+
+        assertError(ErrorCode.PROJECT_NOT_ACTIVE);
+
+        verifyNoInteractions(contractRepository, contractRecordService, contractGenerationTx);
+    }
+
+    @Test
+    void generate_recordCreationFails_doesNotGenerate() {
+        project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_CONTRACT_GENERATING);
+        when(contractRecordService.ensureFor(ID)).thenThrow(new AppException(ErrorCode.INVALID_CONTRACT_TYPE));
+
+        assertError(ErrorCode.INVALID_CONTRACT_TYPE);
+
+        verifyNoInteractions(contractGenerationTx);
+    }
+
+    @Test
+    void facade_hasNoTransactionOfItsOwn() throws Exception {
+        assertThat(ContractServiceImpl.class.isAnnotationPresent(Transactional.class)).isFalse();
+        assertThat(ContractServiceImpl.class.getMethod("generate", UUID.class)
+                .isAnnotationPresent(Transactional.class)).isFalse();
+    }
+
+    @Test
+    void getContractPdf_returnsStoredBytesNamedByContractNumber() {
+        record("key");
+        byte[] pdf = {1, 2};
+        when(storageService.getObject("key"))
+                .thenReturn(new StorageService.StoredObject(pdf, "application/pdf"));
+
+        ContractService.ContractFile file = contractService.getContractPdf(ID);
+
+        assertThat(file.content()).isEqualTo(pdf);
+        assertThat(file.fileName()).isEqualTo("FP-2026-0001.pdf");
+    }
+
+    @Test
+    void getContractPdf_noRecord_throwsContractNotFound() {
+        assertViewError(ErrorCode.CONTRACT_NOT_FOUND);
+
+        verifyNoInteractions(storageService);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  "})
+    void getContractPdf_recordWithoutFile_throwsContractNotFound(String fileKey) {
+        record(fileKey);
+
+        assertViewError(ErrorCode.CONTRACT_NOT_FOUND);
+
+        verifyNoInteractions(storageService);
+    }
+
+    @Test
+    void getContractPdf_missingObject_throwsContractNotFound() {
+        record("key");
+        when(storageService.getObject("key")).thenThrow(new AppException(ErrorCode.STORAGE_OBJECT_NOT_FOUND));
+
+        assertViewError(ErrorCode.CONTRACT_NOT_FOUND);
+    }
+
+    @Test
+    void getContractPdf_otherStorageError_isNotHidden() {
+        record("key");
+        when(storageService.getObject("key")).thenThrow(new AppException(ErrorCode.CONTRACT_GENERATION_FAILED));
+
+        assertViewError(ErrorCode.CONTRACT_GENERATION_FAILED);
+    }
+
+    @Test
+    void regenerate_delegatesToLockedTransaction() {
+        UUID actor = UUID.randomUUID();
+        SignerInfo info = SignerInfo.builder().name("A").build();
+
+        contractService.regenerate(ID, actor, info);
+
+        verify(contractGenerationTx).regenerate(ID, actor, info);
+        verifyNoInteractions(projectRepository, contractRepository, contractRecordService, storageService);
+    }
+
+    private void record(String fileKey) {
+        when(contractRepository.findByProjectId(ID)).thenReturn(Optional.of(
+                Contract.builder().contractNumber("FP-2026-0001").fileKey(fileKey).build()));
+    }
+
+    private void assertViewError(ErrorCode code) {
+        assertThatThrownBy(() -> contractService.getContractPdf(ID))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(code);
+    }
+
+    private void project(ProjectStatus status, ProjectStep step) {
+        when(projectRepository.findById(ID))
+                .thenReturn(Optional.of(Project.builder().id(ID).status(status).step(step).build()));
+    }
+
+    private void assertError(ErrorCode code) {
+        assertThatThrownBy(() -> contractService.generate(ID))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(code);
+    }
+
+    @Test
+    void customerSign_validatesThenRunsTransaction() {
+        UUID projectId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        CustomerSignRequest request = new CustomerSignRequest();
+        byte[] png = {1};
+        when(customerSignValidator.validate(request))
+                .thenReturn(new CustomerSignValidator.ValidatedSign(png, "Hue"));
+
+        contractService.customerSign(projectId, actorId, request);
+
+        verify(contractSigningTx).customerSign(projectId, actorId, png, "Hue");
+    }
+
+    @Test
+    void customerSign_invalidRequest_nothingLoadedOrSigned() {
+        CustomerSignRequest request = new CustomerSignRequest();
+        when(customerSignValidator.validate(request))
+                .thenThrow(new AppException(ErrorCode.INVALID_SIGNATURE));
+
+        assertThatThrownBy(() -> contractService.customerSign(UUID.randomUUID(), UUID.randomUUID(), request))
+                .isInstanceOf(AppException.class);
+
+        verifyNoInteractions(contractSigningTx, projectRepository, contractRepository, storageService);
+    }
+}

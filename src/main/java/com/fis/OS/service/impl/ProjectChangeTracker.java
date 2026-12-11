@@ -91,6 +91,7 @@ public final class ProjectChangeTracker {
         values.put("entity.address", e.getAddress());
         values.put("entity.taxId", e.getTaxId());
         values.put("entity.timezone", e.getTimezone());
+        values.put("entity.userPosition", e.getUserPosition());
     }
 
     private static void putLinks(Map<String, String> values, ProjectLinks links) {

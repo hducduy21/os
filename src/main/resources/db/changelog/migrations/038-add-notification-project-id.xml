@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        BUG-014 / US-20-BE-3B: additive, nullable link from a notification to its project so the
+        client can navigate (e.g. "Contract ready"). Existing rows keep NULL. ON DELETE SET NULL.
+    -->
+    <changeSet id="038-add-notification-project-id" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="notifications" columnName="project_id"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="notifications">
+            <column name="project_id" type="UUID"/>
+        </addColumn>
+        <addForeignKeyConstraint baseTableName="notifications" baseColumnNames="project_id"
+                                 constraintName="fk_notifications_project"
+                                 referencedTableName="projects" referencedColumnNames="id"
+                                 onDelete="SET NULL"/>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="notifications" constraintName="fk_notifications_project"/>
+            <dropColumn tableName="notifications" columnName="project_id"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

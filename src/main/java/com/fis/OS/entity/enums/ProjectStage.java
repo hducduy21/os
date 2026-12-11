@@ -9,7 +9,7 @@ package com.fis.OS.entity.enums;
 public enum ProjectStage {
 
     REQUIREMENTS(0),
-    SIGN_OFF(1),
+    CONFIRM(1),
     BUILD(2),
     HANDOVER(3);
 
@@ -36,7 +36,7 @@ public enum ProjectStage {
     public int getProgress() {
         return switch (this) {
             case REQUIREMENTS -> 10;
-            case SIGN_OFF -> 30;
+            case CONFIRM -> 30;
             case BUILD -> 75;
             case HANDOVER -> 100;
         };

@@ -2,10 +2,12 @@ package com.fis.OS.service.impl;
 
 import com.fis.OS.config.PayOsProperties;
 import com.fis.OS.dto.request.PayInvoiceRequest;
+import com.fis.OS.dto.response.InvoiceCurrencyTotalsResponse;
 import com.fis.OS.dto.response.InvoiceResponse;
 import com.fis.OS.dto.response.InvoiceStatsResponse;
 import com.fis.OS.dto.response.PayOsPaymentResponse;
 import com.fis.OS.entity.*;
+import com.fis.OS.entity.enums.BudgetCurrency;
 import com.fis.OS.entity.enums.InvoiceKind;
 import com.fis.OS.entity.enums.InvoiceStatus;
 import com.fis.OS.entity.enums.NotificationKind;
@@ -13,9 +15,14 @@ import com.fis.OS.entity.enums.ProjectStatus;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.*;
+import com.fis.OS.service.CurrencyTotals;
 import com.fis.OS.service.InvoiceService;
+import com.fis.OS.service.MoneyFormatter;
 import com.fis.OS.service.NotificationService;
 import com.fis.OS.service.ProjectActivityService;
+import com.fis.OS.service.ProjectMoney;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -53,6 +60,7 @@ public class InvoiceServiceImpl implements InvoiceService {
     private final NotificationService notificationService;
     private final PayOS payOsClient;
     private final PayOsProperties payOsProperties;
+    private final EntityManager entityManager;
 
     /**
      * Returns all invoices belonging to the currently authenticated customer.
@@ -82,21 +90,22 @@ public class InvoiceServiceImpl implements InvoiceService {
         log.info("getMyInvoiceStats - start");
         User user = getCurrentUser();
         List<Invoice> invoices = invoiceRepository.findByProjectCustomer(user);
-        BigDecimal totalPaid = invoices.stream()
-                .filter(i -> i.getStatus() == InvoiceStatus.PAID)
-                .map(Invoice::getAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        List<Invoice> upcoming = invoices.stream()
+        Map<BudgetCurrency, InvoiceCurrencyTotalsResponse> byCurrency = CurrencyTotals.mapGroups(
+                CurrencyTotals.groupByCurrency(invoices, i -> i.getProject().getBudgetCurrency()),
+                group -> InvoiceCurrencyTotalsResponse.builder()
+                        .totalPaid(CurrencyTotals.sum(group, i -> i.getStatus() == InvoiceStatus.PAID, Invoice::getAmount))
+                        .upcomingAmount(CurrencyTotals.sum(group, i -> i.getStatus() != InvoiceStatus.PAID, Invoice::getAmount))
+                        .build());
+        InvoiceCurrencyTotalsResponse vnd = byCurrency.get(BudgetCurrency.VND);
+        int upcomingCount = (int) invoices.stream()
                 .filter(i -> i.getStatus() != InvoiceStatus.PAID)
-                .toList();
-        BigDecimal upcomingAmount = upcoming.stream()
-                .map(Invoice::getAmount)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                .count();
         InvoiceStatsResponse response = InvoiceStatsResponse.builder()
-                .totalPaid(totalPaid)
-                .upcomingAmount(upcomingAmount)
+                .totalPaid(vnd != null ? vnd.getTotalPaid() : BigDecimal.ZERO)
+                .upcomingAmount(vnd != null ? vnd.getUpcomingAmount() : BigDecimal.ZERO)
+                .byCurrency(byCurrency)
                 .totalInvoices(invoices.size())
-                .upcomingCount(upcoming.size())
+                .upcomingCount(upcomingCount)
                 .build();
         log.info("getMyInvoiceStats - end");
         return response;
@@ -115,6 +124,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         log.info("payInvoice - start");
         User user = getCurrentUser();
         Invoice invoice = findInvoiceById(invoiceId);
+        Project project = lockProjectAndReload(invoice);
         if (invoice.getStatus() == InvoiceStatus.PAID) {
             throw new AppException(ErrorCode.PAYMENT_ALREADY_PROCESSED);
         }
@@ -123,7 +133,6 @@ public class InvoiceServiceImpl implements InvoiceService {
         invoice.setPaidAt(LocalDateTime.now());
         Invoice saved = invoiceRepository.save(invoice);
 
-        Project project = invoice.getProject();
         project.setPaid(project.getPaid().add(invoice.getAmount()));
         if (invoice.getKind() == InvoiceKind.FINAL_BALANCE) {
             project.setStatus(ProjectStatus.COMPLETED);
@@ -135,7 +144,8 @@ public class InvoiceServiceImpl implements InvoiceService {
         notificationService.createNotification(
                 user,
                 "Payment received",
-                "Your payment of $" + invoice.getAmount() + " for " + project.getName() + " has been received.",
+                "Your payment of " + MoneyFormatter.formatWithCode(invoice.getAmount(), project.getBudgetCurrency())
+                        + " for " + project.getName() + " has been received.",
                 NotificationKind.PAYMENT,
                 project.getName()
         );
@@ -172,6 +182,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         log.info("confirmPayment - start");
         User admin = getCurrentUser();
         Invoice invoice = findInvoiceById(invoiceId);
+        Project project = lockProjectAndReload(invoice);
         if (invoice.getStatus() == InvoiceStatus.PAID) {
             throw new AppException(ErrorCode.PAYMENT_ALREADY_PROCESSED);
         }
@@ -179,7 +190,6 @@ public class InvoiceServiceImpl implements InvoiceService {
         invoice.setPaidAt(LocalDateTime.now());
         Invoice saved = invoiceRepository.save(invoice);
 
-        Project project = invoice.getProject();
         project.setPaid(project.getPaid().add(invoice.getAmount()));
         if (invoice.getKind() == InvoiceKind.FINAL_BALANCE) {
             project.setStatus(ProjectStatus.COMPLETED);
@@ -191,7 +201,8 @@ public class InvoiceServiceImpl implements InvoiceService {
         notificationService.createNotification(
                 project.getCustomer(),
                 "Payment confirmed",
-                "Your payment of $" + invoice.getAmount() + " for " + project.getName() + " has been confirmed.",
+                "Your payment of " + MoneyFormatter.formatWithCode(invoice.getAmount(), project.getBudgetCurrency())
+                        + " for " + project.getName() + " has been confirmed.",
                 NotificationKind.PAYMENT,
                 project.getName()
         );
@@ -212,6 +223,10 @@ public class InvoiceServiceImpl implements InvoiceService {
     public PayOsPaymentResponse createPayosPayment(UUID invoiceId) {
         log.info("createPayosPayment - start");
         Invoice invoice = findInvoiceById(invoiceId);
+        // PayOS settles VND only (US-32): reject other currencies before any PayOS call or stored link is used
+        if (ProjectMoney.currencyOf(invoice.getProject()) != BudgetCurrency.VND) {
+            throw new AppException(ErrorCode.PAYMENT_CURRENCY_NOT_SUPPORTED);
+        }
         if (invoice.getStatus() == InvoiceStatus.PAID) {
             throw new AppException(ErrorCode.PAYMENT_ALREADY_PROCESSED);
         }
@@ -280,6 +295,7 @@ public class InvoiceServiceImpl implements InvoiceService {
             log.info("handlePayosWebhook - end: no invoice for orderCode={}", data.getOrderCode());
             return;
         }
+        Project project = lockProjectAndReload(invoice);
         if (invoice.getStatus() == InvoiceStatus.PAID) {
             log.info("handlePayosWebhook - end: invoice {} already paid", invoice.getInvoiceNumber());
             return;
@@ -290,7 +306,6 @@ public class InvoiceServiceImpl implements InvoiceService {
         invoice.setPaidAt(LocalDateTime.now());
         invoiceRepository.save(invoice);
 
-        Project project = invoice.getProject();
         project.setPaid(project.getPaid().add(invoice.getAmount()));
         if (invoice.getKind() == InvoiceKind.FINAL_BALANCE) {
             project.setStatus(ProjectStatus.COMPLETED);
@@ -303,7 +318,8 @@ public class InvoiceServiceImpl implements InvoiceService {
         notificationService.createNotification(
                 customer,
                 "Payment received",
-                "Your payment of $" + invoice.getAmount() + " for " + project.getName() + " has been received.",
+                "Your payment of " + MoneyFormatter.formatWithCode(invoice.getAmount(), project.getBudgetCurrency())
+                        + " for " + project.getName() + " has been received.",
                 NotificationKind.PAYMENT,
                 project.getName()
         );
@@ -330,6 +346,7 @@ public class InvoiceServiceImpl implements InvoiceService {
                 .customerName(project.getCustomer().getFullName())
                 .kind(invoice.getKind())
                 .amount(invoice.getAmount())
+                .currency(ProjectMoney.currencyOf(project))
                 .status(invoice.getStatus())
                 .paymentMethod(invoice.getPaymentMethod())
                 .paidAt(invoice.getPaidAt())
@@ -353,5 +370,21 @@ public class InvoiceServiceImpl implements InvoiceService {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         return userRepository.findByEmail(email)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+    }
+
+    /**
+     * Takes the row lock of the invoice's project and reloads both the project and the invoice. Payment
+     * writes the whole project row (incl. step/price), so a stale copy would overwrite a concurrent price
+     * confirmation or re-price (BUG-025); the reloaded invoice status also stops a double payment.
+     * Lock order is always project first.
+     *
+     * @param invoice the invoice being paid
+     * @return the locked, fresh project
+     */
+    private Project lockProjectAndReload(Invoice invoice) {
+        Project project = invoice.getProject();
+        entityManager.refresh(project, LockModeType.PESSIMISTIC_WRITE);
+        entityManager.refresh(invoice);
+        return project;
     }
 }

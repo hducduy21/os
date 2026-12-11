@@ -21,4 +21,15 @@ public class AppException extends RuntimeException {
         super(errorCode.getMessage());
         this.errorCode = errorCode;
     }
+
+    /**
+     * Creates a new AppException from an ErrorCode, keeping the underlying cause for logging.
+     *
+     * @param errorCode the error code describing what went wrong
+     * @param cause     the underlying exception
+     */
+    public AppException(ErrorCode errorCode, Throwable cause) {
+        super(errorCode.getMessage(), cause);
+        this.errorCode = errorCode;
+    }
 }

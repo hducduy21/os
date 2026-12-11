@@ -51,6 +51,18 @@ public class Project {
     @Builder.Default
     private List<String> features = new ArrayList<>();
 
+    /** Agreed feature specifications (US-34), admin-entered on project detail; never null (empty list). */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "feature_specs", nullable = false)
+    @Builder.Default
+    private List<FeatureSpec> featureSpecs = new ArrayList<>();
+
+    /** Agreed non-functional requirements (US-34), admin-entered on project detail; never null (empty list). */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "non_functional", nullable = false)
+    @Builder.Default
+    private List<NonFunctionalRequirement> nonFunctional = new ArrayList<>();
+
     /** URL of the customer's current live website, if this is a redesign project. */
     @Column(name = "current_website_url", length = 2048)
     private String currentWebsiteUrl;
@@ -121,11 +133,51 @@ public class Project {
     @Column(precision = 12, scale = 2)
     private BigDecimal price;
 
-    /** Customer confirmation state of {@link #price}. */
+    /** Development time in days, entered by the admin with the price (US-40); null until then. */
+    @Column(name = "development_days")
+    private Integer developmentDays;
+
+    /** Detailed step within {@link #stage}; null where no steps are defined (BUILD/HANDOVER). */
     @Enumerated(EnumType.STRING)
-    @Column(name = "price_confirmation_status", nullable = false, length = 30)
-    @Builder.Default
-    private PriceConfirmationStatus priceConfirmationStatus = PriceConfirmationStatus.ESTIMATING;
+    @Column(name = "step", length = 60)
+    private ProjectStep step;
+
+    /** Why the project was cancelled, e.g. "Identity verification failed". */
+    @Column(name = "cancel_reason")
+    private String cancelReason;
+
+    // ── Contract signing (epic-3) ─────────────────────────────────────────────
+
+    /**
+     * Deprecated (US-36): legacy contract PDF key written by US-20 only. No longer written or read for
+     * {@code contractAvailable}; the key lives on {@link Contract#getFileKey()}. Column kept (no destructive change).
+     */
+    @Column(name = "contract_file_key", length = 512)
+    private String contractFileKey;
+
+    @Column(name = "customer_signed_at")
+    private LocalDateTime customerSignedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "identity_verified_by")
+    private User identityVerifiedBy;
+
+    @Column(name = "identity_verified_at")
+    private LocalDateTime identityVerifiedAt;
+
+    @Column(name = "identity_verification_note", length = 1000)
+    private String identityVerificationNote;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "identity_verification_result", length = 20)
+    private IdentityVerificationResult identityVerificationResult;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "fis_signed_by")
+    private User fisSignedBy;
+
+    @Column(name = "fis_signed_at")
+    private LocalDateTime fisSignedAt;
 
     @Column(precision = 12, scale = 2)
     @Builder.Default
@@ -147,6 +199,19 @@ public class Project {
 
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
+
+    /**
+     * Tells whether the contract data of this project is frozen (US-40, SD-epic-3 §3): stage BUILD or HANDOVER,
+     * or a step for which {@link ProjectStep#locksContractData()} is true.
+     *
+     * @return true when contract fields must not change any more
+     */
+    public boolean isContractDataLocked() {
+        if (stage == ProjectStage.BUILD || stage == ProjectStage.HANDOVER) {
+            return true;
+        }
+        return step != null && step.locksContractData();
+    }
 
     @PrePersist
     protected void onCreate() {

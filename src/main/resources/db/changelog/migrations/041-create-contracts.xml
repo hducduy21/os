@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-36 / SD-epic-3 §7.2, §9: one contract record per project, numbered FP-{year}-{NNNN}
+        from an atomic per-(type, year) counter row. Additive only: no backfill, projects.contract_file_key
+        stays (deprecated).
+    -->
+    <changeSet id="041-create-contracts" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="contracts"/>
+            </not>
+        </preConditions>
+        <createTable tableName="contracts">
+            <column name="id" type="UUID" defaultValueComputed="gen_random_uuid()">
+                <constraints primaryKey="true" primaryKeyName="pk_contracts" nullable="false"/>
+            </column>
+            <column name="project_id" type="UUID">
+                <constraints nullable="false"
+                             unique="true" uniqueConstraintName="uk_contracts_project"
+                             foreignKeyName="fk_contracts_project" references="projects(id)"/>
+            </column>
+            <column name="contract_type" type="VARCHAR(30)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="number_year" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="number_seq" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="contract_number" type="VARCHAR(30)">
+                <constraints nullable="false" unique="true" uniqueConstraintName="uk_contracts_number"/>
+            </column>
+            <column name="file_key" type="VARCHAR(512)"/>
+            <column name="sign_date" type="DATE"/>
+            <column name="generated_at" type="TIMESTAMP"/>
+            <column name="signer_info" type="JSONB"/>
+            <column name="signer_info_submitted_at" type="TIMESTAMP"/>
+            <column name="sign_place" type="VARCHAR(100)"/>
+            <column name="created_at" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated_at" type="TIMESTAMP"/>
+        </createTable>
+        <addUniqueConstraint tableName="contracts"
+                             columnNames="contract_type, number_year, number_seq"
+                             constraintName="uk_contracts_type_year_seq"/>
+        <rollback>
+            <dropTable tableName="contracts"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="041-create-contract-number-counters" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="contract_number_counters"/>
+            </not>
+        </preConditions>
+        <createTable tableName="contract_number_counters">
+            <column name="contract_type" type="VARCHAR(30)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="year" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_seq" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="contract_number_counters"
+                       columnNames="contract_type, year"
+                       constraintName="pk_contract_number_counters"/>
+        <rollback>
+            <dropTable tableName="contract_number_counters"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

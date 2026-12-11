@@ -12,10 +12,16 @@ import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.*;
 import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.impl.InvoiceServiceImpl;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -68,6 +74,8 @@ class InvoiceServiceImplTest {
     private PaymentRequestsService paymentRequestsService;
     @Mock
     private WebhooksService webhooksService;
+    @Mock
+    private EntityManager entityManager;
 
     @InjectMocks
     private InvoiceServiceImpl invoiceService;
@@ -166,6 +174,69 @@ class InvoiceServiceImplTest {
         assertThat(stats.getTotalPaid()).isEqualByComparingTo("0");
         assertThat(stats.getUpcomingAmount()).isEqualByComparingTo("0");
         assertThat(stats.getTotalInvoices()).isEqualTo(0);
+    }
+
+    @Test
+    void getMyInvoiceStats_mixedCurrencies_totalsPerCurrencyAndScalarsVndOnly() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(invoiceRepository.findByProjectCustomer(customer)).thenReturn(List.of(
+                invoiceIn(BudgetCurrency.VND, InvoiceStatus.PAID, "100"),
+                invoiceIn(null, InvoiceStatus.PAID, "50"),
+                invoiceIn(null, InvoiceStatus.PENDING, "30"),
+                invoiceIn(BudgetCurrency.USD, InvoiceStatus.PAID, "10.25"),
+                invoiceIn(BudgetCurrency.USD, InvoiceStatus.PENDING, "5.50"),
+                invoiceIn(BudgetCurrency.AUD, InvoiceStatus.PENDING, "8")));
+
+        InvoiceStatsResponse stats = invoiceService.getMyInvoiceStats();
+
+        assertThat(stats.getByCurrency()).containsOnlyKeys(
+                BudgetCurrency.VND, BudgetCurrency.USD, BudgetCurrency.AUD);
+        assertCurrencyStats(stats, BudgetCurrency.VND, "150", "30");
+        assertCurrencyStats(stats, BudgetCurrency.USD, "10.25", "5.50");
+        assertCurrencyStats(stats, BudgetCurrency.AUD, "0", "8");
+        assertThat(stats.getTotalPaid()).isEqualByComparingTo("150");
+        assertThat(stats.getUpcomingAmount()).isEqualByComparingTo("30");
+        assertThat(stats.getTotalInvoices()).isEqualTo(6);
+        assertThat(stats.getUpcomingCount()).isEqualTo(3);
+    }
+
+    @Test
+    void getMyInvoiceStats_onlyUsd_scalarsZero() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(invoiceRepository.findByProjectCustomer(customer)).thenReturn(List.of(
+                invoiceIn(BudgetCurrency.USD, InvoiceStatus.PENDING, "5")));
+
+        InvoiceStatsResponse stats = invoiceService.getMyInvoiceStats();
+
+        assertThat(stats.getByCurrency()).containsOnlyKeys(BudgetCurrency.USD);
+        assertThat(stats.getTotalPaid()).isEqualByComparingTo("0");
+        assertThat(stats.getUpcomingAmount()).isEqualByComparingTo("0");
+        assertThat(stats.getUpcomingCount()).isEqualTo(1);
+    }
+
+    @Test
+    void getMyInvoiceStats_noInvoices_emptyByCurrency() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(invoiceRepository.findByProjectCustomer(customer)).thenReturn(Collections.emptyList());
+
+        InvoiceStatsResponse stats = invoiceService.getMyInvoiceStats();
+
+        assertThat(stats.getByCurrency()).isEmpty();
+        assertThat(stats.getUpcomingCount()).isZero();
+    }
+
+    private Invoice invoiceIn(BudgetCurrency currency, InvoiceStatus status, String amount) {
+        Invoice invoice = buildInvoice(UUID.randomUUID(), InvoiceKind.DEPOSIT, status, new BigDecimal(amount));
+        Project owner = buildProject();
+        owner.setBudgetCurrency(currency);
+        invoice.setProject(owner);
+        return invoice;
+    }
+
+    private void assertCurrencyStats(InvoiceStatsResponse stats, BudgetCurrency currency,
+                                     String paid, String upcoming) {
+        assertThat(stats.getByCurrency().get(currency).getTotalPaid()).isEqualByComparingTo(paid);
+        assertThat(stats.getByCurrency().get(currency).getUpcomingAmount()).isEqualByComparingTo(upcoming);
     }
 
     // -------------------------------------------------------------------------
@@ -464,6 +535,216 @@ class InvoiceServiceImplTest {
 
         verify(invoiceRepository, never()).save(any());
         verifyNoInteractions(notificationService);
+    }
+
+    // -------------------------------------------------------------------------
+    // currency (US-32)
+    // -------------------------------------------------------------------------
+
+    @ParameterizedTest
+    @EnumSource(value = BudgetCurrency.class, names = {"USD", "EUR", "SGD", "AUD"})
+    void createPayosPayment_nonVnd_isRejectedWithoutPayOsCall(BudgetCurrency currency) {
+        project.setBudgetCurrency(currency);
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
+        // a still valid stored link must not be handed out either
+        invoice.setPayosOrderCode(111L);
+        invoice.setPayosCheckoutUrl("https://pay.payos.vn/web/existing");
+        invoice.setPayosQrCode("existing-qr");
+        invoice.setPayosExpiredAt(LocalDateTime.now().plusMinutes(10));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+
+        assertThatThrownBy(() -> invoiceService.createPayosPayment(INVOICE_ID))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.PAYMENT_CURRENCY_NOT_SUPPORTED);
+
+        verifyNoInteractions(payOsClient, paymentRequestsService);
+        verify(invoiceRepository, never()).save(any());
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+            "VND, 50.000.000 VND", "NULL, 50.000.000 VND", "USD, '50.000.000,00 USD'"})
+    void payInvoice_notificationTextAndResponseUseProjectCurrency(BudgetCurrency currency, String money) {
+        Invoice invoice = pendingInvoiceIn(currency);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        PayInvoiceRequest req = new PayInvoiceRequest();
+        req.setPaymentMethod("bank_transfer");
+
+        InvoiceResponse result = invoiceService.payInvoice(INVOICE_ID, req);
+
+        assertThat(result.getCurrency()).isEqualTo(currency != null ? currency : BudgetCurrency.VND);
+        assertNotificationText("Payment received",
+                "Your payment of " + money + " for Test Project has been received.");
+    }
+
+    @Test
+    void confirmPayment_notificationTextUsesProjectCurrency() {
+        pendingInvoiceIn(BudgetCurrency.USD);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+
+        invoiceService.confirmPayment(INVOICE_ID);
+
+        assertNotificationText("Payment confirmed",
+                "Your payment of 50.000.000,00 USD for Test Project has been confirmed.");
+    }
+
+    @Test
+    void handlePayosWebhook_notificationTextUsesProjectCurrency() {
+        project.setBudgetCurrency(BudgetCurrency.VND);
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING,
+                new BigDecimal("50000000.00"));
+        Map<String, Object> payload = Map.of("orderCode", 123456L);
+        when(payOsClient.webhooks()).thenReturn(webhooksService);
+        when(webhooksService.verify(payload)).thenReturn(buildWebhookData(123456L, 50000000L));
+        when(invoiceRepository.findByPayosOrderCode(123456L)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+        when(projectRepository.save(project)).thenReturn(project);
+
+        invoiceService.handlePayosWebhook(payload);
+
+        assertNotificationText("Payment received",
+                "Your payment of 50.000.000 VND for Test Project has been received.");
+    }
+
+    private Invoice pendingInvoiceIn(BudgetCurrency currency) {
+        project.setBudgetCurrency(currency);
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING,
+                new BigDecimal("50000000.00"));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+        when(projectRepository.save(project)).thenReturn(project);
+        return invoice;
+    }
+
+    private void assertNotificationText(String title, String text) {
+        verify(notificationService).createNotification(
+                customer, title, text, NotificationKind.PAYMENT, "Test Project");
+    }
+
+    // -------------------------------------------------------------------------
+    // project row lock (BUG-025)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void payInvoice_locksProjectAndReloadsInvoiceBeforeWriting() {
+        Invoice invoice = pendingInvoiceIn(BudgetCurrency.VND);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+
+        invoiceService.payInvoice(INVOICE_ID, new PayInvoiceRequest());
+
+        assertLockedBeforeWrites(invoice);
+    }
+
+    @Test
+    void confirmPayment_locksProjectAndReloadsInvoiceBeforeWriting() {
+        Invoice invoice = pendingInvoiceIn(BudgetCurrency.VND);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+
+        invoiceService.confirmPayment(INVOICE_ID);
+
+        assertLockedBeforeWrites(invoice);
+    }
+
+    @Test
+    void handlePayosWebhook_locksProjectAndReloadsInvoiceBeforeWriting() {
+        Invoice invoice = pendingInvoice();
+        Map<String, Object> payload = stubWebhookFor(invoice);
+
+        invoiceService.handlePayosWebhook(payload);
+
+        assertLockedBeforeWrites(invoice);
+    }
+
+    @Test
+    void payInvoice_addsToThePaidAmountReloadedUnderTheLock() {
+        pendingInvoiceIn(BudgetCurrency.VND);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        // another payment committed first: the locked reload brings in its total
+        doAnswer(invocation -> {
+            project.setPaid(new BigDecimal("1000"));
+            return null;
+        }).when(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
+
+        invoiceService.payInvoice(INVOICE_ID, new PayInvoiceRequest());
+
+        assertThat(project.getPaid()).isEqualByComparingTo("50001000");
+    }
+
+    @Test
+    void payInvoice_paidMeanwhile_isRejectedAfterTheLock() {
+        Invoice invoice = pendingInvoice();
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+        paidByConcurrentRequest(invoice);
+
+        assertAlreadyProcessed(() -> invoiceService.payInvoice(INVOICE_ID, new PayInvoiceRequest()));
+
+        assertNothingWritten();
+    }
+
+    @Test
+    void confirmPayment_paidMeanwhile_isRejectedAfterTheLock() {
+        Invoice invoice = pendingInvoice();
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+        paidByConcurrentRequest(invoice);
+
+        assertAlreadyProcessed(() -> invoiceService.confirmPayment(INVOICE_ID));
+
+        assertNothingWritten();
+    }
+
+    @Test
+    void handlePayosWebhook_paidMeanwhile_isIgnoredAfterTheLock() {
+        Invoice invoice = pendingInvoice();
+        Map<String, Object> payload = stubWebhookFor(invoice);
+        paidByConcurrentRequest(invoice);
+
+        invoiceService.handlePayosWebhook(payload);
+
+        assertNothingWritten();
+    }
+
+    private Invoice pendingInvoice() {
+        return buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
+    }
+
+    private Map<String, Object> stubWebhookFor(Invoice invoice) {
+        Map<String, Object> payload = Map.of("orderCode", 123456L);
+        when(payOsClient.webhooks()).thenReturn(webhooksService);
+        when(webhooksService.verify(payload)).thenReturn(buildWebhookData(123456L, 495L));
+        when(invoiceRepository.findByPayosOrderCode(123456L)).thenReturn(Optional.of(invoice));
+        return payload;
+    }
+
+    private void paidByConcurrentRequest(Invoice invoice) {
+        // lenient: the same mock is first called with the (project, lock mode) overload
+        lenient().doAnswer(invocation -> {
+            invoice.setStatus(InvoiceStatus.PAID);
+            return null;
+        }).when(entityManager).refresh(invoice);
+    }
+
+    private void assertLockedBeforeWrites(Invoice invoice) {
+        InOrder order = inOrder(entityManager, invoiceRepository, projectRepository);
+        order.verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
+        order.verify(entityManager).refresh(invoice);
+        order.verify(invoiceRepository).save(invoice);
+        order.verify(projectRepository).save(project);
+    }
+
+    private void assertAlreadyProcessed(Runnable call) {
+        assertThatThrownBy(call::run)
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.PAYMENT_ALREADY_PROCESSED);
+    }
+
+    private void assertNothingWritten() {
+        assertThat(project.getPaid()).isEqualByComparingTo("0");
+        verify(invoiceRepository, never()).save(any());
+        verifyNoInteractions(projectRepository, notificationService, projectActivityService);
     }
 
     // -------------------------------------------------------------------------

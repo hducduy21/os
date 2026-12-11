@@ -1,5 +1,7 @@
 package com.fis.OS.dto.response;
 
+import com.fis.OS.entity.FeatureSpec;
+import com.fis.OS.entity.NonFunctionalRequirement;
 import com.fis.OS.entity.ProjectLinks;
 import com.fis.OS.entity.enums.*;
 import lombok.AllArgsConstructor;
@@ -38,6 +40,8 @@ public class ProjectDetailResponse {
 
     /** Admin-quoted price; null until admin reviews and sets it. */
     private BigDecimal price;
+    /** Development time in days set with the price (US-40); null until set (old rows stay null). */
+    private Integer developmentDays;
     private BigDecimal paid;
     private LocalDate dueDate;
     private LocalDateTime createdAt;
@@ -58,6 +62,10 @@ public class ProjectDetailResponse {
 
     private String description;
     private List<String> features;
+    /** Feature specifications (US-34); always an array, empty when none. */
+    private List<FeatureSpec> featureSpecs;
+    /** Non-functional requirements (US-34); always an array, empty when none. */
+    private List<NonFunctionalRequirement> nonFunctional;
     private String currentWebsiteUrl;
     private List<ProjectReferenceResponse> references;
     private List<ProjectActivityResponse> recentActivity;
@@ -71,13 +79,30 @@ public class ProjectDetailResponse {
     private String entityAddress;
     private String entityTaxId;
     private String entityTimezone;
+    /** Position of the person representing the entity; null when not provided (US-33). */
+    private String entityUserPosition;
 
     // ── Extended: timeline & budget ───────────────────────────────────────────
 
     private ProjectTimeline timeline;
+    /** Stored currency as is (legacy rows may hold EUR/SGD/AUD or null). */
     private BudgetCurrency budgetCurrency;
-    /** Customer confirmation state of the admin price estimate. */
-    private PriceConfirmationStatus priceConfirmationStatus;
+
+    /** Effective project currency (US-32): {@code budgetCurrency}, null -> VND. */
+    private BudgetCurrency currency;
+
+    /** Detailed step within the stage (replaces the former priceConfirmationStatus); null for BUILD/HANDOVER. */
+    private ProjectStep step;
+
+    /** True once the contract record has a generated PDF ({@code contracts.file_key}; the key is never exposed). */
+    private boolean contractAvailable;
+    /** Contract record (number, type, dates); null until a record exists (US-36). */
+    private ContractInfoResponse contract;
+    /**
+     * True once the contract data is frozen (US-40): step {@code CONFIRM_PRICE_CONFIRMED} or any
+     * {@code CONFIRM_CONTRACT_*} step, or stage BUILD/HANDOVER. Contract fields are then read-only.
+     */
+    private boolean contractDataLocked;
 
     // ── Extended: style & detail ──────────────────────────────────────────────
 

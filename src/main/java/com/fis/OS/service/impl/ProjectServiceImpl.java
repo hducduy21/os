@@ -1,11 +1,13 @@
 package com.fis.OS.service.impl;
 
+import com.fis.OS.dto.event.ContractGenerationRequestedEvent;
 import com.fis.OS.dto.request.AssignLeadRequest;
 import com.fis.OS.dto.request.CreateProjectRequest;
 import com.fis.OS.dto.request.PriceConfirmationRequest;
 import com.fis.OS.dto.request.SetPriceRequest;
 import com.fis.OS.dto.request.UpdateProjectRequest;
 import com.fis.OS.dto.response.ProjectActivityResponse;
+import com.fis.OS.dto.response.ContractInfoResponse;
 import com.fis.OS.dto.response.ProjectDetailResponse;
 import com.fis.OS.dto.response.ProjectReferenceResponse;
 import com.fis.OS.dto.response.ProjectSummaryResponse;
@@ -15,11 +17,24 @@ import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.*;
 import com.fis.OS.service.ChatService;
+import com.fis.OS.service.ClearableText;
+import com.fis.OS.service.ContractDataLock;
+import com.fis.OS.service.DevelopmentDays;
+import com.fis.OS.service.MoneyFormatter;
 import com.fis.OS.service.ProjectActivityService;
+import com.fis.OS.service.ProjectEntityFields;
+import com.fis.OS.service.ProjectMoney;
+import com.fis.OS.service.InvoiceNumberAllocator;
 import com.fis.OS.service.ProjectService;
+import com.fis.OS.service.ProjectSpecs;
+import com.fis.OS.service.ProjectStateMachine;
+import com.fis.OS.service.StorageKeys;
 import com.fis.OS.service.StorageService;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,9 +42,11 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.Year;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -53,6 +70,15 @@ public class ProjectServiceImpl implements ProjectService {
             "image/png", "image/jpeg", "application/pdf"
     );
 
+    /** Largest value of {@code projects.price DECIMAL(12,2)}. */
+    private static final BigDecimal MAX_PRICE = new BigDecimal("9999999999.99");
+
+    /** Steps at which the admin may set or revise the price. */
+    private static final Set<ProjectStep> PRICE_EDITABLE_STEPS = EnumSet.of(
+            ProjectStep.CONFIRM_PRICE_ESTIMATING,
+            ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION,
+            ProjectStep.CONFIRM_PRICE_RE_ESTIMATE);
+
     private final ProjectRepository projectRepository;
     private final ProjectReferenceRepository projectReferenceRepository;
     private final ProjectActivityRepository projectActivityRepository;
@@ -61,6 +87,11 @@ public class ProjectServiceImpl implements ProjectService {
     private final StorageService storageService;
     private final ChatService chatService;
     private final ProjectActivityService projectActivityService;
+    private final ProjectStateMachine projectStateMachine;
+    private final ApplicationEventPublisher eventPublisher;
+    private final EntityManager entityManager;
+    private final ContractRepository contractRepository;
+    private final InvoiceNumberAllocator invoiceNumberAllocator;
 
     /**
      * Returns a list of projects belonging to the currently authenticated customer.
@@ -121,6 +152,8 @@ public class ProjectServiceImpl implements ProjectService {
         if (request.getContractType() != null && request.getContractType() != ProjectContractType.FIXED_PRICE) {
             throw new AppException(ErrorCode.INVALID_CONTRACT_TYPE);
         }
+        ProjectCurrency currency = ProjectMoney.parseCreateCurrency(request.getBudgetCurrency());
+        String userPosition = ProjectEntityFields.normalizeUserPosition(request.getEntityUserPosition());
         User customer = getCurrentUser();
         Project project = Project.builder()
                 .name(request.getName())
@@ -136,10 +169,11 @@ public class ProjectServiceImpl implements ProjectService {
                         .address(request.getEntityAddress())
                         .taxId(request.getEntityTaxId())
                         .timezone(request.getEntityTimezone())
+                        .userPosition(userPosition)
                         .build()))
                 .timeline(request.getTimeline())
                 .budget(request.getBudget())
-                .budgetCurrency(request.getBudgetCurrency() != null ? request.getBudgetCurrency() : BudgetCurrency.VND)
+                .budgetCurrency(currency.toBudgetCurrency())
                 .styleDescription(request.getStyleDescription())
                 .styleReferenceUrl(request.getStyleReferenceUrl())
                 .expectedUsers(request.getExpectedUsers())
@@ -147,7 +181,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .nda(request.isNda())
                 .stage(ProjectStage.REQUIREMENTS)
                 .status(ProjectStatus.ACTIVE)
-                .priceConfirmationStatus(PriceConfirmationStatus.ESTIMATING)
+                .step(ProjectStep.REQUIREMENT_ANALYSIS)
                 .paid(BigDecimal.ZERO)
                 .customer(customer)
                 .build();
@@ -180,25 +214,39 @@ public class ProjectServiceImpl implements ProjectService {
     @Transactional
     public ProjectSummaryResponse setPrice(UUID projectId, SetPriceRequest request) {
         log.info("setPrice - start");
+        // US-40: days first, then the existing price checks and step guards; nothing is saved on error
+        int developmentDays = DevelopmentDays.parse(request.getDevelopmentDays());
+        validatePriceRange(request.getPrice());
         User admin = getCurrentUser();
-        Project project = findProjectById(projectId);
-        if (project.getPriceConfirmationStatus() == PriceConfirmationStatus.CONFIRMED) {
+        // BUG-025: lock + reload before the step guards, so a concurrent customer confirmation is either
+        // seen here (-> PRICE_ALREADY_CONFIRMED) or waits and then confirms the new price; never both
+        Project project = findProjectForUpdate(projectId);
+        BudgetCurrency currency = ProjectMoney.currencyOf(project);
+        // whole VND only (US-32): checked on the raw value, before it is rounded to the column scale
+        ProjectMoney.requireAllowedDecimals(request.getPrice(), currency);
+        if (project.getStep() != null && project.getStep().isPriceLocked()) {
             throw new AppException(ErrorCode.PRICE_ALREADY_CONFIRMED);
         }
+        projectStateMachine.transition(project, PRICE_EDITABLE_STEPS, ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
         boolean isRevision = project.getPrice() != null;
-        project.setPrice(request.getPrice());
-        project.setPriceConfirmationStatus(PriceConfirmationStatus.WAITING_CONFIRMATION);
+        BigDecimal price = request.getPrice().setScale(2, RoundingMode.HALF_UP);
+        project.setPrice(price);
+        // saved with the price in the same tx; a re-estimate overwrites the previous value
+        project.setDevelopmentDays(developmentDays);
         Project saved = projectRepository.save(project);
         projectActivityService.record(saved, admin,
                 (isRevision ? "Revised the project cost estimate to " : "Estimated the project cost at ")
-                + request.getPrice());
+                + MoneyFormatter.formatWithCode(price, currency)
+                + " with " + developmentDays + " development days");
         log.info("setPrice - end");
         return toSummary(saved);
     }
 
     /**
      * Records the customer's response to the admin's price estimate (customer only).
-     * {@code CONFIRMED} locks the price and issues the 50% deposit invoice; {@code RE_ESTIMATE}
+     * {@code CONFIRMED} locks the price, issues the 50% deposit invoice and moves the project to
+     * {@code CONFIRM_CONTRACT_GENERATING}; the contract is generated right after commit (the returned
+     * detail therefore still shows {@code CONFIRM_CONTRACT_GENERATING}). {@code RE_ESTIMATE}
      * sends it back to the admin for revision.
      *
      * @param projectId the project ID
@@ -209,24 +257,34 @@ public class ProjectServiceImpl implements ProjectService {
     @Transactional
     public ProjectDetailResponse submitPriceDecision(UUID projectId, PriceConfirmationRequest request) {
         log.info("submitPriceDecision - start");
-        PriceConfirmationStatus status = request.getStatus();
-        if (status != PriceConfirmationStatus.CONFIRMED && status != PriceConfirmationStatus.RE_ESTIMATE) {
+        PriceDecision decision = request.getStatus();
+        if (decision == null) {
             throw new AppException(ErrorCode.INVALID_PRICE_CONFIRMATION_STATUS);
         }
         User customer = getCurrentUser();
-        Project project = findProjectById(projectId);
-        if (project.getPriceConfirmationStatus() != PriceConfirmationStatus.WAITING_CONFIRMATION) {
+        // The loser of a race (customer double click, admin re-price) sees the new step -> 409.
+        Project project = findProjectForUpdate(projectId);
+        if (project.getStep() != ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION) {
             throw new AppException(ErrorCode.PRICE_NOT_AWAITING_CONFIRMATION);
         }
-        project.setPriceConfirmationStatus(status);
+        boolean confirmed = decision == PriceDecision.CONFIRMED;
+        projectStateMachine.transition(project, ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION,
+                confirmed ? ProjectStep.CONFIRM_PRICE_CONFIRMED : ProjectStep.CONFIRM_PRICE_RE_ESTIMATE);
+        if (confirmed) {
+            // CONFIRM_PRICE_CONFIRMED is transient: commit straight to CONTRACT_GENERATING (SD-epic-3 §5.1)
+            projectStateMachine.transition(project, ProjectStep.CONFIRM_PRICE_CONFIRMED,
+                    ProjectStep.CONFIRM_CONTRACT_GENERATING);
+        }
         Project saved = projectRepository.save(project);
-        boolean confirmed = status == PriceConfirmationStatus.CONFIRMED;
         if (confirmed) {
             createDepositInvoice(saved, saved.getPrice());
+            // generated after commit by ContractGenerationListener; a failure never rolls back this confirmation
+            eventPublisher.publishEvent(new ContractGenerationRequestedEvent(saved.getId()));
         }
         projectActivityService.record(saved, customer, (confirmed
                 ? "Confirmed the price estimate of "
-                : "Requested a re-estimate of the price ") + saved.getPrice());
+                : "Requested a re-estimate of the price ")
+                + MoneyFormatter.formatWithCode(saved.getPrice(), saved.getBudgetCurrency()));
         ProjectDetailResponse response = buildDetail(saved);
         log.info("submitPriceDecision - end");
         return response;
@@ -243,14 +301,8 @@ public class ProjectServiceImpl implements ProjectService {
     public ProjectSummaryResponse advanceStage(UUID projectId) {
         log.info("advanceStage - start");
         User admin = getCurrentUser();
-        Project project = findProjectById(projectId);
-        ProjectStage current = project.getStage();
-        ProjectStage[] stages = ProjectStage.values();
-        if (current.getOrder() >= stages.length - 1) {
-            throw new AppException(ErrorCode.INVALID_STAGE_TRANSITION);
-        }
-        ProjectStage next = stages[current.getOrder() + 1];
-        project.setStage(next);
+        Project project = findProjectForUpdate(projectId);
+        ProjectStage next = projectStateMachine.advanceStage(project);
         Project saved = projectRepository.save(project);
         projectActivityService.record(saved, admin, "Stage advanced to " + next.name());
         log.info("advanceStage - end");
@@ -269,7 +321,8 @@ public class ProjectServiceImpl implements ProjectService {
     public ProjectSummaryResponse assignLead(UUID projectId, AssignLeadRequest request) {
         log.info("assignLead - start");
         User admin = getCurrentUser();
-        Project project = findProjectById(projectId);
+        // every row write rewrites step/price too: lock + reload so a stale copy never overwrites them (BUG-025)
+        Project project = findProjectForUpdate(projectId);
         User lead = userRepository.findById(request.getLeadId())
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
         project.setLead(lead);
@@ -317,7 +370,7 @@ public class ProjectServiceImpl implements ProjectService {
     @Transactional
     public List<ProjectReferenceResponse> addProjectReferences(UUID projectId, List<MultipartFile> files) {
         log.info("addProjectReferences - start");
-        if (files == null || files.isEmpty()) {
+        if (!hasNonEmptyFile(files)) {
             throw new AppException(ErrorCode.NO_FILES_PROVIDED);
         }
         User user = getCurrentUser();
@@ -361,7 +414,8 @@ public class ProjectServiceImpl implements ProjectService {
     public ProjectDetailResponse updateProjectLinks(UUID projectId, ProjectLinks request) {
         log.info("updateProjectLinks - start");
         User user = getCurrentUser();
-        Project project = findProjectById(projectId);
+        // every row write rewrites step/price too: lock + reload so a stale copy never overwrites them (BUG-025)
+        Project project = findProjectForUpdate(projectId);
         applyLinks(project, request);
         Project saved = projectRepository.save(project);
         projectActivityService.record(saved, user, "Project links updated");
@@ -381,7 +435,10 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     /**
-     * Partially updates a project's data (admin only). Null fields in the request are ignored.
+     * Partially updates a project's data (admin only). Null fields in the request are ignored; an explicit
+     * blank value clears an optional field (BUG-021, see {@link UpdateProjectRequest}).
+     * Once the contract data is locked (US-40) a differing contract field rejects the whole request with
+     * {@code CONTRACT_DATA_LOCKED}; values equal to the stored ones and non-contract fields are accepted.
      *
      * @param projectId the project ID
      * @param request   the fields to change
@@ -394,14 +451,26 @@ public class ProjectServiceImpl implements ProjectService {
         if (request.getContractType() != null && request.getContractType() != ProjectContractType.FIXED_PRICE) {
             throw new AppException(ErrorCode.INVALID_CONTRACT_TYPE);
         }
+        String userPosition = ProjectEntityFields.normalizeUserPosition(request.getEntityUserPosition());
+        // Validate the spec lists before anything is loaded or changed: on error nothing is saved (US-34)
+        ProjectSpecs.Normalized specs = ProjectSpecs.normalize(request.getFeatureSpecs(), request.getNonFunctional());
+        List<String> features = request.getFeatures() != null ? normalizeFeatures(request.getFeatures()) : null;
         User admin = getCurrentUser();
-        Project project = findProjectById(projectId);
+        // Lock the row and reload it so the contract-data lock below sees the current step even when the
+        // customer confirms the price concurrently (same pattern as submitPriceDecision).
+        Project project = findProjectForUpdate(projectId);
+        // the currency is fixed at creation (US-32): reject a different value before anything changes
+        ProjectMoney.requireUnchangedCurrency(project, request.getBudgetCurrency());
+        // contract data is frozen once the price is confirmed (US-40): any differing value rejects the request
+        ContractDataLock.requireUnchanged(project, request, userPosition, features, specs);
         Map<String, String> before = ProjectChangeTracker.snapshot(project);
-        applyEntityInfo(project, request);
-        applyProjectInfo(project, request);
+        applyEntityInfo(project, request, userPosition);
+        applyProjectInfo(project, request, features);
         applyLinksAndLifecycle(project, request);
+        List<ActivityFieldChange> specChanges = applySpecs(project, specs);
         Project saved = projectRepository.save(project);
-        List<ActivityFieldChange> changes = ProjectChangeTracker.changesSince(before, saved);
+        List<ActivityFieldChange> changes = new ArrayList<>(ProjectChangeTracker.changesSince(before, saved));
+        changes.addAll(specChanges);
         if (!changes.isEmpty()) {
             projectActivityService.record(saved, admin, "Project details updated", changes);
         }
@@ -414,19 +483,76 @@ public class ProjectServiceImpl implements ProjectService {
     // Private helpers
     // -------------------------------------------------------------------------
 
-    private void applyEntityInfo(Project project, UpdateProjectRequest request) {
-        ProjectEntityInfo changes = ProjectEntityInfo.builder()
-                .type(request.getEntityType())
-                .name(request.getEntityName())
-                .phone(request.getEntityPhone())
-                .email(request.getEntityEmail())
-                .address(request.getEntityAddress())
-                .taxId(request.getEntityTaxId())
-                .timezone(request.getEntityTimezone())
-                .build();
-        if (changes.isEmpty()) return;
-        ProjectEntityInfo current = project.getEntity();
-        project.setEntity(current != null ? current.merge(changes) : changes);
+    /**
+     * Applies the entity fields of {@code request} to the project's entity JSON. Null = keep; a blank text value
+     * or {@code entityType: ""} clears the stored value (BUG-021). {@code userPosition} is the already-normalised
+     * position (a blank request value was normalised to null and clears it).
+     */
+    private void applyEntityInfo(Project project, UpdateProjectRequest request, String userPosition) {
+        if (!hasEntityChanges(request)) return;
+        ProjectEntityInfo current = project.getEntity() != null ? project.getEntity() : new ProjectEntityInfo();
+        // merge(empty) returns a fresh copy, so Hibernate detects the JSON column as dirty
+        ProjectEntityInfo merged = current.merge(new ProjectEntityInfo());
+        if (request.isEntityTypeCleared()) {
+            merged.setType(null);
+        } else if (request.getEntityType() != null) {
+            merged.setType(request.getEntityType());
+        }
+        merged.setName(ClearableText.apply(request.getEntityName(), merged.getName()));
+        merged.setPhone(ClearableText.apply(request.getEntityPhone(), merged.getPhone()));
+        merged.setEmail(ClearableText.apply(request.getEntityEmail(), merged.getEmail()));
+        merged.setAddress(ClearableText.apply(request.getEntityAddress(), merged.getAddress()));
+        merged.setTaxId(ClearableText.apply(request.getEntityTaxId(), merged.getTaxId()));
+        merged.setTimezone(ClearableText.apply(request.getEntityTimezone(), merged.getTimezone()));
+        if (request.getEntityUserPosition() != null) merged.setUserPosition(userPosition);
+        project.setEntity(toEntityInfo(merged));
+    }
+
+    /** True when the request sends (or clears) at least one entity field. */
+    private static boolean hasEntityChanges(UpdateProjectRequest request) {
+        return request.isEntityTypeCleared() || request.getEntityType() != null
+                || request.getEntityName() != null || request.getEntityPhone() != null
+                || request.getEntityEmail() != null || request.getEntityAddress() != null
+                || request.getEntityTaxId() != null || request.getEntityTimezone() != null
+                || request.getEntityUserPosition() != null;
+    }
+
+    /**
+     * Replaces the feature specifications / non-functional requirements that were sent (a null list keeps the
+     * stored one). Always assigns a new list instance so Hibernate detects the JSON column as dirty.
+     *
+     * @return one activity change per list whose content changed (old/new entry counts)
+     */
+    private List<ActivityFieldChange> applySpecs(Project project, ProjectSpecs.Normalized specs) {
+        List<ActivityFieldChange> changes = new ArrayList<>();
+        if (specs.featureSpecs() != null) {
+            List<FeatureSpec> current = project.getFeatureSpecs();
+            if (!specs.featureSpecs().equals(current)) {
+                changes.add(new ActivityFieldChange(ProjectSpecs.FEATURE_SPECS_FIELD,
+                        entryCount(current), entryCount(specs.featureSpecs())));
+            }
+            project.setFeatureSpecs(new ArrayList<>(specs.featureSpecs()));
+        }
+        if (specs.nonFunctional() != null) {
+            List<NonFunctionalRequirement> current = project.getNonFunctional();
+            if (!specs.nonFunctional().equals(current)) {
+                changes.add(new ActivityFieldChange(ProjectSpecs.NON_FUNCTIONAL_FIELD,
+                        entryCount(current), entryCount(specs.nonFunctional())));
+            }
+            project.setNonFunctional(new ArrayList<>(specs.nonFunctional()));
+        }
+        return changes;
+    }
+
+    /** Display value of a spec list in the activity feed, e.g. "3 entries". */
+    private static String entryCount(List<?> list) {
+        int size = list == null ? 0 : list.size();
+        return size + (size == 1 ? " entry" : " entries");
+    }
+
+    /** Returns a never-null copy of a stored spec list (legacy/in-memory projects may hold null). */
+    private static <T> List<T> listOrEmpty(List<T> list) {
+        return list != null ? list : new ArrayList<>();
     }
 
     /** Returns {@code info}, or null when it holds no value so the JSON column stays null. */
@@ -434,20 +560,29 @@ public class ProjectServiceImpl implements ProjectService {
         return info.isEmpty() ? null : info;
     }
 
-    private void applyProjectInfo(Project project, UpdateProjectRequest request) {
+    /** Applies the general/detail fields; {@code features} is the already-normalised list (null = not sent). */
+    private void applyProjectInfo(Project project, UpdateProjectRequest request, List<String> features) {
         if (request.getName() != null) project.setName(request.getName());
         if (request.getType() != null) project.setType(request.getType());
-        if (request.getDescription() != null) project.setDescription(request.getDescription());
-        if (request.getTimeline() != null) project.setTimeline(request.getTimeline());
-        if (request.getBudget() != null) project.setBudget(request.getBudget());
-        if (request.getBudgetCurrency() != null) project.setBudgetCurrency(request.getBudgetCurrency());
-        if (request.getCurrentWebsiteUrl() != null) project.setCurrentWebsiteUrl(request.getCurrentWebsiteUrl());
-        if (request.getStyleDescription() != null) project.setStyleDescription(request.getStyleDescription());
-        if (request.getStyleReferenceUrl() != null) project.setStyleReferenceUrl(request.getStyleReferenceUrl());
-        if (request.getExpectedUsers() != null) project.setExpectedUsers(request.getExpectedUsers());
+        // optional fields: null keeps, blank text / "" clears (BUG-021)
+        project.setDescription(ClearableText.apply(request.getDescription(), project.getDescription()));
+        if (request.isTimelineCleared()) {
+            project.setTimeline(null);
+        } else if (request.getTimeline() != null) {
+            project.setTimeline(request.getTimeline());
+        }
+        if (request.isBudgetCleared()) {
+            project.setBudget(null);
+        } else if (request.getBudget() != null) {
+            project.setBudget(request.getBudget());
+        }
+        project.setCurrentWebsiteUrl(ClearableText.apply(request.getCurrentWebsiteUrl(), project.getCurrentWebsiteUrl()));
+        project.setStyleDescription(ClearableText.apply(request.getStyleDescription(), project.getStyleDescription()));
+        project.setStyleReferenceUrl(ClearableText.apply(request.getStyleReferenceUrl(), project.getStyleReferenceUrl()));
+        project.setExpectedUsers(ClearableText.apply(request.getExpectedUsers(), project.getExpectedUsers()));
         if (request.getContractType() != null) project.setContractType(request.getContractType());
         if (request.getNda() != null) project.setNda(request.getNda());
-        if (request.getFeatures() != null) project.setFeatures(normalizeFeatures(request.getFeatures()));
+        if (features != null) project.setFeatures(features);
     }
 
     /** Trims each feature and drops blank and duplicate entries, keeping the first-seen order. */
@@ -470,16 +605,24 @@ public class ProjectServiceImpl implements ProjectService {
     private void applyLinksAndLifecycle(Project project, UpdateProjectRequest request) {
         applyLinks(project, request.getLinks());
         if (request.getStatus() != null) project.setStatus(request.getStatus());
-        if (request.getDueDate() != null) project.setDueDate(request.getDueDate());
+        if (request.isDueDateCleared()) {
+            project.setDueDate(null);
+        } else if (request.getDueDate() != null) {
+            project.setDueDate(request.getDueDate());
+        }
     }
 
     private List<ProjectReference> uploadReferences(Project project, List<MultipartFile> files) {
+        List<MultipartFile> nonEmpty = files.stream()
+                .filter(file -> file != null && !file.isEmpty())
+                .toList();
+        // Validate every part before uploading any, so a bad file later in the batch leaves no object behind.
+        nonEmpty.forEach(this::validateFile);
         List<ProjectReference> saved = new java.util.ArrayList<>();
-        for (MultipartFile file : files) {
-            if (file.isEmpty()) continue;
-            validateFile(file);
+        for (MultipartFile file : nonEmpty) {
             try {
-                String key = storageService.upload(file, "projects/" + project.getId() + "/references");
+                String key = storageService.uploadWithKey(file,
+                        StorageKeys.projectReference(project.getId(), StorageKeys.extensionOf(file.getOriginalFilename())));
                 ProjectReference ref = ProjectReference.builder()
                         .project(project)
                         .name(file.getOriginalFilename() != null ? file.getOriginalFilename() : key)
@@ -494,6 +637,14 @@ public class ProjectServiceImpl implements ProjectService {
             }
         }
         return saved;
+    }
+
+    /**
+     * True if at least one part carries content; a request with only empty parts (0 bytes,
+     * e.g. an empty file input) counts as "no files" (BUG-019).
+     */
+    static boolean hasNonEmptyFile(List<MultipartFile> files) {
+        return files != null && files.stream().anyMatch(file -> file != null && !file.isEmpty());
     }
 
     private void validateFile(MultipartFile file) {
@@ -525,9 +676,20 @@ public class ProjectServiceImpl implements ProjectService {
         return String.format("FIS-%d-%04d", year, count);
     }
 
+    /**
+     * Issues the 50% deposit invoice in the project currency: whole VND (HALF_UP) or 2 decimals for USD;
+     * the balance is {@code price - deposit} ({@link ProjectMoney#balanceOf}).
+     */
     private void createDepositInvoice(Project project, BigDecimal price) {
-        BigDecimal depositAmount = price.divide(new BigDecimal("2"));
-        String invoiceNumber = generateInvoiceNumber();
+        // at most one deposit per project (BUG-025); the caller holds the project row lock, so this check
+        // cannot race with another confirmation of the same project
+        if (invoiceRepository.existsByProjectIdAndKind(project.getId(), InvoiceKind.DEPOSIT)) {
+            log.warn("createDepositInvoice - project {} already has a DEPOSIT invoice, none created", project.getId());
+            return;
+        }
+        BigDecimal depositAmount = ProjectMoney.depositOf(price, project.getBudgetCurrency());
+        // atomic per-year counter, never count()+1: concurrent confirmations must not collide (BUG-020)
+        String invoiceNumber = invoiceNumberAllocator.next();
         Invoice invoice = Invoice.builder()
                 .invoiceNumber(invoiceNumber)
                 .project(project)
@@ -539,15 +701,47 @@ public class ProjectServiceImpl implements ProjectService {
         invoiceRepository.save(invoice);
     }
 
-    private String generateInvoiceNumber() {
-        int year = Year.now().getValue();
-        long count = invoiceRepository.count() + 1;
-        return String.format("INV-%d-%04d", year, count);
+    /**
+     * Validates a price before it is stored in {@code projects.price DECIMAL(12,2)}: the value is
+     * rounded to 2 decimals (HALF_UP, as stored) and must be greater than 0 (BUG-006) and not exceed
+     * {@code 9999999999.99}.
+     *
+     * @param price the requested price
+     * @throws AppException {@code PRICE_NOT_POSITIVE} if the price is null or rounds to 0.00 or less;
+     *                      {@code PRICE_OUT_OF_RANGE} if it exceeds the column range
+     */
+    void validatePriceRange(BigDecimal price) {
+        if (price == null) {
+            throw new AppException(ErrorCode.PRICE_NOT_POSITIVE);
+        }
+        BigDecimal rounded = price.setScale(2, RoundingMode.HALF_UP);
+        if (rounded.signum() <= 0) {
+            throw new AppException(ErrorCode.PRICE_NOT_POSITIVE);
+        }
+        if (rounded.compareTo(MAX_PRICE) > 0) {
+            throw new AppException(ErrorCode.PRICE_OUT_OF_RANGE);
+        }
     }
 
     private Project findProjectById(UUID id) {
         return projectRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.PROJECT_NOT_FOUND));
+    }
+
+    /**
+     * Loads the project, takes its row lock and reloads its state. Use it in every method that writes the
+     * project row: the entity may already be cached (open-in-view, {@code @PreAuthorize}), where a plain
+     * {@code SELECT ... FOR UPDATE} would keep stale state, and Hibernate writes all columns, so a stale copy
+     * would overwrite a concurrent step/price change (BUG-025).
+     *
+     * @param id the project ID
+     * @return the locked, fresh project
+     * @throws AppException {@code PROJECT_NOT_FOUND} if the project does not exist
+     */
+    private Project findProjectForUpdate(UUID id) {
+        Project project = findProjectById(id);
+        entityManager.refresh(project, LockModeType.PESSIMISTIC_WRITE);
+        return project;
     }
 
     private ProjectSummaryResponse toSummary(Project project) {
@@ -558,8 +752,10 @@ public class ProjectServiceImpl implements ProjectService {
                 .type(project.getType())
                 .stage(project.getStage())
                 .status(project.getStatus())
+                .step(project.getStep())
                 .progress(project.getStage().getProgress())
                 .budget(project.getBudget())
+                .currency(ProjectMoney.currencyOf(project))
                 .price(project.getPrice())
                 .paid(project.getPaid())
                 .dueDate(project.getDueDate())
@@ -573,7 +769,7 @@ public class ProjectServiceImpl implements ProjectService {
 
     /**
      * Computes the attention flag for a project, in priority order: overdue, then unpaid,
-     * then pending sign-off review. Returns null if no completed/cancelled exclusion applies
+     * then REVIEW while in stage CONFIRM. Returns null if no completed/cancelled exclusion applies
      * and none of the conditions match.
      */
     private ProjectFlag resolveFlag(Project project) {
@@ -583,14 +779,24 @@ public class ProjectServiceImpl implements ProjectService {
         if (project.getDueDate() != null && project.getDueDate().isBefore(java.time.LocalDate.now())) {
             return ProjectFlag.OVERDUE;
         }
-        if (project.getPriceConfirmationStatus() == PriceConfirmationStatus.CONFIRMED
-                && project.getPaid().compareTo(BigDecimal.ZERO) == 0) {
+        if (isPriceConfirmed(project) && project.getPaid().compareTo(BigDecimal.ZERO) == 0) {
             return ProjectFlag.UNPAID;
         }
-        if (project.getStage() == ProjectStage.SIGN_OFF) {
+        if (project.getStage() == ProjectStage.CONFIRM) {
             return ProjectFlag.REVIEW;
         }
         return null;
+    }
+
+    /**
+     * Price counts as confirmed from {@code CONFIRM_PRICE_CONFIRMED} onwards, and in BUILD/HANDOVER.
+     */
+    private boolean isPriceConfirmed(Project project) {
+        if (project.getStage() == ProjectStage.BUILD || project.getStage() == ProjectStage.HANDOVER) {
+            return true;
+        }
+        return project.getStage() == ProjectStage.CONFIRM
+                && project.getStep() != null && project.getStep().isPriceLocked();
     }
 
     private ProjectDetailResponse buildDetail(Project project) {
@@ -612,6 +818,10 @@ public class ProjectServiceImpl implements ProjectService {
                                            List<ProjectReferenceResponse> references,
                                            List<ProjectActivityResponse> activities) {
         ProjectEntityInfo entity = project.getEntity() != null ? project.getEntity() : new ProjectEntityInfo();
+        Contract contract = project.getId() != null
+                ? contractRepository.findByProjectId(project.getId()).orElse(null) : null;
+        boolean contractAvailable = contract != null && contract.getFileKey() != null
+                && !contract.getFileKey().isBlank();
         return ProjectDetailResponse.builder()
                 .id(project.getId())
                 .code(project.getCode())
@@ -622,6 +832,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .progress(project.getStage().getProgress())
                 .budget(project.getBudget())
                 .price(project.getPrice())
+                .developmentDays(project.getDevelopmentDays())
                 .paid(project.getPaid())
                 .dueDate(project.getDueDate())
                 .createdAt(project.getCreatedAt())
@@ -631,6 +842,8 @@ public class ProjectServiceImpl implements ProjectService {
                 .flag(resolveFlag(project))
                 .description(project.getDescription())
                 .features(project.getFeatures())
+                .featureSpecs(listOrEmpty(project.getFeatureSpecs()))
+                .nonFunctional(listOrEmpty(project.getNonFunctional()))
                 .currentWebsiteUrl(project.getCurrentWebsiteUrl())
                 .entityType(entity.getType())
                 .entityName(entity.getName())
@@ -638,10 +851,15 @@ public class ProjectServiceImpl implements ProjectService {
                 .entityEmail(entity.getEmail())
                 .entityAddress(entity.getAddress())
                 .entityTaxId(entity.getTaxId())
+                .entityUserPosition(entity.getUserPosition())
                 .entityTimezone(entity.getTimezone())
                 .timeline(project.getTimeline())
                 .budgetCurrency(project.getBudgetCurrency())
-                .priceConfirmationStatus(project.getPriceConfirmationStatus())
+                .currency(ProjectMoney.currencyOf(project))
+                .step(project.getStep())
+                .contractAvailable(contractAvailable)
+                .contractDataLocked(project.isContractDataLocked())
+                .contract(ContractInfoResponse.from(contract))
                 .styleDescription(project.getStyleDescription())
                 .styleReferenceUrl(project.getStyleReferenceUrl())
                 .expectedUsers(project.getExpectedUsers())

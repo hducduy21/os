@@ -49,6 +49,12 @@ public class ProjectEntityInfo implements Serializable {
     private String timezone;
 
     /**
+     * Position of the person representing the entity, e.g. "Director" (US-33). Optional, at most 255 characters;
+     * null for rows stored before the field existed. Not related to the user profile {@code displayTitle}.
+     */
+    private String userPosition;
+
+    /**
      * Returns a new instance with the non-null values of {@code changes} applied over this one.
      * Null values in {@code changes} leave the current value unchanged.
      *
@@ -67,6 +73,7 @@ public class ProjectEntityInfo implements Serializable {
                 .address(changes.address != null ? changes.address : address)
                 .taxId(changes.taxId != null ? changes.taxId : taxId)
                 .timezone(changes.timezone != null ? changes.timezone : timezone)
+                .userPosition(changes.userPosition != null ? changes.userPosition : userPosition)
                 .build();
     }
 
@@ -78,6 +85,6 @@ public class ProjectEntityInfo implements Serializable {
     @JsonIgnore
     public boolean isEmpty() {
         return type == null && name == null && phone == null && email == null
-                && address == null && taxId == null && timezone == null;
+                && address == null && taxId == null && timezone == null && userPosition == null;
     }
 }

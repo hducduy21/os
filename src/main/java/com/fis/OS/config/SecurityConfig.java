@@ -2,6 +2,7 @@ package com.fis.OS.config;
 
 import tools.jackson.databind.ObjectMapper;
 import com.fis.OS.dto.response.ApiResponse;
+import com.fis.OS.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -65,6 +66,14 @@ public class SecurityConfig {
                             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
                             objectMapper.writeValue(response.getWriter(),
                                     ApiResponse.error("Unauthorized access"));
+                        })
+                        // URL-level role denial (e.g. CUSTOMER on /api/admin/**): write 403 directly;
+                        // the default sendError(403) re-dispatches to /error unauthenticated -> 401.
+                        .accessDeniedHandler((request, response, accessDeniedException) -> {
+                            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                            objectMapper.writeValue(response.getWriter(),
+                                    ApiResponse.error(ErrorCode.FORBIDDEN_ACCESS.getMessage()));
                         }))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()

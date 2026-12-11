@@ -125,6 +125,21 @@ class NotificationControllerTest {
     }
 
     // -------------------------------------------------------------------------
+    // projectId serialisation
+    // -------------------------------------------------------------------------
+
+    @Test
+    void getMyNotifications_serialisesProjectId() throws Exception {
+        UUID projectId = UUID.randomUUID();
+        NotificationResponse n = NotificationResponse.builder().id(NOTIF_ID).projectId(projectId).build();
+        when(notificationService.getMyNotifications()).thenReturn(List.of(n));
+
+        mockMvc.perform(get("/api/notifications"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].projectId").value(projectId.toString()));
+    }
+
+    // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
 
