@@ -52,6 +52,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.mockito.ArgumentMatchers.argThat;
 
 /**
  * Bean Validation tests (US-10, BE-1) for the project request bodies, run through {@link ProjectController} and
@@ -348,12 +349,51 @@ class ProjectRequestValidationTest {
         adminMvc.perform(adminPatch(m)).andExpect(status().isOk());
     }
 
-    @Test
-    void patch_whitespaceOnlyEmail_rejected() throws Exception {
-        JsonNode body = expect400(adminMvc, adminPatch(Map.of("entityEmail", "   ")));
+    @ParameterizedTest
+    @ValueSource(strings = {"   ", " ", "\t", " \n "})
+    void patch_whitespaceOnlyEmail_acceptedAndBoundAsClear(String blank) throws Exception {
+        stubUpdateOk();
+        Map<String, Object> m = new HashMap<>();
+        m.put("entityEmail", blank);
+
+        adminMvc.perform(adminPatch(m)).andExpect(status().isOk());
+
+        ArgumentCaptor<UpdateProjectRequest> cap = ArgumentCaptor.forClass(UpdateProjectRequest.class);
+        verify(projectService).updateProject(eq(ID), cap.capture());
+        assertThat(cap.getValue().getEntityEmail()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"not-an-email", " a@b.com x", "a@"})
+    void patch_invalidEmail_stillRejected(String email) throws Exception {
+        JsonNode body = expect400(adminMvc, adminPatch(Map.of("entityEmail", email)));
 
         assertThat(err(body, "entityEmail")).isEqualTo("must be a valid email address");
         verifyNoInteractions(projectService);
+    }
+
+    @Test
+    void patch_validEmail_boundUnchanged() throws Exception {
+        stubUpdateOk();
+
+        adminMvc.perform(adminPatch(Map.of("entityEmail", "ops@example.com"))).andExpect(status().isOk());
+
+        ArgumentCaptor<UpdateProjectRequest> cap = ArgumentCaptor.forClass(UpdateProjectRequest.class);
+        verify(projectService).updateProject(eq(ID), cap.capture());
+        assertThat(cap.getValue().getEntityEmail()).isEqualTo("ops@example.com");
+    }
+
+    @Test
+    void patch_emailAbsentOrNull_keepsValue() throws Exception {
+        stubUpdateOk();
+        Map<String, Object> m = new HashMap<>();
+        m.put("entityEmail", null);
+
+        adminMvc.perform(adminPatch(m)).andExpect(status().isOk());
+
+        ArgumentCaptor<UpdateProjectRequest> cap = ArgumentCaptor.forClass(UpdateProjectRequest.class);
+        verify(projectService).updateProject(eq(ID), cap.capture());
+        assertThat(cap.getValue().getEntityEmail()).isNull();
     }
 
     @Test
@@ -480,6 +520,32 @@ class ProjectRequestValidationTest {
         ArgumentCaptor<PriceConfirmationRequest> cap = ArgumentCaptor.forClass(PriceConfirmationRequest.class);
         verify(projectService).submitPriceDecision(eq(ID), cap.capture());
         assertThat(cap.getValue().getStatus()).isEqualTo(PriceDecision.valueOf(status));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"MAYBE", "", "confirmed", " CONFIRMED"})
+    void priceConfirmation_unknownStatus_reachesServiceAsNull_answeredInvalidStatus(String status)
+            throws Exception {
+        when(projectService.submitPriceDecision(any(), argThat(r -> r.getStatus() == null)))
+                .thenThrow(new AppException(ErrorCode.INVALID_PRICE_CONFIRMATION_STATUS));
+
+        projectMvc.perform(post("/api/projects/{id}/price-confirmation", ID)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"" + status + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_PRICE_CONFIRMATION_STATUS"));
+
+        verify(projectService).submitPriceDecision(eq(ID), any());
+    }
+
+    @Test
+    void priceConfirmationRequest_programmaticSetter_roundTrips() {
+        PriceConfirmationRequest r = new PriceConfirmationRequest();
+        r.setStatus(PriceDecision.RE_ESTIMATE);
+        assertThat(r.getStatus()).isEqualTo(PriceDecision.RE_ESTIMATE);
+        r.setStatus(null);
+        assertThat(r.getStatus()).isNull();
+        r.setRawStatus("MAYBE");
+        assertThat(r.getStatus()).isNull();
     }
 
     // ------------------------------------------------------------ assign lead

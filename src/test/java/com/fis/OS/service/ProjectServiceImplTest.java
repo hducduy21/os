@@ -94,6 +94,8 @@ class ProjectServiceImplTest {
     private StorageService storageService;
     @Mock
     private ContractRepository contractRepository;
+    @Mock
+    private ProjectCodeAllocator projectCodeAllocator;
 
     @Spy
     private ProjectStateMachine projectStateMachine;
@@ -252,16 +254,33 @@ class ProjectServiceImplTest {
     }
 
     @Test
-    void createProject_savesProjectTwice_firstForId_secondForCode() {
+    void createProject_savesOnce_withCodeFromAllocator_neverCounts() {
         CreateProjectRequest req = buildCreateRequest();
         Project saved = buildProject(PROJECT_ID_2, ProjectStage.REQUIREMENTS);
 
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectCodeAllocator.next()).thenReturn("FIS-2026-0042");
         when(projectRepository.save(any(Project.class))).thenReturn(saved);
 
         projectService.createProject(req, null);
 
-        verify(projectRepository, times(2)).save(any(Project.class));
+        ArgumentCaptor<Project> cap = ArgumentCaptor.forClass(Project.class);
+        verify(projectRepository, times(1)).save(cap.capture());
+        assertThat(cap.getValue().getCode()).isEqualTo("FIS-2026-0042");
+        verify(projectCodeAllocator, times(1)).next();
+        verify(projectRepository, never()).count();
+    }
+
+    @Test
+    void createProject_allocatorFails_savesNothing() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        RuntimeException failure = new IllegalStateException("counter down");
+        when(projectCodeAllocator.next()).thenThrow(failure);
+
+        assertThatThrownBy(() -> projectService.createProject(buildCreateRequest(), null)).isSameAs(failure);
+
+        verify(projectRepository, never()).save(any(Project.class));
+        verifyNoInteractions(chatService);
     }
 
     @Test
@@ -1150,7 +1169,7 @@ class ProjectServiceImplTest {
         projectService.createProject(req, null);
 
         ArgumentCaptor<Project> captor = ArgumentCaptor.forClass(Project.class);
-        verify(projectRepository, times(2)).save(captor.capture());
+        verify(projectRepository, times(1)).save(captor.capture());
         assertThat(captor.getValue().getEntity().getUserPosition()).isEqualTo(expected);
     }
 
