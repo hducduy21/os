@@ -25,6 +25,7 @@ import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.ProjectEntityFields;
 import com.fis.OS.service.ProjectMoney;
 import com.fis.OS.service.InvoiceNumberAllocator;
+import com.fis.OS.service.ProjectCodeAllocator;
 import com.fis.OS.service.ProjectService;
 import com.fis.OS.service.ProjectSpecs;
 import com.fis.OS.service.ProjectStateMachine;
@@ -44,7 +45,6 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
-import java.time.Year;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashSet;
@@ -92,6 +92,7 @@ public class ProjectServiceImpl implements ProjectService {
     private final EntityManager entityManager;
     private final ContractRepository contractRepository;
     private final InvoiceNumberAllocator invoiceNumberAllocator;
+    private final ProjectCodeAllocator projectCodeAllocator;
 
     /**
      * Returns a list of projects belonging to the currently authenticated customer.
@@ -185,10 +186,9 @@ public class ProjectServiceImpl implements ProjectService {
                 .paid(BigDecimal.ZERO)
                 .customer(customer)
                 .build();
+        // atomic per-year counter, never count(): parallel creates must not collide (BUG-060)
+        project.setCode(projectCodeAllocator.next());
         Project saved = projectRepository.save(project);
-        // Generate project code after save (ID is now available)
-        saved.setCode(generateProjectCode());
-        saved = projectRepository.save(saved);
 
         // Upload and persist reference files
         if (files != null && !files.isEmpty()) {
@@ -674,12 +674,6 @@ public class ProjectServiceImpl implements ProjectService {
         if (bytes < 1024) return bytes + " B";
         if (bytes < 1024 * 1024) return String.format("%.1f KB", bytes / 1024.0);
         return String.format("%.1f MB", bytes / (1024.0 * 1024));
-    }
-
-    private String generateProjectCode() {
-        int year = Year.now().getValue();
-        long count = projectRepository.count();
-        return String.format("FIS-%d-%04d", year, count);
     }
 
     /**
