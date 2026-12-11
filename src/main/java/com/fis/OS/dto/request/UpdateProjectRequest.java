@@ -240,4 +240,16 @@ public class UpdateProjectRequest {
         setDueDate(raw == null || PatchValues.isClear(raw) ? null : PatchValues.toDate(raw, "dueDate"));
         this.dueDateCleared = PatchValues.isClear(raw);
     }
+
+    /**
+     * JSON binding of {@code entityEmail}: a whitespace-only value is a clear request (BUG-021) and is
+     * bound as {@code ""}, which {@code @Email} accepts (BUG-058); the service then stores null.
+     * Any other value is bound unchanged and validated by {@code @Email}/{@code @Size}.
+     *
+     * @param raw the raw JSON value (null = keep)
+     */
+    @JsonSetter("entityEmail")
+    public void readEntityEmail(String raw) {
+        this.entityEmail = raw != null && raw.isBlank() ? "" : raw;
+    }
 }

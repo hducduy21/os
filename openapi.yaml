@@ -682,6 +682,9 @@ paths:
 
         The response is recorded in the project activity log.
 
+        Missing/null `status` -> 400 `VALIDATION_ERROR` (`fieldErrors.status`, US-10); any other value than
+        `CONFIRMED` / `RE_ESTIMATE` (e.g. `MAYBE`) -> 400 `INVALID_PRICE_CONFIRMATION_STATUS` (BUG-059).
+
         Requires `CUSTOMER` role and ownership of the project.
       operationId: submitPriceDecision
       parameters:
@@ -1892,7 +1895,7 @@ components:
         status:
           type: string
           enum: [CONFIRMED, RE_ESTIMATE]
-          description: Required; missing/null -> 400 VALIDATION_ERROR (US-10).
+          description: Required; missing/null -> 400 VALIDATION_ERROR `fieldErrors.status` (US-10); any other value (e.g. `MAYBE`, `""`) -> 400 INVALID_PRICE_CONFIRMATION_STATUS (BUG-059).
           example: CONFIRMED
 
     AssignLeadRequest:
@@ -1989,6 +1992,7 @@ components:
         entityEmail:
           type: string
           maxLength: 255
+          description: Null = keep; blank or whitespace-only = clear (BUG-021, BUG-058).
           format: email
           example: contact@yumestudio.vn
         entityAddress:
