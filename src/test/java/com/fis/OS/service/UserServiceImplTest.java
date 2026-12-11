@@ -305,6 +305,82 @@ class UserServiceImplTest {
     }
 
     // -------------------------------------------------------------------------
+    // BUG-045: getMyProfile reuses the authenticated User principal
+    // -------------------------------------------------------------------------
+
+    private void authenticateWithUserPrincipal(User principal) {
+        var auth = new UsernamePasswordAuthenticationToken(principal, null, Collections.emptyList());
+        var ctx = SecurityContextHolder.createEmptyContext();
+        ctx.setAuthentication(auth);
+        SecurityContextHolder.setContext(ctx);
+    }
+
+    @Test
+    void getMyProfile_userPrincipal_doesNotQueryRepository() {
+        User principal = buildUser();
+        authenticateWithUserPrincipal(principal);
+
+        UserProfileResponse response = userService.getMyProfile();
+
+        assertThat(response.getId()).isEqualTo(principal.getId());
+        assertThat(response.getEmail()).isEqualTo(EMAIL);
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void getMyProfile_userPrincipal_returnsSameResponseAsLookupPath() {
+        User user = buildUser();
+        user.setSignerInfo(SignerInfo.builder()
+                .name("Signer Name").idType(SignerIdType.PASSPORT).idNumber("B1234567")
+                .build());
+
+        // Fallback path: string principal -> by-email lookup.
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        UserProfileResponse viaLookup = userService.getMyProfile();
+
+        // Principal path: same entity as principal.
+        authenticateWithUserPrincipal(user);
+        UserProfileResponse viaPrincipal = userService.getMyProfile();
+
+        assertThat(viaPrincipal).usingRecursiveComparison().isEqualTo(viaLookup);
+        verify(userRepository, times(1)).findByEmail(EMAIL);
+    }
+
+    @Test
+    void getMyProfile_nonUserPrincipal_looksUpExactlyOnce() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(buildUser()));
+
+        UserProfileResponse response = userService.getMyProfile();
+
+        assertThat(response.getEmail()).isEqualTo(EMAIL);
+        verify(userRepository, times(1)).findByEmail(EMAIL);
+        verifyNoMoreInteractions(userRepository);
+    }
+
+    @Test
+    void updateProfile_userPrincipal_stillLoadsFreshUser() {
+        User principal = buildUser();
+        principal.setFullName("Stale Name");
+        authenticateWithUserPrincipal(principal);
+
+        User fresh = buildUser();
+        fresh.setId(principal.getId());
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(fresh));
+        when(userRepository.save(fresh)).thenReturn(fresh);
+
+        UpdateProfileRequest req = new UpdateProfileRequest();
+        req.setPhone("0999999999");
+
+        UserProfileResponse response = userService.updateProfile(req);
+
+        verify(userRepository, times(1)).findByEmail(EMAIL);
+        verify(userRepository).save(fresh);
+        assertThat(fresh.getPhone()).isEqualTo("0999999999");
+        assertThat(principal.getPhone()).isEqualTo("0912345678");
+        assertThat(response.getFullName()).isEqualTo("Test User");
+    }
+
+    // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
 
