@@ -17,6 +17,7 @@ import com.fis.OS.service.StorageService.StoredObject;
 import com.fis.OS.service.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,7 +53,7 @@ public class UserServiceImpl implements UserService {
     @Override
     public UserProfileResponse getMyProfile() {
         log.info("getMyProfile - start");
-        User user = getCurrentUser();
+        User user = getAuthenticatedUser();
         UserProfileResponse response = toProfileResponse(user);
         log.info("getMyProfile - end");
         return response;
@@ -239,6 +240,20 @@ public class UserServiceImpl implements UserService {
                 .productUpdates(pref.isProductUpdates())
                 .productUpdatesEmail(pref.isProductUpdatesEmail())
                 .build();
+    }
+
+    /**
+     * Read-only access to the caller (BUG-045): reuses the {@link User} already loaded by the access-token
+     * filter for this request (the authentication principal) instead of a second by-email query; falls back
+     * to {@link #getCurrentUser()} when the principal is not a {@link User}. The returned entity is detached:
+     * use it only for reads, never for updates.
+     */
+    private User getAuthenticatedUser() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null && authentication.getPrincipal() instanceof User user) {
+            return user;
+        }
+        return getCurrentUser();
     }
 
     private User getCurrentUser() {
