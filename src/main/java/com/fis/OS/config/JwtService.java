@@ -8,6 +8,9 @@ import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.EnvironmentAware;
+import org.springframework.core.env.ConfigurableEnvironment;
+import org.springframework.core.env.Environment;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
@@ -31,7 +34,7 @@ import java.util.UUID;
  */
 @Service
 @Slf4j
-public class JwtService {
+public class JwtService implements EnvironmentAware {
 
     /** Claim holding the epoch second of the original sign-in, carried unchanged across refreshes. */
     public static final String AUTH_TIME_CLAIM = "auth_time";
@@ -44,7 +47,14 @@ public class JwtService {
 
     private final Clock clock;
 
-    @Value("${app.jwt.secret}")
+    /** Property holding the signing secret; read literally, never placeholder-resolved (BUG-051). */
+    public static final String SECRET_PROPERTY = "app.jwt.secret";
+
+    /**
+     * Signing secret, set by {@link #setEnvironment(Environment)} before {@link #validateSecret()}.
+     * Deliberately not {@code @Value}: Spring would resolve {@code ${...}} inside the secret and
+     * print the whole value in the resulting exception (BUG-051).
+     */
     private String jwtSecret;
 
     @Value("${app.jwt.expiration}")
@@ -75,6 +85,30 @@ public class JwtService {
     @Autowired
     public JwtService(Clock clock) {
         this.clock = clock;
+    }
+
+    /**
+     * Reads {@value #SECRET_PROPERTY} literally (BUG-051): {@code ${JWT_SECRET}} is followed one level and the
+     * referenced value is used as is, so a secret containing {@code ${...}} is not treated as a placeholder.
+     * The value is never logged; a failure names the property only.
+     *
+     * @param environment the application environment
+     * @author Claude Code
+     */
+    @Override
+    public void setEnvironment(Environment environment) {
+        log.info("setEnvironment - start");
+        if (environment instanceof ConfigurableEnvironment configurable) {
+            this.jwtSecret = RawPropertyLookup.resolveLiteral(configurable, SECRET_PROPERTY).orElse(null);
+        } else {
+            try {
+                this.jwtSecret = environment.getProperty(SECRET_PROPERTY);
+            } catch (IllegalArgumentException ex) {
+                // Spring's message/cause contain the value: drop both.
+                throw new IllegalStateException("Could not resolve property '" + SECRET_PROPERTY + "' (value not shown)");
+            }
+        }
+        log.info("setEnvironment - end");
     }
 
     /**

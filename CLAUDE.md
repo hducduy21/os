@@ -134,6 +134,8 @@ The default profile (`application.yml`) has **no** secret or credential literals
 - `local` profile: `local-dev-only` dummy JWT secret, DB `postgres/postgres`, `show-sql: true`. Never use it outside a developer machine.
 - `test` profile (`src/test/resources/application-test.properties`): test-only dummy secret; needs no env vars.
 - `spring.jpa.show-sql` is off in the default profile.
+- **Secrets are read literally, never logged (BUG-051)**: `JwtService` does not use `@Value` for `app.jwt.secret`; `setEnvironment` reads it through `config/RawPropertyLookup.resolveLiteral` (raw property sources, one level `${JWT_SECRET}` / `${NAME:default}` indirection, the referenced value used as is), so a secret containing `${...}`, `$`, quotes etc. works and is never placeholder-resolved (Spring would print the whole value in a `PlaceholderResolutionException`). Any other expression is resolved with the error rethrown naming the property only (no message/cause). Rule: never put a secret value in a log line or exception message; new secret properties that may contain `${` must be read the same way.
+- **Datasource fail-fast (BUG-052)**: `config/RequiredDatasourceEnvPostProcessor` (`EnvironmentPostProcessor`, `src/main/resources/META-INF/spring.factories`, runs after all profiles are loaded) aborts startup before any DB access when `DB_URL`/`DB_USERNAME` are unset or blank or `DB_PASSWORD` is unset: `IllegalStateException("Missing required environment variable(s): DB_URL, ...")` (names only, no values). Placeholders with a default (`local`/`test` profiles) pass. No fallback DB.
 
 ## 9. Conventions
 - Write javadoc comments for all public methods and classes with author is `Claude Code`
