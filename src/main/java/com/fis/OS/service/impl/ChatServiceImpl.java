@@ -13,6 +13,7 @@ import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.exception.FieldValidationException;
 import com.fis.OS.entity.Project;
 import com.fis.OS.repository.*;
+import com.fis.OS.service.ChatChannelNames;
 import com.fis.OS.service.ChatService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -72,7 +73,7 @@ public class ChatServiceImpl implements ChatService {
     public void createProjectChannel(Project project) {
         log.info("createProjectChannel - start");
         ChatChannel channel = channelRepository.save(ChatChannel.builder()
-                .name("Project: " + project.getName())
+                .name(ChatChannelNames.forProject(project.getName()))
                 .type(ChannelType.PROJECT)
                 .project(project)
                 .build());
