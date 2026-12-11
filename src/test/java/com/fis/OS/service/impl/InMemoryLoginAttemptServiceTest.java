@@ -3,6 +3,7 @@ package com.fis.OS.service.impl;
 import com.fis.OS.config.LoginThrottleProperties;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.exception.RateLimitedException;
+import com.fis.OS.service.LoginAttemptService.Attempt;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -10,19 +11,28 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Unit tests for {@link InMemoryLoginAttemptService} (US-7) with a controllable clock.
+ * Unit tests for {@link InMemoryLoginAttemptService} (US-7, BUG-050 atomic reservations) with a
+ * controllable clock.
  *
  * @author Claude Code
  */
 class InMemoryLoginAttemptServiceTest {
 
     private static final String IP = "10.0.0.1";
+    private static final Instant T0 = Instant.parse("2026-12-07T10:00:00Z");
 
     private MutableClock clock;
     private LoginThrottleProperties props;
@@ -30,7 +40,7 @@ class InMemoryLoginAttemptServiceTest {
 
     @BeforeEach
     void setUp() {
-        clock = new MutableClock(Instant.parse("2026-12-07T10:00:00Z"));
+        clock = new MutableClock(T0);
         props = new LoginThrottleProperties();
         props.setMaxFailuresPerEmail(5);
         props.setMaxFailuresPerIp(20);
@@ -39,24 +49,46 @@ class InMemoryLoginAttemptServiceTest {
         service = new InMemoryLoginAttemptService(props, clock);
     }
 
+    // ---- tryAcquire ----
+
     @Test
-    void checkAllowed_noFailures_passes() {
-        assertThatCode(() -> service.checkAllowed("a@x.com", IP)).doesNotThrowAnyException();
+    void tryAcquire_fresh_returnsAttemptWithNormalisedKeysAndWindowStarts() {
+        Attempt a = service.tryAcquire("  Alice@X.com ", IP);
+
+        assertThat(a.email()).isEqualTo("  Alice@X.com ");
+        assertThat(a.emailKey()).isEqualTo("email:alice@x.com");
+        assertThat(a.emailStart()).isEqualTo(T0);
+        assertThat(a.ipKey()).isEqualTo("ip:" + IP);
+        assertThat(a.ipStart()).isEqualTo(T0);
+        assertThat(service.size()).isEqualTo(2);
     }
 
     @Test
-    void checkAllowed_belowMaxFailures_passes() {
-        fail("a@x.com", IP, 4);
+    void tryAcquire_nullIp_onlyEmailKeyReserved() {
+        Attempt a = service.tryAcquire("a@x.com", null);
 
-        assertThatCode(() -> service.checkAllowed("a@x.com", IP)).doesNotThrowAnyException();
+        assertThat(a.ipKey()).isNull();
+        assertThat(a.ipStart()).isNull();
+        assertThat(service.size()).isEqualTo(1);
     }
 
     @Test
-    void checkAllowed_atMaxEmailFailures_throwsRateLimitedWithWindowRemainder() {
-        fail("a@x.com", IP, 5);
+    void tryAcquire_laterReservationInSameWindow_keepsWindowStart() {
+        service.tryAcquire("a@x.com", IP);
+        clock.advance(Duration.ofMinutes(3));
+
+        Attempt second = service.tryAcquire("a@x.com", IP);
+
+        assertThat(second.emailStart()).isEqualTo(T0);
+        assertThat(second.ipStart()).isEqualTo(T0);
+    }
+
+    @Test
+    void tryAcquire_fiveSequentialReservations_locksSixthWithWindowRemainder() {
+        acquire("a@x.com", IP, 5);
         clock.advance(Duration.ofMinutes(5));
 
-        assertThatThrownBy(() -> service.checkAllowed("a@x.com", IP))
+        assertThatThrownBy(() -> service.tryAcquire("a@x.com", IP))
                 .isInstanceOfSatisfying(RateLimitedException.class, e -> {
                     assertThat(e.getErrorCode()).isEqualTo(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS);
                     assertThat(e.getRetryAfterSeconds()).isEqualTo(600);
@@ -64,133 +96,311 @@ class InMemoryLoginAttemptServiceTest {
     }
 
     @Test
-    void checkAllowed_retryAfterRoundsUp() {
-        fail("a@x.com", IP, 5);
+    void tryAcquire_fourReservations_fifthPasses() {
+        acquire("a@x.com", IP, 4);
+
+        assertThatCode(() -> service.tryAcquire("a@x.com", IP)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void tryAcquire_lockedEmail_doesNotReserveIpSlot() {
+        acquire("a@x.com", null, 5);
+
+        assertThatThrownBy(() -> service.tryAcquire("a@x.com", IP)).isInstanceOf(RateLimitedException.class);
+
+        assertThat(service.size()).isEqualTo(1); // no ip key created
+    }
+
+    @Test
+    void tryAcquire_lockedEmailAndLockedIp_retryIsTheLongerOfBoth() {
+        acquire("a@x.com", null, 5);              // email window from T0
+        clock.advance(Duration.ofMinutes(10));
+        for (int i = 0; i < 20; i++) {
+            service.tryAcquire("u" + i + "@x.com", IP); // ip window from T0+10m
+        }
+
+        assertThatThrownBy(() -> service.tryAcquire("a@x.com", IP))
+                .isInstanceOfSatisfying(RateLimitedException.class,
+                        e -> assertThat(e.getRetryAfterSeconds()).isEqualTo(900));
+    }
+
+    @Test
+    void tryAcquire_retryAfterRoundsUp() {
+        acquire("a@x.com", IP, 5);
         clock.advance(Duration.ofMinutes(15).minusMillis(1500));
 
-        assertThatThrownBy(() -> service.checkAllowed("a@x.com", IP))
+        assertThatThrownBy(() -> service.tryAcquire("a@x.com", IP))
                 .isInstanceOfSatisfying(RateLimitedException.class,
                         e -> assertThat(e.getRetryAfterSeconds()).isEqualTo(2));
     }
 
     @Test
-    void checkAllowed_oneMillisBeforeWindowEnd_stillLockedMinOneSecond() {
-        fail("a@x.com", IP, 5);
+    void tryAcquire_oneMillisBeforeWindowEnd_stillLockedMinOneSecond() {
+        acquire("a@x.com", IP, 5);
         clock.advance(Duration.ofMinutes(15).minusMillis(1));
 
-        assertThatThrownBy(() -> service.checkAllowed("a@x.com", IP))
+        assertThatThrownBy(() -> service.tryAcquire("a@x.com", IP))
                 .isInstanceOfSatisfying(RateLimitedException.class,
                         e -> assertThat(e.getRetryAfterSeconds()).isEqualTo(1));
     }
 
     @Test
-    void checkAllowed_exactlyAtWindowEnd_unlocksAndEvictsLazily() {
-        fail("a@x.com", IP, 5);
+    void tryAcquire_exactlyAtWindowEnd_restartsWindowAtOne() {
+        acquire("a@x.com", IP, 5);
         clock.advance(Duration.ofMinutes(15));
 
-        assertThatCode(() -> service.checkAllowed("a@x.com", IP)).doesNotThrowAnyException();
-        // both expired windows are removed lazily on access
+        Attempt a = service.tryAcquire("a@x.com", IP);
+
+        assertThat(a.emailStart()).isEqualTo(clock.instant());
+        assertThat(a.ipStart()).isEqualTo(clock.instant());
+        assertThat(service.size()).isEqualTo(2);
+        assertThat(remainingEmailSlots("a@x.com")).isEqualTo(4); // new window counts 1
+    }
+
+    @Test
+    void tryAcquire_afterWindowExpiryWithFourReservations_startsNewWindowAtOne() {
+        acquire("a@x.com", IP, 4);
+        clock.advance(Duration.ofMinutes(15));
+
+        acquire("a@x.com", IP, 4);
+
+        assertThatCode(() -> service.tryAcquire("a@x.com", IP)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> service.tryAcquire("a@x.com", IP)).isInstanceOf(RateLimitedException.class);
+    }
+
+    @Test
+    void tryAcquire_windowIsFixedFromFirstReservation() {
+        service.tryAcquire("a@x.com", IP);
+        clock.advance(Duration.ofMinutes(14));
+        acquire("a@x.com", IP, 4); // 5th at minute 14 does not extend the window
+        clock.advance(Duration.ofMinutes(1));
+
+        assertThatCode(() -> service.tryAcquire("a@x.com", IP)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void tryAcquire_emailIsTrimmedAndCaseInsensitive() {
+        service.tryAcquire("  Alice@X.com ", null);
+        service.tryAcquire("alice@x.COM", null);
+        service.tryAcquire("ALICE@x.com", null);
+        service.tryAcquire("alice@x.com ", null);
+        service.tryAcquire(" alice@x.com", null);
+
+        assertThatThrownBy(() -> service.tryAcquire("alice@x.com", null))
+                .isInstanceOf(RateLimitedException.class);
+        assertThat(service.size()).isEqualTo(1);
+    }
+
+    @Test
+    void tryAcquire_otherEmailAndOtherIpUnaffected() {
+        acquire("a@x.com", IP, 5);
+
+        assertThatCode(() -> service.tryAcquire("b@x.com", "10.0.0.2")).doesNotThrowAnyException();
+    }
+
+    @Test
+    void tryAcquire_lockedEmailFromOtherIp_stillThrows() {
+        acquire("a@x.com", IP, 5);
+
+        assertThatThrownBy(() -> service.tryAcquire("a@x.com", "10.0.0.2"))
+                .isInstanceOf(RateLimitedException.class);
+    }
+
+    @Test
+    void tryAcquire_ipReachesMaxAcrossEmails_locksAnyEmailOnThatIp() {
+        for (int i = 0; i < 20; i++) {
+            service.tryAcquire("user" + i + "@x.com", IP);
+        }
+
+        assertThatThrownBy(() -> service.tryAcquire("fresh@x.com", IP))
+                .isInstanceOf(RateLimitedException.class);
+        assertThatCode(() -> service.tryAcquire("fresh@x.com", "10.0.0.2")).doesNotThrowAnyException();
+    }
+
+    @Test
+    void tryAcquire_ipOneBelowMax_passes() {
+        for (int i = 0; i < 19; i++) {
+            service.tryAcquire("user" + i + "@x.com", IP);
+        }
+
+        assertThatCode(() -> service.tryAcquire("fresh@x.com", IP)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void tryAcquire_ipLocked_givesBackEmailSlotAndRemovesNewEmailWindow() {
+        for (int i = 0; i < 20; i++) {
+            service.tryAcquire("user" + i + "@x.com", IP);
+        }
+        assertThat(service.size()).isEqualTo(21);
+        clock.advance(Duration.ofMinutes(5));
+
+        assertThatThrownBy(() -> service.tryAcquire("fresh@x.com", IP))
+                .isInstanceOfSatisfying(RateLimitedException.class,
+                        e -> assertThat(e.getRetryAfterSeconds()).isEqualTo(600));
+
+        assertThat(service.size()).isEqualTo(21); // email:fresh reserved then removed again
+    }
+
+    @Test
+    void tryAcquire_ipLocked_emailCountUnchanged() {
+        acquire("a@x.com", "10.0.0.9", 4); // email count 4 from another IP
+        for (int i = 0; i < 20; i++) {
+            service.tryAcquire("user" + i + "@x.com", IP);
+        }
+
+        for (int i = 0; i < 3; i++) {
+            assertThatThrownBy(() -> service.tryAcquire("a@x.com", IP)).isInstanceOf(RateLimitedException.class);
+        }
+
+        assertThat(remainingEmailSlots("a@x.com")).isEqualTo(1);
+    }
+
+    // ---- onSuccess ----
+
+    @Test
+    void onSuccess_removesEmailWindowAndReleasesIpSlotOnly() {
+        for (int i = 0; i < 3; i++) {
+            service.tryAcquire("u" + i + "@x.com", IP);
+        }
+        acquire("alice@x.com", IP, 3);
+        Attempt last = service.tryAcquire("Alice@x.com", IP); // ip count 7, email 4
+
+        service.onSuccess(last);
+
+        assertThat(remainingEmailSlots("alice@x.com")).isEqualTo(5); // email window removed
+        assertThat(remainingIpSlots(IP)).isEqualTo(14);              // 20 - 6
+        assertThat(remainingEmailSlots("u0@x.com")).isEqualTo(4);    // other emails untouched
+    }
+
+    @Test
+    void onSuccess_nullIp_removesEmailWindow() {
+        Attempt a = service.tryAcquire("a@x.com", null);
+
+        service.onSuccess(a);
+
         assertThat(service.size()).isZero();
     }
 
     @Test
-    void checkAllowed_emailIsTrimmedAndCaseInsensitive() {
-        service.recordFailure("  Alice@X.com ", null);
-        service.recordFailure("alice@x.COM", null);
-        service.recordFailure("ALICE@x.com", null);
-        service.recordFailure("alice@x.com ", null);
-        service.recordFailure(" alice@x.com", null);
+    void onSuccess_soleIpReservation_removesIpWindow() {
+        Attempt a = service.tryAcquire("a@x.com", IP);
 
-        assertThatThrownBy(() -> service.checkAllowed("alice@x.com", null))
-                .isInstanceOf(RateLimitedException.class);
-        assertThat(service.size()).isEqualTo(1);
+        service.onSuccess(a);
+
+        assertThat(service.size()).isZero();
     }
 
     @Test
-    void checkAllowed_otherEmailAndOtherIpUnaffected() {
-        fail("a@x.com", IP, 5);
-
-        assertThatCode(() -> service.checkAllowed("b@x.com", "10.0.0.2")).doesNotThrowAnyException();
-    }
-
-    @Test
-    void checkAllowed_lockedEmailFromOtherIp_stillThrows() {
-        fail("a@x.com", IP, 5);
-
-        assertThatThrownBy(() -> service.checkAllowed("a@x.com", "10.0.0.2"))
-                .isInstanceOf(RateLimitedException.class);
-    }
-
-    @Test
-    void checkAllowed_ipReachesMaxAcrossEmails_locksAnyEmail() {
-        for (int i = 0; i < 20; i++) {
-            service.recordFailure("user" + i + "@x.com", IP);
-        }
-
-        assertThatThrownBy(() -> service.checkAllowed("fresh@x.com", IP))
-                .isInstanceOf(RateLimitedException.class);
-        assertThatCode(() -> service.checkAllowed("fresh@x.com", "10.0.0.2")).doesNotThrowAnyException();
-    }
-
-    @Test
-    void checkAllowed_ipOneBelowMax_passes() {
-        for (int i = 0; i < 19; i++) {
-            service.recordFailure("user" + i + "@x.com", IP);
-        }
-
-        assertThatCode(() -> service.checkAllowed("fresh@x.com", IP)).doesNotThrowAnyException();
-    }
-
-    @Test
-    void checkAllowed_nullIp_onlyEmailChecked() {
-        fail("a@x.com", null, 4);
-
-        assertThatCode(() -> service.checkAllowed("a@x.com", null)).doesNotThrowAnyException();
-        assertThat(service.size()).isEqualTo(1);
-    }
-
-    @Test
-    void recordFailure_windowIsFixedFromFirstFailure() {
-        service.recordFailure("a@x.com", IP);
-        clock.advance(Duration.ofMinutes(14));
-        fail("a@x.com", IP, 4); // 5th failure at minute 14 does not extend the window
-        clock.advance(Duration.ofMinutes(1));
-
-        assertThatCode(() -> service.checkAllowed("a@x.com", IP)).doesNotThrowAnyException();
-    }
-
-    @Test
-    void recordFailure_afterWindowExpiry_startsNewWindowAtOne() {
-        fail("a@x.com", IP, 4);
+    void onSuccess_ipWindowExpiredSinceReservation_leavesNewIpWindowUntouched() {
+        Attempt old = service.tryAcquire("a@x.com", IP);
         clock.advance(Duration.ofMinutes(15));
-        service.recordFailure("a@x.com", IP);
-        fail("a@x.com", IP, 3);
+        service.tryAcquire("b@x.com", IP); // new ip window, count 1
 
-        assertThatCode(() -> service.checkAllowed("a@x.com", IP)).doesNotThrowAnyException();
+        service.onSuccess(old);
+
+        assertThat(remainingIpSlots(IP)).isEqualTo(19);
     }
+
+    // ---- release ----
+
+    @Test
+    void release_decrementsBothKeys() {
+        acquire("a@x.com", IP, 2);
+        Attempt a = service.tryAcquire("a@x.com", IP); // email 3, ip 3
+
+        service.release(a);
+
+        assertThat(remainingEmailSlots("a@x.com")).isEqualTo(3);
+        assertThat(remainingIpSlots(IP)).isEqualTo(18);
+    }
+
+    @Test
+    void release_lastSlot_removesBothWindows() {
+        Attempt a = service.tryAcquire("a@x.com", IP);
+
+        service.release(a);
+
+        assertThat(service.size()).isZero();
+    }
+
+    @Test
+    void release_nullIp_decrementsEmailOnly() {
+        Attempt a = service.tryAcquire("a@x.com", null);
+
+        service.release(a);
+
+        assertThat(service.size()).isZero();
+    }
+
+    @Test
+    void release_lockedEmail_unlocksOneSlot() {
+        acquire("a@x.com", IP, 4);
+        Attempt fifth = service.tryAcquire("a@x.com", IP);
+        assertThatThrownBy(() -> service.tryAcquire("a@x.com", IP)).isInstanceOf(RateLimitedException.class);
+
+        service.release(fifth);
+
+        assertThatCode(() -> service.tryAcquire("a@x.com", IP)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void release_afterEmailResetAndNewWindow_isNoopForEmail() {
+        Attempt old = service.tryAcquire("a@x.com", IP);
+        service.reset("a@x.com");
+        clock.advance(Duration.ofSeconds(10));
+        service.tryAcquire("a@x.com", IP); // new email window (count 1), ip count 2
+
+        service.release(old);
+
+        assertThat(remainingEmailSlots("a@x.com")).isEqualTo(4); // new email window untouched
+        assertThat(remainingIpSlots(IP)).isEqualTo(19);           // ip window unchanged -> decremented
+    }
+
+    @Test
+    void release_afterEmailReset_noWindow_isNoop() {
+        Attempt a = service.tryAcquire("a@x.com", null);
+        service.reset("a@x.com");
+
+        service.release(a);
+
+        assertThat(service.size()).isZero();
+    }
+
+    @Test
+    void release_afterWindowExpiryAndRestart_isNoop() {
+        Attempt old = service.tryAcquire("a@x.com", IP);
+        clock.advance(Duration.ofMinutes(15));
+        service.tryAcquire("a@x.com", IP); // both windows restarted at count 1
+
+        service.release(old);
+
+        assertThat(remainingEmailSlots("a@x.com")).isEqualTo(4);
+        assertThat(remainingIpSlots(IP)).isEqualTo(19);
+    }
+
+    // ---- reset ----
 
     @Test
     void reset_clearsEmailCounterOnly() {
         for (int i = 0; i < 19; i++) {
-            service.recordFailure("u" + i + "@x.com", IP);
+            service.tryAcquire("u" + i + "@x.com", IP);
         }
-        fail("a@x.com", IP, 4); // ip now 23 -> locked
-        assertThatThrownBy(() -> service.checkAllowed("a@x.com", IP)).isInstanceOf(RateLimitedException.class);
+        service.tryAcquire("a@x.com", IP); // ip now 20 -> locked
+        assertThatThrownBy(() -> service.tryAcquire("a@x.com", IP)).isInstanceOf(RateLimitedException.class);
 
         service.reset("  A@x.com ");
 
-        // email counter gone, ip counter still locked
-        assertThatThrownBy(() -> service.checkAllowed("a@x.com", IP)).isInstanceOf(RateLimitedException.class);
-        assertThatCode(() -> service.checkAllowed("a@x.com", "10.0.0.9")).doesNotThrowAnyException();
+        assertThatThrownBy(() -> service.tryAcquire("a@x.com", IP)).isInstanceOf(RateLimitedException.class);
+        assertThatCode(() -> service.tryAcquire("a@x.com", "10.0.0.9")).doesNotThrowAnyException();
     }
 
     @Test
     void reset_afterEmailLock_unlocksEmail() {
-        fail("a@x.com", IP, 5);
+        acquire("a@x.com", IP, 5);
 
         service.reset("a@x.com");
 
-        assertThatCode(() -> service.checkAllowed("a@x.com", IP)).doesNotThrowAnyException();
+        assertThatCode(() -> service.tryAcquire("a@x.com", IP)).doesNotThrowAnyException();
     }
 
     @Test
@@ -199,11 +409,13 @@ class InMemoryLoginAttemptServiceTest {
         assertThat(service.size()).isZero();
     }
 
+    // ---- evictExpired / cap ----
+
     @Test
     void evictExpired_removesOnlyExpiredWindows() {
-        service.recordFailure("old@x.com", "1.1.1.1");
+        service.tryAcquire("old@x.com", "1.1.1.1");
         clock.advance(Duration.ofMinutes(10));
-        service.recordFailure("new@x.com", "2.2.2.2");
+        service.tryAcquire("new@x.com", "2.2.2.2");
         clock.advance(Duration.ofMinutes(5)); // old windows exactly expired, new ones 5 min old
 
         service.evictExpired();
@@ -213,7 +425,7 @@ class InMemoryLoginAttemptServiceTest {
 
     @Test
     void evictExpired_nothingExpired_keepsAll() {
-        service.recordFailure("a@x.com", IP);
+        service.tryAcquire("a@x.com", IP);
 
         service.evictExpired();
 
@@ -221,74 +433,186 @@ class InMemoryLoginAttemptServiceTest {
     }
 
     @Test
-    void recordFailure_atMaxKeysWithExpired_sweepsExpiredFirstAndKeepsFresh() {
+    void tryAcquire_atMaxKeysWithExpired_sweepsExpiredFirstAndKeepsFresh() {
         props.setMaxKeys(10);
         for (int i = 0; i < 10; i++) {
-            service.recordFailure("old" + i + "@x.com", null);
+            service.tryAcquire("old" + i + "@x.com", null);
         }
         clock.advance(Duration.ofMinutes(15));
 
-        service.recordFailure("new@x.com", null);
+        service.tryAcquire("new@x.com", null);
 
         assertThat(service.size()).isEqualTo(1);
     }
 
     @Test
-    void recordFailure_atMaxKeysAllFresh_evictsOldestDownToNinetyPercent() {
+    void tryAcquire_atMaxKeysAllFresh_evictsOldestDownToNinetyPercent() {
         props.setMaxKeys(10);
         for (int i = 0; i < 10; i++) {
-            service.recordFailure("u" + i + "@x.com", null);
+            service.tryAcquire("u" + i + "@x.com", null);
             clock.advance(Duration.ofSeconds(1));
         }
         assertThat(service.size()).isEqualTo(10);
 
-        service.recordFailure("newest@x.com", null);
+        service.tryAcquire("newest@x.com", null);
 
         // evicted down to 9 (90 % of 10), then the new key added
         assertThat(service.size()).isEqualTo(10);
-        // oldest key (u0, u1 evicted: 10 -> 9 removes one) is gone; fail it 5x would restart at 1
-        fail("u0@x.com", null, 4);
-        assertThatCode(() -> service.checkAllowed("u0@x.com", null)).doesNotThrowAnyException();
-        // newest survives
-        fail("newest@x.com", null, 4);
-        assertThatThrownBy(() -> service.checkAllowed("newest@x.com", null))
+        // newest survives with count 1
+        acquire("newest@x.com", null, 4);
+        assertThatThrownBy(() -> service.tryAcquire("newest@x.com", null))
                 .isInstanceOf(RateLimitedException.class);
     }
 
     @Test
-    void recordFailure_existingKeyAtCap_doesNotEvict() {
+    void tryAcquire_existingKeyAtCap_doesNotEvict() {
         props.setMaxKeys(3);
-        service.recordFailure("a@x.com", null);
-        service.recordFailure("b@x.com", null);
-        service.recordFailure("c@x.com", null);
+        service.tryAcquire("a@x.com", null);
+        service.tryAcquire("b@x.com", null);
+        service.tryAcquire("c@x.com", null);
 
-        service.recordFailure("a@x.com", null);
+        service.tryAcquire("a@x.com", null);
 
         assertThat(service.size()).isEqualTo(3);
     }
 
     @Test
-    void recordFailure_largerCap_evictsDownToNinetyPercent() {
-        props.setMaxKeys(100);
+    void tryAcquire_largerCap_evictsDownToNinetyPercent() {
         for (int i = 0; i < 100; i++) {
-            service.recordFailure("u" + i + "@x.com", null);
+            service.tryAcquire("u" + i + "@x.com", null);
             clock.advance(Duration.ofMillis(10));
         }
 
-        service.recordFailure("extra@x.com", null);
+        service.tryAcquire("extra@x.com", null);
 
         assertThat(service.size()).isEqualTo(91); // 90 kept + the new key
     }
 
-    private void fail(String email, String ip, int times) {
-        for (int i = 0; i < times; i++) {
-            service.recordFailure(email, ip);
+    // ---- concurrency (BUG-050) ----
+
+    @Test
+    void tryAcquire_parallelBurstOnOneEmail_exactlyMaxAcquired_repeated() throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(10);
+        try {
+            for (int round = 0; round < 100; round++) {
+                InMemoryLoginAttemptService fresh = new InMemoryLoginAttemptService(props, clock);
+                List<Boolean> results = burst(pool, 10, i -> fresh.tryAcquire("victim@x.com", "10.0.0." + i));
+
+                assertThat(results.stream().filter(ok -> ok).count()).as("round %d acquired", round).isEqualTo(5);
+                assertThat(results.stream().filter(ok -> !ok).count()).as("round %d rejected", round).isEqualTo(5);
+                assertThatThrownBy(() -> fresh.tryAcquire("victim@x.com", "10.0.0.99"))
+                        .isInstanceOf(RateLimitedException.class);
+            }
+        } finally {
+            pool.shutdownNow();
         }
+    }
+
+    @Test
+    void tryAcquire_parallelBurstOnOneIp_exactlyMaxAcquiredAndRejectedEmailSlotsGivenBack_repeated()
+            throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(30);
+        try {
+            for (int round = 0; round < 100; round++) {
+                InMemoryLoginAttemptService fresh = new InMemoryLoginAttemptService(props, clock);
+                List<Boolean> results = burst(pool, 30, i -> fresh.tryAcquire("u" + i + "@x.com", IP));
+
+                assertThat(results.stream().filter(ok -> ok).count()).as("round %d acquired", round).isEqualTo(20);
+                // 20 email keys + 1 ip key: the 10 rejected emails' slots were given back
+                assertThat(fresh.size()).as("round %d keys", round).isEqualTo(21);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void release_parallelOnAllReservations_removesWindows() throws Exception {
+        List<Attempt> attempts = new ArrayList<>();
+        for (int i = 0; i < 5; i++) {
+            attempts.add(service.tryAcquire("a@x.com", IP));
+        }
+        ExecutorService pool = Executors.newFixedThreadPool(5);
+        try {
+            burst(pool, 5, i -> service.release(attempts.get(i)));
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(service.size()).isZero();
+    }
+
+    // ---- helpers ----
+
+    /** Runs {@code task(i)} on {@code n} threads released together; true = no RateLimitedException. */
+    private static List<Boolean> burst(ExecutorService pool, int n, IndexedTask task) throws Exception {
+        CountDownLatch ready = new CountDownLatch(n);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<Boolean>> futures = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            int idx = i;
+            futures.add(pool.submit(() -> {
+                ready.countDown();
+                start.await();
+                try {
+                    task.run(idx);
+                    return true;
+                } catch (RateLimitedException e) {
+                    return false;
+                }
+            }));
+        }
+        assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+        start.countDown();
+        List<Boolean> results = new ArrayList<>();
+        for (Future<Boolean> f : futures) {
+            results.add(f.get(5, TimeUnit.SECONDS));
+        }
+        return results;
+    }
+
+    @FunctionalInterface
+    private interface IndexedTask {
+        void run(int index);
+    }
+
+    private void acquire(String email, String ip, int times) {
+        for (int i = 0; i < times; i++) {
+            service.tryAcquire(email, ip);
+        }
+    }
+
+    /** Free slots on the email key (probes with null IP; consumes them, so call last). */
+    private int remainingEmailSlots(String email) {
+        int n = 0;
+        while (n < 100) {
+            try {
+                service.tryAcquire(email, null);
+                n++;
+            } catch (RateLimitedException e) {
+                return n;
+            }
+        }
+        return n;
+    }
+
+    /** Free slots on the IP key (probes with distinct fresh emails; consumes them, so call last). */
+    private int remainingIpSlots(String ip) {
+        int n = 0;
+        while (n < 100) {
+            try {
+                service.tryAcquire("probe" + n + "@probe.test", ip);
+                n++;
+            } catch (RateLimitedException e) {
+                return n;
+            }
+        }
+        return n;
     }
 
     /** Controllable clock for window boundaries. */
     private static final class MutableClock extends Clock {
-        private Instant now;
+        private volatile Instant now;
 
         MutableClock(Instant start) {
             this.now = start;

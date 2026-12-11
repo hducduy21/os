@@ -267,12 +267,12 @@ class AuthServiceImplTest {
         verifyNoInteractions(refreshTokenService, jwtService, userRepository);
     }
 
-    // ---- login throttle (US-7) ----
+    // ---- login throttle (US-7, BUG-050: tryAcquire / onSuccess / release) ----
 
     @Test
     void login_throttleLocked_throwsRateLimitedBeforeAnyLookupOrPasswordCheck() {
-        doThrow(new RateLimitedException(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS, 120))
-                .when(loginAttemptService).checkAllowed("alice@example.com", "1.2.3.4");
+        when(loginAttemptService.tryAcquire("alice@example.com", "1.2.3.4"))
+                .thenThrow(new RateLimitedException(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS, 120));
 
         assertThatThrownBy(() -> authService.login(loginRequest("alice@example.com", "pw"), "1.2.3.4"))
                 .isInstanceOfSatisfying(RateLimitedException.class, e -> {
@@ -281,12 +281,13 @@ class AuthServiceImplTest {
                 });
 
         verifyNoInteractions(userRepository, passwordEncoder, jwtService, refreshTokenService);
-        verify(loginAttemptService, never()).recordFailure(any(), any());
-        verify(loginAttemptService, never()).reset(any());
+        verify(loginAttemptService, never()).release(any());
+        verify(loginAttemptService, never()).onSuccess(any());
     }
 
     @Test
-    void login_unknownEmail_comparesDummyHashAndCountsFailure() {
+    void login_unknownEmail_comparesDummyHashAndKeepsSlotCounted() {
+        LoginAttemptService.Attempt attempt = stubAcquire("ghost@example.com", "1.2.3.4");
         when(userRepository.findByEmail("ghost@example.com")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> authService.login(loginRequest("ghost@example.com", "pw"), "1.2.3.4"))
@@ -294,15 +295,16 @@ class AuthServiceImplTest {
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_CREDENTIALS));
 
         var order = inOrder(loginAttemptService, userRepository, passwordEncoder);
-        order.verify(loginAttemptService).checkAllowed("ghost@example.com", "1.2.3.4");
+        order.verify(loginAttemptService).tryAcquire("ghost@example.com", "1.2.3.4");
         order.verify(userRepository).findByEmail("ghost@example.com");
         order.verify(passwordEncoder).matches("pw", dummyHash());
-        order.verify(loginAttemptService).recordFailure("ghost@example.com", "1.2.3.4");
-        verify(loginAttemptService, never()).reset(any());
+        verify(loginAttemptService, never()).release(attempt);
+        verify(loginAttemptService, never()).onSuccess(any());
     }
 
     @Test
-    void login_wrongPassword_countsFailureForEmailAndIp() {
+    void login_wrongPassword_keepsSlotCounted() {
+        LoginAttemptService.Attempt attempt = stubAcquire("alice@example.com", "1.2.3.4");
         User user = buildUser(UUID.randomUUID(), "alice@example.com", UserStatus.ACTIVE);
         when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("wrong", "encoded")).thenReturn(false);
@@ -311,12 +313,15 @@ class AuthServiceImplTest {
                 .isInstanceOfSatisfying(AppException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_CREDENTIALS));
 
-        verify(loginAttemptService).recordFailure("alice@example.com", "1.2.3.4");
+        verify(loginAttemptService).tryAcquire("alice@example.com", "1.2.3.4");
+        verify(loginAttemptService, never()).release(attempt);
+        verify(loginAttemptService, never()).onSuccess(any());
         verify(loginAttemptService, never()).reset(any());
     }
 
     @Test
-    void login_correctPasswordBanned_returns403AndIsNotCounted() {
+    void login_correctPasswordBanned_returns403AndReleasesSlot() {
+        LoginAttemptService.Attempt attempt = stubAcquire("alice@example.com", "1.2.3.4");
         User user = buildUser(UUID.randomUUID(), "alice@example.com", UserStatus.BANNED);
         when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("pw", "encoded")).thenReturn(true);
@@ -325,12 +330,14 @@ class AuthServiceImplTest {
                 .isInstanceOfSatisfying(AppException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.ACCOUNT_BANNED));
 
-        verify(loginAttemptService, never()).recordFailure(any(), any());
-        verify(loginAttemptService, never()).reset(any());
+        verify(loginAttemptService).release(attempt);
+        verify(loginAttemptService, never()).onSuccess(any());
+        verify(jwtService, never()).generateAccessToken(any());
     }
 
     @Test
-    void login_correctPasswordInactive_returns403AndIsNotCounted() {
+    void login_correctPasswordInactive_returns403AndReleasesSlot() {
+        LoginAttemptService.Attempt attempt = stubAcquire("alice@example.com", "1.2.3.4");
         User user = buildUser(UUID.randomUUID(), "alice@example.com", UserStatus.INACTIVE);
         when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("pw", "encoded")).thenReturn(true);
@@ -339,12 +346,27 @@ class AuthServiceImplTest {
                 .isInstanceOfSatisfying(AppException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.ACCOUNT_DISABLED));
 
-        verify(loginAttemptService, never()).recordFailure(any(), any());
-        verify(loginAttemptService, never()).reset(any());
+        verify(loginAttemptService).release(attempt);
+        verify(loginAttemptService, never()).onSuccess(any());
     }
 
     @Test
-    void login_success_resetsEmailCounterOnly() {
+    void login_repositoryThrows_releasesSlotAndPropagates() {
+        LoginAttemptService.Attempt attempt = stubAcquire("alice@example.com", "1.2.3.4");
+        RuntimeException boom = new IllegalStateException("db down");
+        when(userRepository.findByEmail("alice@example.com")).thenThrow(boom);
+
+        assertThatThrownBy(() -> authService.login(loginRequest("alice@example.com", "pw"), "1.2.3.4"))
+                .isSameAs(boom);
+
+        verify(loginAttemptService).release(attempt);
+        verify(loginAttemptService, never()).onSuccess(any());
+        verifyNoInteractions(jwtService, refreshTokenService);
+    }
+
+    @Test
+    void login_success_settlesWithOnSuccessOnly() {
+        LoginAttemptService.Attempt attempt = stubAcquire("alice@example.com", "1.2.3.4");
         User user = buildUser(UUID.randomUUID(), "alice@example.com", UserStatus.ACTIVE);
         when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("pw", "encoded")).thenReturn(true);
@@ -353,13 +375,16 @@ class AuthServiceImplTest {
 
         authService.login(loginRequest("alice@example.com", "pw"), "1.2.3.4");
 
-        verify(loginAttemptService).checkAllowed("alice@example.com", "1.2.3.4");
-        verify(loginAttemptService).reset("alice@example.com");
-        verify(loginAttemptService, never()).recordFailure(any(), any());
+        var order = inOrder(loginAttemptService, userStatusPolicy);
+        order.verify(loginAttemptService).tryAcquire("alice@example.com", "1.2.3.4");
+        order.verify(userStatusPolicy).check(user);
+        order.verify(loginAttemptService).onSuccess(attempt);
+        verify(loginAttemptService, never()).release(any());
     }
 
     @Test
-    void login_nullPassword_returns401AndIsCounted() {
+    void login_nullPassword_returns401AndKeepsSlotCounted() {
+        LoginAttemptService.Attempt attempt = stubAcquire("alice@example.com", "1.2.3.4");
         User user = buildUser(UUID.randomUUID(), "alice@example.com", UserStatus.ACTIVE);
         when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("", "encoded")).thenReturn(false);
@@ -369,11 +394,12 @@ class AuthServiceImplTest {
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_CREDENTIALS));
 
         verify(passwordEncoder, never()).matches(isNull(), any());
-        verify(loginAttemptService).recordFailure("alice@example.com", "1.2.3.4");
+        verify(loginAttemptService, never()).release(attempt);
     }
 
     @Test
-    void login_nullPasswordUnknownEmail_returns401AndIsCounted() {
+    void login_nullPasswordUnknownEmailNullIp_returns401AndKeepsSlotCounted() {
+        LoginAttemptService.Attempt attempt = stubAcquire("ghost@example.com", null);
         when(userRepository.findByEmail("ghost@example.com")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> authService.login(loginRequest("ghost@example.com", null), null))
@@ -381,7 +407,8 @@ class AuthServiceImplTest {
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_CREDENTIALS));
 
         verify(passwordEncoder).matches("", dummyHash());
-        verify(loginAttemptService).recordFailure("ghost@example.com", null);
+        verify(loginAttemptService).tryAcquire("ghost@example.com", null);
+        verify(loginAttemptService, never()).release(attempt);
     }
 
     // -------------------------------------------------------------------------
@@ -416,7 +443,7 @@ class AuthServiceImplTest {
                 .isInstanceOfSatisfying(AppException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_CREDENTIALS));
 
-        verify(loginAttemptService).recordFailure("alice@example.com", "1.2.3.4");
+        verify(loginAttemptService, never()).release(any());
         verify(jwtService, never()).generateAccessToken(any());
     }
 
@@ -430,12 +457,21 @@ class AuthServiceImplTest {
                 .isInstanceOfSatisfying(AppException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_CREDENTIALS));
 
-        verify(loginAttemptService).recordFailure("ghost@example.com", "1.2.3.4");
+        verify(loginAttemptService).tryAcquire("ghost@example.com", "1.2.3.4");
+        verify(loginAttemptService, never()).release(any());
     }
 
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+
+    private LoginAttemptService.Attempt stubAcquire(String email, String ip) {
+        LoginAttemptService.Attempt attempt = new LoginAttemptService.Attempt(email, "email:" + email,
+                java.time.Instant.parse("2026-12-11T00:00:00Z"), ip == null ? null : "ip:" + ip,
+                ip == null ? null : java.time.Instant.parse("2026-12-11T00:00:00Z"));
+        when(loginAttemptService.tryAcquire(email, ip)).thenReturn(attempt);
+        return attempt;
+    }
 
     private static String dummyHash() {
         return (String) org.springframework.test.util.ReflectionTestUtils.getField(AuthServiceImpl.class, "DUMMY_PASSWORD_HASH");
