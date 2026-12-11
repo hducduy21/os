@@ -328,6 +328,29 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void handleDataIntegrityViolation_userEmailConstraints_return409EmailAlreadyExists() {
+        for (String constraint : new String[]{"users_email_key", "ux_users_email_lower"}) {
+            DataIntegrityViolationException ex = new DataIntegrityViolationException("boom",
+                    new ConstraintViolationException("dup", new SQLException("x"), constraint));
+
+            ResponseEntity<ApiResponse<Void>> response = handler.handleDataIntegrityViolation(ex);
+
+            assertError(response, HttpStatus.CONFLICT, ErrorCode.EMAIL_ALREADY_EXISTS);
+            assertThat(response.getBody().getCode()).isEqualTo("EMAIL_ALREADY_EXISTS");
+            assertThat(response.getBody().getMessage()).doesNotContain(constraint);
+        }
+    }
+
+    @Test
+    void handleDataIntegrityViolation_unknownConstraint_returns409DataConflict() {
+        ResponseEntity<ApiResponse<Void>> response =
+                handler.handleDataIntegrityViolation(new DataIntegrityViolationException("x"));
+
+        assertError(response, HttpStatus.CONFLICT, ErrorCode.DATA_CONFLICT);
+        assertThat(response.getBody().getCode()).isEqualTo("DATA_CONFLICT");
+    }
+
+    @Test
     void handleMissingParameter_returns400InvalidRequestParameter() {
         assertError(handler.handleMissingParameter(new MissingServletRequestParameterException("q", "String")),
                 HttpStatus.BAD_REQUEST, ErrorCode.INVALID_REQUEST_PARAMETER);

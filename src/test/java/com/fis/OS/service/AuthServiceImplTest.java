@@ -19,10 +19,12 @@ import com.fis.OS.service.LoginAttemptService;
 import com.fis.OS.service.impl.AuthServiceImpl;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
@@ -174,7 +176,7 @@ class AuthServiceImplTest {
 
         when(userRepository.existsByEmail("bob@example.com")).thenReturn(false);
         when(passwordEncoder.encode("pw")).thenReturn("hashed");
-        when(userRepository.save(any(User.class))).thenReturn(savedUser);
+        when(userRepository.saveAndFlush(any(User.class))).thenReturn(savedUser);
         when(notificationPreferenceRepository.save(any(NotificationPreference.class)))
                 .thenReturn(NotificationPreference.builder().user(savedUser).build());
         when(jwtService.generateAccessToken(savedUser)).thenReturn("access-token");
@@ -197,6 +199,7 @@ class AuthServiceImplTest {
                 .isEqualTo(ErrorCode.EMAIL_ALREADY_EXISTS);
 
         verify(userRepository, never()).save(any());
+        verify(userRepository, never()).saveAndFlush(any());
     }
 
     @Test
@@ -204,7 +207,7 @@ class AuthServiceImplTest {
         RegisterRequest req = registerRequest("new@example.com", "pw");
         when(userRepository.existsByEmail("new@example.com")).thenReturn(false);
         when(passwordEncoder.encode("pw")).thenReturn("hashed");
-        when(userRepository.save(any(User.class))).thenAnswer(inv -> {
+        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> {
             User u = inv.getArgument(0);
             assertThat(u.getRole()).isEqualTo(Role.CUSTOMER);
             assertThat(u.getStatus()).isEqualTo(UserStatus.ACTIVE);
@@ -429,6 +432,7 @@ class AuthServiceImplTest {
                 });
 
         verify(userRepository, never()).save(any());
+        verify(userRepository, never()).saveAndFlush(any());
         verify(notificationPreferenceRepository, never()).save(any());
     }
 
@@ -464,6 +468,108 @@ class AuthServiceImplTest {
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+
+    // -------------------------------------------------------------------------
+    // case-insensitive emails (BUG-063)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void register_mixedCaseEmailWithSpaces_storesTrimmedLowerCaseAndChecksNormalized() {
+        when(userRepository.existsByEmail("bob@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("pw")).thenReturn("hashed");
+        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> {
+            User u = inv.getArgument(0);
+            u.setId(UUID.randomUUID());
+            return u;
+        });
+        when(jwtService.generateAccessToken(any(User.class))).thenReturn("token");
+        when(refreshTokenService.issue(any(User.class))).thenReturn("refresh-jwt");
+
+        AuthResponse response = authService.register(registerRequest("  Bob@Example.COM ", "pw"));
+
+        ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).saveAndFlush(saved.capture());
+        assertThat(saved.getValue().getEmail()).isEqualTo("bob@example.com");
+        assertThat(response.getEmail()).isEqualTo("bob@example.com");
+        verify(userRepository).existsByEmail("bob@example.com");
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void register_caseVariantOfExistingEmail_throwsEmailAlreadyExistsBeforeInsert() {
+        when(userRepository.existsByEmail("alice@example.com")).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.register(registerRequest("ALICE@Example.com", "pw")))
+                .isInstanceOfSatisfying(AppException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.EMAIL_ALREADY_EXISTS));
+
+        verify(userRepository, never()).saveAndFlush(any());
+        verifyNoInteractions(passwordEncoder, notificationPreferenceRepository, chatService,
+                jwtService, refreshTokenService);
+    }
+
+    @Test
+    void register_insertLosesRaceOnUsersEmailKey_throwsEmailAlreadyExists() {
+        assertRaceMappedToEmailAlreadyExists("users_email_key");
+    }
+
+    @Test
+    void register_insertLosesRaceOnLowerEmailIndex_throwsEmailAlreadyExists() {
+        assertRaceMappedToEmailAlreadyExists("ux_users_email_lower");
+    }
+
+    @Test
+    void register_insertViolatesOtherConstraint_rethrowsOriginalException() {
+        DataIntegrityViolationException ex = violation("users_phone_check");
+        when(userRepository.existsByEmail("bob@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("pw")).thenReturn("hashed");
+        when(userRepository.saveAndFlush(any(User.class))).thenThrow(ex);
+
+        assertThatThrownBy(() -> authService.register(registerRequest("bob@example.com", "pw"))).isSameAs(ex);
+
+        verifyNoInteractions(notificationPreferenceRepository, chatService, jwtService, refreshTokenService);
+    }
+
+    @Test
+    void register_insertViolationWithoutConstraintName_rethrowsOriginalException() {
+        DataIntegrityViolationException ex = new DataIntegrityViolationException("x");
+        when(userRepository.existsByEmail("bob@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("pw")).thenReturn("hashed");
+        when(userRepository.saveAndFlush(any(User.class))).thenThrow(ex);
+
+        assertThatThrownBy(() -> authService.register(registerRequest("bob@example.com", "pw"))).isSameAs(ex);
+    }
+
+    @Test
+    void login_caseVariantEmail_findsUserViaRepositoryAndSucceeds() {
+        User user = buildUser(UUID.randomUUID(), "alice@example.com", UserStatus.ACTIVE);
+        when(userRepository.findByEmail("ALICE@Example.com")).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("password", "encoded")).thenReturn(true);
+        when(jwtService.generateAccessToken(user)).thenReturn("access-token");
+        when(refreshTokenService.issue(user)).thenReturn("refresh-jwt");
+
+        AuthResponse response = authService.login(loginRequest("ALICE@Example.com", "password"), null);
+
+        assertThat(response.getEmail()).isEqualTo("alice@example.com");
+        assertThat(response.getUserId()).isEqualTo(user.getId());
+    }
+
+    private void assertRaceMappedToEmailAlreadyExists(String constraint) {
+        when(userRepository.existsByEmail("bob@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("pw")).thenReturn("hashed");
+        when(userRepository.saveAndFlush(any(User.class))).thenThrow(violation(constraint));
+
+        assertThatThrownBy(() -> authService.register(registerRequest("Bob@example.com", "pw")))
+                .isInstanceOfSatisfying(AppException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.EMAIL_ALREADY_EXISTS));
+
+        verifyNoInteractions(notificationPreferenceRepository, chatService, jwtService, refreshTokenService);
+    }
+
+    private static DataIntegrityViolationException violation(String constraint) {
+        return new DataIntegrityViolationException("could not execute statement",
+                new org.hibernate.exception.ConstraintViolationException("dup", new java.sql.SQLException("x"), constraint));
+    }
 
     private LoginAttemptService.Attempt stubAcquire(String email, String ip) {
         LoginAttemptService.Attempt attempt = new LoginAttemptService.Attempt(email, "email:" + email,
