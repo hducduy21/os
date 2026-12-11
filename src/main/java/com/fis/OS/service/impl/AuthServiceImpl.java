@@ -10,17 +10,20 @@ import com.fis.OS.entity.User;
 import com.fis.OS.entity.enums.Role;
 import com.fis.OS.entity.enums.UserStatus;
 import com.fis.OS.exception.AppException;
+import com.fis.OS.exception.DataConflicts;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.exception.FieldValidationException;
 import com.fis.OS.repository.NotificationPreferenceRepository;
 import com.fis.OS.repository.UserRepository;
 import com.fis.OS.service.AuthService;
 import com.fis.OS.service.ChatService;
+import com.fis.OS.service.EmailNormalizer;
 import com.fis.OS.service.LoginAttemptService;
 import com.fis.OS.service.RefreshTokenService;
 import com.fis.OS.service.UserStatusPolicy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -120,7 +123,9 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
     }
 
     /**
-     * Registers a new customer account and returns JWT and refresh tokens.
+     * Registers a new customer account and returns JWT and refresh tokens. The email is stored normalized
+     * (trimmed, lower-case) and checked case-insensitively (BUG-063); a parallel duplicate that loses the
+     * {@code users.email} unique constraint also gets 409 {@code EMAIL_ALREADY_EXISTS}.
      *
      * @param request registration details
      * @return authentication response with both tokens and new user details
@@ -128,13 +133,14 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
     @Override
     public AuthResponse register(RegisterRequest request) {
         log.info("register - start");
-        if (userRepository.existsByEmail(request.getEmail())) {
+        String email = EmailNormalizer.normalize(request.getEmail());
+        if (userRepository.existsByEmail(email)) {
             throw new AppException(ErrorCode.EMAIL_ALREADY_EXISTS);
         }
 
         LocalDateTime now = LocalDateTime.now();
         User user = User.builder()
-                .email(request.getEmail())
+                .email(email)
                 .password(encodePassword(request.getPassword()))
                 .fullName(request.getFullName())
                 .phone(request.getPhone())
@@ -145,7 +151,7 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
                 .privacyPolicyAcceptedAt(request.isPrivacyPolicyAccepted() ? now : null)
                 .build();
 
-        User savedUser = userRepository.save(user);
+        User savedUser = saveNewUser(user);
 
         notificationPreferenceRepository.save(NotificationPreference.builder().user(savedUser).build());
         chatService.createSupportChannel(savedUser);
@@ -230,5 +236,24 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
                 .fullName(user.getFullName())
                 .role(user.getRole().name())
                 .build();
+    }
+
+    /**
+     * Inserts a new user; a lost race on the {@code users.email} unique constraint (parallel registration
+     * of the same email) becomes 409 {@code EMAIL_ALREADY_EXISTS}, any other violation is rethrown.
+     *
+     * @param user the new user
+     * @return the saved user
+     */
+    User saveNewUser(User user) {
+        try {
+            return userRepository.saveAndFlush(user);
+        } catch (DataIntegrityViolationException ex) {
+            if (DataConflicts.isUserEmailDuplicate(ex)) {
+                log.warn("saveNewUser - duplicate email lost the unique-constraint race");
+                throw new AppException(ErrorCode.EMAIL_ALREADY_EXISTS);
+            }
+            throw ex;
+        }
     }
 }

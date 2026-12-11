@@ -99,6 +99,9 @@ paths:
         is created automatically.
         Validation (US-9): see `RegisterRequest` -> 400 `VALIDATION_ERROR` with `data.fieldErrors`
         (password within 72 characters but over 72 UTF-8 bytes -> `fieldErrors.password = "must be at most 72 bytes"`).
+        Emails are case-insensitive (BUG-063): stored trimmed + lower-case; an existing email in any case
+        (sequential or a parallel duplicate request) -> 409 `EMAIL_ALREADY_EXISTS` (never `DATA_CONFLICT`).
+        Login and Google sign-in match the email case-insensitively.
       operationId: register
       security: []
       requestBody:

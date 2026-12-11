@@ -232,8 +232,9 @@ public class GlobalExceptionHandler {
 
     /**
      * Maps a database constraint violation (unique, foreign key, not-null, check) that escaped the service
-     * layer to 409 {@code DATA_CONFLICT}. The constraint name is logged at warn level only and never
-     * returned; the response message is generic.
+     * layer to 409 {@code DATA_CONFLICT}, or 409 {@code EMAIL_ALREADY_EXISTS} for a duplicate on a
+     * {@code users.email} unique constraint (BUG-063, {@link DataConflicts#errorCodeFor}). The constraint
+     * name is logged at warn level only and never returned; the response message is generic.
      *
      * @param ex the data-integrity exception
      * @return a 409 error response
@@ -241,7 +242,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiResponse<Void>> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
         log.warn("handleDataIntegrityViolation - constraint '{}'", constraintNameOf(ex));
-        return toResponse(ErrorCode.DATA_CONFLICT);
+        return toResponse(DataConflicts.errorCodeFor(ex));
     }
 
     /**
@@ -338,21 +339,12 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * Finds the violated constraint name in the cause chain (Hibernate {@link ConstraintViolationException}),
-     * for logging only.
+     * Finds the violated constraint name in the cause chain, for logging only.
      *
      * @param ex the data-integrity exception
      * @return the constraint name, or {@code "unknown"} if none is available
      */
     static String constraintNameOf(DataIntegrityViolationException ex) {
-        for (Throwable cause = ex; cause != null; cause = cause.getCause()) {
-            if (cause instanceof ConstraintViolationException cve && cve.getConstraintName() != null) {
-                return cve.getConstraintName();
-            }
-            if (cause.getCause() == cause) {
-                break;
-            }
-        }
-        return "unknown";
+        return DataConflicts.constraintNameOf(ex);
     }
 }

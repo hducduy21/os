@@ -11,6 +11,7 @@ import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.NotificationPreferenceRepository;
 import com.fis.OS.repository.UserRepository;
+import com.fis.OS.service.EmailNormalizer;
 import com.fis.OS.service.ChatService;
 import com.fis.OS.service.GoogleAuthService;
 import com.fis.OS.service.RefreshTokenService;
@@ -108,7 +109,7 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
             throw new AppException(ErrorCode.GOOGLE_AUTH_FAILED);
         }
 
-        String email = oAuth2User.getAttribute("email");
+        String email = EmailNormalizer.normalize(oAuth2User.getAttribute("email"));
         String name = oAuth2User.getAttribute("name");
 
         Optional<User> existingUser = userRepository.findByEmail(email);
