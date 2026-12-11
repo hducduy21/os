@@ -72,10 +72,11 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
 
     /**
      * Authenticates a user with their email and password and returns JWT and refresh tokens.
-     * Throttled (US-7): a locked email/IP gets 429 before any lookup or password check; unknown email
-     * and bad password both count as a failure (unknown email compared against a dummy hash for equal
-     * timing, same 401); a correct password of a BANNED/INACTIVE user is 403 and not counted; success
-     * clears the email counter.
+     * Throttled (US-7): one attempt is reserved atomically on the email/IP keys before any lookup or
+     * password check (locked -> 429; BUG-050: a parallel burst cannot exceed the limit); unknown email
+     * and bad password keep the reservation as a failure (unknown email compared against a dummy hash for equal
+     * timing, same 401); a correct password of a BANNED/INACTIVE user is 403 and released (not
+     * counted); success clears the email counter and releases the IP slot.
      *
      * @param request  login credentials
      * @param clientIp the client IP used as throttle key (null skips the IP key)
@@ -85,22 +86,32 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
     public AuthResponse login(LoginRequest request, String clientIp) {
         log.info("login - start");
         String email = request.getEmail();
-        loginAttemptService.checkAllowed(email, clientIp);
+        LoginAttemptService.Attempt attempt = loginAttemptService.tryAcquire(email, clientIp);
 
-        String rawPassword = request.getPassword() == null ? "" : request.getPassword();
-        User user = userRepository.findByEmail(email).orElse(null);
-        if (user == null) {
-            passwordMatches(rawPassword, DUMMY_PASSWORD_HASH);
-            loginAttemptService.recordFailure(email, clientIp);
-            throw new AppException(ErrorCode.INVALID_CREDENTIALS);
-        }
-        if (!passwordMatches(rawPassword, user.getPassword())) {
-            loginAttemptService.recordFailure(email, clientIp);
-            throw new AppException(ErrorCode.INVALID_CREDENTIALS);
-        }
+        User user;
+        boolean settled = false;
+        try {
+            String rawPassword = request.getPassword() == null ? "" : request.getPassword();
+            user = userRepository.findByEmail(email).orElse(null);
+            if (user == null) {
+                passwordMatches(rawPassword, DUMMY_PASSWORD_HASH);
+                settled = true; // failure: the reserved slot stays counted
+                throw new AppException(ErrorCode.INVALID_CREDENTIALS);
+            }
+            if (!passwordMatches(rawPassword, user.getPassword())) {
+                settled = true; // failure: the reserved slot stays counted
+                throw new AppException(ErrorCode.INVALID_CREDENTIALS);
+            }
 
-        userStatusPolicy.check(user);
-        loginAttemptService.reset(email);
+            userStatusPolicy.check(user);
+            loginAttemptService.onSuccess(attempt);
+            settled = true;
+        } finally {
+            if (!settled) {
+                // BANNED/INACTIVE with the correct password, or an unexpected error: not a failure
+                loginAttemptService.release(attempt);
+            }
+        }
 
         String accessToken = jwtService.generateAccessToken(user);
         String refreshToken = refreshTokenService.issue(user);

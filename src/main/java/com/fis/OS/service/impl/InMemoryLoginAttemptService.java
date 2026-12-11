@@ -20,7 +20,8 @@ import java.util.concurrent.TimeUnit;
 /**
  * In-memory {@link LoginAttemptService} (US-7): {@code ConcurrentHashMap} of keys
  * {@code email:<trimmed lower-case email>} and {@code ip:<remote address>} to a fixed window
- * {@code {start, failures}}. Expired windows are evicted lazily on access and by a 5-minute sweep;
+ * {@code {start, failures}}; {@code failures} counts failed attempts plus in-flight reservations
+ * (BUG-050: check and increment are one atomic {@code compute} per key). Expired windows are evicted lazily on access and by a 5-minute sweep;
  * beyond {@code max-keys} the oldest windows are evicted. Single instance only (state is not shared).
  *
  * @author Claude Code
@@ -60,24 +61,51 @@ public class InMemoryLoginAttemptService implements LoginAttemptService {
     record Window(Instant start, int failures) {
     }
 
+    /**
+     * Atomically reserves one attempt on the email key, then on the IP key (BUG-050). Each key is
+     * checked and incremented inside one {@code ConcurrentHashMap.compute}, so a parallel burst can
+     * pass at most {@code max} attempts per key. If the IP key is locked the email reservation is
+     * undone before the 429.
+     *
+     * @author Claude Code
+     */
     @Override
-    public void checkAllowed(String email, String ip) {
+    public Attempt tryAcquire(String email, String ip) {
         Instant now = clock.instant();
-        long retry = Math.max(
-                lockedSeconds(emailKey(email), properties.getMaxFailuresPerEmail(), now),
-                ip == null ? 0 : lockedSeconds(ipKey(ip), properties.getMaxFailuresPerIp(), now));
-        if (retry > 0) {
-            log.warn("checkAllowed - login throttled, retryAfter={}s", retry);
-            throw new RateLimitedException(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS, retry);
+        String emailKey = emailKey(email);
+        String ipKey = ip == null ? null : ipKey(ip);
+
+        Instant emailStart = reserve(emailKey, properties.getMaxFailuresPerEmail(), now);
+        if (emailStart == null) {
+            long retry = Math.max(
+                    lockedSeconds(emailKey, properties.getMaxFailuresPerEmail(), now),
+                    ipKey == null ? 0 : lockedSeconds(ipKey, properties.getMaxFailuresPerIp(), now));
+            throw throttled(retry);
+        }
+        Instant ipStart = null;
+        if (ipKey != null) {
+            ipStart = reserve(ipKey, properties.getMaxFailuresPerIp(), now);
+            if (ipStart == null) {
+                unreserve(emailKey, emailStart);
+                throw throttled(lockedSeconds(ipKey, properties.getMaxFailuresPerIp(), now));
+            }
+        }
+        return new Attempt(email, emailKey, emailStart, ipKey, ipStart);
+    }
+
+    @Override
+    public void onSuccess(Attempt attempt) {
+        windows.remove(attempt.emailKey());
+        if (attempt.ipKey() != null) {
+            unreserve(attempt.ipKey(), attempt.ipStart());
         }
     }
 
     @Override
-    public void recordFailure(String email, String ip) {
-        Instant now = clock.instant();
-        increment(emailKey(email), now);
-        if (ip != null) {
-            increment(ipKey(ip), now);
+    public void release(Attempt attempt) {
+        unreserve(attempt.emailKey(), attempt.emailStart());
+        if (attempt.ipKey() != null) {
+            unreserve(attempt.ipKey(), attempt.ipStart());
         }
     }
 
@@ -133,13 +161,46 @@ public class InMemoryLoginAttemptService implements LoginAttemptService {
         return Math.max(1, (millis + 999) / 1000);
     }
 
-    private void increment(String key, Instant now) {
+    /**
+     * Atomic check-and-increment of one key: returns the start of the window the slot was reserved
+     * in, or null when the key is locked (count already >= max, nothing changed). An expired window
+     * restarts at {@code now}.
+     */
+    private Instant reserve(String key, int maxFailures, Instant now) {
         if (!windows.containsKey(key) && windows.size() >= properties.getMaxKeys()) {
             enforceCap(now);
         }
-        windows.compute(key, (k, w) -> w == null || isExpired(w, now)
-                ? new Window(now, 1)
-                : new Window(w.start(), w.failures() + 1));
+        Instant[] reserved = new Instant[1];
+        windows.compute(key, (k, w) -> {
+            if (w == null || isExpired(w, now)) {
+                reserved[0] = now;
+                return new Window(now, 1);
+            }
+            if (w.failures() >= maxFailures) {
+                return w;
+            }
+            reserved[0] = w.start();
+            return new Window(w.start(), w.failures() + 1);
+        });
+        return reserved[0];
+    }
+
+    /**
+     * Atomically gives back one reserved slot, only if the key still holds the window the slot was
+     * taken from (a reset or expiry in between makes this a no-op). A window dropping to 0 is removed.
+     */
+    private void unreserve(String key, Instant windowStart) {
+        windows.computeIfPresent(key, (k, w) -> {
+            if (!w.start().equals(windowStart)) {
+                return w;
+            }
+            return w.failures() <= 1 ? null : new Window(w.start(), w.failures() - 1);
+        });
+    }
+
+    private static RateLimitedException throttled(long retrySeconds) {
+        log.warn("tryAcquire - login throttled, retryAfter={}s", retrySeconds);
+        return new RateLimitedException(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS, Math.max(1, retrySeconds));
     }
 
     /** Drops expired windows; if still at the cap, drops the oldest windows down to 90 % of it. */
