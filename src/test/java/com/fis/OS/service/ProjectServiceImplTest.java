@@ -49,6 +49,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -97,6 +99,8 @@ class ProjectServiceImplTest {
     private ContractRepository contractRepository;
     @Mock
     private ProjectCodeAllocator projectCodeAllocator;
+    @Mock
+    private Clock clock;
 
     @Spy
     private ProjectStateMachine projectStateMachine;
@@ -109,10 +113,14 @@ class ProjectServiceImplTest {
     private static final UUID PROJECT_ID_2 = UUID.randomUUID();
     private static final UUID UNKNOWN_ID = UUID.randomUUID();
     private static final UUID LEAD_ID = UUID.randomUUID();
+    /** 09:00 on 2026-12-13 in Vietnam. */
+    private static final Instant NOW = Instant.parse("2026-12-13T02:00:00Z");
+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 13);
     private User customer;
 
     @BeforeEach
     void setUp() {
+        lenient().when(clock.instant()).thenReturn(NOW);
         customer = buildCustomer();
         var auth = new UsernamePasswordAuthenticationToken(EMAIL, null, Collections.emptyList());
         var ctx = SecurityContextHolder.createEmptyContext();
@@ -725,14 +733,12 @@ class ProjectServiceImplTest {
         Project project = buildPricedProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
         stubPriceDecision(project);
         when(invoiceNumberAllocator.next()).thenReturn("INV-2026-0001");
-        LocalDateTime before = LocalDateTime.now();
-
         projectService.submitPriceDecision(PROJECT_ID, buildDecision(PriceDecision.CONFIRMED));
 
-        LocalDateTime after = LocalDateTime.now();
         ArgumentCaptor<Invoice> invoice = ArgumentCaptor.forClass(Invoice.class);
         verify(invoiceRepository).save(invoice.capture());
-        assertThat(invoice.getValue().getDueAt()).isBetween(before.plusDays(15), after.plusDays(15));
+        // UTC wall time of the injected clock + 15 days
+        assertThat(invoice.getValue().getDueAt()).isEqualTo(LocalDateTime.of(2026, 12, 28, 2, 0));
     }
 
     @Test
@@ -1025,7 +1031,7 @@ class ProjectServiceImplTest {
     @Test
     void resolveFlag_pastDueDate_isOverdueBeforeAnyOtherFlag() {
         Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_CONFIRMED);
-        project.setDueDate(LocalDate.now().minusDays(1));
+        project.setDueDate(TODAY.minusDays(1));
 
         assertThat(flagOf(project)).isEqualTo(ProjectFlag.OVERDUE);
     }
@@ -1033,16 +1039,41 @@ class ProjectServiceImplTest {
     @Test
     void resolveFlag_dueToday_isNotOverdue() {
         Project project = buildProjectAt(ProjectStage.REQUIREMENTS, ProjectStep.REQUIREMENT_ANALYSIS);
-        project.setDueDate(LocalDate.now());
+        project.setDueDate(TODAY);
 
         assertThat(flagOf(project)).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            // 00:30 on 01/01 in Vietnam: 31/12 is past although the UTC date is still 31/12
+            "2026-12-31T17:30:00Z, 2026-12-31, true",
+            "2026-12-31T16:59:59Z, 2026-12-31, false",
+            "2026-12-13T02:00:00Z, 2026-12-13, false"
+    })
+    void resolveFlag_overdueUsesVietnamBusinessDate(String now, LocalDate dueDate, boolean overdue) {
+        when(clock.instant()).thenReturn(Instant.parse(now));
+        Project project = buildProjectAt(ProjectStage.REQUIREMENTS, ProjectStep.REQUIREMENT_ANALYSIS);
+        project.setDueDate(dueDate);
+
+        assertThat(flagOf(project)).isEqualTo(overdue ? ProjectFlag.OVERDUE : null);
+    }
+
+    @Test
+    void getAllProjects_returnsCreatedAtAsUtcInstant() {
+        Project project = buildProjectAt(ProjectStage.REQUIREMENTS, ProjectStep.REQUIREMENT_ANALYSIS);
+        project.setCreatedAt(LocalDateTime.of(2026, 12, 13, 5, 4, 3, 123_456_000));
+        when(projectRepository.findAll()).thenReturn(List.of(project));
+
+        assertThat(projectService.getAllProjects().get(0).getCreatedAt())
+                .isEqualTo(Instant.parse("2026-12-13T05:04:03.123456Z"));
     }
 
     @ParameterizedTest
     @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "ACTIVE")
     void resolveFlag_inactiveProject_hasNoFlag(ProjectStatus status) {
         Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_CONFIRMED);
-        project.setDueDate(LocalDate.now().minusDays(1));
+        project.setDueDate(TODAY.minusDays(1));
         project.setStatus(status);
 
         assertThat(flagOf(project)).isNull();

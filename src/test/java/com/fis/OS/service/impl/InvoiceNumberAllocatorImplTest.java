@@ -10,7 +10,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneId;
+import java.time.ZoneOffset;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -28,7 +28,8 @@ class InvoiceNumberAllocatorImplTest {
     private InvoiceNumberCounterRepository repository;
 
     private InvoiceNumberAllocatorImpl allocatorAt(String utcInstant) {
-        Clock clock = Clock.fixed(Instant.parse(utcInstant), ZoneId.of("Asia/Ho_Chi_Minh"));
+        // UTC clock on purpose: the allocator itself must take the year in Vietnam time
+        Clock clock = Clock.fixed(Instant.parse(utcInstant), ZoneOffset.UTC);
         return new InvoiceNumberAllocatorImpl(repository, clock);
     }
 
@@ -50,7 +51,8 @@ class InvoiceNumberAllocatorImplTest {
             // 31/12/2026 23:59:59 in Vietnam
             "2026-12-31T16:59:59Z, 2026",
             // 01/01/2027 00:00 in Vietnam, still 2026 in UTC
-            "2026-12-31T17:00:00Z, 2027"
+            "2026-12-31T17:00:00Z, 2027",
+            "2026-12-31T17:30:00Z, 2027"
     })
     void next_takesYearFromClockInVietnamTime(String instant, int year) {
         when(repository.next(year)).thenReturn(1);

@@ -9,6 +9,7 @@ import com.fis.OS.entity.enums.UserStatus;
 import com.fis.OS.repository.NotificationPreferenceRepository;
 import com.fis.OS.repository.UserRepository;
 import com.fis.OS.service.impl.GoogleAuthServiceImpl;
+import com.fis.OS.support.JvmZone;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -28,6 +29,7 @@ import org.springframework.security.oauth2.core.endpoint.OAuth2AccessTokenRespon
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -96,11 +98,16 @@ class GoogleAuthServiceImplEmailTest {
             return u;
         });
 
-        AuthResponse response = service.googleAuth(request());
+        LocalDateTime before = JvmZone.utcNow();
+        AuthResponse response;
+        try (JvmZone zone = JvmZone.vietnam()) {
+            response = service.googleAuth(request());
+        }
 
         ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
         verify(userRepository).save(saved.capture());
         assertThat(saved.getValue().getEmail()).isEqualTo("new.user@gmail.com");
+        assertThat(saved.getValue().getPrivacyPolicyAcceptedAt()).isBetween(before, JvmZone.utcNow());
         assertThat(response.getEmail()).isEqualTo("new.user@gmail.com");
         verify(chatService).createSupportChannel(saved.getValue());
     }

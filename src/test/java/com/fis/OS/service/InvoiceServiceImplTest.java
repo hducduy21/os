@@ -11,6 +11,7 @@ import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.*;
 import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.impl.InvoiceServiceImpl;
+import com.fis.OS.support.JvmZone;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import org.junit.jupiter.api.AfterEach;
@@ -35,6 +36,7 @@ import vn.payos.service.blocking.v2.paymentRequests.PaymentRequestsService;
 import vn.payos.service.blocking.webhooks.WebhooksService;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
@@ -272,10 +274,53 @@ class InvoiceServiceImplTest {
         when(invoiceRepository.save(invoice)).thenReturn(invoice);
         when(projectRepository.save(project)).thenReturn(project);
 
-        invoiceService.confirmPayment(INVOICE_ID);
+        LocalDateTime before = JvmZone.utcNow();
+        try (JvmZone zone = JvmZone.vietnam()) {
+            invoiceService.confirmPayment(INVOICE_ID);
+        }
 
         assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.PAID);
-        assertThat(invoice.getPaidAt()).isNotNull();
+        assertThat(invoice.getPaidAt()).isBetween(before, JvmZone.utcNow());
+    }
+
+    @Test
+    void createPayosPayment_expiry_isStoredAsUtcAndReturnedAsSameInstant() {
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
+        CreatePaymentLinkResponse payosResponse = buildPayosResponse(1L, "link-1", "https://pay", "qr");
+        Instant expiry = Instant.parse("2026-12-13T05:04:03Z");
+        payosResponse.setExpiredAt(expiry.getEpochSecond());
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+        when(payOsProperties.getReturnUrl()).thenReturn("http://localhost/success");
+        when(payOsProperties.getCancelUrl()).thenReturn("http://localhost/cancel");
+        when(payOsClient.paymentRequests()).thenReturn(paymentRequestsService);
+        when(paymentRequestsService.create(any())).thenReturn(payosResponse);
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+
+        PayOsPaymentResponse result;
+        try (JvmZone zone = JvmZone.vietnam()) {
+            result = invoiceService.createPayosPayment(INVOICE_ID);
+        }
+
+        assertThat(invoice.getPayosExpiredAt()).isEqualTo(LocalDateTime.of(2026, 12, 13, 5, 4, 3));
+        assertThat(result.getExpiredAt()).isEqualTo(expiry);
+    }
+
+    @Test
+    void createPayosPayment_linkExpiredInUtc_isNotReusedOnNonUtcJvm() {
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
+        invoice.setPayosOrderCode(111L);
+        invoice.setPayosExpiredAt(JvmZone.utcNow().minusMinutes(1));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+        when(payOsProperties.getReturnUrl()).thenReturn("http://localhost/success");
+        when(payOsProperties.getCancelUrl()).thenReturn("http://localhost/cancel");
+        when(payOsClient.paymentRequests()).thenReturn(paymentRequestsService);
+        when(paymentRequestsService.create(any()))
+                .thenReturn(buildPayosResponse(222L, "link-2", "https://pay/new", "qr"));
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+
+        try (JvmZone zone = JvmZone.vietnam()) {
+            assertThat(invoiceService.createPayosPayment(INVOICE_ID).getOrderCode()).isEqualTo(222L);
+        }
     }
 
     @Test
@@ -348,7 +393,7 @@ class InvoiceServiceImplTest {
         invoice.setPayosOrderCode(111L);
         invoice.setPayosCheckoutUrl("https://pay.payos.vn/web/existing");
         invoice.setPayosQrCode("existing-qr");
-        invoice.setPayosExpiredAt(LocalDateTime.now().plusMinutes(10));
+        invoice.setPayosExpiredAt(JvmZone.utcNow().plusMinutes(10));
 
         when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
 
@@ -453,7 +498,7 @@ class InvoiceServiceImplTest {
         invoice.setPayosOrderCode(111L);
         invoice.setPayosCheckoutUrl("https://pay.payos.vn/web/existing");
         invoice.setPayosQrCode("existing-qr");
-        invoice.setPayosExpiredAt(LocalDateTime.now().plusMinutes(10));
+        invoice.setPayosExpiredAt(JvmZone.utcNow().plusMinutes(10));
         when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
 
         assertThatThrownBy(() -> invoiceService.createPayosPayment(INVOICE_ID))

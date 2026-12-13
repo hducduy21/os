@@ -17,6 +17,7 @@ import com.fis.OS.repository.UserRepository;
 import com.fis.OS.service.ChatService;
 import com.fis.OS.service.LoginAttemptService;
 import com.fis.OS.service.impl.AuthServiceImpl;
+import com.fis.OS.support.JvmZone;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -28,6 +29,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -187,6 +189,24 @@ class AuthServiceImplTest {
         assertThat(response.getEmail()).isEqualTo("bob@example.com");
         assertThat(response.getRole()).isEqualTo("CUSTOMER");
         verify(notificationPreferenceRepository).save(any(NotificationPreference.class));
+    }
+
+    @Test
+    void register_privacyPolicyAccepted_storesConsentTimeAsUtc() {
+        RegisterRequest req = registerRequest("bob@example.com", "pw");
+        req.setPrivacyPolicyAccepted(true);
+        User savedUser = buildUser(UUID.randomUUID(), "bob@example.com", UserStatus.ACTIVE);
+        when(passwordEncoder.encode("pw")).thenReturn("hashed");
+        when(userRepository.saveAndFlush(any(User.class))).thenReturn(savedUser);
+
+        LocalDateTime before = JvmZone.utcNow();
+        try (JvmZone zone = JvmZone.vietnam()) {
+            authService.register(req);
+        }
+
+        ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).saveAndFlush(saved.capture());
+        assertThat(saved.getValue().getPrivacyPolicyAcceptedAt()).isBetween(before, JvmZone.utcNow());
     }
 
     @Test

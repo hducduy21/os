@@ -15,6 +15,7 @@ import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.NotificationPreferenceRepository;
 import com.fis.OS.repository.UserRepository;
 import com.fis.OS.service.impl.UserServiceImpl;
+import com.fis.OS.support.JvmZone;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,6 +26,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.Optional;
 
@@ -279,10 +281,13 @@ class UserServiceImplTest {
         com.fis.OS.dto.request.PrivacyPolicyConsentRequest request = new com.fis.OS.dto.request.PrivacyPolicyConsentRequest();
         request.setAccepted(true);
 
-        userService.updatePrivacyPolicyConsent(request);
+        LocalDateTime before = JvmZone.utcNow();
+        try (JvmZone zone = JvmZone.vietnam()) {
+            userService.updatePrivacyPolicyConsent(request);
+        }
 
         assertThat(user.isPrivacyPolicyAccepted()).isTrue();
-        assertThat(user.getPrivacyPolicyAcceptedAt()).isNotNull();
+        assertThat(user.getPrivacyPolicyAcceptedAt()).isBetween(before, JvmZone.utcNow());
         verify(userRepository).save(user);
     }
 
