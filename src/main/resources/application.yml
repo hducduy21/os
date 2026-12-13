@@ -21,6 +21,13 @@ spring:
         format_sql: false
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.xml
+    parameters:
+      # Migration 050 (BUG-017/032, SD-epic-3 §21.4): zone the previous release wrote JVM timestamps in.
+      # Set APP_LEGACY_TIMESTAMP_ZONE explicitly on every environment with data (QA: UTC); fallback = the
+      # JVM default zone captured by OsApplication.main before it forces UTC.
+      legacyZone: ${APP_LEGACY_TIMESTAMP_ZONE:${app.timestamps.detected-legacy-zone}}
+      # on | off (off only after reviewing a reported contradiction)
+      timestampEvidenceCheck: ${APP_TIMESTAMP_EVIDENCE_CHECK:on}
   security:
     oauth2:
       client:
