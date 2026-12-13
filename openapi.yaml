@@ -679,7 +679,7 @@ paths:
         Only allowed while `priceConfirmationStatus` is `WAITING_CONFIRMATION`.
 
         - `CONFIRMED` — sets `priceConfirmationStatus` to `CONFIRMED` and auto-creates a
-          **50% deposit invoice** (`DEPOSIT`) due in 14 days. The price can no longer be changed.
+          **50% deposit invoice** (`DEPOSIT`) due in 15 days. The price can no longer be changed.
         - `RE_ESTIMATE` — sets `priceConfirmationStatus` to `RE_ESTIMATE`; the admin can then revise the
           price via `PATCH /api/admin/projects/{id}/price`.
 
@@ -1688,7 +1688,8 @@ components:
           type: string
           format: email
           maxLength: 255
-          description: Required, not blank, valid email, <= 255
+          pattern: '^$|^[^@]+@[^@]+\.[^@]+$'
+          description: Required, not blank, valid email with a dot in the domain (a@b rejected), <= 255
           example: contact@acme.com
         password:
           type: string
@@ -1808,6 +1809,8 @@ components:
           type: string
           maxLength: 255
           format: email
+          pattern: '^$|^[^@]+@[^@]+\.[^@]+$'
+          description: Optional; when present a valid email with a dot in the domain (a@b -> 400 VALIDATION_ERROR).
           nullable: true
           example: contact@yumestudio.vn
         entityTaxId:
@@ -1995,7 +1998,8 @@ components:
         entityEmail:
           type: string
           maxLength: 255
-          description: Null = keep; blank or whitespace-only = clear (BUG-021, BUG-058).
+          description: Null = keep; blank or whitespace-only = clear (BUG-021, BUG-058); otherwise a valid email with a dot in the domain (a@b -> 400 VALIDATION_ERROR).
+          pattern: '^$|^[^@]+@[^@]+\.[^@]+$'
           format: email
           example: contact@yumestudio.vn
         entityAddress:
@@ -2013,6 +2017,8 @@ components:
         name:
           type: string
           maxLength: 255
+          pattern: '(?s).*\S.*'
+          description: Null = keep; cannot be cleared ("" or whitespace-only -> 400 VALIDATION_ERROR fieldErrors.name "must not be blank"); stored trimmed.
           example: Yume Studio · Marketing site
         type:
           $ref: '#/components/schemas/ProjectType'

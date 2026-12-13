@@ -136,11 +136,11 @@
 		<description><![CDATA[true nếu áp dụng bảo mật mở rộng (NDA)]]></description>
 		<property name="net.sf.jasperreports.json.field.expression" value="project.nda"/>
 	</field>
-	<variable name="customerKind" calculation="Nothing" class="java.lang.String">
+	<variable name="customerKind" class="java.lang.String">
 		<description><![CDATA[Groups the stored entity type: company = sole, small, medium, large; household = household, shop, store, restaurant; anything else (individual, null, unknown) = individual]]></description>
 		<expression><![CDATA[java.util.Arrays.asList("sole", "small", "medium", "large").contains($F{entity_type}) ? "company" : (java.util.Arrays.asList("household", "shop", "store", "restaurant").contains($F{entity_type}) ? "household" : "individual")]]></expression>
 	</variable>
-	<variable name="idTitle" calculation="Nothing" class="java.lang.String">
+	<variable name="idTitle" class="java.lang.String">
 		<expression><![CDATA[$F{user_idTitle} != null ? $F{user_idTitle} : "ID number"]]></expression>
 	</variable>
 	<detail>
@@ -708,7 +708,7 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="58f13da6-2abb-4830-97f7-81774d0ae466" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["1.9. <b>\"Bàn giao\"</b>: việc Bên B chuyển cho Bên A các hạng mục nêu tại Điều 8, được ghi nhận bằng Biên bản bàn giao (Phụ lục 04) hoặc xác nhận trên Hệ thống FIS."]]></expression>
+				<expression><![CDATA["1.9. <b>\"Bàn giao\"</b>: việc Bên B chuyển cho Bên A các hạng mục nêu tại Điều 8, xác nhận trên Hệ thống FIS."]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
@@ -990,7 +990,7 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="ce3de2e0-e26e-477d-a467-509b1a6f285e" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["a) Bên A chậm cung cấp nội dung, hình ảnh, logo, tài liệu, thông tin hoặc tài khoản theo Phụ lục 01 và Phụ lục 02;"]]></expression>
+				<expression><![CDATA["a) Bên A chậm cung cấp nội dung, hình ảnh, logo, tài liệu, thông tin hoặc tài khoản theo Phụ lục 01;"]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
@@ -1703,7 +1703,7 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="bad8d2f6-6160-43b2-a715-a4e21e46fd40" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["b) Báo cáo tiến độ trên Hệ thống FIS theo Khoản 5.6;"]]></expression>
+				<expression><![CDATA["b) Báo cáo tiến độ trên Hệ thống FIS;"]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
@@ -1751,7 +1751,7 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="485b0815-1d82-4ea3-b14a-99df004d85bc" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["c) Tạm dừng công việc theo Khoản 4.6 và Khoản 5.5;"]]></expression>
+				<expression><![CDATA["c) Tạm dừng công việc theo Khoản 4.6 và Khoản 5.4;"]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
@@ -1781,13 +1781,13 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="9995d5b9-708c-4f22-bb78-d3f62593c8c7" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["13.1. <b>Bên B chậm tiến độ:</b> Nếu Bên B chậm Thời hạn hoàn thành do lỗi của mình (không thuộc các trường hợp gia hạn tại Khoản 5.4), Bên B chịu phạt 1%/ngày trên giá trị phần nghĩa vụ bị chậm thực hiện. Đối với việc chậm Thời hạn hoàn thành của toàn bộ Sản phẩm, giá trị phần nghĩa vụ bị chậm được xác định là Giá trị Hợp đồng. Tổng mức phạt không vượt quá <b>8%</b> giá trị phần nghĩa vụ bị vi phạm."]]></expression>
+				<expression><![CDATA["13.1. <b>Bên B chậm tiến độ:</b> Nếu Bên B chậm Thời hạn hoàn thành do lỗi của mình (không thuộc các trường hợp gia hạn tại Khoản 5.3), Bên B chịu phạt 1%/ngày trên giá trị phần nghĩa vụ bị chậm thực hiện. Đối với việc chậm Thời hạn hoàn thành của toàn bộ Sản phẩm, giá trị phần nghĩa vụ bị chậm được xác định là Giá trị Hợp đồng. Tổng mức phạt không vượt quá <b>8%</b> giá trị phần nghĩa vụ bị vi phạm."]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="a101a1fd-2ab3-4e4f-839b-c0bd5e0c7122" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["13.2. <b>Bên A chậm thanh toán:</b> Ngoài lãi chậm trả theo Khoản 4.5, Bên A chịu phạt 1%/ngày trên số tiền chậm thanh toán. Tổng mức phạt không vượt quá <b>8%</b> số tiền chậm thanh toán."]]></expression>
+				<expression><![CDATA["13.2. <b>Bên A chậm thanh toán:</b> Ngoài lãi chậm trả theo Khoản 4.4, Bên A chịu phạt 1%/ngày trên số tiền chậm thanh toán. Tổng mức phạt không vượt quá <b>8%</b> số tiền chậm thanh toán."]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
@@ -1829,13 +1829,13 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="ca457802-7b66-4454-afba-7df6942f9acd" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["a) Bên B được tạm dừng thực hiện Hợp đồng theo Khoản 4.6 và Khoản 5.5;"]]></expression>
+				<expression><![CDATA["a) Bên B được tạm dừng thực hiện Hợp đồng theo Khoản 4.5 và Khoản 5.4;"]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="58a130b5-4b11-4ec9-86cb-38c074e766d5" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["b) Bên A được yêu cầu tạm dừng dự án bằng cách thông báo cho Bên B. Tiến độ được gia hạn theo cách tính tại Khoản 5.5;"]]></expression>
+				<expression><![CDATA["b) Bên A được yêu cầu tạm dừng dự án bằng cách thông báo cho Bên B. Tiến độ được gia hạn theo cách tính tại Khoản 5.3;"]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
@@ -1980,7 +1980,7 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="7c1891ca-b15d-4662-909b-c0301c327c73" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["14.7. <b>Xác định giá trị công việc đã thực hiện:</b> Giá trị công việc đã thực hiện được tính bằng tổng tỷ trọng giá trị của các mốc đã hoàn thành theo Phụ lục 02, cộng với tỷ lệ hoàn thành của mốc đang thực hiện (do Hai Bên xác nhận trên cơ sở báo cáo tiến độ trên Hệ thống FIS), nhân với Giá trị Hợp đồng."]]></expression>
+				<expression><![CDATA["14.7. <b>Xác định giá trị công việc đã thực hiện:</b> Giá trị công việc đã thực hiện được tính bằng tổng tỷ trọng giá trị của các mốc đã hoàn thành, cộng với tỷ lệ hoàn thành của mốc đang thực hiện (do Hai Bên xác nhận trên cơ sở báo cáo tiến độ trên Hệ thống FIS), nhân với Giá trị Hợp đồng."]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
@@ -2038,7 +2038,7 @@
 			<element kind="textField" uuid="f097ffdf-27ac-4f3a-b9ac-b58e87d8cfbd" x="293" y="135" width="174" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
 				<expression><![CDATA[""]]></expression>
 			</element>
-			<element kind="textField" uuid="27538cad-2080-4202-8357-257890732d17" x="200" y="20" width="76" height="15" forecolor="#FFFFFF" textAdjust="StretchHeight" hTextAlign="Left" style="Body">
+			<element kind="textField" uuid="27538cad-2080-4202-8357-257890732d17" x="0" y="20" width="312" height="15" forecolor="#FFFFFF" textAdjust="StretchHeight" hTextAlign="Right" style="Body">
 				<expression><![CDATA["sign_place"]]></expression>
 			</element>
 		</band>

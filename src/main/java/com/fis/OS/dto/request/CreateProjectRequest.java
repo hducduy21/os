@@ -45,7 +45,7 @@ public class CreateProjectRequest {
 
     @Size(max = ValidationRules.ADDRESS_MAX, message = ValidationRules.MAX_500)
     private String entityAddress;
-    @Email(message = ValidationRules.INVALID_EMAIL)
+    @Email(regexp = ValidationRules.EMAIL_DOMAIN_REGEX, message = ValidationRules.INVALID_EMAIL)
     @Size(max = ValidationRules.EMAIL_MAX, message = ValidationRules.MAX_255)
     private String entityEmail;
     @Size(max = ValidationRules.TAX_ID_MAX, message = ValidationRules.MAX_50)

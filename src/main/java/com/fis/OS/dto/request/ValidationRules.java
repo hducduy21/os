@@ -53,6 +53,13 @@ public final class ValidationRules {
     /** Message for an optional field sent as an empty or whitespace-only value. */
     public static final String NOT_BLANK = "must not be blank";
 
+    /**
+     * Extra email rule used as {@code @Email(regexp = ...)} on top of Hibernate's syntax check: the domain must
+     * contain at least one dot (a TLD), so {@code a@b} is rejected (TC-US9-006, decision 2026-12-13), the same
+     * as {@code SignerInfoValidator}. An empty value is accepted (optional fields left empty / PATCH clear).
+     */
+    public static final String EMAIL_DOMAIN_REGEX = "^$|^[^@]+@[^@]+\\.[^@]+$";
+
     /** Message for an invalid email address. */
     public static final String INVALID_EMAIL = "must be a valid email address";
 

@@ -28,7 +28,7 @@ import java.util.List;
  * (every {@code entityXxx} text, description, currentWebsiteUrl, styleDescription, styleReferenceUrl,
  * expectedUsers, each {@code links} key) and the optional non-text fields {@code entityType}, {@code timeline},
  * {@code budget}, {@code dueDate} (for these the clear is recorded in {@code xxxCleared}). {@code name} cannot be
- * cleared. Stage, price, and lead have dedicated endpoints and are not editable here.
+ * cleared ({@code ""} or whitespace -> 400 {@code VALIDATION_ERROR} {@code fieldErrors.name}). Stage, price, and lead have dedicated endpoints and are not editable here.
  * Bean Validation (US-10, SD-epic-1 §9): the same size/format limits as {@link CreateProjectRequest} but no
  * {@code @NotBlank} (blank = clear); violations -> 400 {@code VALIDATION_ERROR} with {@code data.fieldErrors}
  * ({@code features[i]} reported as {@code features}, link keys as {@code links.xxx}).
@@ -53,7 +53,7 @@ public class UpdateProjectRequest {
     @Size(max = ValidationRules.PHONE_MAX, message = ValidationRules.MAX_20)
     @Pattern(regexp = ValidationRules.PHONE_OR_BLANK_REGEX, message = ValidationRules.INVALID_PHONE)
     private String entityPhone;
-    @Email(message = ValidationRules.INVALID_EMAIL)
+    @Email(regexp = ValidationRules.EMAIL_DOMAIN_REGEX, message = ValidationRules.INVALID_EMAIL)
     @Size(max = ValidationRules.EMAIL_MAX, message = ValidationRules.MAX_255)
     private String entityEmail;
     @Size(max = ValidationRules.ADDRESS_MAX, message = ValidationRules.MAX_500)
@@ -72,7 +72,9 @@ public class UpdateProjectRequest {
 
     // ── General project info ──────────────────────────────────────────────────
 
+    /** Null/absent = keep; an empty or whitespace-only value is rejected (TC-US10-018); stored trimmed. */
     @Size(max = ValidationRules.NAME_MAX, message = ValidationRules.MAX_255)
+    @Pattern(regexp = ValidationRules.NOT_BLANK_REGEX, message = ValidationRules.NOT_BLANK)
     private String name;
     private ProjectType type;
     @Size(max = ValidationRules.DESCRIPTION_MAX, message = ValidationRules.MAX_10000)

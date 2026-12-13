@@ -72,6 +72,8 @@ public class ProjectServiceImpl implements ProjectService {
 
     /** Largest value of {@code projects.price DECIMAL(12,2)}. */
     private static final BigDecimal MAX_PRICE = new BigDecimal("9999999999.99");
+    /** Days until the deposit invoice is due; matches the contract template (decision 2026-12-13: 15 days). */
+    static final int DEPOSIT_DUE_DAYS = 15;
 
     /** Steps at which the admin may set or revise the price. */
     private static final Set<ProjectStep> PRICE_EDITABLE_STEPS = EnumSet.of(
@@ -157,7 +159,7 @@ public class ProjectServiceImpl implements ProjectService {
         String userPosition = ProjectEntityFields.normalizeUserPosition(request.getEntityUserPosition());
         User customer = getCurrentUser();
         Project project = Project.builder()
-                .name(request.getName())
+                .name(request.getName() != null ? request.getName().trim() : null)
                 .type(request.getType())
                 .description(request.getDescription())
                 .features(normalizeFeatures(request.getFeatures()))
@@ -568,7 +570,7 @@ public class ProjectServiceImpl implements ProjectService {
 
     /** Applies the general/detail fields; {@code features} is the already-normalised list (null = not sent). */
     private void applyProjectInfo(Project project, UpdateProjectRequest request, List<String> features) {
-        if (request.getName() != null) project.setName(request.getName());
+        if (request.getName() != null) project.setName(request.getName().trim());
         if (request.getType() != null) project.setType(request.getType());
         // optional fields: null keeps, blank text / "" clears (BUG-021)
         project.setDescription(ClearableText.apply(request.getDescription(), project.getDescription()));
@@ -696,7 +698,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .kind(InvoiceKind.DEPOSIT)
                 .amount(depositAmount)
                 .status(InvoiceStatus.PENDING)
-                .dueAt(LocalDateTime.now().plusDays(14))
+                .dueAt(LocalDateTime.now().plusDays(DEPOSIT_DUE_DAYS))
                 .build();
         invoiceRepository.save(invoice);
     }
