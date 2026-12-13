@@ -1751,7 +1751,7 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="485b0815-1d82-4ea3-b14a-99df004d85bc" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["c) Tạm dừng công việc theo Khoản 4.6 và Khoản 5.4;"]]></expression>
+				<expression><![CDATA["c) Tạm dừng công việc theo Khoản 4.5 và Khoản 5.4;"]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
@@ -1956,7 +1956,7 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="3bfbba15-5dae-4796-b218-e73f775b1e1a" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["c) Dự án bị tạm dừng quá thời hạn tại Khoản 5.5 hoặc Khoản 14.1; hoặc"]]></expression>
+				<expression><![CDATA["c) Dự án bị tạm dừng quá thời hạn tại Khoản 5.4 hoặc Khoản 14.1; hoặc"]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
