@@ -1,5 +1,6 @@
 package com.fis.OS.service.impl;
 
+import com.fis.OS.service.AppTime;
 import com.fis.OS.repository.ProjectCodeCounterRepository;
 import com.fis.OS.service.ProjectCodeAllocator;
 import lombok.RequiredArgsConstructor;
@@ -9,7 +10,6 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
-import java.time.Year;
 
 /**
  * Counter-backed {@link ProjectCodeAllocator}: the year comes from the injected {@link Clock}
@@ -32,7 +32,7 @@ public class ProjectCodeAllocatorImpl implements ProjectCodeAllocator {
     @Transactional(propagation = Propagation.MANDATORY)
     public String next() {
         log.info("next - start");
-        int year = Year.now(clock).getValue();
+        int year = AppTime.businessToday(clock).getYear();
         int seq = projectCodeCounterRepository.next(year);
         String code = ProjectCodeAllocator.format(year, seq);
         log.info("next - end: {}", code);

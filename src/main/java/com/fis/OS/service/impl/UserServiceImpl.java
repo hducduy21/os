@@ -1,5 +1,6 @@
 package com.fis.OS.service.impl;
 
+import com.fis.OS.service.AppTime;
 import com.fis.OS.dto.request.NotificationPreferenceRequest;
 import com.fis.OS.dto.request.PrivacyPolicyConsentRequest;
 import com.fis.OS.dto.request.UpdateProfileRequest;
@@ -24,7 +25,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.time.LocalDateTime;
 import java.util.Set;
 import java.util.UUID;
 
@@ -143,7 +143,7 @@ public class UserServiceImpl implements UserService {
         User user = getCurrentUser();
         boolean accepted = Boolean.TRUE.equals(request.getAccepted());
         user.setPrivacyPolicyAccepted(accepted);
-        user.setPrivacyPolicyAcceptedAt(accepted ? LocalDateTime.now() : null);
+        user.setPrivacyPolicyAcceptedAt(accepted ? AppTime.nowUtc() : null);
         User saved = userRepository.save(user);
         log.info("updatePrivacyPolicyConsent - end");
         return toProfileResponse(saved);
@@ -224,8 +224,8 @@ public class UserServiceImpl implements UserService {
                 .avatarHue(hue)
                 .avatarUrl(avatarUrl)
                 .privacyPolicyAccepted(user.isPrivacyPolicyAccepted())
-                .privacyPolicyAcceptedAt(user.getPrivacyPolicyAcceptedAt())
-                .createdAt(user.getCreatedAt())
+                .privacyPolicyAcceptedAt(AppTime.toInstant(user.getPrivacyPolicyAcceptedAt()))
+                .createdAt(AppTime.toInstant(user.getCreatedAt()))
                 .signerInfo(SignerInfoResponse.from(user.getSignerInfo()))
                 .build();
     }

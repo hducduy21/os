@@ -1,5 +1,6 @@
 package com.fis.OS.entity;
 
+import com.fis.OS.service.AppTime;
 import com.fis.OS.entity.enums.InvoiceKind;
 import com.fis.OS.entity.enums.InvoiceStatus;
 import jakarta.persistence.*;
@@ -78,6 +79,6 @@ public class Invoice {
 
     @PrePersist
     protected void onCreate() {
-        createdAt = LocalDateTime.now();
+        createdAt = AppTime.nowUtc();
     }
 }

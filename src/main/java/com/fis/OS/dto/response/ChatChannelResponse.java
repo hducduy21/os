@@ -6,7 +6,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 /**
  * Response payload representing a chat channel and its metadata.
@@ -23,7 +23,7 @@ public class ChatChannelResponse {
     private String name;
     private ChannelType type;
     private java.util.UUID projectId;
-    private LocalDateTime createdAt;
-    private LocalDateTime lastMessageAt;
+    private Instant createdAt;
+    private Instant lastMessageAt;
     private long unreadCount;
 }

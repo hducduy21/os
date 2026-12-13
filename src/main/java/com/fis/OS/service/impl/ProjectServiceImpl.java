@@ -1,5 +1,7 @@
 package com.fis.OS.service.impl;
 
+import com.fis.OS.service.AppTime;
+import java.time.Clock;
 import com.fis.OS.dto.event.ContractGenerationRequestedEvent;
 import com.fis.OS.dto.request.AssignLeadRequest;
 import com.fis.OS.dto.request.CreateProjectRequest;
@@ -44,7 +46,6 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashSet;
@@ -95,6 +96,7 @@ public class ProjectServiceImpl implements ProjectService {
     private final ContractRepository contractRepository;
     private final InvoiceNumberAllocator invoiceNumberAllocator;
     private final ProjectCodeAllocator projectCodeAllocator;
+    private final Clock clock;
 
     /**
      * Returns a list of projects belonging to the currently authenticated customer.
@@ -698,7 +700,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .kind(InvoiceKind.DEPOSIT)
                 .amount(depositAmount)
                 .status(InvoiceStatus.PENDING)
-                .dueAt(LocalDateTime.now().plusDays(DEPOSIT_DUE_DAYS))
+                .dueAt(AppTime.nowUtc(clock).plusDays(DEPOSIT_DUE_DAYS))
                 .build();
         invoiceRepository.save(invoice);
     }
@@ -761,7 +763,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .price(project.getPrice())
                 .paid(project.getPaid())
                 .dueDate(project.getDueDate())
-                .createdAt(project.getCreatedAt())
+                .createdAt(AppTime.toInstant(project.getCreatedAt()))
                 .leadName(project.getLead() != null ? project.getLead().getFullName() : null)
                 .customerName(project.getCustomer().getFullName())
                 .customerAvatarHue(project.getCustomer().getAvatarHue() != null ? project.getCustomer().getAvatarHue() : 0)
@@ -778,7 +780,7 @@ public class ProjectServiceImpl implements ProjectService {
         if (project.getStatus() != ProjectStatus.ACTIVE) {
             return null;
         }
-        if (project.getDueDate() != null && project.getDueDate().isBefore(java.time.LocalDate.now())) {
+        if (project.getDueDate() != null && project.getDueDate().isBefore(AppTime.businessToday(clock))) {
             return ProjectFlag.OVERDUE;
         }
         if (isPriceConfirmed(project) && project.getPaid().compareTo(BigDecimal.ZERO) == 0) {
@@ -837,7 +839,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .developmentDays(project.getDevelopmentDays())
                 .paid(project.getPaid())
                 .dueDate(project.getDueDate())
-                .createdAt(project.getCreatedAt())
+                .createdAt(AppTime.toInstant(project.getCreatedAt()))
                 .leadName(project.getLead() != null ? project.getLead().getFullName() : null)
                 .customerName(project.getCustomer().getFullName())
                 .customerAvatarHue(project.getCustomer().getAvatarHue() != null ? project.getCustomer().getAvatarHue() : 0)
@@ -903,7 +905,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .actorName(activity.getActor().getFullName())
                 .action(activity.getAction())
                 .changes(activity.getChanges())
-                .createdAt(activity.getCreatedAt())
+                .createdAt(AppTime.toInstant(activity.getCreatedAt()))
                 .build();
     }
 

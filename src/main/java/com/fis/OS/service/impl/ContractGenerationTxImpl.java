@@ -1,5 +1,6 @@
 package com.fis.OS.service.impl;
 
+import com.fis.OS.service.AppTime;
 import com.fis.OS.entity.Contract;
 import com.fis.OS.entity.Project;
 import com.fis.OS.entity.SignerInfo;
@@ -30,7 +31,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.UUID;
 
 /**
@@ -51,7 +51,6 @@ public class ContractGenerationTxImpl implements ContractGenerationTx {
     static final String SIGNER_INFO_SUBMITTED_ACTION = "Signer information submitted";
 
     /** Contract dates use Vietnam time. */
-    static final ZoneId CONTRACT_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final ProjectRepository projectRepository;
     private final ContractRepository contractRepository;
@@ -95,14 +94,14 @@ public class ContractGenerationTxImpl implements ContractGenerationTx {
         }
 
         // generation never sends signer info (US-37): only the customer's regenerate (US-38) passes a snapshot
-        LocalDate signDate = LocalDate.now(clock.withZone(CONTRACT_ZONE));
+        LocalDate signDate = AppTime.businessToday(clock);
         byte[] pdf = contractPdfService.render(templateDataBuilder.build(project, contract, null, signDate));
         String key = StorageKeys.projectContract(projectId);
         uploadContract(key, pdf, projectId);
 
         contract.setFileKey(key);
         contract.setSignDate(signDate);
-        contract.setGeneratedAt(LocalDateTime.now(clock.withZone(CONTRACT_ZONE)));
+        contract.setGeneratedAt(AppTime.nowUtc(clock));
         contractRepository.save(contract);
 
         if (firstGeneration) {
@@ -147,8 +146,9 @@ public class ContractGenerationTxImpl implements ContractGenerationTx {
             throw new AppException(ErrorCode.CONTRACT_NOT_FOUND);
         }
 
-        LocalDateTime now = LocalDateTime.now(clock.withZone(CONTRACT_ZONE));
-        LocalDate signDate = now.toLocalDate();
+        LocalDateTime now = AppTime.nowUtc(clock);
+        // VN calendar date, never now.toLocalDate(): now is UTC and lags VN by 7 h (SD-epic-3 §21.2)
+        LocalDate signDate = AppTime.businessToday(clock);
         SignerInfo snapshot = copyOf(signerInfo, now);
 
         // render and upload before any DB write: a failure leaves record, profile and PDF untouched

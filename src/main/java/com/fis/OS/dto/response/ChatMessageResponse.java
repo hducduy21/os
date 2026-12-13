@@ -5,7 +5,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 /**
  * Response payload representing a single chat message.
@@ -24,5 +24,5 @@ public class ChatMessageResponse {
     private String senderName;
     private String senderRole;
     private String content;
-    private LocalDateTime createdAt;
+    private Instant createdAt;
 }

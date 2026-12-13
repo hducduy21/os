@@ -1,5 +1,6 @@
 package com.fis.OS.dto.response;
 
+import com.fis.OS.service.AppTime;
 import com.fis.OS.entity.SignerInfo;
 import com.fis.OS.entity.enums.SignerIdType;
 import lombok.AllArgsConstructor;
@@ -8,7 +9,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 /**
  * Signer info saved on the caller's own profile (US-38, {@code GET /api/users/me}), used to prefill the
@@ -31,7 +32,7 @@ public class SignerInfoResponse {
     private String email;
     private String address;
     /** When these values were last submitted. */
-    private LocalDateTime updatedAt;
+    private Instant updatedAt;
 
     /**
      * Maps the stored value object.
@@ -52,7 +53,7 @@ public class SignerInfoResponse {
                 .phone(signerInfo.getPhone())
                 .email(signerInfo.getEmail())
                 .address(signerInfo.getAddress())
-                .updatedAt(signerInfo.getUpdatedAt())
+                .updatedAt(AppTime.toInstant(signerInfo.getUpdatedAt()))
                 .build();
     }
 }

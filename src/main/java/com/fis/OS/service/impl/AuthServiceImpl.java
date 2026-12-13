@@ -1,5 +1,6 @@
 package com.fis.OS.service.impl;
 
+import com.fis.OS.service.AppTime;
 import com.fis.OS.config.JwtService;
 import com.fis.OS.dto.request.LoginRequest;
 import com.fis.OS.dto.request.RefreshTokenRequest;
@@ -138,7 +139,7 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
             throw new AppException(ErrorCode.EMAIL_ALREADY_EXISTS);
         }
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = AppTime.nowUtc();
         User user = User.builder()
                 .email(email)
                 .password(encodePassword(request.getPassword()))

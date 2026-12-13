@@ -6,7 +6,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -28,5 +28,5 @@ public class AdminActivityResponse {
     /** Fields changed by the admin project update, with old and new values; null for every other activity. */
     private List<ActivityFieldChange> changes;
 
-    private LocalDateTime createdAt;
+    private Instant createdAt;
 }

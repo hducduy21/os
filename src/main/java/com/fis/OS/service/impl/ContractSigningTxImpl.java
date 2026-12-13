@@ -1,5 +1,6 @@
 package com.fis.OS.service.impl;
 
+import com.fis.OS.service.AppTime;
 import com.fis.OS.entity.Contract;
 import com.fis.OS.entity.Project;
 import com.fis.OS.entity.User;
@@ -27,7 +28,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -53,7 +53,6 @@ public class ContractSigningTxImpl implements ContractSigningTx {
     static final String CUSTOMER_SIGNED_ACTION = "Customer signed the contract";
 
     /** Contract dates use Vietnam time. */
-    static final ZoneId CONTRACT_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final ProjectRepository projectRepository;
     private final ContractRepository contractRepository;
@@ -102,7 +101,7 @@ public class ContractSigningTxImpl implements ContractSigningTx {
         signPdf(key, new SignOverlay(png, CUSTOMER_SIGN_TOKEN,
                 new SignOverlay.TextOverlay(SIGN_PLACE_TOKEN, signPlace)), projectId);
 
-        LocalDateTime now = LocalDateTime.now(clock.withZone(CONTRACT_ZONE));
+        LocalDateTime now = AppTime.nowUtc(clock);
         contract.setSignPlace(signPlace);
         contractRepository.save(contract);
         project.setCustomerSignedAt(now);

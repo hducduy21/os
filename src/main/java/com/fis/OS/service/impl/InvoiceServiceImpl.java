@@ -1,5 +1,6 @@
 package com.fis.OS.service.impl;
 
+import com.fis.OS.service.AppTime;
 import com.fis.OS.config.PayOsProperties;
 import com.fis.OS.dto.response.InvoiceCurrencyTotalsResponse;
 import com.fis.OS.dto.response.InvoiceResponse;
@@ -37,8 +38,6 @@ import vn.payos.model.webhooks.WebhookData;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -144,7 +143,7 @@ public class InvoiceServiceImpl implements InvoiceService {
             throw new AppException(ErrorCode.PAYMENT_ALREADY_PROCESSED);
         }
         invoice.setStatus(InvoiceStatus.PAID);
-        invoice.setPaidAt(LocalDateTime.now());
+        invoice.setPaidAt(AppTime.nowUtc());
         Invoice saved = invoiceRepository.save(invoice);
 
         project.setPaid(project.getPaid().add(invoice.getAmount()));
@@ -190,7 +189,7 @@ public class InvoiceServiceImpl implements InvoiceService {
 
         if (invoice.getPayosOrderCode() != null
                 && invoice.getPayosExpiredAt() != null
-                && invoice.getPayosExpiredAt().isAfter(LocalDateTime.now())) {
+                && invoice.getPayosExpiredAt().isAfter(AppTime.nowUtc())) {
             log.info("createPayosPayment - end: reusing existing payment link");
             return toPayosResponse(invoice);
         }
@@ -222,7 +221,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         invoice.setPayosCheckoutUrl(response.getCheckoutUrl());
         invoice.setPayosQrCode(response.getQrCode());
         invoice.setPayosExpiredAt(response.getExpiredAt() != null
-                ? LocalDateTime.ofInstant(Instant.ofEpochSecond(response.getExpiredAt()), ZoneId.systemDefault())
+                ? AppTime.fromInstant(Instant.ofEpochSecond(response.getExpiredAt()))
                 : null);
         Invoice saved = invoiceRepository.save(invoice);
 
@@ -291,7 +290,7 @@ public class InvoiceServiceImpl implements InvoiceService {
 
         invoice.setStatus(InvoiceStatus.PAID);
         invoice.setPaymentMethod("PAYOS_QR");
-        invoice.setPaidAt(LocalDateTime.now());
+        invoice.setPaidAt(AppTime.nowUtc());
         invoiceRepository.save(invoice);
 
         project.setPaid(project.getPaid().add(invoice.getAmount()));
@@ -337,9 +336,9 @@ public class InvoiceServiceImpl implements InvoiceService {
                 .currency(ProjectMoney.currencyOf(project))
                 .status(invoice.getStatus())
                 .paymentMethod(invoice.getPaymentMethod())
-                .paidAt(invoice.getPaidAt())
-                .dueAt(invoice.getDueAt())
-                .createdAt(invoice.getCreatedAt())
+                .paidAt(AppTime.toInstant(invoice.getPaidAt()))
+                .dueAt(AppTime.toInstant(invoice.getDueAt()))
+                .createdAt(AppTime.toInstant(invoice.getCreatedAt()))
                 .build();
     }
 
@@ -350,7 +349,7 @@ public class InvoiceServiceImpl implements InvoiceService {
                 .amount(invoice.getAmount())
                 .checkoutUrl(invoice.getPayosCheckoutUrl())
                 .qrCode(invoice.getPayosQrCode())
-                .expiredAt(invoice.getPayosExpiredAt())
+                .expiredAt(AppTime.toInstant(invoice.getPayosExpiredAt()))
                 .build();
     }
 

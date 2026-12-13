@@ -1,5 +1,6 @@
 package com.fis.OS.service.impl;
 
+import com.fis.OS.service.AppTime;
 import com.fis.OS.config.JwtService;
 import com.fis.OS.dto.request.GoogleAuthRequest;
 import com.fis.OS.dto.response.AuthResponse;
@@ -116,7 +117,7 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
         User user;
         boolean isNewUser = existingUser.isEmpty();
         if (isNewUser) {
-            LocalDateTime now = LocalDateTime.now();
+            LocalDateTime now = AppTime.nowUtc();
             User newUser = User.builder()
                     .email(email)
                     .fullName(name != null ? name : email)

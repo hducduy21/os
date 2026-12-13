@@ -1,5 +1,6 @@
 package com.fis.OS.service.impl;
 
+import com.fis.OS.service.AppTime;
 import com.fis.OS.dto.request.ValidationRules;
 import com.fis.OS.dto.response.ChatChannelListResponse;
 import com.fis.OS.dto.response.ChatChannelResponse;
@@ -198,7 +199,7 @@ public class ChatServiceImpl implements ChatService {
         ChatChannel channel = findChannel(channelId);
         ChatChannelMember membership = memberRepository.findByChannelAndUser(channel, user)
                 .orElseThrow(() -> new AppException(ErrorCode.FORBIDDEN_ACCESS));
-        membership.setLastReadAt(LocalDateTime.now());
+        membership.setLastReadAt(AppTime.nowUtc());
         memberRepository.save(membership);
         messagingTemplate.convertAndSendToUser(
                 user.getEmail(),
@@ -267,8 +268,8 @@ public class ChatServiceImpl implements ChatService {
                 .name(displayName)
                 .type(channel.getType())
                 .projectId(channel.getProject() != null ? channel.getProject().getId() : null)
-                .createdAt(channel.getCreatedAt())
-                .lastMessageAt(lastMessageAt)
+                .createdAt(AppTime.toInstant(channel.getCreatedAt()))
+                .lastMessageAt(AppTime.toInstant(lastMessageAt))
                 .unreadCount(unreadCount)
                 .build();
     }
@@ -316,7 +317,7 @@ public class ChatServiceImpl implements ChatService {
                 .senderName(message.getSender().getFullName())
                 .senderRole(message.getSender().getRole().name())
                 .content(message.getContent())
-                .createdAt(message.getCreatedAt())
+                .createdAt(AppTime.toInstant(message.getCreatedAt()))
                 .build();
     }
 }

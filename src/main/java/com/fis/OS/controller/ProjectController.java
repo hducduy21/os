@@ -1,5 +1,6 @@
 package com.fis.OS.controller;
 
+import com.fis.OS.service.AppTime;
 import com.fis.OS.entity.ProjectLinks;
 import com.fis.OS.dto.request.CreateProjectRequest;
 import com.fis.OS.dto.request.PriceConfirmationRequest;
@@ -107,7 +108,7 @@ public class ProjectController {
                         .actorName(a.getActor().getFullName())
                         .action(a.getAction())
                         .changes(a.getChanges())
-                        .createdAt(a.getCreatedAt())
+                        .createdAt(AppTime.toInstant(a.getCreatedAt()))
                         .build())
                 .toList();
         log.info("getProjectActivity - end");

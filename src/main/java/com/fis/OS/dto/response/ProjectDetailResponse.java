@@ -11,7 +11,7 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -44,7 +44,7 @@ public class ProjectDetailResponse {
     private Integer developmentDays;
     private BigDecimal paid;
     private LocalDate dueDate;
-    private LocalDateTime createdAt;
+    private Instant createdAt;
 
     /** Full name of the assigned lead, or null if unassigned. */
     private String leadName;
