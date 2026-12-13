@@ -317,7 +317,7 @@ class ProjectRequestValidationTest {
         Map<String, Object> m = new LinkedHashMap<>();
         for (String f : List.of("entityName", "entityPhone", "entityEmail", "entityAddress", "entityTaxId",
                 "entityTimezone", "description", "currentWebsiteUrl", "styleDescription", "styleReferenceUrl",
-                "expectedUsers", "name")) {
+                "expectedUsers")) {
             m.put(f, "");
         }
         m.put("entityType", "");
@@ -466,6 +466,71 @@ class ProjectRequestValidationTest {
     void patch_emptyBody_accepted() throws Exception {
         stubUpdateOk();
         adminMvc.perform(adminPatch(new HashMap<>())).andExpect(status().isOk());
+    }
+
+    // ------------------------------------------------------------ blank name (TC-US10-018)
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "   ", "\t", " \n "})
+    void patch_blankName_rejected(String blank) throws Exception {
+        JsonNode body = expect400(adminMvc, adminPatch(Map.of("name", blank)));
+
+        assertThat(err(body, "name")).isEqualTo("must not be blank");
+        assertThat(body.at("/data/fieldErrors")).hasSize(1);
+        verifyNoInteractions(projectService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"A", "  Shop  "})
+    void patch_nonBlankName_accepted(String name) throws Exception {
+        stubUpdateOk();
+
+        adminMvc.perform(adminPatch(Map.of("name", name))).andExpect(status().isOk());
+    }
+
+    @Test
+    void patch_nullName_keepsValue() throws Exception {
+        stubUpdateOk();
+        Map<String, Object> m = new HashMap<>();
+        m.put("name", null);
+
+        adminMvc.perform(adminPatch(m)).andExpect(status().isOk());
+    }
+
+    // ------------------------------------------------------------ email needs a dot in the domain (TC-US9-006)
+
+    @ParameterizedTest
+    @ValueSource(strings = {"a@b", "user@localhost"})
+    void createAndPatch_emailWithoutDomainDot_rejected(String email) throws Exception {
+        Map<String, Object> m = validCreate();
+        m.put("entityEmail", email);
+
+        JsonNode created = expect400(projectMvc, create(m));
+        JsonNode patched = expect400(adminMvc, adminPatch(Map.of("entityEmail", email)));
+
+        assertThat(err(created, "entityEmail")).isEqualTo("must be a valid email address");
+        assertThat(err(patched, "entityEmail")).isEqualTo("must be a valid email address");
+        verifyNoInteractions(projectService);
+    }
+
+    @Test
+    void createAndPatch_shortestEmailWithDomainDot_accepted() throws Exception {
+        stubCreateOk();
+        stubUpdateOk();
+        Map<String, Object> m = validCreate();
+        m.put("entityEmail", "a@b.co");
+
+        projectMvc.perform(create(m)).andExpect(status().isCreated());
+        adminMvc.perform(adminPatch(Map.of("entityEmail", "a@b.co"))).andExpect(status().isOk());
+    }
+
+    @Test
+    void create_emptyEmail_stillAccepted() throws Exception {
+        stubCreateOk();
+        Map<String, Object> m = validCreate();
+        m.put("entityEmail", "");
+
+        projectMvc.perform(create(m)).andExpect(status().isCreated());
     }
 
     // ------------------------------------------------------------ links PATCH

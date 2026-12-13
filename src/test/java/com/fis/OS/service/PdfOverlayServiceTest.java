@@ -105,53 +105,73 @@ class PdfOverlayServiceTest {
     }
 
     @Test
-    void prepareText_atPosition_shrinksSoTheTextStaysInsideThePageMargin() throws IOException {
+    void availableWidthEndingAt_isTheSmallerOfMaxWidthAndSpaceFromTheLeftPageMargin() {
+        assertThat(PdfOverlayService.availableWidthEndingAt(0, 500, 360)).isEqualTo(360f);
+        assertThat(PdfOverlayService.availableWidthEndingAt(0, 380, 360)).isEqualTo(360f);
+        assertThat(PdfOverlayService.availableWidthEndingAt(0, 379, 360)).isEqualTo(359f);
+        assertThat(PdfOverlayService.availableWidthEndingAt(0, 85, 360)).isEqualTo(65f);
+        assertThat(PdfOverlayService.availableWidthEndingAt(100, 185, 360)).isEqualTo(65f);
+        assertThat(PdfOverlayService.availableWidthEndingAt(0, 20, 360)).isZero();
+        assertThat(PdfOverlayService.availableWidthEndingAt(0, 5, 360)).isZero();
+    }
+
+    @Test
+    void rightAlignedX_endsTheTextAtTheTokensRightEdge() {
+        PlaceholderPosition at = new PlaceholderPosition(0, 330, 700, 53, 8);
+
+        assertThat(PdfOverlayService.rightAlignedX(at, 100)).isEqualTo(283f);
+        assertThat(PdfOverlayService.rightAlignedX(at, 53)).isEqualTo(330f);
+        assertThat(PdfOverlayService.rightAlignedX(at, 0)).isEqualTo(383f);
+    }
+
+    @Test
+    void prepareText_atPosition_shrinksSoTheTextStaysInsideTheLeftPageMargin() throws IOException {
         String place = "Thanh pho Ho Chi Minh";
         try (PDDocument document = documentWithA4Page()) {
             var font = service.prepareText(document, place).font();
             float widthAtStart = font.getStringWidth(place) / 1000f * 10.5f;
-            // room for the text at about 8 pt only
-            float x = PDRectangle.A4.getWidth() - 20 - widthAtStart * 8f / 10.5f - 0.1f;
+            // token end leaving room for the text at about 8 pt only
+            float end = 20 + widthAtStart * 8f / 10.5f + 0.1f;
 
-            var prepared = service.prepareText(document, place, new PlaceholderPosition(0, x, 700, 40, 8));
+            var prepared = service.prepareText(document, place,
+                    new PlaceholderPosition(0, end - 40, 700, 40, 8));
 
             assertThat(prepared.size()).isEqualTo(8f);
-            assertThat(x + font.getStringWidth(place) / 1000f * prepared.size())
-                    .isLessThanOrEqualTo(PDRectangle.A4.getWidth() - 20);
+            assertThat(end - font.getStringWidth(place) / 1000f * prepared.size()).isGreaterThanOrEqualTo(20f);
         }
     }
 
     @Test
-    void prepareText_atPosition_farFromTheEdge_keepsStartSize() throws IOException {
+    void prepareText_atPosition_nearTheRightEdge_keepsStartSizeBecauseTheTextGrowsLeft() throws IOException {
         try (PDDocument document = documentWithA4Page()) {
-            var at = new PlaceholderPosition(0, 100, 700, 40, 8);
+            var at = new PlaceholderPosition(0, 550, 700, 40, 8);
 
-            assertThat(service.prepareText(document, "W".repeat(30), at).size()).isBetween(6f, 10.5f);
-            assertThat(service.prepareText(document, "Hue", at).size()).isEqualTo(10.5f);
+            assertThat(service.prepareText(document, "Thanh pho Ho Chi Minh", at).size()).isEqualTo(10.5f);
         }
     }
 
     @Test
-    void prepareText_atPosition_tooWideAtMinimumSizeOrPastTheMargin_isInvalidSignPlace() throws IOException {
+    void prepareText_atPosition_tooWideAtMinimumSizeOrNoRoomLeftOfTheToken_isInvalidSignPlace()
+            throws IOException {
         try (PDDocument document = documentWithA4Page()) {
             assertError(() -> service.prepareText(document, "W".repeat(30),
-                    new PlaceholderPosition(0, 500, 700, 40, 8)), ErrorCode.INVALID_SIGN_PLACE);
+                    new PlaceholderPosition(0, 50, 700, 40, 8)), ErrorCode.INVALID_SIGN_PLACE);
             assertError(() -> service.prepareText(document, "I",
-                    new PlaceholderPosition(0, 590, 700, 4, 8)), ErrorCode.INVALID_SIGN_PLACE);
+                    new PlaceholderPosition(0, 16, 700, 4, 8)), ErrorCode.INVALID_SIGN_PLACE);
         }
     }
 
     @Test
-    void prepareText_atPosition_usesTheCropBoxOfTheTokensPage() throws IOException {
+    void prepareText_atPosition_usesTheCropBoxLeftEdgeOfTheTokensPage() throws IOException {
         try (PDDocument document = documentWithA4Page()) {
-            PDPage narrow = new PDPage(PDRectangle.A4);
-            narrow.setCropBox(new PDRectangle(0, 0, 200, 800));
-            document.addPage(narrow);
+            PDPage cropped = new PDPage(PDRectangle.A4);
+            cropped.setCropBox(new PDRectangle(300, 0, 295, 800));
+            document.addPage(cropped);
 
             assertThat(service.prepareText(document, "W".repeat(10),
-                    new PlaceholderPosition(0, 150, 700, 40, 8)).size()).isEqualTo(10.5f);
+                    new PlaceholderPosition(0, 320, 700, 20, 8)).size()).isEqualTo(10.5f);
             assertError(() -> service.prepareText(document, "W".repeat(10),
-                    new PlaceholderPosition(1, 150, 700, 40, 8)), ErrorCode.INVALID_SIGN_PLACE);
+                    new PlaceholderPosition(1, 320, 700, 20, 8)), ErrorCode.INVALID_SIGN_PLACE);
         }
     }
 
@@ -162,25 +182,42 @@ class PdfOverlayServiceTest {
     }
 
     @Test
-    void drawText_hidesTheTokenAndWritesTheTextAtItsPosition() throws IOException {
+    void drawText_hidesTheTokenAndWritesTheTextRightAlignedToIt() throws IOException {
         byte[] source = pdf("sign_place");
         PlaceholderPosition at = locator.findFirstToken(source, "sign_place").orElseThrow();
-        byte[] result;
-        try (PDDocument document = Loader.loadPDF(source); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            service.drawText(document, at, service.prepareText(document, "I"));
-            document.save(out);
-            result = out.toByteArray();
-        }
-        // everything right of the one-letter text, over the full ascender/descender range of the token
-        float left = at.x() + 8;
-        float right = at.x() + at.width() + 1;
+        byte[] result = draw(source, at, "I");
+        // everything left of the one-letter text, over the full ascender/descender range of the token
+        float left = at.x() - 1;
+        float right = at.x() + at.width() - 8;
         assertThat(inkPixels(render(source, SCALE), SCALE, left, at.y() - 4, right, at.y() + 11)).isPositive();
         BufferedImage after = render(result, SCALE);
         assertThat(inkPixels(after, SCALE, left, at.y() - 4, right, at.y() + 11)).isZero();
-        assertThat(inkPixels(after, SCALE, at.x(), at.y(), left, at.y() + 8)).isPositive();
+        assertThat(inkPixels(after, SCALE, right, at.y(), at.x() + at.width(), at.y() + 8)).isPositive();
         TextPosition written = glyph(result, "I");
-        assertThat(written.getXDirAdj()).isCloseTo(at.x(), within(0.5f));
+        assertThat(written.getXDirAdj() + written.getWidthDirAdj()).isCloseTo(at.x() + at.width(), within(0.5f));
         assertThat(PDRectangle.A4.getHeight() - written.getYDirAdj()).isCloseTo(at.y(), within(0.5f));
+    }
+
+    @Test
+    void drawText_longPlace_growsLeftAndNeverPassesTheTokensRightEdge() throws IOException {
+        byte[] source = pdfAt(330, "sign_place");
+        PlaceholderPosition at = locator.findFirstToken(source, "sign_place").orElseThrow();
+        // 30 characters (the BUG-037 limit), first and last glyph unique
+        String place = "Q".concat("a".repeat(28)).concat("Z");
+
+        byte[] result = draw(source, at, place);
+
+        TextPosition last = glyph(result, "Z");
+        assertThat(last.getXDirAdj() + last.getWidthDirAdj()).isCloseTo(at.x() + at.width(), within(0.5f));
+        assertThat(glyph(result, "Q").getXDirAdj()).isBetween(20f, at.x());
+    }
+
+    private byte[] draw(byte[] source, PlaceholderPosition at, String text) throws IOException {
+        try (PDDocument document = Loader.loadPDF(source); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            service.drawText(document, at, service.prepareText(document, text, at));
+            document.save(out);
+            return out.toByteArray();
+        }
     }
 
     private static TextPosition glyph(byte[] pdf, String unicode) throws IOException {

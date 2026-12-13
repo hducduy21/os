@@ -1,11 +1,17 @@
 package com.fis.OS.service.impl;
 
 import com.fis.OS.config.LoginThrottleProperties;
+import com.fis.OS.config.SchedulingConfig;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.exception.RateLimitedException;
 import com.fis.OS.service.LoginAttemptService.Attempt;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.scheduling.annotation.ScheduledAnnotationBeanPostProcessor;
+import org.springframework.scheduling.config.FixedDelayTask;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -540,6 +546,126 @@ class InMemoryLoginAttemptServiceTest {
         }
 
         assertThat(service.size()).isZero();
+    }
+
+    // ---- restart, volume, cap, sweep, scheduling (TC-US7-033 / TC-US7-034) ----
+
+    @Test
+    void newInstance_afterEmailAndIpLocked_allowsBoth() {
+        acquire("a@x.com", null, 5);
+        for (int i = 0; i < 20; i++) {
+            service.tryAcquire("u" + i + "@x.com", IP);
+        }
+        assertThatThrownBy(() -> service.tryAcquire("a@x.com", null)).isInstanceOf(RateLimitedException.class);
+        assertThatThrownBy(() -> service.tryAcquire("b@x.com", IP)).isInstanceOf(RateLimitedException.class);
+
+        InMemoryLoginAttemptService restarted = new InMemoryLoginAttemptService(props, clock);
+
+        assertThatCode(() -> restarted.tryAcquire("a@x.com", IP)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void tryAcquire_thousandDistinctUnknownEmails_noExceptionAndOneKeyEach() {
+        props.setMaxKeys(100_000);
+
+        assertThatCode(() -> {
+            for (int i = 0; i < 1000; i++) {
+                service.tryAcquire("unknown" + i + "@x.com", null);
+            }
+        }).doesNotThrowAnyException();
+
+        assertThat(service.size()).isEqualTo(1000);
+    }
+
+    @Test
+    void tryAcquire_beyondSmallCap_neverExceedsCap_oldestAllowedAgain_newestLockHolds() {
+        props.setMaxKeys(10);
+        acquire("oldest@x.com", null, 5);
+        for (int i = 0; i < 30; i++) {
+            clock.advance(Duration.ofSeconds(1));
+            service.tryAcquire("u" + i + "@x.com", null);
+            assertThat(service.size()).isLessThanOrEqualTo(10);
+        }
+        clock.advance(Duration.ofSeconds(1));
+        acquire("newest@x.com", null, 5);
+        clock.advance(Duration.ofSeconds(1));
+        service.tryAcquire("one-more@x.com", null);
+
+        assertThat(service.size()).isLessThanOrEqualTo(10);
+        assertThatThrownBy(() -> service.tryAcquire("newest@x.com", null))
+                .isInstanceOf(RateLimitedException.class);
+        assertThatCode(() -> service.tryAcquire("oldest@x.com", null)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void evictExpired_removesExpiredLockedKeyAndKeepsLiveLockedKey() {
+        acquire("expired@x.com", null, 5);
+        clock.advance(Duration.ofMinutes(10));
+        acquire("locked@x.com", null, 5);
+        service.tryAcquire("live@x.com", null);
+        clock.advance(Duration.ofMinutes(5));
+
+        service.evictExpired();
+
+        assertThat(service.size()).isEqualTo(2);
+        assertThatThrownBy(() -> service.tryAcquire("locked@x.com", null))
+                .isInstanceOf(RateLimitedException.class);
+        assertThat(remainingEmailSlots("live@x.com")).isEqualTo(4);
+    }
+
+    @Test
+    void maxKeys_defaultsTo100000_inPropertiesAndApplicationYml() {
+        YamlPropertiesFactoryBean yaml = new YamlPropertiesFactoryBean();
+        yaml.setResources(new FileSystemResource("src/main/resources/application.yml"));
+
+        assertThat(new LoginThrottleProperties().getMaxKeys()).isEqualTo(100_000);
+        assertThat(yaml.getObject().getProperty("app.security.login.max-keys"))
+                .isEqualTo("${APP_SECURITY_LOGIN_MAX_KEYS:100000}");
+    }
+
+    @Test
+    void evictExpired_isRegisteredAsFiveMinuteSweep() {
+        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+            context.register(SchedulingConfig.class);
+            context.registerBean(InMemoryLoginAttemptService.class, () -> service);
+            context.refresh();
+
+            var tasks = context.getBean(ScheduledAnnotationBeanPostProcessor.class).getScheduledTasks();
+
+            assertThat(tasks).singleElement().satisfies(scheduled -> {
+                assertThat(scheduled.getTask().toString()).endsWith("InMemoryLoginAttemptService.evictExpired");
+                assertThat(scheduled.getTask()).isInstanceOfSatisfying(FixedDelayTask.class, task -> {
+                    assertThat(task.getIntervalDuration()).isEqualTo(Duration.ofMinutes(5));
+                    assertThat(task.getInitialDelayDuration()).isEqualTo(Duration.ofMinutes(5));
+                });
+            });
+        }
+    }
+
+    @Test
+    void tryAcquire_parallelDistinctKeysAtCap_staysBounded() throws Exception {
+        int threads = 16;
+        props.setMaxKeys(50);
+        for (int i = 0; i < 50; i++) {
+            service.tryAcquire("seed" + i + "@x.com", null);
+        }
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        try {
+            for (int round = 0; round < 50; round++) {
+                int r = round;
+                List<Boolean> results = burst(pool, threads,
+                        i -> service.tryAcquire("r" + r + "-" + i + "@x.com", null));
+
+                assertThat(results).containsOnly(true);
+                // the cap check is not atomic with the insert: at most one extra key per in-flight thread
+                assertThat(service.size()).as("round %d keys", r).isLessThanOrEqualTo(50 + threads);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        service.tryAcquire("after@x.com", null);
+
+        assertThat(service.size()).isLessThanOrEqualTo(50);
     }
 
     // ---- helpers ----

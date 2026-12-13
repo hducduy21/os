@@ -99,11 +99,21 @@ class SignedPdfStoreImplTest {
     }
 
     @Test
-    void signAt_placeTooWideForTheSpaceLeftOfThePageEdge_isInvalidSignPlaceAndNothingWritten() throws IOException {
+    void signAt_placeTooWideForTheSpaceUpToTheLeftPageEdge_isInvalidSignPlaceAndNothingWritten()
+            throws IOException {
+        stored(pdfAt(30, "cus_sign_place", "sign_place"));
+
+        // fits the 360 pt maximum but not the ~65 pt between the left page margin and the token end
+        assertError(withPlace(png(), "W".repeat(30)), ErrorCode.INVALID_SIGN_PLACE);
+    }
+
+    @Test
+    void signAt_longPlaceWithTokenNearTheRightEdge_isWrittenBecauseTheTextGrowsLeft() throws IOException {
         stored(pdfAt(500, "cus_sign_place", "sign_place"));
 
-        // fits the 360 pt maximum but not the ~75 pt left before the page margin
-        assertError(withPlace(png(), "W".repeat(30)), ErrorCode.INVALID_SIGN_PLACE);
+        store.signAt(KEY, withPlace(png(), "W".repeat(30)));
+
+        verify(storage).putBytes(eq(KEY), any(), eq("application/pdf"));
     }
 
     private void stored(byte[] pdf) {

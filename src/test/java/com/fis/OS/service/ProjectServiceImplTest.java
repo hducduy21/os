@@ -50,6 +50,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -717,6 +718,45 @@ class ProjectServiceImplTest {
                         && "INV-2026-0001".equals(inv.getInvoiceNumber())
                 && inv.getAmount().compareTo(new BigDecimal("1500")) == 0));
         verify(eventPublisher).publishEvent(new ContractGenerationRequestedEvent(PROJECT_ID));
+    }
+
+    @Test
+    void submitPriceDecision_confirm_depositInvoiceIsDueIn15Days() {
+        Project project = buildPricedProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
+        stubPriceDecision(project);
+        when(invoiceNumberAllocator.next()).thenReturn("INV-2026-0001");
+        LocalDateTime before = LocalDateTime.now();
+
+        projectService.submitPriceDecision(PROJECT_ID, buildDecision(PriceDecision.CONFIRMED));
+
+        LocalDateTime after = LocalDateTime.now();
+        ArgumentCaptor<Invoice> invoice = ArgumentCaptor.forClass(Invoice.class);
+        verify(invoiceRepository).save(invoice.capture());
+        assertThat(invoice.getValue().getDueAt()).isBetween(before.plusDays(15), after.plusDays(15));
+    }
+
+    @Test
+    void createProject_storesTrimmedName() {
+        CreateProjectRequest req = buildCreateRequest();
+        req.setName("  Padded Shop \t");
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.save(any(Project.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        projectService.createProject(req, null);
+
+        verify(projectRepository, atLeastOnce()).save(argThat(p -> "Padded Shop".equals(p.getName())));
+    }
+
+    @Test
+    void updateProject_storesTrimmedName() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
+        stubPriceDecision(project);
+        UpdateProjectRequest req = new UpdateProjectRequest();
+        req.setName("  Renamed  ");
+
+        projectService.updateProject(PROJECT_ID, req);
+
+        assertThat(project.getName()).isEqualTo("Renamed");
     }
 
     @Test

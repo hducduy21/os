@@ -150,13 +150,29 @@ class AuthRequestValidationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"not-an-email", "a@", "@b.com", "a b@c.com"})
+    @ValueSource(strings = {"not-an-email", "a@", "@b.com", "a b@c.com", "a@b", "user@localhost"})
     void register_invalidEmail_returns400(String email) throws Exception {
         Map<String, Object> req = register("password1");
         req.put("email", email);
 
         assertThat(registerExpect400(req).at("/data/fieldErrors/email").asText())
                 .isEqualTo("must be a valid email address");
+    }
+
+    @Test
+    void register_shortestEmailWithDomainDot_isAccepted() throws Exception {
+        when(authService.register(any())).thenReturn(AuthResponse.builder().token("t").build());
+        Map<String, Object> req = register("password1");
+        req.put("email", "a@b.co");
+
+        mockMvc.perform(postJson("/api/auth/register", req)).andExpect(status().isCreated());
+    }
+
+    @Test
+    void login_emailWithoutDomainDot_isNotRejectedByValidation() throws Exception {
+        when(authService.login(any(), any())).thenReturn(AuthResponse.builder().token("t").build());
+
+        mockMvc.perform(postJson("/api/auth/login", login("a@b", "password1"))).andExpect(status().isOk());
     }
 
     @Test
