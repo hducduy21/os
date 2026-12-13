@@ -49,5 +49,6 @@
     <include file="migrations/042-create-invoice-number-counters.xml" relativeToChangelogFile="true"/>
     <include file="migrations/047-drop-refresh-tokens.xml" relativeToChangelogFile="true"/>
     <include file="migrations/048-create-project-code-counters.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/049-users-email-lower-unique.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>
