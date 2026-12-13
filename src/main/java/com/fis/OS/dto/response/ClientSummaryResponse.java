@@ -8,7 +8,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -33,7 +33,7 @@ public class ClientSummaryResponse {
     private int avatarHue;
 
     private UserStatus status;
-    private LocalDateTime createdAt;
+    private Instant createdAt;
 
     /** Total number of projects this client has ordered. */
     private int projectCount;

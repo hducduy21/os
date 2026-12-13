@@ -6,7 +6,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 /**
  * Response payload containing a user's public profile information.
@@ -37,9 +37,9 @@ public class UserProfileResponse {
     private boolean privacyPolicyAccepted;
 
     /** Timestamp at which the user last accepted or withdrew consent for the policy. */
-    private LocalDateTime privacyPolicyAcceptedAt;
+    private Instant privacyPolicyAcceptedAt;
 
-    private LocalDateTime createdAt;
+    private Instant createdAt;
 
     /**
      * Signer info saved by the last successful contract regeneration (US-38), or {@code null} if none. Only

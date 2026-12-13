@@ -1,5 +1,6 @@
 package com.fis.OS.service.impl;
 
+import com.fis.OS.service.AppTime;
 import com.fis.OS.dto.request.NotificationPreferenceRequest;
 import com.fis.OS.dto.request.PrivacyPolicyConsentRequest;
 import com.fis.OS.dto.request.UpdateProfileRequest;
@@ -17,13 +18,13 @@ import com.fis.OS.service.StorageService.StoredObject;
 import com.fis.OS.service.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.time.LocalDateTime;
 import java.util.Set;
 import java.util.UUID;
 
@@ -52,7 +53,7 @@ public class UserServiceImpl implements UserService {
     @Override
     public UserProfileResponse getMyProfile() {
         log.info("getMyProfile - start");
-        User user = getCurrentUser();
+        User user = getAuthenticatedUser();
         UserProfileResponse response = toProfileResponse(user);
         log.info("getMyProfile - end");
         return response;
@@ -140,8 +141,9 @@ public class UserServiceImpl implements UserService {
     public UserProfileResponse updatePrivacyPolicyConsent(PrivacyPolicyConsentRequest request) {
         log.info("updatePrivacyPolicyConsent - start");
         User user = getCurrentUser();
-        user.setPrivacyPolicyAccepted(request.isAccepted());
-        user.setPrivacyPolicyAcceptedAt(request.isAccepted() ? LocalDateTime.now() : null);
+        boolean accepted = Boolean.TRUE.equals(request.getAccepted());
+        user.setPrivacyPolicyAccepted(accepted);
+        user.setPrivacyPolicyAcceptedAt(accepted ? AppTime.nowUtc() : null);
         User saved = userRepository.save(user);
         log.info("updatePrivacyPolicyConsent - end");
         return toProfileResponse(saved);
@@ -222,8 +224,8 @@ public class UserServiceImpl implements UserService {
                 .avatarHue(hue)
                 .avatarUrl(avatarUrl)
                 .privacyPolicyAccepted(user.isPrivacyPolicyAccepted())
-                .privacyPolicyAcceptedAt(user.getPrivacyPolicyAcceptedAt())
-                .createdAt(user.getCreatedAt())
+                .privacyPolicyAcceptedAt(AppTime.toInstant(user.getPrivacyPolicyAcceptedAt()))
+                .createdAt(AppTime.toInstant(user.getCreatedAt()))
                 .signerInfo(SignerInfoResponse.from(user.getSignerInfo()))
                 .build();
     }
@@ -238,6 +240,20 @@ public class UserServiceImpl implements UserService {
                 .productUpdates(pref.isProductUpdates())
                 .productUpdatesEmail(pref.isProductUpdatesEmail())
                 .build();
+    }
+
+    /**
+     * Read-only access to the caller (BUG-045): reuses the {@link User} already loaded by the access-token
+     * filter for this request (the authentication principal) instead of a second by-email query; falls back
+     * to {@link #getCurrentUser()} when the principal is not a {@link User}. The returned entity is detached:
+     * use it only for reads, never for updates.
+     */
+    private User getAuthenticatedUser() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null && authentication.getPrincipal() instanceof User user) {
+            return user;
+        }
+        return getCurrentUser();
     }
 
     private User getCurrentUser() {

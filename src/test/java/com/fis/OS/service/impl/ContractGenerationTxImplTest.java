@@ -83,8 +83,8 @@ class ContractGenerationTxImplTest {
 
     @BeforeEach
     void setUp() {
-        // 18:00 UTC on 31/12 is already 01:00 on 01/01 in Vietnam
-        Clock clock = Clock.fixed(Instant.parse("2026-12-31T18:00:00Z"), ZoneOffset.UTC);
+        // 17:30 UTC on 31/12 is already 00:30 on 01/01 in Vietnam
+        Clock clock = Clock.fixed(Instant.parse("2026-12-31T17:30:00Z"), ZoneOffset.UTC);
         tx = new ContractGenerationTxImpl(projectRepository, contractRepository, new ProjectStateMachine(),
                 contractPdfService, templateDataBuilder, storageService, notificationService, entityManager, clock,
                 projectActivityService);
@@ -104,7 +104,7 @@ class ContractGenerationTxImplTest {
         assertThat(contract.getContractNumber()).isEqualTo(NUMBER);
         assertThat(contract.getFileKey()).isEqualTo(KEY);
         assertThat(contract.getSignDate()).isEqualTo(LocalDate.of(2027, 1, 1));
-        assertThat(contract.getGeneratedAt()).isEqualTo(LocalDateTime.of(2027, 1, 1, 1, 0));
+        assertThat(contract.getGeneratedAt()).isEqualTo(LocalDateTime.of(2026, 12, 31, 17, 30));
         InOrder order = inOrder(projectRepository, entityManager, contractRepository, contractPdfService,
                 storageService, notificationService);
         order.verify(projectRepository).findById(ID);
@@ -275,19 +275,21 @@ class ContractGenerationTxImplTest {
 
         tx.regenerate(ID, OWNER_ID, input);
 
-        LocalDateTime now = LocalDateTime.of(2027, 1, 1, 1, 0);
+        LocalDateTime now = LocalDateTime.of(2026, 12, 31, 17, 30);
+        // business date is the Vietnam one, not the date of the stored UTC time
+        LocalDate vnDate = LocalDate.of(2027, 1, 1);
         SignerInfo expected = signer();
         expected.setUpdatedAt(now);
         assertThat(contract.getSignerInfo()).isEqualTo(expected);
         assertThat(customer.getSignerInfo()).isEqualTo(expected).isNotSameAs(contract.getSignerInfo());
         assertThat(contract.getSignerInfoSubmittedAt()).isEqualTo(now);
         assertThat(contract.getGeneratedAt()).isEqualTo(now);
-        assertThat(contract.getSignDate()).isEqualTo(now.toLocalDate());
+        assertThat(contract.getSignDate()).isEqualTo(vnDate);
         assertThat(contract.getContractNumber()).isEqualTo(NUMBER);
         assertThat(contract.getFileKey()).isEqualTo(KEY);
         assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
         assertThat(customer.getEmail()).isEqualTo("c@example.com");
-        verify(templateDataBuilder).build(project, contract, contract.getSignerInfo(), now.toLocalDate());
+        verify(templateDataBuilder).build(project, contract, contract.getSignerInfo(), vnDate);
         InOrder order = inOrder(entityManager, contractPdfService, storageService, contractRepository,
                 projectActivityService);
         order.verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);

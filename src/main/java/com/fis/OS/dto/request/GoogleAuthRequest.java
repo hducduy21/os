@@ -1,9 +1,12 @@
 package com.fis.OS.dto.request;
 
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 /**
  * Request payload sent by the frontend after completing the Google OAuth consent screen.
+ * Bean Validation (US-9): {@code code} and {@code redirectUri} required, at most 2048 characters each.
  * The frontend is responsible for initiating the OAuth flow and obtaining the authorization code.
  *
  * @author Claude Code
@@ -12,9 +15,13 @@ import lombok.Data;
 public class GoogleAuthRequest {
 
     /** Authorization code returned by Google to the frontend redirect URI. */
+    @NotBlank(message = ValidationRules.REQUIRED)
+    @Size(max = ValidationRules.OAUTH_VALUE_MAX, message = ValidationRules.MAX_2048)
     private String code;
 
     /** The exact redirect URI the frontend used when initiating the OAuth flow. */
+    @NotBlank(message = ValidationRules.REQUIRED)
+    @Size(max = ValidationRules.OAUTH_VALUE_MAX, message = ValidationRules.MAX_2048)
     private String redirectUri;
 
     /**

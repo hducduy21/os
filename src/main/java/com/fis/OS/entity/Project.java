@@ -1,5 +1,6 @@
 package com.fis.OS.entity;
 
+import com.fis.OS.service.AppTime;
 import com.fis.OS.entity.enums.*;
 import jakarta.persistence.*;
 import lombok.*;
@@ -215,12 +216,12 @@ public class Project {
 
     @PrePersist
     protected void onCreate() {
-        createdAt = LocalDateTime.now();
-        updatedAt = LocalDateTime.now();
+        createdAt = AppTime.nowUtc();
+        updatedAt = AppTime.nowUtc();
     }
 
     @PreUpdate
     protected void onUpdate() {
-        updatedAt = LocalDateTime.now();
+        updatedAt = AppTime.nowUtc();
     }
 }

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-11-BE-2 (follow-up to US-11-BE-1B / BUG-063): emails are case-insensitive. The code
+        already stores new emails trimmed + lower-case and looks them up with lower(email) = lower(?);
+        this index makes the DB enforce it, so two case variants of one address can never both exist.
+        Gate breaking-db approved by the user on 2026-12-13 (decisions.md).
+
+        Index only: existing mixed-case emails are NOT rewritten (no data change). The existing
+        users_email_key (exact match) stays; a violation of either -> 409 EMAIL_ALREADY_EXISTS
+        (exception/DataConflicts).
+
+        Safety:
+        - Already present (pg_indexes) -> MARK_RAN (idempotent).
+        - Duplicate guard (HALT-equivalent, see below): if any lower(email) appears more than once
+          the deploy stops instead of failing half-way; nothing is changed. Resolve duplicates
+          manually first. Pre-deploy check on every environment:
+            SELECT lower(email), COUNT(*) FROM users GROUP BY 1 HAVING COUNT(*) > 1;   (must return no rows)
+
+        Rollback drops the index (no data involved).
+    -->
+    <changeSet id="049-users-email-lower-unique" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM pg_indexes
+                WHERE schemaname = current_schema() AND indexname = 'ux_users_email_lower'
+            </sqlCheck>
+        </preConditions>
+
+        <!--
+            Duplicate guard. Liquibase allows one preConditions block (one onFail policy) per changeSet,
+            so the check runs as the first statement (same pattern as 047): duplicates raise, the
+            changeSet transaction rolls back, Liquibase update fails and the app does not start.
+            Only the count is reported, never the email addresses.
+        -->
+        <sql splitStatements="false">
+            DO $$
+            DECLARE
+                dup_count BIGINT;
+            BEGIN
+                SELECT COUNT(*) INTO dup_count
+                FROM (SELECT lower(email) FROM users GROUP BY lower(email) HAVING COUNT(*) &gt; 1) d;
+                IF dup_count &lt;&gt; 0 THEN
+                    RAISE EXCEPTION 'users has % case-insensitive duplicate email(s); resolve them before creating ux_users_email_lower (US-11-BE-2, migration 049)', dup_count;
+                END IF;
+            END
+            $$;
+        </sql>
+
+        <sql>CREATE UNIQUE INDEX ux_users_email_lower ON users (lower(email))</sql>
+
+        <rollback>
+            <sql>DROP INDEX IF EXISTS ux_users_email_lower</sql>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

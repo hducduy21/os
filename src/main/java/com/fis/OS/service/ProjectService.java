@@ -56,7 +56,8 @@ public interface ProjectService {
     ProjectSummaryResponse advanceStage(UUID projectId);
 
     /**
-     * Assigns a new lead to the project (admin only).
+     * Assigns a new lead to the project (admin only). The lead must have role ADMIN,
+     * otherwise {@code INVALID_LEAD} (400) and the project is unchanged.
      *
      * @param projectId the project ID
      * @param request   the assign lead request containing the lead's user ID

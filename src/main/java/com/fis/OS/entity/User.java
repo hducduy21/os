@@ -1,5 +1,7 @@
 package com.fis.OS.entity;
 
+import com.fis.OS.service.AppTime;
+import com.fis.OS.entity.converter.UserStatusConverter;
 import com.fis.OS.entity.enums.Role;
 import com.fis.OS.entity.enums.UserStatus;
 import jakarta.persistence.*;
@@ -76,7 +78,8 @@ public class User implements UserDetails {
     @Column(nullable = false)
     private Role role;
 
-    @Enumerated(EnumType.STRING)
+    /** Unknown stored values are read as INACTIVE (BUG-042), see {@link UserStatusConverter}. */
+    @Convert(converter = UserStatusConverter.class)
     @Column(nullable = false)
     private UserStatus status;
 
@@ -99,8 +102,8 @@ public class User implements UserDetails {
 
     @PrePersist
     protected void onCreate() {
-        createdAt = LocalDateTime.now();
-        updatedAt = LocalDateTime.now();
+        createdAt = AppTime.nowUtc();
+        updatedAt = AppTime.nowUtc();
         if (avatarHue == null && email != null) {
             avatarHue = (int) (Math.abs(email.hashCode()) % 360);
         }
@@ -108,7 +111,7 @@ public class User implements UserDetails {
 
     @PreUpdate
     protected void onUpdate() {
-        updatedAt = LocalDateTime.now();
+        updatedAt = AppTime.nowUtc();
     }
 
     @Override

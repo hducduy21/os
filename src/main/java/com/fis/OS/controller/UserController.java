@@ -8,6 +8,7 @@ import com.fis.OS.dto.response.NotificationPreferenceResponse;
 import com.fis.OS.dto.response.UserProfileResponse;
 import com.fis.OS.service.StorageService.StoredObject;
 import com.fis.OS.service.UserService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
@@ -51,7 +52,7 @@ public class UserController {
      */
     @PutMapping("/me")
     public ResponseEntity<ApiResponse<UserProfileResponse>> updateProfile(
-            @RequestBody UpdateProfileRequest request) {
+            @Valid @RequestBody UpdateProfileRequest request) {
         log.info("updateProfile - start");
         UserProfileResponse profile = userService.updateProfile(request);
         log.info("updateProfile - end");
@@ -95,7 +96,7 @@ public class UserController {
      */
     @PatchMapping("/me/privacy-policy-consent")
     public ResponseEntity<ApiResponse<UserProfileResponse>> updatePrivacyPolicyConsent(
-            @RequestBody PrivacyPolicyConsentRequest request) {
+            @Valid @RequestBody PrivacyPolicyConsentRequest request) {
         log.info("updatePrivacyPolicyConsent - start");
         UserProfileResponse profile = userService.updatePrivacyPolicyConsent(request);
         log.info("updatePrivacyPolicyConsent - end");

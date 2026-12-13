@@ -24,6 +24,8 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -72,6 +74,9 @@ class ProjectContractDataLockServiceTest {
     private ContractRepository contractRepository;
     @Mock
     private ProjectStateMachine projectStateMachine;
+
+    @Mock
+    private Clock clock;
 
     @InjectMocks
     private ProjectServiceImpl projectService;
@@ -125,6 +130,8 @@ class ProjectContractDataLockServiceTest {
 
     @BeforeEach
     void setUp() {
+        // only the flag of the returned detail reads the clock
+        lenient().when(clock.instant()).thenReturn(Instant.parse("2026-12-13T02:00:00Z"));
         var context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(new UsernamePasswordAuthenticationToken(EMAIL, null, Collections.emptyList()));
         SecurityContextHolder.setContext(context);

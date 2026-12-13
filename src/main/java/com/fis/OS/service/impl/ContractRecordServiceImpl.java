@@ -1,5 +1,6 @@
 package com.fis.OS.service.impl;
 
+import com.fis.OS.service.AppTime;
 import com.fis.OS.entity.Contract;
 import com.fis.OS.entity.Project;
 import com.fis.OS.entity.enums.ProjectContractType;
@@ -18,9 +19,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -36,7 +35,6 @@ import java.util.UUID;
 public class ContractRecordServiceImpl implements ContractRecordService {
 
     /** Contract numbers and dates use Vietnam time. */
-    static final ZoneId CONTRACT_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final ContractRepository contractRepository;
     private final ContractNumberCounterRepository counterRepository;
@@ -102,8 +100,8 @@ public class ContractRecordServiceImpl implements ContractRecordService {
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new AppException(ErrorCode.PROJECT_NOT_FOUND));
         ProjectContractType type = ContractNumbering.resolveType(project.getContractType());
-        LocalDateTime now = LocalDateTime.now(clock.withZone(CONTRACT_ZONE));
-        int year = LocalDate.now(clock.withZone(CONTRACT_ZONE)).getYear();
+        LocalDateTime now = AppTime.nowUtc(clock);
+        int year = AppTime.businessToday(clock).getYear();
         int seq = counterRepository.next(type.name(), year);
         Contract contract = Contract.builder()
                 .projectId(projectId)

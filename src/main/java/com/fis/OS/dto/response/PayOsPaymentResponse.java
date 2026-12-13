@@ -6,7 +6,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.UUID;
 
 /**
@@ -30,5 +30,5 @@ public class PayOsPaymentResponse {
     /** Raw QR content string — render this as a QR code image on the client to scan and pay. */
     private String qrCode;
 
-    private LocalDateTime expiredAt;
+    private Instant expiredAt;
 }

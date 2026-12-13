@@ -1,0 +1,230 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-33-BE-3B (BUG-017, BUG-032; SD-epic-3-contract-signing §21.3/§21.4): every TIMESTAMP column
+        holds UTC wall time from now on (the code writes AppTime.nowUtc, US-33-BE-2B; same release).
+        Data rewrite approved by the user on 2026-12-13 (decisions.md). Column types are unchanged.
+
+        Conversion of a value written in zone Z: col = (col AT TIME ZONE Z) AT TIME ZONE 'UTC'.
+        - VN group (Z = Asia/Ho_Chi_Minh): contracts.created_at/generated_at/signer_info_submitted_at,
+          projects.customer_signed_at, JSON "updatedAt" in contracts.signer_info and users.signer_info.
+        - JVM group (Z = parameter legacyZone = APP_LEGACY_TIMESTAMP_ZONE, else the JVM default zone
+          detected by OsApplication.main before it forces UTC): every other TIMESTAMP column.
+          Skipped when legacyZone is a UTC alias (identity).
+        DATE columns (projects.due_date, contracts.sign_date) are calendar dates: not touched.
+
+        Guards (RAISE EXCEPTION -> the changeSet tx rolls back, startup aborts, nothing is changed):
+        (a) legacyZone non-empty, safe characters, present in pg_timezone_names (Java validates the
+            same pattern before Liquibase: config/TimestampMigrationEnvPostProcessor).
+        (b) schema_settings.timestamp_storage_zone already present -> MARK_RAN (never shifts twice).
+        (c) Evidence cross-check: contracts are saved in the same tx as the VN value, so per contract
+            d = updated_at - customer_signed_at (signed) or updated_at - generated_at (not signed)
+            equals offset(legacyZone) - offset(VN) at that instant when legacyZone is right
+            (UTC JVM: -7 h; VN JVM: 0 h). A row whose d is within 2 minutes of a whole number of hours
+            (|h| <= 14) is evidence; any evidence row off the expected value by > 2 minutes raises.
+            No evidence rows -> NOTICE and continue. timestampEvidenceCheck=off skips (reviewed false alarm).
+
+        Rollback (CLI/ops only, never the app): inverse conversion with the zones stored in
+        schema_settings, then drop schema_settings; redeploy the previous image. Primary safety net:
+        DB snapshot taken right before the deploy.
+    -->
+    <changeSet id="050-timestamps-to-utc" author="Claude Code" runInTransaction="true">
+        <!--
+            The checksum includes the substituted ${legacyZone}: without ANY, a later start with a different
+            APP_LEGACY_TIMESTAMP_ZONE / detected JVM zone (irrelevant once applied) would fail checksum
+            validation and abort startup. The changeSet runs at most once (precondition b); never edit it.
+        -->
+        <validCheckSum>ANY</validCheckSum>
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">
+                SELECT CASE
+                    WHEN to_regclass('schema_settings') IS NULL THEN 0
+                    ELSE (xpath('/row/c/text()', query_to_xml(
+                        'SELECT count(*) AS c FROM schema_settings WHERE key = ''timestamp_storage_zone''',
+                        false, true, '')))[1]::text::int
+                END
+            </sqlCheck>
+        </preConditions>
+
+        <sql splitStatements="false"><![CDATA[
+DO $$
+DECLARE
+    v_legacy         TEXT := '${legacyZone}';
+    v_evidence_check TEXT := lower(trim('${timestampEvidenceCheck}'));
+    v_vn    CONSTANT TEXT := 'Asia/Ho_Chi_Minh';
+    v_evidence_rows  BIGINT;
+    v_contradicting  BIGINT;
+    v_observed       TEXT;
+BEGIN
+    -- (a) zone guard
+    IF v_legacy IS NULL OR v_legacy !~ '^[A-Za-z0-9_+/-]{1,64}$'
+            OR NOT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = v_legacy) THEN
+        RAISE EXCEPTION 'timestamp migration 050: legacyZone=% is not a valid time zone; set APP_LEGACY_TIMESTAMP_ZONE (SD-epic-3 §21.4)', v_legacy;
+    END IF;
+    RAISE NOTICE 'timestamp migration 050: legacyZone=%, evidence check=%', v_legacy, v_evidence_check;
+
+    -- (c) evidence cross-check, before anything is converted
+    IF v_evidence_check IN ('off', 'false', 'no', '0') THEN
+        RAISE NOTICE 'timestamp migration 050: evidence check skipped (timestampEvidenceCheck=off)';
+    ELSE
+        WITH pairs AS (
+            SELECT CASE WHEN p.customer_signed_at IS NOT NULL THEN p.customer_signed_at ELSE c.generated_at END AS vn_wall,
+                   c.updated_at AS jvm_wall
+            FROM contracts c
+            JOIN projects p ON p.id = c.project_id
+            WHERE c.updated_at IS NOT NULL
+              AND (p.customer_signed_at IS NOT NULL OR c.generated_at IS NOT NULL)
+        ), measured AS (
+            SELECT extract(epoch FROM (jvm_wall - vn_wall)) AS d_s,
+                   round(extract(epoch FROM (jvm_wall - vn_wall)) / 3600) AS h,
+                   extract(epoch FROM (((vn_wall AT TIME ZONE v_vn) AT TIME ZONE v_legacy) - vn_wall)) AS expected_s
+            FROM pairs
+        ), evidence AS (
+            SELECT d_s, h, expected_s
+            FROM measured
+            WHERE abs(h) <= 14 AND abs(d_s - h * 3600) <= 120
+        )
+        SELECT count(*),
+               count(*) FILTER (WHERE abs(d_s - expected_s) > 120),
+               string_agg(DISTINCT CASE WHEN abs(d_s - expected_s) > 120 THEN h::text END, ',')
+        INTO v_evidence_rows, v_contradicting, v_observed
+        FROM evidence;
+
+        IF v_contradicting > 0 THEN
+            RAISE EXCEPTION 'timestamp migration 050: legacyZone=% contradicts % contract row(s) (observed % h)',
+                v_legacy, v_contradicting, v_observed;
+        ELSIF v_evidence_rows = 0 THEN
+            RAISE NOTICE 'timestamp migration 050: no contract evidence rows; legacyZone=% not cross-checked', v_legacy;
+        ELSE
+            RAISE NOTICE 'timestamp migration 050: legacyZone=% confirmed by % contract row(s)', v_legacy, v_evidence_rows;
+        END IF;
+    END IF;
+
+    -- VN group: written in Asia/Ho_Chi_Minh
+    UPDATE contracts SET
+        created_at               = (created_at AT TIME ZONE v_vn) AT TIME ZONE 'UTC',
+        generated_at             = (generated_at AT TIME ZONE v_vn) AT TIME ZONE 'UTC',
+        signer_info_submitted_at = (signer_info_submitted_at AT TIME ZONE v_vn) AT TIME ZONE 'UTC';
+    UPDATE projects SET customer_signed_at = (customer_signed_at AT TIME ZONE v_vn) AT TIME ZONE 'UTC'
+        WHERE customer_signed_at IS NOT NULL;
+    UPDATE contracts SET signer_info = jsonb_set(signer_info, '{updatedAt}', to_jsonb(to_char(
+            ((signer_info ->> 'updatedAt')::timestamp AT TIME ZONE v_vn) AT TIME ZONE 'UTC',
+            'YYYY-MM-DD"T"HH24:MI:SS.US')))
+        WHERE jsonb_typeof(signer_info) = 'object' AND jsonb_typeof(signer_info -> 'updatedAt') = 'string';
+    UPDATE users SET signer_info = jsonb_set(signer_info, '{updatedAt}', to_jsonb(to_char(
+            ((signer_info ->> 'updatedAt')::timestamp AT TIME ZONE v_vn) AT TIME ZONE 'UTC',
+            'YYYY-MM-DD"T"HH24:MI:SS.US')))
+        WHERE jsonb_typeof(signer_info) = 'object' AND jsonb_typeof(signer_info -> 'updatedAt') = 'string';
+
+    -- JVM group: written in the old JVM default zone (identity for UTC aliases -> skipped)
+    IF v_legacy ~ '^(Etc/)?(UTC|UCT|GMT|GMT0|GMT\+0|GMT-0|Greenwich|Universal|Zulu)$' THEN
+        RAISE NOTICE 'timestamp migration 050: legacyZone=% is UTC, JVM-zone columns unchanged', v_legacy;
+    ELSE
+        UPDATE users SET
+            created_at                 = (created_at AT TIME ZONE v_legacy) AT TIME ZONE 'UTC',
+            updated_at                 = (updated_at AT TIME ZONE v_legacy) AT TIME ZONE 'UTC',
+            privacy_policy_accepted_at = (privacy_policy_accepted_at AT TIME ZONE v_legacy) AT TIME ZONE 'UTC';
+        UPDATE projects SET
+            created_at           = (created_at AT TIME ZONE v_legacy) AT TIME ZONE 'UTC',
+            updated_at           = (updated_at AT TIME ZONE v_legacy) AT TIME ZONE 'UTC',
+            identity_verified_at = (identity_verified_at AT TIME ZONE v_legacy) AT TIME ZONE 'UTC',
+            fis_signed_at        = (fis_signed_at AT TIME ZONE v_legacy) AT TIME ZONE 'UTC';
+        UPDATE invoices SET
+            paid_at          = (paid_at AT TIME ZONE v_legacy) AT TIME ZONE 'UTC',
+            due_at           = (due_at AT TIME ZONE v_legacy) AT TIME ZONE 'UTC',
+            payos_expired_at = (payos_expired_at AT TIME ZONE v_legacy) AT TIME ZONE 'UTC',
+            created_at       = (created_at AT TIME ZONE v_legacy) AT TIME ZONE 'UTC';
+        UPDATE notifications      SET created_at = (created_at AT TIME ZONE v_legacy) AT TIME ZONE 'UTC';
+        UPDATE project_activities SET created_at = (created_at AT TIME ZONE v_legacy) AT TIME ZONE 'UTC';
+        UPDATE project_references SET created_at = (created_at AT TIME ZONE v_legacy) AT TIME ZONE 'UTC';
+        UPDATE chat_channels      SET created_at = (created_at AT TIME ZONE v_legacy) AT TIME ZONE 'UTC';
+        UPDATE chat_messages      SET created_at = (created_at AT TIME ZONE v_legacy) AT TIME ZONE 'UTC';
+        UPDATE chat_channel_members SET
+            joined_at    = (joined_at AT TIME ZONE v_legacy) AT TIME ZONE 'UTC',
+            last_read_at = (last_read_at AT TIME ZONE v_legacy) AT TIME ZONE 'UTC';
+        UPDATE contracts SET updated_at = (updated_at AT TIME ZONE v_legacy) AT TIME ZONE 'UTC';
+    END IF;
+END
+$$;
+]]></sql>
+
+        <sql><![CDATA[
+CREATE TABLE IF NOT EXISTS schema_settings (
+    key        VARCHAR(100) CONSTRAINT pk_schema_settings PRIMARY KEY,
+    value      VARCHAR(255) NOT NULL,
+    updated_at TIMESTAMP    NOT NULL
+)
+]]></sql>
+        <sql><![CDATA[
+INSERT INTO schema_settings (key, value, updated_at) VALUES
+    ('timestamp_storage_zone', 'UTC', now() AT TIME ZONE 'UTC'),
+    ('timestamp_legacy_jvm_zone', '${legacyZone}', now() AT TIME ZONE 'UTC'),
+    ('timestamp_legacy_contract_zone', 'Asia/Ho_Chi_Minh', now() AT TIME ZONE 'UTC')
+]]></sql>
+
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DO $$
+DECLARE
+    v_legacy TEXT;
+    v_vn     TEXT;
+BEGIN
+    SELECT value INTO v_legacy FROM schema_settings WHERE key = 'timestamp_legacy_jvm_zone';
+    SELECT value INTO v_vn FROM schema_settings WHERE key = 'timestamp_legacy_contract_zone';
+    IF v_legacy IS NULL OR v_vn IS NULL THEN
+        RAISE EXCEPTION 'timestamp migration 050 rollback: zones missing in schema_settings';
+    END IF;
+
+    UPDATE contracts SET
+        created_at               = (created_at AT TIME ZONE 'UTC') AT TIME ZONE v_vn,
+        generated_at             = (generated_at AT TIME ZONE 'UTC') AT TIME ZONE v_vn,
+        signer_info_submitted_at = (signer_info_submitted_at AT TIME ZONE 'UTC') AT TIME ZONE v_vn;
+    UPDATE projects SET customer_signed_at = (customer_signed_at AT TIME ZONE 'UTC') AT TIME ZONE v_vn
+        WHERE customer_signed_at IS NOT NULL;
+    UPDATE contracts SET signer_info = jsonb_set(signer_info, '{updatedAt}', to_jsonb(to_char(
+            ((signer_info ->> 'updatedAt')::timestamp AT TIME ZONE 'UTC') AT TIME ZONE v_vn,
+            'YYYY-MM-DD"T"HH24:MI:SS.US')))
+        WHERE jsonb_typeof(signer_info) = 'object' AND jsonb_typeof(signer_info -> 'updatedAt') = 'string';
+    UPDATE users SET signer_info = jsonb_set(signer_info, '{updatedAt}', to_jsonb(to_char(
+            ((signer_info ->> 'updatedAt')::timestamp AT TIME ZONE 'UTC') AT TIME ZONE v_vn,
+            'YYYY-MM-DD"T"HH24:MI:SS.US')))
+        WHERE jsonb_typeof(signer_info) = 'object' AND jsonb_typeof(signer_info -> 'updatedAt') = 'string';
+
+    IF v_legacy !~ '^(Etc/)?(UTC|UCT|GMT|GMT0|GMT\+0|GMT-0|Greenwich|Universal|Zulu)$' THEN
+        UPDATE users SET
+            created_at                 = (created_at AT TIME ZONE 'UTC') AT TIME ZONE v_legacy,
+            updated_at                 = (updated_at AT TIME ZONE 'UTC') AT TIME ZONE v_legacy,
+            privacy_policy_accepted_at = (privacy_policy_accepted_at AT TIME ZONE 'UTC') AT TIME ZONE v_legacy;
+        UPDATE projects SET
+            created_at           = (created_at AT TIME ZONE 'UTC') AT TIME ZONE v_legacy,
+            updated_at           = (updated_at AT TIME ZONE 'UTC') AT TIME ZONE v_legacy,
+            identity_verified_at = (identity_verified_at AT TIME ZONE 'UTC') AT TIME ZONE v_legacy,
+            fis_signed_at        = (fis_signed_at AT TIME ZONE 'UTC') AT TIME ZONE v_legacy;
+        UPDATE invoices SET
+            paid_at          = (paid_at AT TIME ZONE 'UTC') AT TIME ZONE v_legacy,
+            due_at           = (due_at AT TIME ZONE 'UTC') AT TIME ZONE v_legacy,
+            payos_expired_at = (payos_expired_at AT TIME ZONE 'UTC') AT TIME ZONE v_legacy,
+            created_at       = (created_at AT TIME ZONE 'UTC') AT TIME ZONE v_legacy;
+        UPDATE notifications      SET created_at = (created_at AT TIME ZONE 'UTC') AT TIME ZONE v_legacy;
+        UPDATE project_activities SET created_at = (created_at AT TIME ZONE 'UTC') AT TIME ZONE v_legacy;
+        UPDATE project_references SET created_at = (created_at AT TIME ZONE 'UTC') AT TIME ZONE v_legacy;
+        UPDATE chat_channels      SET created_at = (created_at AT TIME ZONE 'UTC') AT TIME ZONE v_legacy;
+        UPDATE chat_messages      SET created_at = (created_at AT TIME ZONE 'UTC') AT TIME ZONE v_legacy;
+        UPDATE chat_channel_members SET
+            joined_at    = (joined_at AT TIME ZONE 'UTC') AT TIME ZONE v_legacy,
+            last_read_at = (last_read_at AT TIME ZONE 'UTC') AT TIME ZONE v_legacy;
+        UPDATE contracts SET updated_at = (updated_at AT TIME ZONE 'UTC') AT TIME ZONE v_legacy;
+    END IF;
+END
+$$;
+]]></sql>
+            <sql>DROP TABLE schema_settings</sql>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

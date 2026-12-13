@@ -6,7 +6,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 /**
  * Response payload for a single in-app notification.
@@ -27,5 +27,5 @@ public class NotificationResponse {
     /** Project the notification refers to, or null when not project-specific. */
     private java.util.UUID projectId;
     private boolean read;
-    private LocalDateTime createdAt;
+    private Instant createdAt;
 }

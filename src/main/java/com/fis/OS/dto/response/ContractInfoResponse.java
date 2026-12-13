@@ -1,5 +1,6 @@
 package com.fis.OS.dto.response;
 
+import com.fis.OS.service.AppTime;
 import com.fis.OS.entity.Contract;
 import com.fis.OS.entity.SignerInfo;
 import com.fis.OS.entity.enums.ProjectContractType;
@@ -9,7 +10,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 /**
  * Contract record of a project as shown in the project detail (SD-epic-3 §6.2). The storage key is never
@@ -29,8 +30,8 @@ public class ContractInfoResponse {
     private LocalDate signDate;
     /** Place of signing entered by the customer (US-21); null until signed. */
     private String signPlace;
-    private LocalDateTime generatedAt;
-    private LocalDateTime signerInfoSubmittedAt;
+    private Instant generatedAt;
+    private Instant signerInfoSubmittedAt;
     /** Signer info snapshot of the last successful regeneration (US-38); null until then. */
     private ContractSignerResponse signer;
 
@@ -50,8 +51,8 @@ public class ContractInfoResponse {
                 .type(contract.getContractType())
                 .signDate(contract.getSignDate())
                 .signPlace(contract.getSignPlace())
-                .generatedAt(contract.getGeneratedAt())
-                .signerInfoSubmittedAt(contract.getSignerInfoSubmittedAt())
+                .generatedAt(AppTime.toInstant(contract.getGeneratedAt()))
+                .signerInfoSubmittedAt(AppTime.toInstant(contract.getSignerInfoSubmittedAt()))
                 .signer(toSigner(contract.getSignerInfo()))
                 .build();
     }

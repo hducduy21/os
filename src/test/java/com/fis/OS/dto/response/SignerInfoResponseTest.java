@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,7 +34,9 @@ class SignerInfoResponseTest {
 
         SignerInfoResponse response = SignerInfoResponse.from(stored);
 
-        assertThat(response).usingRecursiveComparison().ignoringFields("idTitle").isEqualTo(stored);
+        assertThat(response).usingRecursiveComparison().ignoringFields("idTitle", "updatedAt").isEqualTo(stored);
+        // stored value is UTC wall time, returned as the same instant (BUG-032)
+        assertThat(response.getUpdatedAt()).isEqualTo(Instant.parse("2026-12-05T10:00:00Z"));
         assertThat(response.getIdTitle()).isEqualTo(idType.title());
     }
 

@@ -61,7 +61,7 @@ class ContractRecordServiceImplTest {
         when(transactionManager.getTransaction(any())).thenReturn(transactionStatus);
     }
 
-    /** The clock is in UTC on purpose: the service itself must convert to Vietnam time. */
+    /** The clock is in UTC on purpose: the number year must be taken in Vietnam time by the service itself. */
     private ContractRecordServiceImpl serviceAt(String instant) {
         return new ContractRecordServiceImpl(contractRepository, counterRepository, projectRepository,
                 transactionManager, Clock.fixed(Instant.parse(instant), ZoneOffset.UTC));
@@ -93,7 +93,7 @@ class ContractRecordServiceImplTest {
         assertThat(result.getNumberYear()).isEqualTo(2026);
         assertThat(result.getNumberSeq()).isEqualTo(1);
         assertThat(result.getContractNumber()).isEqualTo("FP-2026-0001");
-        assertThat(result.getCreatedAt()).isEqualTo(LocalDateTime.of(2026, 6, 15, 10, 0));
+        assertThat(result.getCreatedAt()).isEqualTo(LocalDateTime.of(2026, 6, 15, 3, 0));
         assertThat(result.getFileKey()).isNull();
         ArgumentCaptor<TransactionDefinition> definition = ArgumentCaptor.forClass(TransactionDefinition.class);
         verify(transactionManager).getTransaction(definition.capture());
@@ -115,11 +115,12 @@ class ContractRecordServiceImplTest {
     @ParameterizedTest
     @CsvSource({
             // 31/12/2026 23:59:59 VN
-            "2026-12-31T16:59:59Z, 2026, 2026-12-31T23:59:59",
+            "2026-12-31T16:59:59Z, 2026, 2026-12-31T16:59:59",
             // 01/01/2027 00:00 VN, still 2026 in UTC
-            "2026-12-31T17:00:00Z, 2027, 2027-01-01T00:00:00"
+            "2026-12-31T17:00:00Z, 2027, 2026-12-31T17:00:00",
+            "2026-12-31T17:30:00Z, 2027, 2026-12-31T17:30:00"
     })
-    void ensureFor_yearAndTimestampFollowVietnamTime(String instant, int year, LocalDateTime createdAt) {
+    void ensureFor_yearFollowsVietnamTimeAndCreatedAtIsUtc(String instant, int year, LocalDateTime createdAt) {
         givenNewProject(ProjectContractType.FIXED_PRICE);
         when(counterRepository.next("FIXED_PRICE", year)).thenReturn(1);
         when(contractRepository.saveAndFlush(any(Contract.class))).thenAnswer(i -> i.getArgument(0));

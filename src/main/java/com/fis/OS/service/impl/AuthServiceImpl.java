@@ -1,5 +1,6 @@
 package com.fis.OS.service.impl;
 
+import com.fis.OS.service.AppTime;
 import com.fis.OS.config.JwtService;
 import com.fis.OS.dto.request.LoginRequest;
 import com.fis.OS.dto.request.RefreshTokenRequest;
@@ -10,14 +11,20 @@ import com.fis.OS.entity.User;
 import com.fis.OS.entity.enums.Role;
 import com.fis.OS.entity.enums.UserStatus;
 import com.fis.OS.exception.AppException;
+import com.fis.OS.exception.DataConflicts;
 import com.fis.OS.exception.ErrorCode;
+import com.fis.OS.exception.FieldValidationException;
 import com.fis.OS.repository.NotificationPreferenceRepository;
 import com.fis.OS.repository.UserRepository;
 import com.fis.OS.service.AuthService;
 import com.fis.OS.service.ChatService;
+import com.fis.OS.service.EmailNormalizer;
+import com.fis.OS.service.LoginAttemptService;
 import com.fis.OS.service.RefreshTokenService;
+import com.fis.OS.service.UserStatusPolicy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -42,6 +49,14 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
     private final RefreshTokenService refreshTokenService;
     private final NotificationPreferenceRepository notificationPreferenceRepository;
     private final ChatService chatService;
+    private final UserStatusPolicy userStatusPolicy;
+    private final LoginAttemptService loginAttemptService;
+
+    /**
+     * Fixed BCrypt hash (cost 10, same as {@code BCryptPasswordEncoder} default) compared against when
+     * the email is unknown, so the response time does not reveal whether an account exists (US-7).
+     */
+    static final String DUMMY_PASSWORD_HASH = "$2a$10$Y2yNnHCxQSNrb3qF8jMzZuhALzKj8v.Ut6RGW/DFxwPEyc.u6Aeia";
 
     /**
      * Loads a user by email for Spring Security authentication.
@@ -61,36 +76,57 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
 
     /**
      * Authenticates a user with their email and password and returns JWT and refresh tokens.
+     * Throttled (US-7): one attempt is reserved atomically on the email/IP keys before any lookup or
+     * password check (locked -> 429; BUG-050: a parallel burst cannot exceed the limit); unknown email
+     * and bad password keep the reservation as a failure (unknown email compared against a dummy hash for equal
+     * timing, same 401); a correct password of a BANNED/INACTIVE user is 403 and released (not
+     * counted); success clears the email counter and releases the IP slot.
      *
-     * @param request login credentials
+     * @param request  login credentials
+     * @param clientIp the client IP used as throttle key (null skips the IP key)
      * @return authentication response with both tokens and user details
      */
     @Override
-    public AuthResponse login(LoginRequest request) {
+    public AuthResponse login(LoginRequest request, String clientIp) {
         log.info("login - start");
-        User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new AppException(ErrorCode.INVALID_CREDENTIALS));
+        String email = request.getEmail();
+        LoginAttemptService.Attempt attempt = loginAttemptService.tryAcquire(email, clientIp);
 
-        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
-            throw new AppException(ErrorCode.INVALID_CREDENTIALS);
+        User user;
+        boolean settled = false;
+        try {
+            String rawPassword = request.getPassword() == null ? "" : request.getPassword();
+            user = userRepository.findByEmail(email).orElse(null);
+            if (user == null) {
+                passwordMatches(rawPassword, DUMMY_PASSWORD_HASH);
+                settled = true; // failure: the reserved slot stays counted
+                throw new AppException(ErrorCode.INVALID_CREDENTIALS);
+            }
+            if (!passwordMatches(rawPassword, user.getPassword())) {
+                settled = true; // failure: the reserved slot stays counted
+                throw new AppException(ErrorCode.INVALID_CREDENTIALS);
+            }
+
+            userStatusPolicy.check(user);
+            loginAttemptService.onSuccess(attempt);
+            settled = true;
+        } finally {
+            if (!settled) {
+                // BANNED/INACTIVE with the correct password, or an unexpected error: not a failure
+                loginAttemptService.release(attempt);
+            }
         }
 
-        if (user.getStatus() == UserStatus.BANNED) {
-            throw new AppException(ErrorCode.ACCOUNT_BANNED);
-        }
-
-        if (user.getStatus() != UserStatus.ACTIVE) {
-            throw new AppException(ErrorCode.ACCOUNT_DISABLED);
-        }
-
-        String accessToken = jwtService.generateToken(user);
-        String refreshToken = refreshTokenService.createRefreshToken(user);
+        String accessToken = jwtService.generateAccessToken(user);
+        String refreshToken = refreshTokenService.issue(user);
         log.info("login - end");
         return buildAuthResponse(accessToken, refreshToken, user);
     }
 
     /**
-     * Registers a new customer account and returns JWT and refresh tokens.
+     * Registers a new customer account and returns JWT and refresh tokens. The email is stored normalized
+     * (trimmed, lower-case) and checked case-insensitively (BUG-063); a parallel duplicate that loses the
+     * {@code users.email} unique constraint also gets 409 {@code EMAIL_ALREADY_EXISTS}.
      *
      * @param request registration details
      * @return authentication response with both tokens and new user details
@@ -98,14 +134,15 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
     @Override
     public AuthResponse register(RegisterRequest request) {
         log.info("register - start");
-        if (userRepository.existsByEmail(request.getEmail())) {
+        String email = EmailNormalizer.normalize(request.getEmail());
+        if (userRepository.existsByEmail(email)) {
             throw new AppException(ErrorCode.EMAIL_ALREADY_EXISTS);
         }
 
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = AppTime.nowUtc();
         User user = User.builder()
-                .email(request.getEmail())
-                .password(passwordEncoder.encode(request.getPassword()))
+                .email(email)
+                .password(encodePassword(request.getPassword()))
                 .fullName(request.getFullName())
                 .phone(request.getPhone())
                 .companyName(request.getCompanyName())
@@ -115,45 +152,79 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
                 .privacyPolicyAcceptedAt(request.isPrivacyPolicyAccepted() ? now : null)
                 .build();
 
-        User savedUser = userRepository.save(user);
+        User savedUser = saveNewUser(user);
 
         notificationPreferenceRepository.save(NotificationPreference.builder().user(savedUser).build());
         chatService.createSupportChannel(savedUser);
 
-        String accessToken = jwtService.generateToken(savedUser);
-        String refreshToken = refreshTokenService.createRefreshToken(savedUser);
+        String accessToken = jwtService.generateAccessToken(savedUser);
+        String refreshToken = refreshTokenService.issue(savedUser);
         log.info("register - end");
         return buildAuthResponse(accessToken, refreshToken, savedUser);
     }
 
     /**
-     * Validates the refresh token, issues a new access token, and rotates the refresh token.
+     * Exchanges a refresh token for a new access + refresh pair of the same session (stateless,
+     * US-5). The presented refresh token is not revoked; the session is capped at
+     * {@code auth_time + app.jwt.max-session}.
      *
      * @param request the current refresh token
-     * @return new access token, rotated refresh token, and user details
+     * @return new access token, new refresh token, and user details
      */
     @Override
     public AuthResponse refreshToken(RefreshTokenRequest request) {
         log.info("refreshToken - start");
-        User user = refreshTokenService.validateRefreshToken(request.getRefreshToken());
-        String newAccessToken = jwtService.generateToken(user);
-        String newRefreshToken = refreshTokenService.createRefreshToken(user);
+        RefreshTokenService.RefreshedSession session = refreshTokenService.refresh(request.getRefreshToken());
         log.info("refreshToken - end");
-        return buildAuthResponse(newAccessToken, newRefreshToken, user);
+        return buildAuthResponse(session.accessToken(), session.refreshToken(), session.user());
     }
 
     /**
-     * Revokes the refresh token associated with the request, logging the user out.
+     * Acknowledges a logout. Tokens are stateless, so nothing is revoked server-side and the token
+     * is not inspected: the call always succeeds and the client discards its tokens (US-5).
      *
-     * @param request the refresh token to revoke
+     * @param request the client's refresh token (ignored)
      */
     @Override
     public void logout(RefreshTokenRequest request) {
         log.info("logout - start");
-        // Validate the token is a legitimate refresh JWT before acknowledging logout.
-        // Tokens are stateless; the client is responsible for discarding them.
-        refreshTokenService.validateRefreshToken(request.getRefreshToken());
         log.info("logout - end");
+    }
+
+    /**
+     * Compares a raw password with a stored hash. The BCrypt encoder rejects passwords over 72 bytes with an
+     * {@link IllegalArgumentException} (US-9); such a password can never match, so it counts as a mismatch
+     * (login answers 401 {@code INVALID_CREDENTIALS}).
+     *
+     * @param rawPassword the submitted password (not null)
+     * @param hash        the stored BCrypt hash
+     * @return true only if the password matches
+     */
+    boolean passwordMatches(String rawPassword, String hash) {
+        try {
+            return passwordEncoder.matches(rawPassword, hash);
+        } catch (IllegalArgumentException ex) {
+            log.warn("passwordMatches - password rejected by the encoder");
+            return false;
+        }
+    }
+
+    /**
+     * Hashes a registration password. The BCrypt encoder rejects passwords over 72 bytes (possible within 72
+     * characters when multi-byte characters are used) with an {@link IllegalArgumentException}, mapped to
+     * 400 {@code VALIDATION_ERROR} with {@code fieldErrors.password} (US-9).
+     *
+     * @param rawPassword the validated registration password
+     * @return the BCrypt hash
+     * @throws FieldValidationException when the encoder rejects the password
+     */
+    String encodePassword(String rawPassword) {
+        try {
+            return passwordEncoder.encode(rawPassword);
+        } catch (IllegalArgumentException ex) {
+            log.warn("encodePassword - password rejected by the encoder");
+            throw new FieldValidationException("password", "must be at most 72 bytes");
+        }
     }
 
     private AuthResponse buildAuthResponse(String accessToken, String refreshToken, User user) {
@@ -166,5 +237,24 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
                 .fullName(user.getFullName())
                 .role(user.getRole().name())
                 .build();
+    }
+
+    /**
+     * Inserts a new user; a lost race on the {@code users.email} unique constraint (parallel registration
+     * of the same email) becomes 409 {@code EMAIL_ALREADY_EXISTS}, any other violation is rethrown.
+     *
+     * @param user the new user
+     * @return the saved user
+     */
+    User saveNewUser(User user) {
+        try {
+            return userRepository.saveAndFlush(user);
+        } catch (DataIntegrityViolationException ex) {
+            if (DataConflicts.isUserEmailDuplicate(ex)) {
+                log.warn("saveNewUser - duplicate email lost the unique-constraint race");
+                throw new AppException(ErrorCode.EMAIL_ALREADY_EXISTS);
+            }
+            throw ex;
+        }
     }
 }

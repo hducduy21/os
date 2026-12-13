@@ -1,7 +1,7 @@
 package com.fis.OS.service.impl;
 
+import com.fis.OS.service.AppTime;
 import com.fis.OS.config.PayOsProperties;
-import com.fis.OS.dto.request.PayInvoiceRequest;
 import com.fis.OS.dto.response.InvoiceCurrencyTotalsResponse;
 import com.fis.OS.dto.response.InvoiceResponse;
 import com.fis.OS.dto.response.InvoiceStatsResponse;
@@ -19,6 +19,7 @@ import com.fis.OS.service.CurrencyTotals;
 import com.fis.OS.service.InvoiceService;
 import com.fis.OS.service.MoneyFormatter;
 import com.fis.OS.service.NotificationService;
+import com.fis.OS.service.PayosWebhookGuard;
 import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.ProjectMoney;
 import jakarta.persistence.EntityManager;
@@ -37,8 +38,6 @@ import vn.payos.model.webhooks.WebhookData;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
-import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -112,49 +111,6 @@ public class InvoiceServiceImpl implements InvoiceService {
     }
 
     /**
-     * Marks an invoice as paid by the currently authenticated customer.
-     *
-     * @param invoiceId the invoice ID
-     * @param request   payment details including the payment method
-     * @return the updated invoice response
-     */
-    @Override
-    @Transactional
-    public InvoiceResponse payInvoice(UUID invoiceId, PayInvoiceRequest request) {
-        log.info("payInvoice - start");
-        User user = getCurrentUser();
-        Invoice invoice = findInvoiceById(invoiceId);
-        Project project = lockProjectAndReload(invoice);
-        if (invoice.getStatus() == InvoiceStatus.PAID) {
-            throw new AppException(ErrorCode.PAYMENT_ALREADY_PROCESSED);
-        }
-        invoice.setStatus(InvoiceStatus.PAID);
-        invoice.setPaymentMethod(request.getPaymentMethod());
-        invoice.setPaidAt(LocalDateTime.now());
-        Invoice saved = invoiceRepository.save(invoice);
-
-        project.setPaid(project.getPaid().add(invoice.getAmount()));
-        if (invoice.getKind() == InvoiceKind.FINAL_BALANCE) {
-            project.setStatus(ProjectStatus.COMPLETED);
-        }
-        projectRepository.save(project);
-
-        projectActivityService.record(project, user, "Invoice " + invoice.getInvoiceNumber() + " paid");
-
-        notificationService.createNotification(
-                user,
-                "Payment received",
-                "Your payment of " + MoneyFormatter.formatWithCode(invoice.getAmount(), project.getBudgetCurrency())
-                        + " for " + project.getName() + " has been received.",
-                NotificationKind.PAYMENT,
-                project.getName()
-        );
-
-        log.info("payInvoice - end");
-        return toResponse(saved);
-    }
-
-    /**
      * Returns all invoices across all customers (admin only).
      *
      * @return list of all invoice responses
@@ -187,7 +143,7 @@ public class InvoiceServiceImpl implements InvoiceService {
             throw new AppException(ErrorCode.PAYMENT_ALREADY_PROCESSED);
         }
         invoice.setStatus(InvoiceStatus.PAID);
-        invoice.setPaidAt(LocalDateTime.now());
+        invoice.setPaidAt(AppTime.nowUtc());
         Invoice saved = invoiceRepository.save(invoice);
 
         project.setPaid(project.getPaid().add(invoice.getAmount()));
@@ -233,7 +189,7 @@ public class InvoiceServiceImpl implements InvoiceService {
 
         if (invoice.getPayosOrderCode() != null
                 && invoice.getPayosExpiredAt() != null
-                && invoice.getPayosExpiredAt().isAfter(LocalDateTime.now())) {
+                && invoice.getPayosExpiredAt().isAfter(AppTime.nowUtc())) {
             log.info("createPayosPayment - end: reusing existing payment link");
             return toPayosResponse(invoice);
         }
@@ -265,7 +221,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         invoice.setPayosCheckoutUrl(response.getCheckoutUrl());
         invoice.setPayosQrCode(response.getQrCode());
         invoice.setPayosExpiredAt(response.getExpiredAt() != null
-                ? LocalDateTime.ofInstant(Instant.ofEpochSecond(response.getExpiredAt()), ZoneId.systemDefault())
+                ? AppTime.fromInstant(Instant.ofEpochSecond(response.getExpiredAt()))
                 : null);
         Invoice saved = invoiceRepository.save(invoice);
 
@@ -275,6 +231,9 @@ public class InvoiceServiceImpl implements InvoiceService {
 
     /**
      * Verifies and processes a PayOS webhook callback, marking the matching invoice as paid.
+     * Order (US-2): signature (bad -> {@code INVALID_WEBHOOK_PAYLOAD}) -> success code (else ignored) ->
+     * unknown order code (ignored) -> project lock + reload -> already PAID (ignored) -> amount match
+     * (else logged, invoice stays PENDING) -> PAID. Every ignored case returns normally (HTTP 200).
      *
      * @param payload the raw webhook payload as sent by PayOS
      */
@@ -282,12 +241,33 @@ public class InvoiceServiceImpl implements InvoiceService {
     @Transactional
     public void handlePayosWebhook(Map<String, Object> payload) {
         log.info("handlePayosWebhook - start");
+        // BUG-038/039: missing signature or data object -> 400, never reaches the SDK (which would NPE -> 500)
+        if (!PayosWebhookGuard.hasVerifiableShape(payload)) {
+            log.warn("handlePayosWebhook - end: malformed webhook payload (missing signature or data object)");
+            throw new AppException(ErrorCode.INVALID_WEBHOOK_PAYLOAD);
+        }
         WebhookData data;
         try {
             data = payOsClient.webhooks().verify(payload);
         } catch (PayOSException e) {
             log.warn("handlePayosWebhook - invalid webhook signature: {}", e.getMessage());
             throw new AppException(ErrorCode.INVALID_WEBHOOK_PAYLOAD);
+        } catch (RuntimeException e) {
+            // any other SDK failure while normalizing/signing an unverifiable body is a client error, not a 500
+            log.warn("handlePayosWebhook - unverifiable webhook payload: {}", e.toString());
+            throw new AppException(ErrorCode.INVALID_WEBHOOK_PAYLOAD);
+        }
+        if (data == null) {
+            log.warn("handlePayosWebhook - end: webhook verified without data");
+            throw new AppException(ErrorCode.INVALID_WEBHOOK_PAYLOAD);
+        }
+
+        // US-2: only a successful payment (top-level and data code "00") may mark an invoice PAID
+        String topLevelCode = payload.get("code") != null ? String.valueOf(payload.get("code")) : null;
+        if (!PayosWebhookGuard.isSuccess(topLevelCode, data.getCode())) {
+            log.warn("handlePayosWebhook - end: non-success webhook ignored, orderCode={}, code={}, dataCode={}, desc={}",
+                    data.getOrderCode(), topLevelCode, data.getCode(), data.getDesc());
+            return;
         }
 
         Invoice invoice = invoiceRepository.findByPayosOrderCode(data.getOrderCode()).orElse(null);
@@ -300,10 +280,17 @@ public class InvoiceServiceImpl implements InvoiceService {
             log.info("handlePayosWebhook - end: invoice {} already paid", invoice.getInvoiceNumber());
             return;
         }
+        // US-2: the paid amount must equal the invoice amount (whole units, HALF_UP as on link creation)
+        if (!PayosWebhookGuard.amountMatches(data.getAmount(), invoice.getAmount())) {
+            log.error("handlePayosWebhook - end: amount mismatch for invoice {}, expected={}, received={}; invoice stays {}",
+                    invoice.getInvoiceNumber(), PayosWebhookGuard.expectedAmount(invoice.getAmount()),
+                    data.getAmount(), invoice.getStatus());
+            return;
+        }
 
         invoice.setStatus(InvoiceStatus.PAID);
         invoice.setPaymentMethod("PAYOS_QR");
-        invoice.setPaidAt(LocalDateTime.now());
+        invoice.setPaidAt(AppTime.nowUtc());
         invoiceRepository.save(invoice);
 
         project.setPaid(project.getPaid().add(invoice.getAmount()));
@@ -349,9 +336,9 @@ public class InvoiceServiceImpl implements InvoiceService {
                 .currency(ProjectMoney.currencyOf(project))
                 .status(invoice.getStatus())
                 .paymentMethod(invoice.getPaymentMethod())
-                .paidAt(invoice.getPaidAt())
-                .dueAt(invoice.getDueAt())
-                .createdAt(invoice.getCreatedAt())
+                .paidAt(AppTime.toInstant(invoice.getPaidAt()))
+                .dueAt(AppTime.toInstant(invoice.getDueAt()))
+                .createdAt(AppTime.toInstant(invoice.getCreatedAt()))
                 .build();
     }
 
@@ -362,7 +349,7 @@ public class InvoiceServiceImpl implements InvoiceService {
                 .amount(invoice.getAmount())
                 .checkoutUrl(invoice.getPayosCheckoutUrl())
                 .qrCode(invoice.getPayosQrCode())
-                .expiredAt(invoice.getPayosExpiredAt())
+                .expiredAt(AppTime.toInstant(invoice.getPayosExpiredAt()))
                 .build();
     }
 

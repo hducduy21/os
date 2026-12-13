@@ -1,5 +1,6 @@
 package com.fis.OS.entity;
 
+import com.fis.OS.service.AppTime;
 import com.fis.OS.entity.enums.ProjectContractType;
 import jakarta.persistence.*;
 import lombok.*;
@@ -88,12 +89,12 @@ public class Contract {
     @PrePersist
     protected void onCreate() {
         if (createdAt == null) {
-            createdAt = LocalDateTime.now();
+            createdAt = AppTime.nowUtc();
         }
     }
 
     @PreUpdate
     protected void onUpdate() {
-        updatedAt = LocalDateTime.now();
+        updatedAt = AppTime.nowUtc();
     }
 }

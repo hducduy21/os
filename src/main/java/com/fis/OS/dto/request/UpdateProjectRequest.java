@@ -6,6 +6,13 @@ import com.fis.OS.entity.FeatureSpec;
 import com.fis.OS.entity.NonFunctionalRequirement;
 import com.fis.OS.entity.ProjectLinks;
 import com.fis.OS.entity.enums.*;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -21,7 +28,10 @@ import java.util.List;
  * (every {@code entityXxx} text, description, currentWebsiteUrl, styleDescription, styleReferenceUrl,
  * expectedUsers, each {@code links} key) and the optional non-text fields {@code entityType}, {@code timeline},
  * {@code budget}, {@code dueDate} (for these the clear is recorded in {@code xxxCleared}). {@code name} cannot be
- * cleared. Stage, price, and lead have dedicated endpoints and are not editable here.
+ * cleared ({@code ""} or whitespace -> 400 {@code VALIDATION_ERROR} {@code fieldErrors.name}). Stage, price, and lead have dedicated endpoints and are not editable here.
+ * Bean Validation (US-10, SD-epic-1 §9): the same size/format limits as {@link CreateProjectRequest} but no
+ * {@code @NotBlank} (blank = clear); violations -> 400 {@code VALIDATION_ERROR} with {@code data.fieldErrors}
+ * ({@code features[i]} reported as {@code features}, link keys as {@code links.xxx}).
  *
  * @author Claude Code
  */
@@ -38,11 +48,19 @@ public class UpdateProjectRequest {
     /** True when the request sent {@code entityType: ""} (clear). */
     @JsonIgnore
     private boolean entityTypeCleared;
+    @Size(max = ValidationRules.NAME_MAX, message = ValidationRules.MAX_255)
     private String entityName;
+    @Size(max = ValidationRules.PHONE_MAX, message = ValidationRules.MAX_20)
+    @Pattern(regexp = ValidationRules.PHONE_OR_BLANK_REGEX, message = ValidationRules.INVALID_PHONE)
     private String entityPhone;
+    @Email(regexp = ValidationRules.EMAIL_DOMAIN_REGEX, message = ValidationRules.INVALID_EMAIL)
+    @Size(max = ValidationRules.EMAIL_MAX, message = ValidationRules.MAX_255)
     private String entityEmail;
+    @Size(max = ValidationRules.ADDRESS_MAX, message = ValidationRules.MAX_500)
     private String entityAddress;
+    @Size(max = ValidationRules.TAX_ID_MAX, message = ValidationRules.MAX_50)
     private String entityTaxId;
+    @Size(max = ValidationRules.TIMEZONE_MAX, message = ValidationRules.MAX_64)
     private String entityTimezone;
 
     /**
@@ -54,8 +72,12 @@ public class UpdateProjectRequest {
 
     // ── General project info ──────────────────────────────────────────────────
 
+    /** Null/absent = keep; an empty or whitespace-only value is rejected (TC-US10-018); stored trimmed. */
+    @Size(max = ValidationRules.NAME_MAX, message = ValidationRules.MAX_255)
+    @Pattern(regexp = ValidationRules.NOT_BLANK_REGEX, message = ValidationRules.NOT_BLANK)
     private String name;
     private ProjectType type;
+    @Size(max = ValidationRules.DESCRIPTION_MAX, message = ValidationRules.MAX_10000)
     private String description;
     /** Null/absent = keep; {@code ""} clears; otherwise an exact {@link ProjectTimeline} name. */
     @Setter(lombok.AccessLevel.NONE)
@@ -65,6 +87,10 @@ public class UpdateProjectRequest {
     private boolean timelineCleared;
     /** Customer budget. Null/absent = keep; {@code ""} clears; otherwise a number (or numeric string). */
     @Setter(lombok.AccessLevel.NONE)
+    @DecimalMin(value = ValidationRules.BUDGET_MIN, message = ValidationRules.BUDGET_NEGATIVE)
+    @DecimalMax(value = ValidationRules.BUDGET_MAX, message = ValidationRules.BUDGET_TOO_LARGE)
+    @Digits(integer = ValidationRules.BUDGET_INTEGER_DIGITS, fraction = ValidationRules.BUDGET_FRACTION_DIGITS,
+            message = ValidationRules.BUDGET_DIGITS)
     private BigDecimal budget;
     /** True when the request sent {@code budget: ""} (clear). */
     @JsonIgnore
@@ -79,13 +105,19 @@ public class UpdateProjectRequest {
 
     // ── Project details ───────────────────────────────────────────────────────
 
+    @Size(max = ValidationRules.URL_MAX, message = ValidationRules.MAX_2048)
     private String currentWebsiteUrl;
+    @Size(max = ValidationRules.LONG_TEXT_MAX, message = ValidationRules.MAX_5000)
     private String styleDescription;
+    @Size(max = ValidationRules.URL_MAX, message = ValidationRules.MAX_2048)
     private String styleReferenceUrl;
 
     /** Free-text features. Replaces the whole list when provided; blank and duplicate entries are dropped. */
-    private List<String> features;
+    @Size(max = ValidationRules.FEATURES_MAX_ITEMS, message = ValidationRules.FEATURES_TOO_MANY)
+    private List<@Size(max = ValidationRules.FEATURE_MAX, message = ValidationRules.FEATURE_ITEM_MAX_255)
+            String> features;
 
+    @Size(max = ValidationRules.EXPECTED_USERS_MAX, message = ValidationRules.MAX_500)
     private String expectedUsers;
 
     /**
@@ -108,6 +140,7 @@ public class UpdateProjectRequest {
     // ── Design & docs links ───────────────────────────────────────────────────
 
     /** Only non-null keys are applied; omitted keys keep their current value. */
+    @Valid
     private ProjectLinks links;
 
     // ── Lifecycle ─────────────────────────────────────────────────────────────
@@ -208,5 +241,17 @@ public class UpdateProjectRequest {
     public void readDueDate(Object raw) {
         setDueDate(raw == null || PatchValues.isClear(raw) ? null : PatchValues.toDate(raw, "dueDate"));
         this.dueDateCleared = PatchValues.isClear(raw);
+    }
+
+    /**
+     * JSON binding of {@code entityEmail}: a whitespace-only value is a clear request (BUG-021) and is
+     * bound as {@code ""}, which {@code @Email} accepts (BUG-058); the service then stores null.
+     * Any other value is bound unchanged and validated by {@code @Email}/{@code @Size}.
+     *
+     * @param raw the raw JSON value (null = keep)
+     */
+    @JsonSetter("entityEmail")
+    public void readEntityEmail(String raw) {
+        this.entityEmail = raw != null && raw.isBlank() ? "" : raw;
     }
 }

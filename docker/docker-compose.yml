@@ -1,11 +1,12 @@
+# Dev database. Requires docker/.env (copy docker/.env.example); values are not committed.
 services:
   postgres:
     image: postgres:16-alpine
     container_name: os_postgres
     environment:
-      POSTGRES_DB: os_db
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: ${POSTGRES_DB:-os_db}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in docker/.env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in docker/.env}
     ports:
       - "5432:5432"
     volumes:

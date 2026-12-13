@@ -1,7 +1,6 @@
 package com.fis.OS.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fis.OS.dto.request.PayInvoiceRequest;
 import com.fis.OS.dto.response.InvoiceResponse;
 import com.fis.OS.dto.response.InvoiceStatsResponse;
 import com.fis.OS.entity.enums.InvoiceKind;
@@ -105,55 +104,6 @@ class InvoiceControllerTest {
                 .andExpect(jsonPath("$.message").value("Invoice stats retrieved successfully"))
                 .andExpect(jsonPath("$.data.totalInvoices").value(2))
                 .andExpect(jsonPath("$.data.upcomingCount").value(1));
-    }
-
-    // -------------------------------------------------------------------------
-    // POST /api/invoices/{id}/pay
-    // -------------------------------------------------------------------------
-
-    @Test
-    void payInvoice_returns200WithUpdatedInvoice() throws Exception {
-        InvoiceResponse invoice = buildInvoiceResponse(INVOICE_ID, InvoiceStatus.PAID);
-        when(invoiceService.payInvoice(eq(INVOICE_ID), any())).thenReturn(invoice);
-
-        PayInvoiceRequest req = new PayInvoiceRequest();
-        req.setPaymentMethod("bank_transfer");
-
-        mockMvc.perform(post("/api/invoices/" + INVOICE_ID + "/pay")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.message").value("Invoice paid successfully"))
-                .andExpect(jsonPath("$.data.status").value("PAID"));
-    }
-
-    @Test
-    void payInvoice_alreadyPaid_returns409() throws Exception {
-        when(invoiceService.payInvoice(eq(INVOICE_ID), any()))
-                .thenThrow(new AppException(ErrorCode.PAYMENT_ALREADY_PROCESSED));
-
-        PayInvoiceRequest req = new PayInvoiceRequest();
-        req.setPaymentMethod("bank_transfer");
-
-        mockMvc.perform(post("/api/invoices/" + INVOICE_ID + "/pay")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.success").value(false));
-    }
-
-    @Test
-    void payInvoice_notFound_returns404() throws Exception {
-        when(invoiceService.payInvoice(eq(INVOICE_ID_NOT_FOUND), any()))
-                .thenThrow(new AppException(ErrorCode.INVOICE_NOT_FOUND));
-
-        PayInvoiceRequest req = new PayInvoiceRequest();
-
-        mockMvc.perform(post("/api/invoices/" + INVOICE_ID_NOT_FOUND + "/pay")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isNotFound());
     }
 
     // -------------------------------------------------------------------------

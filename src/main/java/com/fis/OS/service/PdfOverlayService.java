@@ -28,11 +28,13 @@ import java.io.InputStream;
  *   <li>a signature PNG at a fixed size, centered on the token box (aspect ratio kept);</li>
  *   <li>a text (place of signing): a white filled rectangle over the token box (+1 pt) so the token
  *       never shows, then the text in black, DejaVu Serif (embedded subset, Unicode/Vietnamese),
- *       left-aligned at the token x and baseline, 10.5 pt shrinking by 0.5 pt to fit
- *       the available width, minimum 6 pt. The available width is the smaller of
- *       {@code app.contract.sign-place.max-width} (default 360 pt) and the space from the token x to the
- *       right page edge minus {@value #PAGE_EDGE_MARGIN} pt, so an accepted text never leaves the page
- *       (BUG-033).</li>
+ *       right-aligned so it ends at the right edge of the token text, on the token baseline (BUG-037:
+ *       the template puts the right-aligned token just before the signature date, so a long place grows
+ *       to the left instead of running into the date), 10.5 pt shrinking by 0.5 pt to fit the available
+ *       width, minimum 6 pt. The available width is the smaller of
+ *       {@code app.contract.sign-place.max-width} (default 360 pt) and the space from the left page edge
+ *       plus {@value #PAGE_EDGE_MARGIN} pt to the token's right edge, so an accepted text never leaves the
+ *       page (BUG-033).</li>
  * </ul>
  * The text may extend beyond the template's {@code sign_place} element (decision 2026-12-05: the
  * 76 pt element is not a limit; overlap with other text is allowed). Nothing here saves the document.
@@ -51,7 +53,7 @@ public class PdfOverlayService {
     public static final float MIN_FONT_SIZE = 6f;
     /** Step used when shrinking the text. */
     public static final float FONT_SIZE_STEP = 0.5f;
-    /** Space kept free between the end of the text and the right page edge (BUG-033). */
+    /** Space kept free between the text and the page edge (BUG-033). */
     public static final float PAGE_EDGE_MARGIN = 20f;
     /** Margin of the white box drawn over the token. */
     public static final float COVER_MARGIN = 1f;
@@ -151,8 +153,34 @@ public class PdfOverlayService {
      */
     public PreparedText prepareText(PDDocument document, String text, PlaceholderPosition at) {
         PDRectangle box = document.getPage(at.pageIndex()).getCropBox();
-        float available = availableWidth(box.getUpperRightX(), at.x(), maxTextWidth);
+        float available = availableWidthEndingAt(box.getLowerLeftX(), at.x() + at.width(), maxTextWidth);
         return prepareText(document, text, available);
+    }
+
+    /**
+     * Width available to a right-aligned text that ends at {@code end} (BUG-037): the smaller of
+     * {@code maxWidth} and the space from {@code pageLeft} plus {@link #PAGE_EDGE_MARGIN} to {@code end};
+     * never negative.
+     *
+     * @param pageLeft x of the left page edge in pt
+     * @param end      x where the text ends in pt
+     * @param maxWidth configured maximum width in pt
+     * @return the width in pt
+     */
+    public static float availableWidthEndingAt(float pageLeft, float end, float maxWidth) {
+        return Math.max(0f, Math.min(maxWidth, end - pageLeft - PAGE_EDGE_MARGIN));
+    }
+
+    /**
+     * X at which a text of {@code textWidth} starts so that it ends at the right edge of the token
+     * (BUG-037).
+     *
+     * @param at        the token position
+     * @param textWidth the width of the text in pt
+     * @return the start x in pt
+     */
+    public static float rightAlignedX(PlaceholderPosition at, float textWidth) {
+        return at.x() + at.width() - textWidth;
     }
 
     /**
@@ -216,8 +244,8 @@ public class PdfOverlayService {
     }
 
     /**
-     * Covers the token box with a white rectangle and writes the prepared text in black at the token
-     * x and baseline.
+     * Covers the token box with a white rectangle and writes the prepared text in black on the token
+     * baseline, right-aligned to the token's right edge (BUG-037).
      *
      * @param document the document
      * @param at       the token position
@@ -236,7 +264,8 @@ public class PdfOverlayService {
             content.setNonStrokingColor(Color.BLACK);
             content.beginText();
             content.setFont(prepared.font(), prepared.size());
-            content.newLineAtOffset(at.x(), at.y());
+            float textWidth = prepared.font().getStringWidth(prepared.text()) / 1000f * prepared.size();
+            content.newLineAtOffset(rightAlignedX(at, textWidth), at.y());
             content.showText(prepared.text());
             content.endText();
         }

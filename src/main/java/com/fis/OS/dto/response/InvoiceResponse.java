@@ -9,7 +9,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 /**
  * Response payload for a single invoice.
@@ -36,7 +36,7 @@ public class InvoiceResponse {
     private BudgetCurrency currency;
     private InvoiceStatus status;
     private String paymentMethod;
-    private LocalDateTime paidAt;
-    private LocalDateTime dueAt;
-    private LocalDateTime createdAt;
+    private Instant paidAt;
+    private Instant dueAt;
+    private Instant createdAt;
 }

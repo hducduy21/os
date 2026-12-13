@@ -113,6 +113,7 @@ class ProjectControllerTest {
         CreateProjectRequest req = new CreateProjectRequest();
         req.setName("New Project");
         req.setType(ProjectType.WEBSITE);
+        req.setDescription("Online shop for handmade goods");
         req.setBudget(new java.math.BigDecimal("2000"));
 
         String reqJson = objectMapper.writeValueAsString(req);

@@ -10,6 +10,29 @@ info:
     Authorization: Bearer <token>
     ```
     Obtain a token by calling `POST /api/auth/login` or `POST /api/auth/register`.
+    Only access tokens (claim `type=access`, plus `jti`) authenticate; a refresh token, a legacy
+    token without `type`, an expired or tampered token -> 401 `UNAUTHORIZED` (also rejected at
+    STOMP CONNECT). The bearer header is ignored on `/api/auth/**` and the PayOS webhook.
+    Account status (US-4, `UserStatusPolicy`): a valid access token of a `BANNED` user -> 403
+    `ACCOUNT_BANNED`, of any other non-`ACTIVE` user -> 403 `ACCOUNT_DISABLED`, on every protected
+    endpoint (admins included); STOMP CONNECT -> ERROR frame whose message is that code.
+    Clients must not refresh on these 403s.
+
+    ## WebSocket (STOMP) session re-validation (US-6)
+    CONNECT stores the access-token expiry and user id in the session; every SEND and SUBSCRIBE
+    frame is re-validated (user re-loaded each frame). Failure -> STOMP ERROR frame whose
+    `message` header is the code, the frame is dropped and the connection is closed:
+    `TOKEN_EXPIRED` (token `exp` passed: refresh via `POST /api/auth/refresh`, then reconnect
+    with the new token), `ACCOUNT_BANNED` / `ACCOUNT_DISABLED` (log out, do not reconnect),
+    `UNAUTHORIZED` (no session auth data or user deleted). Channel membership checks unchanged.
+
+    ## Request validation (US-9)
+    `@Valid` request bodies are checked against the `required`/`minLength`/`maxLength`/`pattern`/`format`
+    constraints of their schema before the service runs; any violation -> 400 `VALIDATION_ERROR`
+    `{"success":false,"message":"Request validation failed","code":"VALIDATION_ERROR","data":{"fieldErrors":{"<field>":"<reason>"}}}`
+    (schema `ValidationErrorResponse`; one reason per field, "is required" wins; reasons never echo the
+    value; no stack trace). Applies so far to the `/api/auth/*` bodies (US-9-BE-1). Full contract in the
+    workspace `openapi.yaml`.
 
     ## Roles
     | Role | Description |
@@ -58,6 +81,8 @@ tags:
     description: In-app notifications for project events
   - name: Admin
     description: Admin-only operations — manage projects, assign leads, confirm payments
+  - name: Chat
+    description: Project / support chat (REST fallback; real-time via STOMP)
 
 paths:
 
@@ -72,6 +97,11 @@ paths:
         Creates a new **CUSTOMER** account and returns a JWT token.
         The account is immediately active. A default `NotificationPreference` record
         is created automatically.
+        Validation (US-9): see `RegisterRequest` -> 400 `VALIDATION_ERROR` with `data.fieldErrors`
+        (password within 72 characters but over 72 UTF-8 bytes -> `fieldErrors.password = "must be at most 72 bytes"`).
+        Emails are case-insensitive (BUG-063): stored trimmed + lower-case; an existing email in any case
+        (sequential or a parallel duplicate request) -> 409 `EMAIL_ALREADY_EXISTS` (never `DATA_CONFLICT`).
+        Login and Google sign-in match the email case-insensitively.
       operationId: register
       security: []
       requestBody:
@@ -104,6 +134,8 @@ paths:
                   email: contact@acme.com
                   fullName: John Doe
                   role: CUSTOMER
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '409':
           $ref: '#/components/responses/Conflict'
         '500':
@@ -116,6 +148,20 @@ paths:
       description: |
         Authenticates with email and password. Returns a JWT access token valid for
         **15 minutes** and a refresh token valid for **7 days**.
+        **Throttle (US-7)**, in memory (single backend instance): failed logins (bad password or unknown
+        email) are counted per email (trimmed, lower-case) and per client IP (`remoteAddr`, no
+        `X-Forwarded-For`) in a fixed window from the first failure. At 5 failures per email or 20 per IP
+        within 15 min the key is locked until its window ends: every further attempt (even with the
+        correct password) → 429 `TOO_MANY_LOGIN_ATTEMPTS` with `Retry-After` (seconds, rounded up;
+        exposed via CORS) and no password check. Success clears the email counter (the IP counter only
+        decays). Unknown email → same 401 `INVALID_CREDENTIALS` (dummy hash compare, counted). Correct
+        password of a BANNED/INACTIVE user → 403, not counted. Google sign-in is not throttled.
+        Configurable via `app.security.login.*` / env `APP_SECURITY_LOGIN_MAX_FAILURES_PER_EMAIL` (5),
+        `APP_SECURITY_LOGIN_MAX_FAILURES_PER_IP` (20), `APP_SECURITY_LOGIN_WINDOW` (ISO-8601, `PT15M`;
+        QA may set e.g. `PT1M`), `APP_SECURITY_LOGIN_MAX_KEYS` (100000).
+        Validation (US-9): email/password required, email <= 255, password <= 72 -> else 400
+        `VALIDATION_ERROR` (before the throttle, not counted). No minimum password length. A password over
+        72 UTF-8 bytes -> 401 `INVALID_CREDENTIALS`.
       operationId: login
       security: []
       requestBody:
@@ -134,20 +180,37 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthApiResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '429':
+          description: |
+            Login throttled (US-7): `{"success":false,"message":"Too many failed login attempts. Try again later.","code":"TOO_MANY_LOGIN_ATTEMPTS"}`.
+          headers:
+            Retry-After:
+              description: Seconds until the locked email/IP may retry (integer, rounded up, >= 1).
+              schema: { type: integer, minimum: 1 }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorApiResponse' }
         '500':
           $ref: '#/components/responses/InternalServerError'
 
   /api/auth/refresh:
     post:
       tags: [Authentication]
-      summary: Refresh access token
+      summary: Exchange a refresh token for a new access + refresh token pair
       description: |
-        Validates the refresh token, issues a new access token, and rotates the
-        refresh token (the old one is invalidated).
+        Stateless (US-5); full contract in the workspace `openapi.yaml`.
+        401 `INVALID_TOKEN` (malformed, bad signature, not `type=refresh`, legacy token without
+        `jti`/`auth_time`), 401 `REFRESH_TOKEN_EXPIRED` (JWT expired or `now >= auth_time + 30 days`),
+        401 `REFRESH_TOKEN_NOT_FOUND` (user gone), 403 `ACCOUNT_BANNED` / `ACCOUNT_DISABLED`.
+        The new refresh token keeps the same `auth_time`; the old refresh token is not revoked;
+        the session is capped at 30 days from sign-in.
+        Missing/blank `refreshToken` or > 4096 characters -> 400 `VALIDATION_ERROR` (US-9).
       operationId: refreshToken
       security: []
       requestBody:
@@ -163,16 +226,23 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthApiResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
   /api/auth/logout:
     post:
       tags: [Authentication]
-      summary: Log out and revoke refresh token
-      description: Revokes the refresh token, ending the current session.
+      summary: Log out (no server-side effect)
+      description: |
+        Always 200 for any non-blank token (valid, expired, invalid or unknown). Does not revoke tokens
+        server-side (stateless); the client discards its tokens. Missing/blank `refreshToken` or
+        > 4096 characters -> 400 `VALIDATION_ERROR` (US-9).
       operationId: logout
       security: []
       requestBody:
@@ -188,8 +258,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/VoidApiResponse'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -219,7 +289,7 @@ paths:
     put:
       tags: [User]
       summary: Update my profile
-      description: Updates the profile of the currently authenticated user.
+      description: Updates the profile of the currently authenticated user (null/absent fields are kept). Bean Validation (US-9) -> 400 VALIDATION_ERROR with data.fieldErrors keyed fullName, companyName, displayTitle, phone.
       operationId: updateProfile
       requestBody:
         required: true
@@ -244,6 +314,8 @@ paths:
                     properties:
                       data:
                         $ref: '#/components/schemas/UserProfileResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -472,6 +544,7 @@ paths:
         '400':
           description: |
             Bad request — one of:
+            - `VALIDATION_ERROR` — the `data` part breaks a CreateProjectRequest rule (US-10); `data.fieldErrors {field: reason}`
             - `INVALID_FILE_TYPE` — file is not PNG, JPG, or PDF
             - `FILE_TOO_LARGE` — file exceeds 20 MB
           content:
@@ -588,6 +661,8 @@ paths:
                     properties:
                       data:
                         $ref: '#/components/schemas/ProjectDetailResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -604,11 +679,14 @@ paths:
         Only allowed while `priceConfirmationStatus` is `WAITING_CONFIRMATION`.
 
         - `CONFIRMED` — sets `priceConfirmationStatus` to `CONFIRMED` and auto-creates a
-          **50% deposit invoice** (`DEPOSIT`) due in 14 days. The price can no longer be changed.
+          **50% deposit invoice** (`DEPOSIT`) due in 15 days. The price can no longer be changed.
         - `RE_ESTIMATE` — sets `priceConfirmationStatus` to `RE_ESTIMATE`; the admin can then revise the
           price via `PATCH /api/admin/projects/{id}/price`.
 
         The response is recorded in the project activity log.
+
+        Missing/null `status` -> 400 `VALIDATION_ERROR` (`fieldErrors.status`, US-10); any other value than
+        `CONFIRMED` / `RE_ESTIMATE` (e.g. `MAYBE`) -> 400 `INVALID_PRICE_CONFIRMATION_STATUS` (BUG-059).
 
         Requires `CUSTOMER` role and ownership of the project.
       operationId: submitPriceDecision
@@ -642,7 +720,7 @@ paths:
                       data:
                         $ref: '#/components/schemas/ProjectDetailResponse'
         '400':
-          description: "`INVALID_PRICE_CONFIRMATION_STATUS` — `status` is missing or not `CONFIRMED` / `RE_ESTIMATE`"
+          description: "`VALIDATION_ERROR` (`fieldErrors.status`) — `status` is missing/null (US-10); `INVALID_PRICE_CONFIRMATION_STATUS` — `status` is not `CONFIRMED` / `RE_ESTIMATE`"
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -841,52 +919,6 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
-  /api/invoices/{id}/pay:
-    post:
-      tags: [Invoices]
-      summary: Pay an invoice
-      description: |
-        Marks an invoice as **PAID**, records the payment method, updates the project's
-        `paid` balance, and fires a payment notification.
-        If this is the `FINAL_BALANCE` invoice, the project status is set to `COMPLETED`.
-      operationId: payInvoice
-      parameters:
-        - $ref: '#/components/parameters/pathId'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PayInvoiceRequest'
-            example:
-              paymentMethod: Visa ··4982
-      responses:
-        '200':
-          description: Invoice paid successfully
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/ApiResponseWrapper'
-                  - type: object
-                    properties:
-                      data:
-                        $ref: '#/components/schemas/InvoiceResponse'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          description: Invoice has already been paid
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorApiResponse'
-              example:
-                success: false
-                message: This invoice has already been paid
-                data: null
-
   /api/invoices/{id}/payos:
     post:
       tags: [Invoices]
@@ -968,11 +1000,18 @@ paths:
         no JWT required — authenticity is instead verified via the PayOS signature embedded
         in the payload, checked server-side against the configured checksum key.
 
-        On a valid, successful payment the matching invoice (looked up by `orderCode`) is
-        marked `PAID`, the project's `paid` balance is updated, and a payment notification
-        is sent to the customer. Already-paid invoices and unrecognized order codes are
-        acknowledged with `200` and ignored — this also lets PayOS's webhook URL
-        registration test ping succeed without a real invoice on file.
+        Invalid signature -> `400 INVALID_WEBHOOK_PAYLOAD`, no change; so does a body without a
+        non-blank string `signature` or without a `data` object, e.g. `{}` (BUG-038/039). After the signature (US-2),
+        in order: (1) top-level `code` and `data.code` must both be `"00"`, else `200` and
+        ignored (warn logged); (2) unrecognized `orderCode` -> `200` no-op — this also lets
+        PayOS's webhook URL registration test ping succeed without a real invoice on file;
+        (3) project locked, invoice reloaded, already `PAID` -> `200` no-op (idempotent);
+        (4) `data.amount` must equal the invoice amount rounded to whole units (HALF_UP, as
+        when the payment link is created), else `200`, invoice stays `PENDING`, error logged
+        (invoice number, expected, received); no auto-refund. Only then is the invoice marked
+        `PAID`, the project's `paid` balance updated, and a payment notification sent to the
+        customer. Every non-signature case returns the same `200` body; the reason is never
+        returned to the caller.
 
         This URL must be registered with PayOS (one-time setup, e.g. via the PayOS dashboard
         or the `confirm` API) as the merchant's webhook endpoint before payments can be
@@ -1191,7 +1230,7 @@ paths:
                       data:
                         $ref: '#/components/schemas/ProjectDetailResponse'
         '400':
-          description: "`INVALID_CONTRACT_TYPE` — contract type other than `FIXED_PRICE`"
+          description: "`VALIDATION_ERROR` — a field breaks an UpdateProjectRequest size/format rule (US-10), `data.fieldErrors`; `INVALID_CONTRACT_TYPE` — contract type other than `FIXED_PRICE`"
           content:
             application/json:
               schema:
@@ -1243,7 +1282,11 @@ paths:
     post:
       tags: [Admin]
       summary: Assign project lead
-      description: Assigns an admin user as the lead for the project. Requires `ADMIN` role.
+      description: |
+        Assigns an admin user as the lead for the project. Requires `ADMIN` role.
+        The lead must be an existing user with role ADMIN (US-14); any other role → 400 `INVALID_LEAD`
+        ("The project lead must be an admin"), the project lead is unchanged and no activity is recorded.
+        Checked on assignment only: existing projects whose lead is not an admin are left as-is and keep working.
       operationId: assignLead
       parameters:
         - $ref: '#/components/parameters/pathId'
@@ -1267,6 +1310,18 @@ paths:
                     properties:
                       data:
                         $ref: '#/components/schemas/ProjectSummaryResponse'
+        '400':
+          description: "`INVALID_LEAD` — the user is not an ADMIN (US-14); `VALIDATION_ERROR` — `leadId` missing (`data.fieldErrors.leadId`); `MALFORMED_REQUEST_BODY`"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorApiResponse'
+              examples:
+                invalidLead:
+                  value:
+                    success: false
+                    message: The project lead must be an admin
+                    code: INVALID_LEAD
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1414,13 +1469,50 @@ paths:
 # ─────────────────────────────────────────────────────────────
 # Components
 # ─────────────────────────────────────────────────────────────
+  /api/chat/channels/{id}/messages:
+    post:
+      tags: [Chat]
+      summary: Send a chat message (REST fallback for STOMP /app/chat/{id})
+      description: |
+        Persists the message, broadcasts it to `/topic/channel/{id}` and pushes unread counts to other
+        members on `/user/queue/unread`. Caller must be a channel member. Full chat contract: root `../openapi.yaml`.
+
+        Content validation (US-10, SD-epic-1 §9): `content` required, not blank, <= 5000 characters ->
+        otherwise 400 `VALIDATION_ERROR` with `data.fieldErrors.content`; nothing is stored or broadcast.
+        STOMP `SEND /app/chat/{id}` bypasses `@Valid`; `ChatService.sendMessage` enforces the same rule, so an
+        invalid frame is rejected (logged server-side) and not stored or broadcast.
+      operationId: sendChatMessage
+      parameters:
+        - $ref: '#/components/parameters/pathId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendMessageRequest'
+      responses:
+        '200':
+          description: Message sent successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiResponseWrapper'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: JWT token from `/api/auth/login` or `/api/auth/register`.
+      description: Access token only (claim `type=access`) from `/api/auth/login` or `/api/auth/register`. Refresh tokens -> 401.
 
   parameters:
     pathId:
@@ -1571,38 +1663,57 @@ components:
     # ── Requests ───────────────────────────────────────────────
     LoginRequest:
       type: object
+      description: Bean Validation (US-9). No minimum password length (existing 6-7 character passwords still log in).
       required: [email, password]
       properties:
         email:
           type: string
           format: email
+          maxLength: 255
+          description: Required, not blank, <= 255 (format not checked at login)
           example: contact@acme.com
         password:
           type: string
           format: password
+          maxLength: 72
+          description: Required, not blank, <= 72 ("must be at most 72 characters")
           example: "SecurePass123"
 
     RegisterRequest:
       type: object
+      description: Bean Validation (US-9); violations -> 400 VALIDATION_ERROR with data.fieldErrors keyed by these property names.
       required: [email, password, fullName]
       properties:
         email:
           type: string
           format: email
+          maxLength: 255
+          pattern: '^$|^[^@]+@[^@]+\.[^@]+$'
+          description: Required, not blank, valid email with a dot in the domain (a@b rejected), <= 255
           example: contact@acme.com
         password:
           type: string
           format: password
-          minLength: 6
+          minLength: 8
+          maxLength: 72
+          description: Required, 8-72 characters ("must be between 8 and 72 characters"); also <= 72 UTF-8 bytes
           example: "SecurePass123"
         fullName:
           type: string
+          maxLength: 255
+          description: Required, not blank, <= 255
           example: John Doe
         phone:
           type: string
+          nullable: true
+          maxLength: 20
+          pattern: '^$|^\+?[0-9 .-]{8,20}$'
+          description: Optional (null or empty = none); 8-20 digits, spaces, dots or hyphens, optional leading +
           example: "0901234567"
         companyName:
           type: string
+          nullable: true
+          maxLength: 255
           example: Acme Corporation
 
     RefreshTokenRequest:
@@ -1611,23 +1722,38 @@ components:
       properties:
         refreshToken:
           type: string
-          description: Opaque UUID refresh token
-          example: 550e8400-e29b-41d4-a716-446655440000
+          maxLength: 4096
+          description: Refresh JWT; required, not blank, <= 4096 (US-9)
+          example: eyJhbGciOiJIUzUxMiJ9...
 
     UpdateProfileRequest:
       type: object
+      description: Partial update; null/absent fields are kept. Bean Validation (US-9).
       properties:
         fullName:
           type: string
+          nullable: true
+          minLength: 1
+          maxLength: 255
+          pattern: '\S'
+          description: Optional; if present not blank and <= 255
           example: Jane Doe
         phone:
           type: string
+          nullable: true
+          maxLength: 20
+          pattern: '^$|^\+?[0-9 .-]{8,20}$'
+          description: Optional (null or empty accepted); 8-20 digits, spaces, dots or hyphens, optional leading +
           example: "0909123456"
         companyName:
           type: string
+          nullable: true
+          maxLength: 255
           example: Acme Corp
         displayTitle:
           type: string
+          nullable: true
+          maxLength: 255
           example: Head of Marketing
 
     NotificationPreferenceRequest:
@@ -1654,50 +1780,70 @@ components:
 
     CreateProjectRequest:
       type: object
-      required: [entityType, entityName, entityPhone, name, type, description, timeline, contractType]
+      description: |
+        Multipart part `data` (JSON). Bean Validation (US-10, SD-epic-1 §9): `name`, `type`, `description` are
+        required by the server; violations -> 400 VALIDATION_ERROR with `data.fieldErrors {field: reason}` keyed by
+        JSON property name (list items under `features`). The wizard also asks for the other fields.
+      required: [name, type, description]
       properties:
         # Step 1: Entity / legal info
         entityType:
           $ref: '#/components/schemas/EntityType'
         entityName:
           type: string
+          maxLength: 255
           description: Full legal name of the individual, shop, or company.
           example: Yume Studio Co., Ltd.
         entityPhone:
           type: string
+          maxLength: 20
+          pattern: '^$|^\+?[0-9 .-]{8,20}$'
           description: Contact phone in E.164 format.
           example: "+84901234567"
         entityAddress:
           type: string
+          maxLength: 500
           nullable: true
           example: 12 Nguyen Hue, District 1, HCMC
         entityEmail:
           type: string
+          maxLength: 255
           format: email
+          pattern: '^$|^[^@]+@[^@]+\.[^@]+$'
+          description: Optional; when present a valid email with a dot in the domain (a@b -> 400 VALIDATION_ERROR).
           nullable: true
           example: contact@yumestudio.vn
         entityTaxId:
           type: string
+          maxLength: 50
           nullable: true
           example: "0123456789"
         entityTimezone:
           type: string
+          maxLength: 64
           nullable: true
           example: Asia/Ho_Chi_Minh
         # Step 2: General project info
         name:
           type: string
+          minLength: 1
+          maxLength: 255
           example: Yume Studio · Marketing site
         type:
           $ref: '#/components/schemas/ProjectType'
         description:
           type: string
+          minLength: 1
+          maxLength: 10000
           description: Description of current business operations and desired outcome.
           example: We need a clean marketing site with blog and contact form.
         timeline:
           $ref: '#/components/schemas/ProjectTimeline'
         budget:
           type: number
+          minimum: 0
+          maximum: 9999999999.99
+          multipleOf: 0.01
           format: decimal
           nullable: true
           description: Customer's estimated budget. Team confirms the official price separately.
@@ -1707,29 +1853,36 @@ components:
         # Step 3: Project details (optional)
         currentWebsiteUrl:
           type: string
+          maxLength: 2048
           format: uri
           nullable: true
           description: URL of the customer's current live website if this is a redesign project.
           example: https://old.yumestudio.vn
         styleDescription:
           type: string
+          maxLength: 5000
           nullable: true
           example: Clean and minimal, inspired by Stripe and Linear.
         styleReferenceUrl:
           type: string
+          maxLength: 2048
           format: uri
           nullable: true
           example: https://stripe.com
         features:
           type: array
+          maxItems: 50
           description: |
-            Free-text features. Entries are trimmed; blank and duplicate entries are dropped,
-            keeping the first-seen order.
+            Free-text features: at most 50 items, each not blank and at most 255 characters (US-10).
+            Entries are trimmed; duplicate entries are dropped, keeping the first-seen order.
           items:
             type: string
+            minLength: 1
+            maxLength: 255
           example: [Contact form, Blog, Online booking with deposit]
         expectedUsers:
           type: string
+          maxLength: 500
           nullable: true
           description: Expected number of concurrent or monthly users.
           example: "~5 000 monthly visitors"
@@ -1748,15 +1901,8 @@ components:
         status:
           type: string
           enum: [CONFIRMED, RE_ESTIMATE]
+          description: Required; missing/null -> 400 VALIDATION_ERROR `fieldErrors.status` (US-10); any other value (e.g. `MAYBE`, `""`) -> 400 INVALID_PRICE_CONFIRMATION_STATUS (BUG-059).
           example: CONFIRMED
-
-    PayInvoiceRequest:
-      type: object
-      required: [paymentMethod]
-      properties:
-        paymentMethod:
-          type: string
-          example: Visa ··4982
 
     AssignLeadRequest:
       type: object
@@ -1765,8 +1911,20 @@ components:
         leadId:
           type: integer
           format: int64
-          description: User ID of the admin to assign as lead
+          description: Required (missing/null -> 400 VALIDATION_ERROR, US-10). User ID of the admin to assign as lead
           example: 5
+
+    SendMessageRequest:
+      type: object
+      required: [content]
+      description: Used by REST `POST /api/chat/channels/{id}/messages` and STOMP `SEND /app/chat/{id}`.
+      properties:
+        content:
+          type: string
+          minLength: 1
+          maxLength: 5000
+          description: Required, not blank (whitespace-only rejected), at most 5000 characters (US-10).
+          example: Hi, can we move the review to Friday?
 
     SetPriceRequest:
       type: object
@@ -1775,40 +1933,45 @@ components:
         price:
           type: number
           format: decimal
-          description: The admin-estimated price for the project. The customer must confirm it before the 50% deposit invoice is created.
+          description: The admin-estimated price for the project. The customer must confirm it before the 50% deposit invoice is created. No Bean Validation (US-10); null/<= 0 -> PRICE_NOT_POSITIVE, > 9999999999.99 -> PRICE_OUT_OF_RANGE.
           example: 3000.00
 
     ProjectLinks:
       type: object
-      description: Collaboration links of a project, stored as one JSON object.
+      description: Collaboration links of a project, stored as one JSON object. Each link at most 2048 characters (US-10) -> else 400 VALIDATION_ERROR.
       properties:
         designLink:
           type: string
           format: uri
+          maxLength: 2048
           nullable: true
           description: Link to the design workspace (e.g. Figma).
           example: https://www.figma.com/file/abc123/yume-studio
         documentsLink:
           type: string
           format: uri
+          maxLength: 2048
           nullable: true
           description: Link to the project documentation (e.g. Notion, Confluence).
           example: https://yumestudio.notion.site/project-docs
         repoLink:
           type: string
           format: uri
+          maxLength: 2048
           nullable: true
           description: Link to the source code repository (e.g. GitHub, GitLab).
           example: https://github.com/yumestudio/marketing-site
         meetingLink:
           type: string
           format: uri
+          maxLength: 2048
           nullable: true
           description: Link to the meeting workspace (e.g. Google Meet, Zoom).
           example: https://meet.google.com/abc-defg-hij
         boardLink:
           type: string
           format: uri
+          maxLength: 2048
           nullable: true
           description: Link to the task board (e.g. Jira, Trello).
           example: https://yumestudio.atlassian.net/jira/software/projects/YS/boards/1
@@ -1818,61 +1981,85 @@ components:
       description: |
         Partial update of a project (admin only). Every field is optional; only non-null
         fields are applied. `features`, when present, replaces the whole list.
+        Bean Validation (US-10): same size/format limits as CreateProjectRequest, nothing required, blank allowed
+        (blank = clear, BUG-021); violations -> 400 VALIDATION_ERROR (`features` for list items, `links.<key>`).
       properties:
         entityType:
           $ref: '#/components/schemas/EntityType'
         entityName:
           type: string
+          maxLength: 255
           example: Yume Studio Co., Ltd.
         entityPhone:
           type: string
+          maxLength: 20
+          pattern: '^\s*$|^\+?[0-9 .-]{8,20}$'
           example: "+84901234567"
         entityEmail:
           type: string
+          maxLength: 255
+          description: Null = keep; blank or whitespace-only = clear (BUG-021, BUG-058); otherwise a valid email with a dot in the domain (a@b -> 400 VALIDATION_ERROR).
+          pattern: '^$|^[^@]+@[^@]+\.[^@]+$'
           format: email
           example: contact@yumestudio.vn
         entityAddress:
           type: string
+          maxLength: 500
           example: 12 Nguyen Hue, District 1, HCMC
         entityTaxId:
           type: string
+          maxLength: 50
           example: "0123456789"
         entityTimezone:
           type: string
+          maxLength: 64
           example: Asia/Ho_Chi_Minh
         name:
           type: string
+          maxLength: 255
+          pattern: '(?s).*\S.*'
+          description: Null = keep; cannot be cleared ("" or whitespace-only -> 400 VALIDATION_ERROR fieldErrors.name "must not be blank"); stored trimmed.
           example: Yume Studio · Marketing site
         type:
           $ref: '#/components/schemas/ProjectType'
         description:
           type: string
+          maxLength: 10000
         timeline:
           $ref: '#/components/schemas/ProjectTimeline'
         budget:
           type: number
+          minimum: 0
+          maximum: 9999999999.99
+          multipleOf: 0.01
           format: decimal
           example: 2000.00
         budgetCurrency:
           $ref: '#/components/schemas/BudgetCurrency'
         currentWebsiteUrl:
           type: string
+          maxLength: 2048
           format: uri
         styleDescription:
           type: string
+          maxLength: 5000
         styleReferenceUrl:
           type: string
+          maxLength: 2048
           format: uri
         features:
           type: array
+          maxItems: 50
           description: |
-            Free-text features. Entries are trimmed; blank and duplicate entries are dropped,
-            keeping the first-seen order.
+            Free-text features: at most 50 items, each at most 255 characters (US-10).
+            Entries are trimmed; blank and duplicate entries are dropped, keeping the first-seen order.
           items:
             type: string
+            maxLength: 255
           example: [Contact form, Blog, Online booking with deposit]
         expectedUsers:
           type: string
+          maxLength: 500
         contractType:
           $ref: '#/components/schemas/ProjectContractType'
         nda:
@@ -2268,7 +2455,8 @@ components:
         paymentMethod:
           type: string
           nullable: true
-          example: Visa ··4982
+          description: "`PAYOS_QR` or null (admin confirm). Legacy rows may hold free text from the removed `/pay` endpoint (US-1)."
+          example: PAYOS_QR
         paidAt:
           type: string
           format: date-time
@@ -2625,6 +2813,10 @@ components:
 
     ErrorApiResponse:
       type: object
+      description: |
+        Error envelope. `code` (US-11, additive) is the ErrorCode name and is present on every error
+        response; success responses never carry it. Non-admins requesting a non-existent
+        project/invoice id get 403 FORBIDDEN_ACCESS (no id enumeration); admins get 404.
       properties:
         success:
           type: boolean
@@ -2635,10 +2827,43 @@ components:
         data:
           nullable: true
           example: null
+        code:
+          type: string
+          description: ErrorCode name, e.g. UNAUTHORIZED, FORBIDDEN_ACCESS, DATA_CONFLICT, INTERNAL_ERROR
+          example: RESOURCE_NOT_FOUND
+
+    ValidationErrorResponse:
+      type: object
+      description: '`data` of a 400 VALIDATION_ERROR (and other field-validation codes) response.'
+      properties:
+        fieldErrors:
+          type: object
+          description: Request field name (top-level body property, e.g. fullName, email, password, phone, companyName, displayTitle) to a fixed reason text; one reason per field; never echoes the rejected value.
+          additionalProperties: { type: string }
+          example: { fullName: "is required", password: "must be between 8 and 72 characters" }
 
   responses:
+    ValidationError:
+      description: 400 VALIDATION_ERROR (Bean Validation, US-9). A malformed JSON body is 400 MALFORMED_REQUEST_BODY instead.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ErrorApiResponse'
+              - type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ValidationErrorResponse'
+          example:
+            success: false
+            message: Request validation failed
+            code: VALIDATION_ERROR
+            data:
+              fieldErrors:
+                email: must be a valid email address
+                password: must be between 8 and 72 characters
     Unauthorized:
-      description: Missing or invalid JWT token
+      description: Missing, invalid or expired JWT token (401 UNAUTHORIZED)
       content:
         application/json:
           schema:
@@ -2647,8 +2872,9 @@ components:
             success: false
             message: Unauthorized access
             data: null
+            code: UNAUTHORIZED
     Forbidden:
-      description: Authenticated but insufficient role or ownership
+      description: Authenticated but insufficient role or ownership (403 FORBIDDEN_ACCESS; also a non-admin requesting a non-existent project/invoice id). Any protected endpoint may also return 403 ACCOUNT_BANNED ("Account has been banned") / ACCOUNT_DISABLED ("Account is disabled") when the token is valid but the account is BANNED / not ACTIVE (US-4, admins included).
       content:
         application/json:
           schema:
@@ -2657,6 +2883,7 @@ components:
             success: false
             message: You do not have access to this resource
             data: null
+            code: FORBIDDEN_ACCESS
     NotFound:
       description: Resource not found
       content:
@@ -2667,8 +2894,9 @@ components:
             success: false
             message: Project not found
             data: null
+            code: PROJECT_NOT_FOUND
     Conflict:
-      description: Conflict with existing data
+      description: Conflict with existing data (an ErrorCode such as EMAIL_ALREADY_EXISTS, or 409 DATA_CONFLICT "The request conflicts with existing data" for an unhandled DB constraint violation; the constraint name is never returned)
       content:
         application/json:
           schema:
@@ -2677,8 +2905,9 @@ components:
             success: false
             message: Email is already in use
             data: null
+            code: EMAIL_ALREADY_EXISTS
     InternalServerError:
-      description: Unexpected server error
+      description: Unexpected server error (500 INTERNAL_ERROR, generic message, nothing about the cause returned)
       content:
         application/json:
           schema:
@@ -2687,6 +2916,7 @@ components:
             success: false
             message: An unexpected error occurred
             data: null
+            code: INTERNAL_ERROR
 
 security:
   - bearerAuth: []

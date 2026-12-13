@@ -1,5 +1,6 @@
 package com.fis.OS.entity;
 
+import com.fis.OS.service.AppTime;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -46,6 +47,6 @@ public class ProjectReference {
 
     @PrePersist
     protected void onCreate() {
-        createdAt = LocalDateTime.now();
+        createdAt = AppTime.nowUtc();
     }
 }

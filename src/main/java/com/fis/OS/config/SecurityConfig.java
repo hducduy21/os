@@ -1,12 +1,9 @@
 package com.fis.OS.config;
 
-import tools.jackson.databind.ObjectMapper;
-import com.fis.OS.dto.response.ApiResponse;
 import com.fis.OS.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.MediaType;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -21,7 +18,6 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -40,7 +36,7 @@ public class SecurityConfig {
     private final JwtAuthenticationFilter jwtAuthFilter;
     private final UserDetailsService userDetailsService;
     private final PasswordEncoder passwordEncoder;
-    private final ObjectMapper objectMapper;
+    private final SecurityErrorWriter securityErrorWriter;
 
     @Value("${app.cors.allowed-origins}")
     private String allowedOrigins;
@@ -61,20 +57,12 @@ public class SecurityConfig {
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(ex -> ex
-                        .authenticationEntryPoint((request, response, authException) -> {
-                            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-                            objectMapper.writeValue(response.getWriter(),
-                                    ApiResponse.error("Unauthorized access"));
-                        })
+                        .authenticationEntryPoint((request, response, authException) ->
+                                securityErrorWriter.write(response, ErrorCode.UNAUTHORIZED))
                         // URL-level role denial (e.g. CUSTOMER on /api/admin/**): write 403 directly;
                         // the default sendError(403) re-dispatches to /error unauthenticated -> 401.
-                        .accessDeniedHandler((request, response, accessDeniedException) -> {
-                            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-                            objectMapper.writeValue(response.getWriter(),
-                                    ApiResponse.error(ErrorCode.FORBIDDEN_ACCESS.getMessage()));
-                        }))
+                        .accessDeniedHandler((request, response, accessDeniedException) ->
+                                securityErrorWriter.write(response, ErrorCode.FORBIDDEN_ACCESS)))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/api/payments/payos/webhook").permitAll()
@@ -113,6 +101,8 @@ public class SecurityConfig {
         config.setAllowedOrigins(List.of(allowedOrigins.split(",")));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
+        // Lets the browser read Retry-After of a 429 login throttle response cross-origin (US-7)
+        config.setExposedHeaders(List.of("Retry-After"));
         config.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

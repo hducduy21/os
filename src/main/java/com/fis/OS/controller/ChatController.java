@@ -5,12 +5,18 @@ import com.fis.OS.dto.response.ApiResponse;
 import com.fis.OS.dto.response.ChatChannelListResponse;
 import com.fis.OS.dto.response.ChatChannelResponse;
 import com.fis.OS.dto.response.ChatMessageResponse;
+import com.fis.OS.exception.AppException;
+import com.fis.OS.exception.FieldValidationException;
 import com.fis.OS.service.ChatService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.handler.annotation.DestinationVariable;
+import org.springframework.messaging.converter.MessageConversionException;
+import org.springframework.messaging.handler.annotation.MessageExceptionHandler;
 import org.springframework.messaging.handler.annotation.MessageMapping;
+import org.springframework.messaging.handler.annotation.support.MethodArgumentTypeMismatchException;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -69,7 +75,8 @@ public class ChatController {
     }
 
     /**
-     * REST fallback for sending a message to a channel.
+     * REST fallback for sending a message to a channel. Blank or over-long content -> 400
+     * {@code VALIDATION_ERROR} with {@code data.fieldErrors.content}.
      *
      * @param id      the channel ID
      * @param request message payload
@@ -80,7 +87,7 @@ public class ChatController {
     @PreAuthorize("@resourceAccess.isChannelMember(#id, authentication)")
     public ResponseEntity<ApiResponse<ChatMessageResponse>> sendMessage(
             @PathVariable UUID id,
-            @RequestBody SendMessageRequest request,
+            @RequestBody @Valid SendMessageRequest request,
             Principal principal) {
         log.info("sendMessage (REST) - start");
         ChatMessageResponse response = chatService.sendMessage(id, request.getContent(), principal.getName());
@@ -108,6 +115,8 @@ public class ChatController {
      * WebSocket handler for real-time message delivery.
      * Client publishes to {@code /app/chat/{channelId}}.
      * The message is persisted and broadcast to {@code /topic/channel/{channelId}}.
+     * {@code @Valid} does not apply here; content rules are enforced by {@link ChatService#sendMessage}
+     * (an invalid frame is rejected and nothing is stored or broadcast).
      *
      * @param channelId      the target channel ID
      * @param request        the message payload
@@ -122,5 +131,31 @@ public class ChatController {
         String senderEmail = headerAccessor.getUser().getName();
         chatService.sendMessage(channelId, request.getContent(), senderEmail);
         log.info("handleWebSocketMessage - end");
+    }
+
+    /**
+     * BUG-047: expected rejections of a STOMP chat frame (blank or over-long content, non-member,
+     * unknown channel, any other {@link AppException}; unreadable payload or non-UUID channel id) are
+     * logged at WARN without a stack trace instead of Spring's ERROR "Unhandled exception from message
+     * handler method". Nothing is stored or broadcast and, by design (SD default, user decision
+     * 2026-12-11), no ERROR frame is sent: the method returns nothing. Unexpected exceptions are not
+     * handled here and keep Spring's ERROR log. Only codes / field names are logged, never the content.
+     *
+     * @param ex             the rejection
+     * @param headerAccessor STOMP header accessor of the rejected frame
+     */
+    @MessageExceptionHandler({AppException.class, MessageConversionException.class,
+            MethodArgumentTypeMismatchException.class})
+    public void handleWebSocketRejection(Exception ex, SimpMessageHeaderAccessor headerAccessor) {
+        String destination = headerAccessor.getDestination();
+        if (ex instanceof FieldValidationException fve) {
+            log.warn("handleWebSocketMessage - rejected: {} fields={} (destination={})",
+                    fve.getErrorCode(), fve.getFieldErrors().keySet(), destination);
+        } else if (ex instanceof AppException ae) {
+            log.warn("handleWebSocketMessage - rejected: {} (destination={})", ae.getErrorCode(), destination);
+        } else {
+            log.warn("handleWebSocketMessage - rejected: unreadable frame {} (destination={})",
+                    ex.getClass().getSimpleName(), destination);
+        }
     }
 }

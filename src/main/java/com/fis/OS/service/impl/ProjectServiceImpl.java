@@ -1,5 +1,7 @@
 package com.fis.OS.service.impl;
 
+import com.fis.OS.service.AppTime;
+import java.time.Clock;
 import com.fis.OS.dto.event.ContractGenerationRequestedEvent;
 import com.fis.OS.dto.request.AssignLeadRequest;
 import com.fis.OS.dto.request.CreateProjectRequest;
@@ -25,6 +27,7 @@ import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.ProjectEntityFields;
 import com.fis.OS.service.ProjectMoney;
 import com.fis.OS.service.InvoiceNumberAllocator;
+import com.fis.OS.service.ProjectCodeAllocator;
 import com.fis.OS.service.ProjectService;
 import com.fis.OS.service.ProjectSpecs;
 import com.fis.OS.service.ProjectStateMachine;
@@ -43,8 +46,6 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.LocalDateTime;
-import java.time.Year;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashSet;
@@ -72,6 +73,8 @@ public class ProjectServiceImpl implements ProjectService {
 
     /** Largest value of {@code projects.price DECIMAL(12,2)}. */
     private static final BigDecimal MAX_PRICE = new BigDecimal("9999999999.99");
+    /** Days until the deposit invoice is due; matches the contract template (decision 2026-12-13: 15 days). */
+    static final int DEPOSIT_DUE_DAYS = 15;
 
     /** Steps at which the admin may set or revise the price. */
     private static final Set<ProjectStep> PRICE_EDITABLE_STEPS = EnumSet.of(
@@ -92,6 +95,8 @@ public class ProjectServiceImpl implements ProjectService {
     private final EntityManager entityManager;
     private final ContractRepository contractRepository;
     private final InvoiceNumberAllocator invoiceNumberAllocator;
+    private final ProjectCodeAllocator projectCodeAllocator;
+    private final Clock clock;
 
     /**
      * Returns a list of projects belonging to the currently authenticated customer.
@@ -156,7 +161,7 @@ public class ProjectServiceImpl implements ProjectService {
         String userPosition = ProjectEntityFields.normalizeUserPosition(request.getEntityUserPosition());
         User customer = getCurrentUser();
         Project project = Project.builder()
-                .name(request.getName())
+                .name(request.getName() != null ? request.getName().trim() : null)
                 .type(request.getType())
                 .description(request.getDescription())
                 .features(normalizeFeatures(request.getFeatures()))
@@ -185,10 +190,9 @@ public class ProjectServiceImpl implements ProjectService {
                 .paid(BigDecimal.ZERO)
                 .customer(customer)
                 .build();
+        // atomic per-year counter, never count(): parallel creates must not collide (BUG-060)
+        project.setCode(projectCodeAllocator.next());
         Project saved = projectRepository.save(project);
-        // Generate project code after save (ID is now available)
-        saved.setCode(generateProjectCode());
-        saved = projectRepository.save(saved);
 
         // Upload and persist reference files
         if (files != null && !files.isEmpty()) {
@@ -310,7 +314,8 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     /**
-     * Assigns a new lead to the project (admin only).
+     * Assigns a new lead to the project (admin only). The lead must have role ADMIN,
+     * otherwise {@code INVALID_LEAD} (400) and the project is unchanged.
      *
      * @param projectId the project ID
      * @param request   the assign lead request containing the lead's user ID
@@ -325,6 +330,11 @@ public class ProjectServiceImpl implements ProjectService {
         Project project = findProjectForUpdate(projectId);
         User lead = userRepository.findById(request.getLeadId())
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+        // US-14: only admins may be assigned; checked on assignment only, existing non-admin leads stay as-is
+        if (lead.getRole() != Role.ADMIN) {
+            log.warn("assignLead - rejected non-admin lead userId={} projectId={}", lead.getId(), projectId);
+            throw new AppException(ErrorCode.INVALID_LEAD);
+        }
         project.setLead(lead);
         Project saved = projectRepository.save(project);
         projectActivityService.record(saved, admin, "Lead assigned: " + lead.getFullName());
@@ -562,7 +572,7 @@ public class ProjectServiceImpl implements ProjectService {
 
     /** Applies the general/detail fields; {@code features} is the already-normalised list (null = not sent). */
     private void applyProjectInfo(Project project, UpdateProjectRequest request, List<String> features) {
-        if (request.getName() != null) project.setName(request.getName());
+        if (request.getName() != null) project.setName(request.getName().trim());
         if (request.getType() != null) project.setType(request.getType());
         // optional fields: null keeps, blank text / "" clears (BUG-021)
         project.setDescription(ClearableText.apply(request.getDescription(), project.getDescription()));
@@ -670,12 +680,6 @@ public class ProjectServiceImpl implements ProjectService {
         return String.format("%.1f MB", bytes / (1024.0 * 1024));
     }
 
-    private String generateProjectCode() {
-        int year = Year.now().getValue();
-        long count = projectRepository.count();
-        return String.format("FIS-%d-%04d", year, count);
-    }
-
     /**
      * Issues the 50% deposit invoice in the project currency: whole VND (HALF_UP) or 2 decimals for USD;
      * the balance is {@code price - deposit} ({@link ProjectMoney#balanceOf}).
@@ -696,7 +700,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .kind(InvoiceKind.DEPOSIT)
                 .amount(depositAmount)
                 .status(InvoiceStatus.PENDING)
-                .dueAt(LocalDateTime.now().plusDays(14))
+                .dueAt(AppTime.nowUtc(clock).plusDays(DEPOSIT_DUE_DAYS))
                 .build();
         invoiceRepository.save(invoice);
     }
@@ -759,7 +763,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .price(project.getPrice())
                 .paid(project.getPaid())
                 .dueDate(project.getDueDate())
-                .createdAt(project.getCreatedAt())
+                .createdAt(AppTime.toInstant(project.getCreatedAt()))
                 .leadName(project.getLead() != null ? project.getLead().getFullName() : null)
                 .customerName(project.getCustomer().getFullName())
                 .customerAvatarHue(project.getCustomer().getAvatarHue() != null ? project.getCustomer().getAvatarHue() : 0)
@@ -776,7 +780,7 @@ public class ProjectServiceImpl implements ProjectService {
         if (project.getStatus() != ProjectStatus.ACTIVE) {
             return null;
         }
-        if (project.getDueDate() != null && project.getDueDate().isBefore(java.time.LocalDate.now())) {
+        if (project.getDueDate() != null && project.getDueDate().isBefore(AppTime.businessToday(clock))) {
             return ProjectFlag.OVERDUE;
         }
         if (isPriceConfirmed(project) && project.getPaid().compareTo(BigDecimal.ZERO) == 0) {
@@ -835,7 +839,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .developmentDays(project.getDevelopmentDays())
                 .paid(project.getPaid())
                 .dueDate(project.getDueDate())
-                .createdAt(project.getCreatedAt())
+                .createdAt(AppTime.toInstant(project.getCreatedAt()))
                 .leadName(project.getLead() != null ? project.getLead().getFullName() : null)
                 .customerName(project.getCustomer().getFullName())
                 .customerAvatarHue(project.getCustomer().getAvatarHue() != null ? project.getCustomer().getAvatarHue() : 0)
@@ -901,7 +905,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .actorName(activity.getActor().getFullName())
                 .action(activity.getAction())
                 .changes(activity.getChanges())
-                .createdAt(activity.getCreatedAt())
+                .createdAt(AppTime.toInstant(activity.getCreatedAt()))
                 .build();
     }
 

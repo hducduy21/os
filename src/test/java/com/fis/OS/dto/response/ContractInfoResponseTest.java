@@ -6,6 +6,7 @@ import com.fis.OS.entity.enums.ProjectContractType;
 import com.fis.OS.entity.enums.SignerIdType;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -46,8 +47,8 @@ class ContractInfoResponseTest {
         assertThat(response.getType()).isEqualTo(ProjectContractType.FIXED_PRICE);
         assertThat(response.getSignDate()).isEqualTo(signDate);
         assertThat(response.getSignPlace()).isEqualTo("Ha Noi");
-        assertThat(response.getGeneratedAt()).isEqualTo(generatedAt);
-        assertThat(response.getSignerInfoSubmittedAt()).isEqualTo(submittedAt);
+        assertThat(response.getGeneratedAt()).isEqualTo(Instant.parse("2026-12-05T10:00:00Z"));
+        assertThat(response.getSignerInfoSubmittedAt()).isEqualTo(Instant.parse("2026-12-06T10:00:00Z"));
         assertThat(response.getSigner()).usingRecursiveComparison().isEqualTo(ContractSignerResponse.builder()
                 .name("A").idType("PASSPORT").idTitle("Passport number").idNumber("B1234567")
                 .phone("0901 234 567").email("a@example.com").address("Ha Noi").build());

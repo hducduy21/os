@@ -6,20 +6,28 @@ spring:
       max-file-size: 20MB
       max-request-size: 120MB
   datasource:
-    url: jdbc:postgresql://localhost:5432/os_db
-    username: postgres
-    password: postgres
+    # Required env vars, no defaults (US-8): DB_URL, DB_USERNAME, DB_PASSWORD (see OS/.env.example)
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
       ddl-auto: validate
-    show-sql: true
+    show-sql: false
     properties:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
-        format_sql: true
+        format_sql: false
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.xml
+    parameters:
+      # Migration 050 (BUG-017/032, SD-epic-3 §21.4): zone the previous release wrote JVM timestamps in.
+      # Set APP_LEGACY_TIMESTAMP_ZONE explicitly on every environment with data (QA: UTC); fallback = the
+      # JVM default zone captured by OsApplication.main before it forces UTC.
+      legacyZone: ${APP_LEGACY_TIMESTAMP_ZONE:${app.timestamps.detected-legacy-zone}}
+      # on | off (off only after reviewing a reported contradiction)
+      timestampEvidenceCheck: ${APP_TIMESTAMP_EVIDENCE_CHECK:on}
   security:
     oauth2:
       client:
@@ -34,12 +42,23 @@ server:
 
 app:
   cors:
-    allowed-origins: http://localhost:5173
+    # Comma-separated list of allowed origins
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  security:
+    # In-memory login throttle (US-7, single instance only): fixed window from the first failure
+    login:
+      max-failures-per-email: ${APP_SECURITY_LOGIN_MAX_FAILURES_PER_EMAIL:5}
+      max-failures-per-ip: ${APP_SECURITY_LOGIN_MAX_FAILURES_PER_IP:20}
+      window: ${APP_SECURITY_LOGIN_WINDOW:PT15M}
+      max-keys: ${APP_SECURITY_LOGIN_MAX_KEYS:100000}
   jwt:
-    # Replace with a secure random 256-bit value in production
-    secret: 5a7134743777217a25432a462d4a614e645267556b58703273357538782f413f
+    # Required env var, no default (US-8): at least 64 characters, e.g. `openssl rand -hex 32`.
+    # Startup fails fast when missing or shorter (JwtService#validateSecret).
+    secret: ${JWT_SECRET}
     expiration: 900000
     refresh-expiration: 604800000
+    # Absolute session cap counted from the original sign-in (auth_time); refresh fails after it (US-5)
+    max-session: ${APP_JWT_MAX_SESSION:P30D}
   r2:
     account-id: ${R2_ACCOUNT_ID}
     access-key: ${R2_ACCESS_KEY}
@@ -60,5 +79,5 @@ app:
     client-id: ${PAYOS_CLIENT_ID}
     api-key: ${PAYOS_API_KEY}
     checksum-key: ${PAYOS_CHECKSUM_KEY}
-    return-url: ${PAYOS_RETURN_URL}
-    cancel-url: ${PAYOS_CANCEL_URL}
+    return-url: ${PAYOS_RETURN_URL:http://localhost:5173/app/payos/success}
+    cancel-url: ${PAYOS_CANCEL_URL:http://localhost:5173/app/payos/cancel}

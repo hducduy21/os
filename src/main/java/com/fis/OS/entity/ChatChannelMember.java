@@ -1,5 +1,6 @@
 package com.fis.OS.entity;
 
+import com.fis.OS.service.AppTime;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -42,6 +43,6 @@ public class ChatChannelMember {
 
     @PrePersist
     protected void onCreate() {
-        joinedAt = LocalDateTime.now();
+        joinedAt = AppTime.nowUtc();
     }
 }

@@ -127,13 +127,18 @@ class AdminProjectPatchSecurityTest {
         }
 
         @Bean
-        JwtAuthenticationFilter jwtAuthenticationFilter(UserDetailsService userDetailsService) {
-            return new JwtAuthenticationFilter(mock(JwtService.class), userDetailsService);
+        JwtAuthenticationFilter jwtAuthenticationFilter() {
+            return new JwtAuthenticationFilter(mock(AccessTokenAuthenticator.class), securityErrorWriter());
         }
 
         @Bean
         PasswordEncoder passwordEncoder() {
             return new BCryptPasswordEncoder();
+        }
+
+        @Bean
+        SecurityErrorWriter securityErrorWriter() {
+            return new SecurityErrorWriter(objectMapper());
         }
 
         @Bean

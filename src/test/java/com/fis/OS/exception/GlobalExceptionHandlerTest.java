@@ -7,7 +7,11 @@ import org.springframework.web.method.annotation.ExceptionHandlerMethodResolver;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import com.fis.OS.dto.response.ApiResponse;
 import com.fis.OS.dto.response.ValidationErrorResponse;
+import java.sql.SQLException;
 import java.util.Map;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -34,6 +38,30 @@ class GlobalExceptionHandlerTest {
 
     @InjectMocks
     private GlobalExceptionHandler handler;
+
+    // -------------------------------------------------------------------------
+    // handleRateLimited (US-7)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void handleRateLimited_returns429WithRetryAfterHeaderAndCode() {
+        RateLimitedException ex = new RateLimitedException(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS, 90);
+
+        ResponseEntity<ApiResponse<Void>> response = handler.handleRateLimited(ex);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(response.getHeaders().getFirst("Retry-After")).isEqualTo("90");
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().isSuccess()).isFalse();
+        assertThat(response.getBody().getCode()).isEqualTo("TOO_MANY_LOGIN_ATTEMPTS");
+        assertThat(response.getBody().getMessage()).isEqualTo(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS.getMessage());
+    }
+
+    @Test
+    void rateLimitedException_retryAfterBelowOne_isClampedToOne() {
+        assertThat(new RateLimitedException(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS, 0).getRetryAfterSeconds()).isEqualTo(1);
+        assertThat(new RateLimitedException(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS, -5).getRetryAfterSeconds()).isEqualTo(1);
+    }
 
     // -------------------------------------------------------------------------
     // handleAppException
@@ -286,10 +314,207 @@ class GlobalExceptionHandlerTest {
                 .isEqualTo("handleFieldValidation");
     }
 
+    @Test
+    void handleDataIntegrityViolation_returns409DataConflictWithoutConstraintName() {
+        DataIntegrityViolationException ex = new DataIntegrityViolationException("boom",
+                new ConstraintViolationException("dup", new SQLException("x"), "uk_users_email"));
+
+        ResponseEntity<ApiResponse<Void>> response = handler.handleDataIntegrityViolation(ex);
+
+        assertError(response, HttpStatus.CONFLICT, ErrorCode.DATA_CONFLICT);
+        assertThat(response.getBody().getCode()).isEqualTo("DATA_CONFLICT");
+        assertThat(response.getBody().getMessage()).doesNotContain("uk_users_email");
+        assertThat(response.getBody().getData()).isNull();
+    }
+
+    @Test
+    void handleDataIntegrityViolation_userEmailConstraints_return409EmailAlreadyExists() {
+        for (String constraint : new String[]{"users_email_key", "ux_users_email_lower"}) {
+            DataIntegrityViolationException ex = new DataIntegrityViolationException("boom",
+                    new ConstraintViolationException("dup", new SQLException("x"), constraint));
+
+            ResponseEntity<ApiResponse<Void>> response = handler.handleDataIntegrityViolation(ex);
+
+            assertError(response, HttpStatus.CONFLICT, ErrorCode.EMAIL_ALREADY_EXISTS);
+            assertThat(response.getBody().getCode()).isEqualTo("EMAIL_ALREADY_EXISTS");
+            assertThat(response.getBody().getMessage()).doesNotContain(constraint);
+        }
+    }
+
+    @Test
+    void handleDataIntegrityViolation_unknownConstraint_returns409DataConflict() {
+        ResponseEntity<ApiResponse<Void>> response =
+                handler.handleDataIntegrityViolation(new DataIntegrityViolationException("x"));
+
+        assertError(response, HttpStatus.CONFLICT, ErrorCode.DATA_CONFLICT);
+        assertThat(response.getBody().getCode()).isEqualTo("DATA_CONFLICT");
+    }
+
+    @Test
+    void handleMissingParameter_returns400InvalidRequestParameter() {
+        assertError(handler.handleMissingParameter(new MissingServletRequestParameterException("q", "String")),
+                HttpStatus.BAD_REQUEST, ErrorCode.INVALID_REQUEST_PARAMETER);
+    }
+
+    @Test
+    void handleGenericException_returns500InternalErrorWithoutCause() {
+        ResponseEntity<ApiResponse<Void>> response =
+                handler.handleGenericException(new RuntimeException("jdbc:postgresql://secret-host"));
+
+        assertError(response, HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.INTERNAL_ERROR);
+        assertThat(response.getBody().getCode()).isEqualTo("INTERNAL_ERROR");
+        assertThat(response.getBody().getMessage()).doesNotContain("secret-host");
+    }
+
+    @Test
+    void everyHandler_setsCodeToErrorCodeName() {
+        assertThat(handler.handleAppException(new AppException(ErrorCode.USER_NOT_FOUND)).getBody().getCode())
+                .isEqualTo("USER_NOT_FOUND");
+        assertThat(handler.handleFieldValidation(new FieldValidationException("f", "m")).getBody().getCode())
+                .isEqualTo("VALIDATION_ERROR");
+        assertThat(handler.handleAccessDenied(new AccessDeniedException("d")).getBody().getCode())
+                .isEqualTo("FORBIDDEN_ACCESS");
+        assertThat(handler.handleMethodNotSupported(new HttpRequestMethodNotSupportedException("PUT")).getBody().getCode())
+                .isEqualTo("METHOD_NOT_ALLOWED");
+        assertThat(handler.handleMaxUploadSize(new MaxUploadSizeExceededException(1L)).getBody().getCode())
+                .isEqualTo("FILE_TOO_LARGE");
+        assertThat(handler.handleMediaTypeNotSupported(new HttpMediaTypeNotSupportedException("x")).getBody().getCode())
+                .isEqualTo("UNSUPPORTED_MEDIA_TYPE");
+    }
+
+    @Test
+    void exceptionResolution_dataIntegrityNotSwallowedByCatchAll() {
+        ExceptionHandlerMethodResolver resolver = new ExceptionHandlerMethodResolver(GlobalExceptionHandler.class);
+
+        assertThat(resolver.resolveMethod(new DataIntegrityViolationException("x")).getName())
+                .isEqualTo("handleDataIntegrityViolation");
+        assertThat(resolver.resolveMethod(new MissingServletRequestParameterException("q", "String")).getName())
+                .isEqualTo("handleMissingParameter");
+    }
+
+    // -------------------------------------------------------------------------
+    // constraintNameOf
+    // -------------------------------------------------------------------------
+
+    @Test
+    void constraintNameOf_findsHibernateConstraintInCauseChain() {
+        DataIntegrityViolationException ex = new DataIntegrityViolationException("x",
+                new RuntimeException(new ConstraintViolationException("m", new SQLException(), "uk_a")));
+
+        assertThat(GlobalExceptionHandler.constraintNameOf(ex)).isEqualTo("uk_a");
+    }
+
+    @Test
+    void constraintNameOf_noConstraintOrNullName_returnsUnknown() {
+        assertThat(GlobalExceptionHandler.constraintNameOf(new DataIntegrityViolationException("x")))
+                .isEqualTo("unknown");
+        assertThat(GlobalExceptionHandler.constraintNameOf(new DataIntegrityViolationException("x",
+                new ConstraintViolationException("m", new SQLException(), null)))).isEqualTo("unknown");
+    }
+
     private void assertError(ResponseEntity<ApiResponse<Void>> response, HttpStatus status, ErrorCode code) {
         assertThat(response.getStatusCode()).isEqualTo(status);
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().isSuccess()).isFalse();
         assertThat(response.getBody().getMessage()).isEqualTo(code.getMessage());
+    }
+
+    // -------------------------------------------------------------------------
+    // Bean Validation handlers (US-9)
+    // -------------------------------------------------------------------------
+
+    private static org.springframework.validation.FieldError fieldError(String field, String code, String message) {
+        return new org.springframework.validation.FieldError("registerRequest", field, "REJECTED-VALUE", false,
+                new String[]{code + ".registerRequest." + field, code}, null, message);
+    }
+
+    @Test
+    void handleMethodArgumentNotValid_returns400WithCodeAndOneReasonPerField() throws Exception {
+        org.springframework.validation.BeanPropertyBindingResult binding =
+                new org.springframework.validation.BeanPropertyBindingResult(new Object(), "registerRequest");
+        binding.addError(fieldError("password", "Size", "must be between 8 and 72 characters"));
+        binding.addError(fieldError("password", "Pattern", "second reason"));
+        binding.addError(fieldError("email", "Email", "must be a valid email address"));
+        binding.addError(fieldError("email", "NotBlank", "is required"));
+        org.springframework.web.bind.MethodArgumentNotValidException ex =
+                new org.springframework.web.bind.MethodArgumentNotValidException(
+                        new org.springframework.core.MethodParameter(
+                                GlobalExceptionHandlerTest.class.getDeclaredMethod("dummy", String.class), 0), binding);
+
+        ResponseEntity<ApiResponse<ValidationErrorResponse>> response = handler.handleMethodArgumentNotValid(ex);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        ApiResponse<ValidationErrorResponse> body = response.getBody();
+        assertThat(body).isNotNull();
+        assertThat(body.isSuccess()).isFalse();
+        assertThat(body.getCode()).isEqualTo("VALIDATION_ERROR");
+        assertThat(body.getData().getFieldErrors())
+                .containsEntry("password", "must be between 8 and 72 characters")
+                .containsEntry("email", "is required")
+                .hasSize(2);
+        assertThat(body.toString()).doesNotContain("REJECTED-VALUE");
+    }
+
+    @Test
+    void handleMethodArgumentNotValid_globalError_keyedByObjectName() throws Exception {
+        org.springframework.validation.BeanPropertyBindingResult binding =
+                new org.springframework.validation.BeanPropertyBindingResult(new Object(), "registerRequest");
+        binding.addError(new org.springframework.validation.ObjectError("registerRequest", "object level problem"));
+        org.springframework.web.bind.MethodArgumentNotValidException ex =
+                new org.springframework.web.bind.MethodArgumentNotValidException(
+                        new org.springframework.core.MethodParameter(
+                                GlobalExceptionHandlerTest.class.getDeclaredMethod("dummy", String.class), 0), binding);
+
+        ResponseEntity<ApiResponse<ValidationErrorResponse>> response = handler.handleMethodArgumentNotValid(ex);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody().getData().getFieldErrors()).containsEntry("registerRequest", "object level problem");
+    }
+
+    @Test
+    void handleHandlerMethodValidation_returns400WithCodeForBeanAndSimpleParameters() throws Exception {
+        java.lang.reflect.Method method = GlobalExceptionHandlerTest.class.getDeclaredMethod("dummy", String.class);
+        org.springframework.core.MethodParameter parameter = new org.springframework.core.MethodParameter(method, 0);
+        parameter.initParameterNameDiscovery(new org.springframework.core.DefaultParameterNameDiscoverer());
+
+        org.springframework.validation.BeanPropertyBindingResult errors =
+                new org.springframework.validation.BeanPropertyBindingResult(new Object(), "body");
+        errors.addError(fieldError("fullName", "Size", "must be at most 255 characters"));
+        org.springframework.validation.method.ParameterErrors bean =
+                new org.springframework.validation.method.ParameterErrors(parameter, new Object(), errors, null, null, null);
+        org.springframework.validation.method.ParameterValidationResult simple =
+                new org.springframework.validation.method.ParameterValidationResult(parameter, "REJECTED-VALUE",
+                        java.util.List.of(new org.springframework.context.support.DefaultMessageSourceResolvable(
+                                new String[]{"Size.value", "Size"}, null, "must be short")), null, null, null,
+                        (r, t) -> null);
+
+        org.springframework.validation.method.MethodValidationResult result = org.springframework.validation.method.MethodValidationResult
+                .create(new Object(), method, java.util.List.of(bean, simple));
+        org.springframework.web.method.annotation.HandlerMethodValidationException ex =
+                new org.springframework.web.method.annotation.HandlerMethodValidationException(result);
+
+        ResponseEntity<ApiResponse<ValidationErrorResponse>> response = handler.handleHandlerMethodValidation(ex);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody().getCode()).isEqualTo("VALIDATION_ERROR");
+        assertThat(response.getBody().getData().getFieldErrors())
+                .containsEntry("fullName", "must be at most 255 characters")
+                .containsEntry("arg0".equals(parameter.getParameterName()) ? "arg0" : parameter.getParameterName(), "must be short");
+        assertThat(response.getBody().toString()).doesNotContain("REJECTED-VALUE");
+    }
+
+    @Test
+    void putFieldError_keepsFirstReasonUnlessLaterIsRequired() {
+        Map<String, String> map = new java.util.LinkedHashMap<>();
+        GlobalExceptionHandler.putFieldError(map, "f", fieldError("f", "Size", "first"));
+        GlobalExceptionHandler.putFieldError(map, "f", fieldError("f", "Email", "second"));
+        assertThat(map).containsEntry("f", "first");
+
+        GlobalExceptionHandler.putFieldError(map, "f", fieldError("f", "NotNull", "is required"));
+        assertThat(map).containsEntry("f", "is required");
+    }
+
+    @SuppressWarnings("unused")
+    private void dummy(String value) {
     }
 }

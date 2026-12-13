@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-5-BE-2 (SD-epic-1-security-hardening §5): refresh tokens are stateless (JWT only, US-5),
+        so the entity-less refresh_tokens table created by 011 (UUID ids since 024) is dead and is
+        dropped here. Destructive change approved by the user on 2026-12-07.
+
+        Safety:
+        - tableExists (MARK_RAN): idempotent on databases where the table is already gone.
+        - COUNT(*) = 0 guard (HALT-equivalent, see below): if a row ever exists the deploy stops
+          instead of losing data.
+        Pre-deploy on every environment: SELECT COUNT(*) FROM refresh_tokens must be 0.
+
+        Rollback re-creates the post-024 structure; no data is lost because the table is empty.
+        Do NOT edit 011 or 024 (Liquibase checksums).
+    -->
+    <changeSet id="047-drop-refresh-tokens" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="refresh_tokens"/>
+        </preConditions>
+
+        <!--
+            HALT guard for COUNT(*) = 0. Liquibase allows only one preConditions block per changeSet
+            (and one onFail policy), so the empty-table check runs as the first statement: a non-empty
+            table raises, the changeSet transaction rolls back, Liquibase update fails and the app does
+            not start (same effect as onFail="HALT"). Nothing is dropped in that case.
+        -->
+        <sql splitStatements="false">
+            DO $$
+            BEGIN
+                IF (SELECT COUNT(*) FROM refresh_tokens) &lt;&gt; 0 THEN
+                    RAISE EXCEPTION 'refresh_tokens is not empty; refusing to drop it (US-5-BE-2, migration 047)';
+                END IF;
+            END
+            $$;
+        </sql>
+
+        <dropTable tableName="refresh_tokens"/>
+
+        <rollback>
+            <createTable tableName="refresh_tokens">
+                <column name="id" type="UUID" defaultValueComputed="gen_random_uuid()">
+                    <constraints primaryKey="true" nullable="false"/>
+                </column>
+                <column name="token" type="VARCHAR(512)">
+                    <constraints nullable="false" unique="true"/>
+                </column>
+                <column name="user_id" type="UUID">
+                    <constraints nullable="false"
+                                 foreignKeyName="fk_refresh_tokens_user"
+                                 references="users(id)"/>
+                </column>
+                <column name="expiry_date" type="TIMESTAMP">
+                    <constraints nullable="false"/>
+                </column>
+                <column name="created_at" type="TIMESTAMP">
+                    <constraints nullable="false"/>
+                </column>
+            </createTable>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

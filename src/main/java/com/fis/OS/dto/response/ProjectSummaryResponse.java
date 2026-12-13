@@ -13,7 +13,7 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 /**
  * Lightweight project summary used in list views.
@@ -49,7 +49,7 @@ public class ProjectSummaryResponse {
     private BigDecimal price;
     private BigDecimal paid;
     private LocalDate dueDate;
-    private LocalDateTime createdAt;
+    private Instant createdAt;
 
     /** Full name of the assigned lead, or null if unassigned. */
     private String leadName;

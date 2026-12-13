@@ -1,5 +1,6 @@
 package com.fis.OS.service.impl;
 
+import com.fis.OS.service.AppTime;
 import com.fis.OS.config.JwtService;
 import com.fis.OS.dto.request.GoogleAuthRequest;
 import com.fis.OS.dto.response.AuthResponse;
@@ -11,9 +12,11 @@ import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.NotificationPreferenceRepository;
 import com.fis.OS.repository.UserRepository;
+import com.fis.OS.service.EmailNormalizer;
 import com.fis.OS.service.ChatService;
 import com.fis.OS.service.GoogleAuthService;
 import com.fis.OS.service.RefreshTokenService;
+import com.fis.OS.service.UserStatusPolicy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -55,6 +58,7 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
     private final RefreshTokenService refreshTokenService;
     private final PasswordEncoder passwordEncoder;
     private final ChatService chatService;
+    private final UserStatusPolicy userStatusPolicy;
 
     private final RestClientAuthorizationCodeTokenResponseClient tokenResponseClient =
             new RestClientAuthorizationCodeTokenResponseClient();
@@ -106,14 +110,14 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
             throw new AppException(ErrorCode.GOOGLE_AUTH_FAILED);
         }
 
-        String email = oAuth2User.getAttribute("email");
+        String email = EmailNormalizer.normalize(oAuth2User.getAttribute("email"));
         String name = oAuth2User.getAttribute("name");
 
         Optional<User> existingUser = userRepository.findByEmail(email);
         User user;
         boolean isNewUser = existingUser.isEmpty();
         if (isNewUser) {
-            LocalDateTime now = LocalDateTime.now();
+            LocalDateTime now = AppTime.nowUtc();
             User newUser = User.builder()
                     .email(email)
                     .fullName(name != null ? name : email)
@@ -130,15 +134,10 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
             user = existingUser.get();
         }
 
-        if (user.getStatus() == UserStatus.BANNED) {
-            throw new AppException(ErrorCode.ACCOUNT_BANNED);
-        }
-        if (user.getStatus() != UserStatus.ACTIVE) {
-            throw new AppException(ErrorCode.ACCOUNT_DISABLED);
-        }
+        userStatusPolicy.check(user);
 
-        String accessToken = jwtService.generateToken(user);
-        String refreshToken = refreshTokenService.createRefreshToken(user);
+        String accessToken = jwtService.generateAccessToken(user);
+        String refreshToken = refreshTokenService.issue(user);
 
         log.info("googleAuth - end");
         return AuthResponse.builder()

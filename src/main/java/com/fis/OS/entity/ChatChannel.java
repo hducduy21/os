@@ -1,5 +1,6 @@
 package com.fis.OS.entity;
 
+import com.fis.OS.service.AppTime;
 import com.fis.OS.entity.enums.ChannelType;
 import jakarta.persistence.*;
 import lombok.*;
@@ -49,6 +50,6 @@ public class ChatChannel {
 
     @PrePersist
     protected void onCreate() {
-        createdAt = LocalDateTime.now();
+        createdAt = AppTime.nowUtc();
     }
 }

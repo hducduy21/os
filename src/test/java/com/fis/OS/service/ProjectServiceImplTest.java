@@ -49,7 +49,10 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -94,6 +97,10 @@ class ProjectServiceImplTest {
     private StorageService storageService;
     @Mock
     private ContractRepository contractRepository;
+    @Mock
+    private ProjectCodeAllocator projectCodeAllocator;
+    @Mock
+    private Clock clock;
 
     @Spy
     private ProjectStateMachine projectStateMachine;
@@ -106,10 +113,14 @@ class ProjectServiceImplTest {
     private static final UUID PROJECT_ID_2 = UUID.randomUUID();
     private static final UUID UNKNOWN_ID = UUID.randomUUID();
     private static final UUID LEAD_ID = UUID.randomUUID();
+    /** 09:00 on 2026-12-13 in Vietnam. */
+    private static final Instant NOW = Instant.parse("2026-12-13T02:00:00Z");
+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 13);
     private User customer;
 
     @BeforeEach
     void setUp() {
+        lenient().when(clock.instant()).thenReturn(NOW);
         customer = buildCustomer();
         var auth = new UsernamePasswordAuthenticationToken(EMAIL, null, Collections.emptyList());
         var ctx = SecurityContextHolder.createEmptyContext();
@@ -252,16 +263,33 @@ class ProjectServiceImplTest {
     }
 
     @Test
-    void createProject_savesProjectTwice_firstForId_secondForCode() {
+    void createProject_savesOnce_withCodeFromAllocator_neverCounts() {
         CreateProjectRequest req = buildCreateRequest();
         Project saved = buildProject(PROJECT_ID_2, ProjectStage.REQUIREMENTS);
 
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectCodeAllocator.next()).thenReturn("FIS-2026-0042");
         when(projectRepository.save(any(Project.class))).thenReturn(saved);
 
         projectService.createProject(req, null);
 
-        verify(projectRepository, times(2)).save(any(Project.class));
+        ArgumentCaptor<Project> cap = ArgumentCaptor.forClass(Project.class);
+        verify(projectRepository, times(1)).save(cap.capture());
+        assertThat(cap.getValue().getCode()).isEqualTo("FIS-2026-0042");
+        verify(projectCodeAllocator, times(1)).next();
+        verify(projectRepository, never()).count();
+    }
+
+    @Test
+    void createProject_allocatorFails_savesNothing() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        RuntimeException failure = new IllegalStateException("counter down");
+        when(projectCodeAllocator.next()).thenThrow(failure);
+
+        assertThatThrownBy(() -> projectService.createProject(buildCreateRequest(), null)).isSameAs(failure);
+
+        verify(projectRepository, never()).save(any(Project.class));
+        verifyNoInteractions(chatService);
     }
 
     @Test
@@ -446,6 +474,59 @@ class ProjectServiceImplTest {
         projectService.assignLead(PROJECT_ID, req);
 
         verify(projectActivityService).record(any(), any(), argThat((String a) -> a.contains("Lead assigned: Lead Person")));
+    }
+
+    @Test
+    void assignLead_customerLead_throwsInvalidLeadAndChangesNothing() {
+        User existing = User.builder().id(UUID.randomUUID()).email("old@example.com")
+                .fullName("Old Lead").role(Role.CUSTOMER).status(UserStatus.ACTIVE).build();
+        User customerLead = User.builder().id(LEAD_ID).email("c@example.com")
+                .fullName("Some Customer").role(Role.CUSTOMER).status(UserStatus.ACTIVE).build();
+        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
+        project.setLead(existing);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        when(userRepository.findById(LEAD_ID)).thenReturn(Optional.of(customerLead));
+        AssignLeadRequest req = new AssignLeadRequest();
+        req.setLeadId(LEAD_ID);
+
+        assertErrorCode(() -> projectService.assignLead(PROJECT_ID, req), ErrorCode.INVALID_LEAD);
+
+        assertThat(project.getLead()).isSameAs(existing);
+        verify(projectRepository, never()).save(any(Project.class));
+        verifyNoInteractions(projectActivityService);
+    }
+
+    @Test
+    void assignLead_adminLead_locksReloadsSavesAndRecordsActivity() {
+        User lead = User.builder().id(LEAD_ID).email("lead@example.com")
+                .fullName("Lead Person").role(Role.ADMIN).status(UserStatus.ACTIVE).build();
+        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
+        stubAdvance(project);
+        when(userRepository.findById(LEAD_ID)).thenReturn(Optional.of(lead));
+        AssignLeadRequest req = new AssignLeadRequest();
+        req.setLeadId(LEAD_ID);
+
+        projectService.assignLead(PROJECT_ID, req);
+
+        assertLockedBeforeSave(project);
+        assertThat(project.getLead()).isSameAs(lead);
+        verify(projectActivityService).record(eq(project), any(), eq("Lead assigned: Lead Person"));
+    }
+
+    @Test
+    void updateProject_legacyNonAdminLead_notRevalidated() {
+        User legacy = User.builder().id(LEAD_ID).email("legacy@example.com")
+                .fullName("Legacy Lead").role(Role.CUSTOMER).status(UserStatus.ACTIVE).build();
+        Project project = buildProjectWithSpecs();
+        project.setLead(legacy);
+        stubPriceDecision(project);
+
+        ProjectDetailResponse result = projectService.updateProject(PROJECT_ID, new UpdateProjectRequest());
+
+        assertThat(result).isNotNull();
+        assertThat(project.getLead()).isSameAs(legacy);
+        verify(userRepository, never()).findById(any());
     }
 
     // -------------------------------------------------------------------------
@@ -645,6 +726,43 @@ class ProjectServiceImplTest {
                         && "INV-2026-0001".equals(inv.getInvoiceNumber())
                 && inv.getAmount().compareTo(new BigDecimal("1500")) == 0));
         verify(eventPublisher).publishEvent(new ContractGenerationRequestedEvent(PROJECT_ID));
+    }
+
+    @Test
+    void submitPriceDecision_confirm_depositInvoiceIsDueIn15Days() {
+        Project project = buildPricedProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
+        stubPriceDecision(project);
+        when(invoiceNumberAllocator.next()).thenReturn("INV-2026-0001");
+        projectService.submitPriceDecision(PROJECT_ID, buildDecision(PriceDecision.CONFIRMED));
+
+        ArgumentCaptor<Invoice> invoice = ArgumentCaptor.forClass(Invoice.class);
+        verify(invoiceRepository).save(invoice.capture());
+        // UTC wall time of the injected clock + 15 days
+        assertThat(invoice.getValue().getDueAt()).isEqualTo(LocalDateTime.of(2026, 12, 28, 2, 0));
+    }
+
+    @Test
+    void createProject_storesTrimmedName() {
+        CreateProjectRequest req = buildCreateRequest();
+        req.setName("  Padded Shop \t");
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.save(any(Project.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        projectService.createProject(req, null);
+
+        verify(projectRepository, atLeastOnce()).save(argThat(p -> "Padded Shop".equals(p.getName())));
+    }
+
+    @Test
+    void updateProject_storesTrimmedName() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
+        stubPriceDecision(project);
+        UpdateProjectRequest req = new UpdateProjectRequest();
+        req.setName("  Renamed  ");
+
+        projectService.updateProject(PROJECT_ID, req);
+
+        assertThat(project.getName()).isEqualTo("Renamed");
     }
 
     @Test
@@ -913,7 +1031,7 @@ class ProjectServiceImplTest {
     @Test
     void resolveFlag_pastDueDate_isOverdueBeforeAnyOtherFlag() {
         Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_CONFIRMED);
-        project.setDueDate(LocalDate.now().minusDays(1));
+        project.setDueDate(TODAY.minusDays(1));
 
         assertThat(flagOf(project)).isEqualTo(ProjectFlag.OVERDUE);
     }
@@ -921,16 +1039,41 @@ class ProjectServiceImplTest {
     @Test
     void resolveFlag_dueToday_isNotOverdue() {
         Project project = buildProjectAt(ProjectStage.REQUIREMENTS, ProjectStep.REQUIREMENT_ANALYSIS);
-        project.setDueDate(LocalDate.now());
+        project.setDueDate(TODAY);
 
         assertThat(flagOf(project)).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            // 00:30 on 01/01 in Vietnam: 31/12 is past although the UTC date is still 31/12
+            "2026-12-31T17:30:00Z, 2026-12-31, true",
+            "2026-12-31T16:59:59Z, 2026-12-31, false",
+            "2026-12-13T02:00:00Z, 2026-12-13, false"
+    })
+    void resolveFlag_overdueUsesVietnamBusinessDate(String now, LocalDate dueDate, boolean overdue) {
+        when(clock.instant()).thenReturn(Instant.parse(now));
+        Project project = buildProjectAt(ProjectStage.REQUIREMENTS, ProjectStep.REQUIREMENT_ANALYSIS);
+        project.setDueDate(dueDate);
+
+        assertThat(flagOf(project)).isEqualTo(overdue ? ProjectFlag.OVERDUE : null);
+    }
+
+    @Test
+    void getAllProjects_returnsCreatedAtAsUtcInstant() {
+        Project project = buildProjectAt(ProjectStage.REQUIREMENTS, ProjectStep.REQUIREMENT_ANALYSIS);
+        project.setCreatedAt(LocalDateTime.of(2026, 12, 13, 5, 4, 3, 123_456_000));
+        when(projectRepository.findAll()).thenReturn(List.of(project));
+
+        assertThat(projectService.getAllProjects().get(0).getCreatedAt())
+                .isEqualTo(Instant.parse("2026-12-13T05:04:03.123456Z"));
     }
 
     @ParameterizedTest
     @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "ACTIVE")
     void resolveFlag_inactiveProject_hasNoFlag(ProjectStatus status) {
         Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_CONFIRMED);
-        project.setDueDate(LocalDate.now().minusDays(1));
+        project.setDueDate(TODAY.minusDays(1));
         project.setStatus(status);
 
         assertThat(flagOf(project)).isNull();
@@ -1097,7 +1240,7 @@ class ProjectServiceImplTest {
         projectService.createProject(req, null);
 
         ArgumentCaptor<Project> captor = ArgumentCaptor.forClass(Project.class);
-        verify(projectRepository, times(2)).save(captor.capture());
+        verify(projectRepository, times(1)).save(captor.capture());
         assertThat(captor.getValue().getEntity().getUserPosition()).isEqualTo(expected);
     }
 
@@ -1670,7 +1813,9 @@ class ProjectServiceImplTest {
     void assignLead_locksAndReloadsRowBeforeSaving() {
         Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
         stubAdvance(project);
-        when(userRepository.findById(LEAD_ID)).thenReturn(Optional.of(customer));
+        User adminLead = User.builder().id(LEAD_ID).email("lead@example.com")
+                .fullName("Lead Person").role(Role.ADMIN).status(UserStatus.ACTIVE).build();
+        when(userRepository.findById(LEAD_ID)).thenReturn(Optional.of(adminLead));
         AssignLeadRequest req = new AssignLeadRequest();
         req.setLeadId(LEAD_ID);
 

@@ -1,5 +1,6 @@
 package com.fis.OS.service.impl;
 
+import com.fis.OS.service.AppTime;
 import com.fis.OS.dto.event.ProjectActivityEvent;
 import com.fis.OS.entity.ActivityFieldChange;
 import com.fis.OS.entity.Project;
@@ -10,7 +11,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -44,7 +44,7 @@ public class ProjectActivityServiceImpl implements ProjectActivityService {
                 actor.getId(),
                 action,
                 changes != null ? List.copyOf(changes) : List.of(),
-                LocalDateTime.now()));
+                AppTime.nowUtc()));
         log.info("record - end");
     }
 }

@@ -77,7 +77,7 @@ class ContractSigningTxImplTest {
 
     @BeforeEach
     void setUp() {
-        Clock clock = Clock.fixed(Instant.parse("2026-12-31T18:00:00Z"), ZoneOffset.UTC);
+        Clock clock = Clock.fixed(Instant.parse("2026-12-31T17:30:00Z"), ZoneOffset.UTC);
         tx = new ContractSigningTxImpl(projectRepository, contractRepository, userRepository,
                 new ProjectStateMachine(), signedPdfStore, notificationService, projectActivityService,
                 entityManager, clock);
@@ -94,7 +94,7 @@ class ContractSigningTxImplTest {
         tx.customerSign(ID, owner.getId(), PNG, PLACE);
 
         assertThat(contract.getSignPlace()).isEqualTo(PLACE);
-        assertThat(project.getCustomerSignedAt()).isEqualTo(LocalDateTime.of(2027, 1, 1, 1, 0));
+        assertThat(project.getCustomerSignedAt()).isEqualTo(LocalDateTime.of(2026, 12, 31, 17, 30));
         assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
         InOrder order = inOrder(entityManager, contractRepository, signedPdfStore, projectRepository);
         order.verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);

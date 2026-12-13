@@ -184,6 +184,23 @@ class AdminControllerTest {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    void assignLead_invalidLead_returns400WithCode() throws Exception {
+        when(projectService.assignLead(eq(PROJECT_ID), any()))
+                .thenThrow(new AppException(ErrorCode.INVALID_LEAD));
+
+        AssignLeadRequest req = new AssignLeadRequest();
+        req.setLeadId(LEAD_ID);
+
+        mockMvc.perform(post("/api/admin/projects/" + PROJECT_ID + "/lead")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("INVALID_LEAD"))
+                .andExpect(jsonPath("$.message").value("The project lead must be an admin"));
+    }
+
     // -------------------------------------------------------------------------
     // POST /api/admin/projects/{id}/contract/generate
     // -------------------------------------------------------------------------

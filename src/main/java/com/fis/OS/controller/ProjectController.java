@@ -1,5 +1,6 @@
 package com.fis.OS.controller;
 
+import com.fis.OS.service.AppTime;
 import com.fis.OS.entity.ProjectLinks;
 import com.fis.OS.dto.request.CreateProjectRequest;
 import com.fis.OS.dto.request.PriceConfirmationRequest;
@@ -10,6 +11,7 @@ import com.fis.OS.entity.Project;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.service.ProjectService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -61,7 +63,7 @@ public class ProjectController {
      */
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<ProjectSummaryResponse>> createProject(
-            @RequestPart("data") CreateProjectRequest request,
+            @RequestPart("data") @Valid CreateProjectRequest request,
             @RequestPart(value = "files", required = false) List<MultipartFile> files) {
         log.info("createProject - start");
         ProjectSummaryResponse project = projectService.createProject(request, files);
@@ -106,7 +108,7 @@ public class ProjectController {
                         .actorName(a.getActor().getFullName())
                         .action(a.getAction())
                         .changes(a.getChanges())
-                        .createdAt(a.getCreatedAt())
+                        .createdAt(AppTime.toInstant(a.getCreatedAt()))
                         .build())
                 .toList();
         log.info("getProjectActivity - end");
@@ -125,7 +127,7 @@ public class ProjectController {
     @PreAuthorize("hasRole('CUSTOMER') and @resourceAccess.canAccessProject(#id, authentication)")
     public ResponseEntity<ApiResponse<ProjectDetailResponse>> submitPriceDecision(
             @PathVariable UUID id,
-            @RequestBody PriceConfirmationRequest request) {
+            @RequestBody @Valid PriceConfirmationRequest request) {
         log.info("submitPriceDecision - start");
         ProjectDetailResponse project = projectService.submitPriceDecision(id, request);
         log.info("submitPriceDecision - end");
@@ -144,7 +146,7 @@ public class ProjectController {
     @PreAuthorize("@resourceAccess.canAccessProject(#id, authentication)")
     public ResponseEntity<ApiResponse<ProjectDetailResponse>> updateProjectLinks(
             @PathVariable UUID id,
-            @RequestBody ProjectLinks request) {
+            @RequestBody @Valid ProjectLinks request) {
         log.info("updateProjectLinks - start");
         ProjectDetailResponse project = projectService.updateProjectLinks(id, request);
         log.info("updateProjectLinks - end");

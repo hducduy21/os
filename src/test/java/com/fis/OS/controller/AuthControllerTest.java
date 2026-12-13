@@ -8,6 +8,7 @@ import com.fis.OS.dto.response.AuthResponse;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.exception.GlobalExceptionHandler;
+import com.fis.OS.exception.RateLimitedException;
 import com.fis.OS.service.AuthService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +23,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -58,7 +60,7 @@ class AuthControllerTest {
     @Test
     void login_validCredentials_returns200WithTokens() throws Exception {
         AuthResponse authResponse = buildAuthResponse();
-        when(authService.login(any())).thenReturn(authResponse);
+        when(authService.login(any(), any())).thenReturn(authResponse);
 
         LoginRequest req = new LoginRequest();
         req.setEmail("user@example.com");
@@ -77,7 +79,7 @@ class AuthControllerTest {
 
     @Test
     void login_invalidCredentials_returns401() throws Exception {
-        when(authService.login(any())).thenThrow(new AppException(ErrorCode.INVALID_CREDENTIALS));
+        when(authService.login(any(), any())).thenThrow(new AppException(ErrorCode.INVALID_CREDENTIALS));
 
         LoginRequest req = new LoginRequest();
         req.setEmail("user@example.com");
@@ -92,7 +94,7 @@ class AuthControllerTest {
 
     @Test
     void login_bannedAccount_returns403() throws Exception {
-        when(authService.login(any())).thenThrow(new AppException(ErrorCode.ACCOUNT_BANNED));
+        when(authService.login(any(), any())).thenThrow(new AppException(ErrorCode.ACCOUNT_BANNED));
 
         LoginRequest req = new LoginRequest();
         req.setEmail("banned@example.com");
@@ -102,6 +104,45 @@ class AuthControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void login_passesRemoteAddrAsClientIp() throws Exception {
+        when(authService.login(any(), any())).thenReturn(buildAuthResponse());
+
+        LoginRequest req = new LoginRequest();
+        req.setEmail("user@example.com");
+        req.setPassword("password");
+
+        mockMvc.perform(post("/api/auth/login")
+                        .with(r -> {
+                            r.setRemoteAddr("203.0.113.7");
+                            r.addHeader("X-Forwarded-For", "9.9.9.9");
+                            return r;
+                        })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isOk());
+
+        verify(authService).login(any(LoginRequest.class), eq("203.0.113.7"));
+    }
+
+    @Test
+    void login_throttled_returns429WithRetryAfterAndCode() throws Exception {
+        when(authService.login(any(), any()))
+                .thenThrow(new RateLimitedException(ErrorCode.TOO_MANY_LOGIN_ATTEMPTS, 840));
+
+        LoginRequest req = new LoginRequest();
+        req.setEmail("user@example.com");
+        req.setPassword("password");
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "840"))
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("TOO_MANY_LOGIN_ATTEMPTS"));
     }
 
     // -------------------------------------------------------------------------
@@ -136,6 +177,7 @@ class AuthControllerTest {
         RegisterRequest req = new RegisterRequest();
         req.setEmail("existing@example.com");
         req.setPassword("password");
+        req.setFullName("Existing User");
 
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)

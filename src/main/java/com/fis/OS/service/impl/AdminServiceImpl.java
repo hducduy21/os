@@ -1,5 +1,6 @@
 package com.fis.OS.service.impl;
 
+import com.fis.OS.service.AppTime;
 import com.fis.OS.dto.response.AdminActivityResponse;
 import com.fis.OS.dto.response.AdminDashboardResponse;
 import com.fis.OS.dto.response.ClientCurrencyTotalsResponse;
@@ -155,7 +156,7 @@ public class AdminServiceImpl implements AdminService {
                 .email(customer.getEmail())
                 .avatarHue(customer.getAvatarHue() != null ? customer.getAvatarHue() : 0)
                 .status(customer.getStatus())
-                .createdAt(customer.getCreatedAt())
+                .createdAt(AppTime.toInstant(customer.getCreatedAt()))
                 .projectCount(projects.size())
                 .activeProjectCount(activeProjectCount)
                 .totalPaid(totalPaid)
@@ -184,7 +185,7 @@ public class AdminServiceImpl implements AdminService {
                 .projectName(activity.getProject().getName())
                 .action(activity.getAction())
                 .changes(activity.getChanges())
-                .createdAt(activity.getCreatedAt())
+                .createdAt(AppTime.toInstant(activity.getCreatedAt()))
                 .build();
     }
 }

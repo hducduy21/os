@@ -1,5 +1,6 @@
 package com.fis.OS.service.impl;
 
+import com.fis.OS.service.AppTime;
 import com.fis.OS.dto.response.NotificationResponse;
 import com.fis.OS.entity.Notification;
 import com.fis.OS.entity.User;
@@ -133,7 +134,7 @@ public class NotificationServiceImpl implements NotificationService {
                 .projectName(notification.getProjectName())
                 .projectId(notification.getProjectId())
                 .read(notification.isRead())
-                .createdAt(notification.getCreatedAt())
+                .createdAt(AppTime.toInstant(notification.getCreatedAt()))
                 .build();
     }
 

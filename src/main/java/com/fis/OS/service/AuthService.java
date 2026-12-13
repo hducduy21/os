@@ -13,12 +13,13 @@ import com.fis.OS.dto.response.AuthResponse;
 public interface AuthService {
 
     /**
-     * Authenticates a user with email and password.
+     * Authenticates a user with email and password, throttled per email and per client IP (US-7).
      *
-     * @param request login credentials
+     * @param request  login credentials
+     * @param clientIp the client IP ({@code request.getRemoteAddr()}, no {@code X-Forwarded-For})
      * @return a JWT token along with basic user info
      */
-    AuthResponse login(LoginRequest request);
+    AuthResponse login(LoginRequest request, String clientIp);
 
     /**
      * Registers a new customer account.
@@ -29,17 +30,17 @@ public interface AuthService {
     AuthResponse register(RegisterRequest request);
 
     /**
-     * Validates the refresh token, issues a new access token, and rotates the refresh token.
+     * Exchanges a refresh token for a new pair of the same session; the old token is not revoked.
      *
      * @param request the current refresh token
-     * @return new access token and rotated refresh token
+     * @return new access token and new refresh token
      */
     AuthResponse refreshToken(RefreshTokenRequest request);
 
     /**
-     * Revokes the refresh token, effectively logging the user out of the current session.
+     * Acknowledges a logout; always succeeds and revokes nothing server-side (stateless tokens).
      *
-     * @param request the refresh token to revoke
+     * @param request the client's refresh token (not inspected)
      */
     void logout(RefreshTokenRequest request);
 }

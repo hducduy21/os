@@ -8,6 +8,8 @@ import com.fis.OS.dto.response.ApiResponse;
 import com.fis.OS.dto.response.AuthResponse;
 import com.fis.OS.service.AuthService;
 import com.fis.OS.service.GoogleAuthService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -37,7 +39,7 @@ public class AuthController {
      * @return 200 with JWT and refresh tokens on success
      */
     @PostMapping("/google")
-    public ResponseEntity<ApiResponse<AuthResponse>> googleAuth(@RequestBody GoogleAuthRequest request) {
+    public ResponseEntity<ApiResponse<AuthResponse>> googleAuth(@Valid @RequestBody GoogleAuthRequest request) {
         log.info("googleAuth - start");
         AuthResponse response = googleAuthService.googleAuth(request);
         log.info("googleAuth - end");
@@ -47,13 +49,17 @@ public class AuthController {
     /**
      * Authenticates a user and returns JWT and refresh tokens.
      *
-     * @param request login credentials (email + password)
+     * Throttled per email and per client IP (US-7): 429 {@code TOO_MANY_LOGIN_ATTEMPTS} + {@code Retry-After}.
+     *
+     * @param request     login credentials (email + password)
+     * @param httpRequest the servlet request; {@code getRemoteAddr()} is the throttle IP (no {@code X-Forwarded-For})
      * @return 200 with both tokens on success
      */
     @PostMapping("/login")
-    public ResponseEntity<ApiResponse<AuthResponse>> login(@RequestBody LoginRequest request) {
+    public ResponseEntity<ApiResponse<AuthResponse>> login(@Valid @RequestBody LoginRequest request,
+                                                           HttpServletRequest httpRequest) {
         log.info("login - start");
-        AuthResponse response = authService.login(request);
+        AuthResponse response = authService.login(request, httpRequest.getRemoteAddr());
         log.info("login - end");
         return ResponseEntity.ok(ApiResponse.success(response, "Login successful"));
     }
@@ -65,7 +71,7 @@ public class AuthController {
      * @return 201 with both tokens on success
      */
     @PostMapping("/register")
-    public ResponseEntity<ApiResponse<AuthResponse>> register(@RequestBody RegisterRequest request) {
+    public ResponseEntity<ApiResponse<AuthResponse>> register(@Valid @RequestBody RegisterRequest request) {
         log.info("register - start");
         AuthResponse response = authService.register(request);
         log.info("register - end");
@@ -74,13 +80,13 @@ public class AuthController {
     }
 
     /**
-     * Issues a new access token and rotates the refresh token.
+     * Issues a new access + refresh pair of the same session (old refresh token not revoked).
      *
      * @param request the current refresh token
      * @return 200 with new access token and rotated refresh token
      */
     @PostMapping("/refresh")
-    public ResponseEntity<ApiResponse<AuthResponse>> refreshToken(@RequestBody RefreshTokenRequest request) {
+    public ResponseEntity<ApiResponse<AuthResponse>> refreshToken(@Valid @RequestBody RefreshTokenRequest request) {
         log.info("refreshToken - start");
         AuthResponse response = authService.refreshToken(request);
         log.info("refreshToken - end");
@@ -88,13 +94,13 @@ public class AuthController {
     }
 
     /**
-     * Revokes the refresh token, ending the current session.
+     * Acknowledges a logout; always 200, nothing is revoked server-side (stateless tokens, US-5).
      *
-     * @param request the refresh token to revoke
-     * @return 200 on successful logout
+     * @param request the client's refresh token (not inspected)
+     * @return 200 always
      */
     @PostMapping("/logout")
-    public ResponseEntity<ApiResponse<Void>> logout(@RequestBody RefreshTokenRequest request) {
+    public ResponseEntity<ApiResponse<Void>> logout(@Valid @RequestBody RefreshTokenRequest request) {
         log.info("logout - start");
         authService.logout(request);
         log.info("logout - end");

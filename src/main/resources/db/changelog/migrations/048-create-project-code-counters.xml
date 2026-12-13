@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        BUG-060 (US-10-BE-3B): project codes FIS-{year}-{NNNN} were derived from projects.count(), which
+        races under parallel creates (duplicate projects_code_key -> 409). Codes now come from an atomic
+        per-year counter row. Additive only: existing projects are not touched; the counter is seeded with
+        the highest existing sequence per year so new codes never collide with old ones.
+    -->
+    <changeSet id="048-create-project-code-counters" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="project_code_counters"/>
+            </not>
+        </preConditions>
+        <createTable tableName="project_code_counters">
+            <column name="year" type="INTEGER">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="pk_project_code_counters"/>
+            </column>
+            <column name="last_seq" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <rollback>
+            <dropTable tableName="project_code_counters"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="048-seed-project-code-counters" author="Claude Code" dbms="postgresql">
+        <sql>
+            INSERT INTO project_code_counters (year, last_seq)
+            SELECT CAST(split_part(code, '-', 2) AS INTEGER),
+                   MAX(CAST(split_part(code, '-', 3) AS INTEGER))
+            FROM projects
+            WHERE code ~ '^FIS-[0-9]{4}-[0-9]{1,9}$'
+            GROUP BY 1
+            ON CONFLICT (year) DO UPDATE
+                SET last_seq = GREATEST(project_code_counters.last_seq, EXCLUDED.last_seq)
+        </sql>
+        <rollback>
+            <sql>DELETE FROM project_code_counters</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
