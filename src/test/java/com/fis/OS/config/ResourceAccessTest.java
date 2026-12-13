@@ -103,6 +103,14 @@ class ResourceAccessTest {
     }
 
     @Test
+    void isInvoiceOwner_nonOwningCustomer_returnsFalse() {
+        Project project = buildProject(customer);
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(buildInvoice(project)));
+
+        assertThat(resourceAccess.isInvoiceOwner(INVOICE_ID, authFor(otherCustomer))).isFalse();
+    }
+
+    @Test
     void isInvoiceOwner_admin_returnsFalse() {
         // Admins use the dedicated confirmPayment flow, not the customer pay endpoint.
         Project project = buildProject(customer);

@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -29,6 +30,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Database tests (throwaway test DB, profile {@code test}) for case-insensitive emails (BUG-063):
@@ -87,18 +89,14 @@ class UserRepositoryEmailDbTest {
         assertThat(userRepository.findByEmail("legacy.user" + DOMAIN)).map(User::getId).contains(id);
     }
 
+    /** Migration 049 applied to the real schema: a case variant can no longer be stored. */
     @Test
-    void findByEmail_caseVariantDuplicates_exactMatchWinsElseOldest() {
-        UUID oldest = insertUser("Dup" + DOMAIN, LocalDateTime.of(2024, 1, 1, 0, 0));
-        UUID middle = insertUser("dup" + DOMAIN, LocalDateTime.of(2025, 1, 1, 0, 0));
-        UUID newest = insertUser("DUP" + DOMAIN.toUpperCase(), LocalDateTime.of(2026, 1, 1, 0, 0));
+    void insert_caseVariantOfExistingEmail_isRejectedByLowerEmailIndex() {
+        insertUser("Dup" + DOMAIN, LocalDateTime.of(2024, 1, 1, 0, 0));
 
-        assertThat(userRepository.findByEmail("dup" + DOMAIN)).map(User::getId).contains(middle);
-        assertThat(userRepository.findByEmail("DUP" + DOMAIN.toUpperCase())).map(User::getId).contains(newest);
-        assertThat(userRepository.findByEmail("Dup" + DOMAIN)).map(User::getId).contains(oldest);
-        assertThat(userRepository.findByEmail("dUP" + DOMAIN)).map(User::getId).contains(oldest);
-        assertThat(userRepository.findAllByEmailIgnoreCase("dup" + DOMAIN, "dUP" + DOMAIN))
-                .extracting(User::getId).containsExactly(oldest, middle, newest);
+        assertThatThrownBy(() -> insertUser("dUP" + DOMAIN, LocalDateTime.of(2025, 1, 1, 0, 0)))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ux_users_email_lower");
     }
 
     @Test
