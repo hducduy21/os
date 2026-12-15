@@ -34,6 +34,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -98,7 +100,7 @@ class AdminControllerTest {
     @Test
     void getAllProjects_returns200WithList() throws Exception {
         ProjectSummaryResponse p = buildSummary(PROJECT_ID);
-        when(projectService.getAllProjects()).thenReturn(List.of(p));
+        when(projectService.getAllProjects(null)).thenReturn(List.of(p));
 
         mockMvc.perform(get("/api/admin/projects"))
                 .andExpect(status().isOk())
@@ -109,11 +111,52 @@ class AdminControllerTest {
 
     @Test
     void getAllProjects_empty_returns200WithEmptyList() throws Exception {
-        when(projectService.getAllProjects()).thenReturn(List.of());
+        when(projectService.getAllProjects(null)).thenReturn(List.of());
 
         mockMvc.perform(get("/api/admin/projects"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data").isEmpty());
+    }
+
+    @ParameterizedTest
+    @EnumSource(ProjectStage.class)
+    void getAllProjects_withStage_passesStageToService(ProjectStage stage) throws Exception {
+        when(projectService.getAllProjects(stage)).thenReturn(List.of(buildSummary(PROJECT_ID)));
+
+        mockMvc.perform(get("/api/admin/projects").param("stage", stage.name()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].id").value(PROJECT_ID.toString()));
+
+        verify(projectService).getAllProjects(stage);
+    }
+
+    @Test
+    void getAllProjects_noStage_callsServiceWithNull() throws Exception {
+        when(projectService.getAllProjects(null)).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/admin/projects")).andExpect(status().isOk());
+
+        verify(projectService).getAllProjects(null);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SIGN_OFF", "build", "Build", "", " ", "UNKNOWN"})
+    void getAllProjects_invalidStage_returns400(String value) throws Exception {
+        mockMvc.perform(get("/api/admin/projects").param("stage", value))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST_PARAMETER"));
+
+        verifyNoInteractions(projectService);
+    }
+
+    @Test
+    void getAllProjects_emptyStageInQueryString_returns400() throws Exception {
+        mockMvc.perform(get("/api/admin/projects?stage="))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST_PARAMETER"));
+
+        verifyNoInteractions(projectService);
     }
 
     // -------------------------------------------------------------------------

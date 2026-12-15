@@ -553,6 +553,36 @@ class ProjectServiceImplTest {
         assertThat(result).isEmpty();
     }
 
+    @ParameterizedTest
+    @EnumSource(ProjectStage.class)
+    void getAllProjects_withStage_queriesByStageOnly(ProjectStage stage) {
+        Project p = buildProject(PROJECT_ID, stage);
+        when(projectRepository.findAllByStage(stage)).thenReturn(List.of(p));
+
+        List<ProjectSummaryResponse> result = projectService.getAllProjects(stage);
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).getStage()).isEqualTo(stage);
+        verify(projectRepository).findAllByStage(stage);
+        verify(projectRepository, never()).findAll();
+    }
+
+    @Test
+    void getAllProjects_withStage_noMatch_returnsEmptyList() {
+        when(projectRepository.findAllByStage(ProjectStage.HANDOVER)).thenReturn(Collections.emptyList());
+
+        assertThat(projectService.getAllProjects(ProjectStage.HANDOVER)).isEmpty();
+    }
+
+    @Test
+    void getAllProjects_nullStage_returnsAllWithoutFilter() {
+        when(projectRepository.findAll()).thenReturn(List.of(
+                buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS), buildProject(PROJECT_ID_2, ProjectStage.BUILD)));
+
+        assertThat(projectService.getAllProjects(null)).hasSize(2);
+        verify(projectRepository, never()).findAllByStage(any());
+    }
+
     // -------------------------------------------------------------------------
     // summary step mapping
     // -------------------------------------------------------------------------
