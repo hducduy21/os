@@ -173,6 +173,15 @@ public class Project {
     @Column(name = "identity_verification_result", length = 20)
     private IdentityVerificationResult identityVerificationResult;
 
+    /** When the owner clicked "Verify identity" (US-22, UTC wall time); first request kept; gates FIS sign. */
+    @Column(name = "identity_verification_requested_at")
+    private LocalDateTime identityVerificationRequestedAt;
+
+    /** Who requested identity verification (always the owner; stored, not exposed). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "identity_verification_requested_by")
+    private User identityVerificationRequestedBy;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "fis_signed_by")
     private User fisSignedBy;

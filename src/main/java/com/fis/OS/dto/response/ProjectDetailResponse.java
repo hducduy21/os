@@ -103,6 +103,11 @@ public class ProjectDetailResponse {
      * {@code CONFIRM_CONTRACT_*} step, or stage BUILD/HANDOVER. Contract fields are then read-only.
      */
     private boolean contractDataLocked;
+    /**
+     * When the owner requested identity verification (US-22, UTC instant); null when not requested. Gates FIS
+     * signing (US-23).
+     */
+    private Instant identityVerificationRequestedAt;
 
     // ── Extended: style & detail ──────────────────────────────────────────────
 

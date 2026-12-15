@@ -51,6 +51,8 @@ public class ContractSigningTxImpl implements ContractSigningTx {
             "The customer signed the contract for project \"%s\". Please verify their identity.";
     /** Activity text; never contains the place or any signer value. */
     static final String CUSTOMER_SIGNED_ACTION = "Customer signed the contract";
+    /** Activity text of the owner's identity-verification request (US-22); no values. */
+    static final String IDENTITY_VERIFICATION_REQUESTED_ACTION = "Customer requested identity verification";
 
     /** Contract dates use Vietnam time. */
 
@@ -111,6 +113,38 @@ public class ContractSigningTxImpl implements ContractSigningTx {
         projectActivityService.record(project, owner, CUSTOMER_SIGNED_ACTION);
         int notified = notifyAdmins(project);
         log.info("customerSign - end: project={} adminsNotified={}", projectId, notified);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional
+    public boolean requestIdentityVerification(UUID projectId, UUID callerId) {
+        log.info("requestIdentityVerification - start: project={}", projectId);
+        Project project = lockProject(projectId);
+        User owner = project.getCustomer();
+        if (owner == null || callerId == null || !callerId.equals(owner.getId())) {
+            log.warn("requestIdentityVerification - rejected project={}: caller is not the owner", projectId);
+            throw new AppException(ErrorCode.FORBIDDEN_ACCESS);
+        }
+        if (project.getStatus() != ProjectStatus.ACTIVE) {
+            throw new AppException(ErrorCode.PROJECT_NOT_ACTIVE);
+        }
+        if (project.getStep() != ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION) {
+            log.warn("requestIdentityVerification - rejected project={} step={}", projectId, project.getStep());
+            throw new AppException(ErrorCode.INVALID_STEP);
+        }
+        if (project.getIdentityVerificationRequestedAt() != null) {
+            log.info("requestIdentityVerification - end: project={} already requested", projectId);
+            return false;
+        }
+        project.setIdentityVerificationRequestedAt(AppTime.nowUtc(clock));
+        project.setIdentityVerificationRequestedBy(owner);
+        projectRepository.save(project);
+        projectActivityService.record(project, owner, IDENTITY_VERIFICATION_REQUESTED_ACTION);
+        log.info("requestIdentityVerification - end: project={} requested", projectId);
+        return true;
     }
 
     private void signPdf(String key, SignOverlay overlay, UUID projectId) {

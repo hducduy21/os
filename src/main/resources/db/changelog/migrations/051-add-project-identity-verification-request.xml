@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        SD-epic-3-contract-signing §7.3, §22.2 (US-22): the owner's identity-verification request. Additive,
+        nullable, no index, no backfill. requested_at holds UTC wall time (AppTime.nowUtc(clock)).
+        The 036 columns identity_verified_* stay unused (admin verify/cancel dropped 2026-12-15).
+    -->
+    <changeSet id="051-add-project-identity-verification-request" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="projects" columnName="identity_verification_requested_at"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="projects">
+            <column name="identity_verification_requested_at" type="TIMESTAMP"/>
+            <column name="identity_verification_requested_by" type="UUID">
+                <constraints foreignKeyName="fk_projects_identity_verification_requester" references="users(id)"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="projects"
+                                      constraintName="fk_projects_identity_verification_requester"/>
+            <dropColumn tableName="projects">
+                <column name="identity_verification_requested_at"/>
+                <column name="identity_verification_requested_by"/>
+            </dropColumn>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

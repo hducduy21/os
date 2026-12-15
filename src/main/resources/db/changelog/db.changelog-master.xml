@@ -51,5 +51,6 @@
     <include file="migrations/048-create-project-code-counters.xml" relativeToChangelogFile="true"/>
     <include file="migrations/049-users-email-lower-unique.xml" relativeToChangelogFile="true"/>
     <include file="migrations/050-timestamps-to-utc.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/051-add-project-identity-verification-request.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

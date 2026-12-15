@@ -35,4 +35,19 @@ public interface ContractSigningTx {
      *         {@code CONTRACT_SIGNING_FAILED}
      */
     void customerSign(UUID projectId, UUID actorId, byte[] png, String signPlace);
+
+    /**
+     * Records the owner's identity-verification request (US-22, SD-epic-3 §22.2; default propagation like
+     * {@link #customerSign}). Order: lock the project row, owner, ACTIVE, step
+     * {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION}; an existing request is kept unchanged (idempotent, no
+     * write); otherwise {@code identity_verification_requested_at} (UTC) / {@code _requested_by} are set and an
+     * activity entry is recorded. No step change, no notification.
+     *
+     * @param projectId the project ID
+     * @param callerId  the calling user's ID; must be the project owner
+     * @return {@code true} if a new request was recorded, {@code false} if one already existed
+     * @throws com.fis.OS.exception.AppException {@code PROJECT_NOT_FOUND}, {@code FORBIDDEN_ACCESS},
+     *         {@code PROJECT_NOT_ACTIVE}, {@code INVALID_STEP}
+     */
+    boolean requestIdentityVerification(UUID projectId, UUID callerId);
 }
