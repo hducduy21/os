@@ -230,6 +230,92 @@ class ContractSigningTxImplTest {
         assertSigningFailure(new IllegalStateException("boom"), ErrorCode.CONTRACT_SIGNING_FAILED);
     }
 
+    private static final ProjectStep VERIFYING = ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION;
+
+    @Test
+    void requestIdentityVerification_first_setsFieldsRecordsActivityKeepsStep() {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+
+        boolean recorded = tx.requestIdentityVerification(ID, owner.getId());
+
+        assertThat(recorded).isTrue();
+        assertThat(project.getIdentityVerificationRequestedAt()).isEqualTo(LocalDateTime.of(2026, 12, 31, 17, 30));
+        assertThat(project.getIdentityVerificationRequestedBy()).isSameAs(owner);
+        assertThat(project.getStep()).isEqualTo(VERIFYING);
+        verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
+        verify(projectRepository).save(project);
+        verify(projectActivityService).record(project, owner, "Customer requested identity verification");
+        verifyNoInteractions(notificationService, userRepository, signedPdfStore);
+    }
+
+    @Test
+    void requestIdentityVerification_second_keepsFirstTimeNoWrite() {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        LocalDateTime first = LocalDateTime.of(2026, 12, 1, 8, 0);
+        project.setIdentityVerificationRequestedAt(first);
+
+        boolean recorded = tx.requestIdentityVerification(ID, owner.getId());
+
+        assertThat(recorded).isFalse();
+        assertThat(project.getIdentityVerificationRequestedAt()).isEqualTo(first);
+        assertThat(project.getIdentityVerificationRequestedBy()).isNull();
+        verify(projectRepository, never()).save(any());
+        verifyNoInteractions(projectActivityService, notificationService);
+    }
+
+    @Test
+    void requestIdentityVerification_nonOwnerOrNullCaller_forbidden() {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+
+        for (UUID caller : new UUID[]{UUID.randomUUID(), null}) {
+            assertRequestError(caller, ErrorCode.FORBIDDEN_ACCESS);
+        }
+
+        assertThat(project.getIdentityVerificationRequestedAt()).isNull();
+        verify(projectRepository, never()).save(any());
+        verifyNoInteractions(projectActivityService, notificationService);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStatus.class, names = {"CANCELLED", "COMPLETED"})
+    void requestIdentityVerification_notActive_projectNotActive(ProjectStatus status) {
+        Project project = project(status, VERIFYING);
+
+        assertRequestError(owner.getId(), ErrorCode.PROJECT_NOT_ACTIVE);
+
+        assertThat(project.getIdentityVerificationRequestedAt()).isNull();
+        verify(projectRepository, never()).save(any());
+        verifyNoInteractions(projectActivityService);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class, names = "CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION",
+            mode = EnumSource.Mode.EXCLUDE)
+    void requestIdentityVerification_wrongStep_invalidStep(ProjectStep step) {
+        Project project = project(ProjectStatus.ACTIVE, step);
+
+        assertRequestError(owner.getId(), ErrorCode.INVALID_STEP);
+
+        assertThat(project.getStep()).isEqualTo(step);
+        assertThat(project.getIdentityVerificationRequestedAt()).isNull();
+        verify(projectRepository, never()).save(any());
+        verifyNoInteractions(projectActivityService);
+    }
+
+    @Test
+    void requestIdentityVerification_unknownProject_notFound() {
+        when(projectRepository.findById(ID)).thenReturn(Optional.empty());
+
+        assertRequestError(owner.getId(), ErrorCode.PROJECT_NOT_FOUND);
+
+        verifyNoInteractions(projectActivityService);
+    }
+
+    private void assertRequestError(UUID caller, ErrorCode code) {
+        assertThatThrownBy(() -> tx.requestIdentityVerification(ID, caller))
+                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.getErrorCode()).isEqualTo(code));
+    }
+
     private void assertSigningFailure(RuntimeException failure, ErrorCode expected) {
         Project project = project(ProjectStatus.ACTIVE, AWAITING);
         Contract contract = record(KEY, LocalDateTime.now());

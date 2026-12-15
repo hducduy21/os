@@ -13,6 +13,7 @@ import com.fis.OS.repository.InvoiceRepository;
 import com.fis.OS.repository.NotificationRepository;
 import com.fis.OS.repository.ProjectRepository;
 import com.fis.OS.service.ContractService;
+import com.fis.OS.service.ContractSigningTx;
 import com.fis.OS.service.ProjectService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -79,12 +80,14 @@ class ContractSecurityTest {
     private ProjectService projectService;
     @Autowired
     private ProjectRepository projectRepository;
+    @Autowired
+    private ContractSigningTx contractSigningTx;
 
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
-        reset(contractService, projectService, projectRepository);
+        reset(contractService, projectService, projectRepository, contractSigningTx);
         when(projectRepository.findById(ID))
                 .thenReturn(Optional.of(Project.builder().id(ID).customer(owner).build()));
         mockMvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
@@ -226,6 +229,46 @@ class ContractSecurityTest {
         verifyNoInteractions(projectService);
     }
 
+    @Test
+    void identityVerificationRequest_owner_returnsProjectDetail() throws Exception {
+        when(projectService.getProjectById(ID)).thenReturn(ProjectDetailResponse.builder().id(ID).build());
+
+        mockMvc.perform(post(URL + "/identity-verification-request").with(as(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("Identity verification requested"))
+                .andExpect(jsonPath("$.data.id").value(ID.toString()));
+
+        verify(contractSigningTx).requestIdentityVerification(ID, owner.getId());
+    }
+
+    @Test
+    void identityVerificationRequest_adminAndOtherCustomer_return403() throws Exception {
+        for (User caller : new User[]{admin, other}) {
+            mockMvc.perform(post(URL + "/identity-verification-request").with(as(caller)))
+                    .andExpect(status().isForbidden());
+        }
+
+        verifyNoInteractions(contractSigningTx, projectService);
+    }
+
+    @Test
+    void identityVerificationRequest_anonymous_returns401() throws Exception {
+        mockMvc.perform(post(URL + "/identity-verification-request")).andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(contractSigningTx);
+    }
+
+    @Test
+    void identityVerificationRequest_wrongStep_returns400() throws Exception {
+        doThrow(new AppException(ErrorCode.INVALID_STEP)).when(contractSigningTx).requestIdentityVerification(any(), any());
+
+        mockMvc.perform(post(URL + "/identity-verification-request").with(as(owner)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_STEP"));
+
+        verifyNoInteractions(projectService);
+    }
+
     private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder customerSign() {
         return post(URL + "/customer-sign").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"signatureImage\":\"abc\",\"agreed\":true,\"signPlace\":\"Hue\"}");
@@ -257,6 +300,11 @@ class ContractSecurityTest {
         @Bean
         ContractService contractService() {
             return mock(ContractService.class);
+        }
+
+        @Bean
+        ContractSigningTx contractSigningTx() {
+            return mock(ContractSigningTx.class);
         }
 
         @Bean
