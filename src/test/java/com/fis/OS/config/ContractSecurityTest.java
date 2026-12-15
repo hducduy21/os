@@ -110,6 +110,54 @@ class ContractSecurityTest {
     }
 
     @Test
+    void view_downloadTrue_ownerAndAdmin_getAttachmentNoStore() throws Exception {
+        byte[] pdf = {1, 2, 3};
+        when(contractService.getContractPdf(ID))
+                .thenReturn(new ContractService.ContractFile(pdf, "FP-2026-0001.pdf"));
+
+        for (User caller : new User[]{owner, admin}) {
+            mockMvc.perform(get(URL).param("download", "true").with(as(caller)))
+                    .andExpect(status().isOk())
+                    .andExpect(content().contentType(MediaType.APPLICATION_PDF))
+                    .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION,
+                            "attachment; filename=\"FP-2026-0001.pdf\""))
+                    .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                    .andExpect(content().bytes(pdf));
+        }
+    }
+
+    @Test
+    void view_downloadFalse_staysInline() throws Exception {
+        when(contractService.getContractPdf(ID))
+                .thenReturn(new ContractService.ContractFile(new byte[]{1}, "FP-2026-0001.pdf"));
+
+        mockMvc.perform(get(URL).param("download", "false").with(as(owner)))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"FP-2026-0001.pdf\""));
+    }
+
+    @Test
+    void view_downloadNotBoolean_returns400InvalidRequestParameter() throws Exception {
+        mockMvc.perform(get(URL).param("download", "maybe").with(as(owner)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST_PARAMETER"));
+
+        verifyNoInteractions(contractService);
+    }
+
+    @Test
+    void view_downloadTrue_otherCustomer403_anonymous401_noContract404() throws Exception {
+        mockMvc.perform(get(URL).param("download", "true").with(as(other))).andExpect(status().isForbidden());
+        mockMvc.perform(get(URL).param("download", "true")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(contractService);
+
+        when(contractService.getContractPdf(ID)).thenThrow(new AppException(ErrorCode.CONTRACT_NOT_FOUND));
+        mockMvc.perform(get(URL).param("download", "true").with(as(owner)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("CONTRACT_NOT_FOUND"));
+    }
+
+    @Test
     void view_otherCustomer_returns403() throws Exception {
         mockMvc.perform(get(URL).with(as(other)))
                 .andExpect(status().isForbidden())

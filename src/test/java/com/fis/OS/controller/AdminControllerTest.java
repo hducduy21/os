@@ -51,6 +51,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -379,8 +380,91 @@ class AdminControllerTest {
     }
 
     // -------------------------------------------------------------------------
+    // POST /api/admin/projects/{id}/contract/fis-sign
+    // -------------------------------------------------------------------------
+
+    private static final String FIS_SIGN_BODY = "{\"signatureImage\":\"abc\"}";
+
+    private static org.springframework.security.core.Authentication adminAuth(User admin) {
+        return new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                admin, null, admin.getAuthorities());
+    }
+
+    @Test
+    void fisSign_signsThenReturnsRefreshedDetail() throws Exception {
+        User admin = User.builder().email("admin@example.com").role(Role.ADMIN).build();
+        admin.setId(UUID.randomUUID());
+        when(projectService.getProjectById(PROJECT_ID)).thenReturn(ProjectDetailResponse.builder()
+                .id(PROJECT_ID).stage(ProjectStage.BUILD).step(ProjectStep.CONFIRM_CONTRACT_SIGNED).build());
+
+        mockMvc.perform(post(fisSignUrl(PROJECT_ID)).principal(adminAuth(admin))
+                        .contentType(MediaType.APPLICATION_JSON).content(FIS_SIGN_BODY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.stage").value("BUILD"))
+                .andExpect(jsonPath("$.data.step").value("CONFIRM_CONTRACT_SIGNED"));
+
+        InOrder order = inOrder(contractService, projectService);
+        order.verify(contractService).fisSign(eq(PROJECT_ID), eq(admin.getId()),
+                argThat(r -> "abc".equals(r.getSignatureImage())));
+        order.verify(projectService).getProjectById(PROJECT_ID);
+    }
+
+    @Test
+    void fisSign_missingBody_passesNullRequestToService() throws Exception {
+        User admin = User.builder().email("admin@example.com").role(Role.ADMIN).build();
+        admin.setId(UUID.randomUUID());
+        doThrow(new AppException(ErrorCode.INVALID_SIGNATURE)).when(contractService)
+                .fisSign(PROJECT_ID, admin.getId(), null);
+
+        mockMvc.perform(post(fisSignUrl(PROJECT_ID)).principal(adminAuth(admin)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_SIGNATURE"));
+
+        verifyNoInteractions(projectService);
+    }
+
+    @Test
+    void fisSign_noAuthentication_returns401() throws Exception {
+        mockMvc.perform(post(fisSignUrl(PROJECT_ID)).contentType(MediaType.APPLICATION_JSON).content(FIS_SIGN_BODY))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+        verifyNoInteractions(contractService, projectService);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "IDENTITY_VERIFICATION_NOT_REQUESTED, 400",
+            "INVALID_STEP, 400",
+            "PROJECT_NOT_ACTIVE, 400",
+            "PROJECT_NOT_FOUND, 404",
+            "CONTRACT_NOT_FOUND, 404",
+            "SIGN_PLACEHOLDER_NOT_FOUND, 422",
+            "CONTRACT_SIGNING_FAILED, 500",
+            "UNAUTHORIZED, 401"
+    })
+    void fisSign_serviceError_isMappedWithCodeAndDetailNotLoaded(ErrorCode code, int httpStatus) throws Exception {
+        User admin = User.builder().email("admin@example.com").role(Role.ADMIN).build();
+        admin.setId(UUID.randomUUID());
+        doThrow(new AppException(code)).when(contractService).fisSign(eq(PROJECT_ID), eq(admin.getId()), any());
+
+        mockMvc.perform(post(fisSignUrl(PROJECT_ID)).principal(adminAuth(admin))
+                        .contentType(MediaType.APPLICATION_JSON).content(FIS_SIGN_BODY))
+                .andExpect(status().is(httpStatus))
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value(code.name()));
+
+        verifyNoInteractions(projectService);
+    }
+
+    // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+
+    private String fisSignUrl(UUID id) {
+        return "/api/admin/projects/" + id + "/contract/fis-sign";
+    }
 
     private String generateUrl(UUID id) {
         return "/api/admin/projects/" + id + "/contract/generate";
