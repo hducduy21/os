@@ -339,6 +339,7 @@ public class InvoiceServiceImpl implements InvoiceService {
                 .paidAt(AppTime.toInstant(invoice.getPaidAt()))
                 .dueAt(AppTime.toInstant(invoice.getDueAt()))
                 .createdAt(AppTime.toInstant(invoice.getCreatedAt()))
+                .orderCode(invoice.getPayosOrderCode())
                 .build();
     }
 
