@@ -24,8 +24,10 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.io.IOException;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.Optional;
@@ -48,6 +50,9 @@ class UserServiceImplTest {
 
     @Mock
     private NotificationPreferenceRepository notificationPreferenceRepository;
+
+    @Mock
+    private StorageService storageService;
 
     @InjectMocks
     private UserServiceImpl userService;
@@ -383,6 +388,156 @@ class UserServiceImplTest {
         assertThat(fresh.getPhone()).isEqualTo("0999999999");
         assertThat(principal.getPhone()).isEqualTo("0912345678");
         assertThat(response.getFullName()).isEqualTo("Test User");
+    }
+
+    // -------------------------------------------------------------------------
+    // uploadAvatar (US-12-BE-2)
+    // -------------------------------------------------------------------------
+
+    private static final byte[] PNG_BYTES = {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0};
+    private static final byte[] JPEG_BYTES = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 0, 0, 0, 0};
+
+    @Test
+    void uploadAvatar_jpeg_storedAsJpgAndOldPngDeleted() throws IOException {
+        User user = buildUser();
+        user.setAvatarKey("users/avts/" + user.getId() + ".png");
+        String oldKey = user.getAvatarKey();
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(userRepository.save(user)).thenReturn(user);
+        MockMultipartFile file = new MockMultipartFile("file", "me.png", "image/jpeg", JPEG_BYTES);
+        String newKey = "users/avts/" + user.getId() + ".jpg";
+
+        userService.uploadAvatar(file);
+
+        verify(storageService).uploadWithKey(file, newKey, "image/jpeg");
+        verify(storageService).delete(oldKey);
+        assertThat(user.getAvatarKey()).isEqualTo(newKey);
+    }
+
+    @Test
+    void uploadAvatar_jpgDeclaredAsImageJpg_alias_accepted() throws IOException {
+        User user = buildUser();
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(userRepository.save(user)).thenReturn(user);
+        MockMultipartFile file = new MockMultipartFile("file", "me.jpg", "image/jpg", JPEG_BYTES);
+
+        userService.uploadAvatar(file);
+
+        verify(storageService).uploadWithKey(file, "users/avts/" + user.getId() + ".jpg", "image/jpeg");
+        verify(storageService, never()).delete(any());
+    }
+
+    @Test
+    void uploadAvatar_pngDeclaredAsJpeg_rejectedNothingChanged() throws IOException {
+        MockMultipartFile file = new MockMultipartFile("file", "me.jpg", "image/jpeg", PNG_BYTES);
+
+        assertThatThrownBy(() -> userService.uploadAvatar(file))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.INVALID_AVATAR_FILE_TYPE);
+
+        verify(storageService, never()).uploadWithKey(any(), any(), any());
+        verify(storageService, never()).delete(any());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void uploadAvatar_textRenamedPng_rejected() throws IOException {
+        MockMultipartFile file = new MockMultipartFile("file", "me.png", "image/png", "hello world".getBytes());
+
+        assertThatThrownBy(() -> userService.uploadAvatar(file))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.INVALID_AVATAR_FILE_TYPE);
+
+        verify(storageService, never()).uploadWithKey(any(), any(), any());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void uploadAvatar_pdfBytes_rejected() throws IOException {
+        byte[] pdf = "%PDF-1.7 content".getBytes();
+        MockMultipartFile file = new MockMultipartFile("file", "me.pdf", "application/pdf", pdf);
+
+        assertThatThrownBy(() -> userService.uploadAvatar(file))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.INVALID_AVATAR_FILE_TYPE);
+        verify(storageService, never()).uploadWithKey(any(), any(), any());
+    }
+
+    @Test
+    void uploadAvatar_emptyFile_noFilesProvided() {
+        MockMultipartFile file = new MockMultipartFile("file", "me.png", "image/png", new byte[0]);
+
+        assertThatThrownBy(() -> userService.uploadAvatar(file))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.NO_FILES_PROVIDED);
+    }
+
+    @Test
+    void uploadAvatar_sameExtension_noDelete() throws IOException {
+        User user = buildUser();
+        String key = "users/avts/" + user.getId() + ".png";
+        user.setAvatarKey(key);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(userRepository.save(user)).thenReturn(user);
+        MockMultipartFile file = new MockMultipartFile("file", "me.png", "image/png", PNG_BYTES);
+
+        userService.uploadAvatar(file);
+
+        verify(storageService).uploadWithKey(file, key, "image/png");
+        verify(storageService, never()).delete(any());
+    }
+
+    @Test
+    void uploadAvatar_noPreviousAvatar_noDelete() throws IOException {
+        User user = buildUser();
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(userRepository.save(user)).thenReturn(user);
+        MockMultipartFile file = new MockMultipartFile("file", "me.png", "image/png", PNG_BYTES);
+
+        userService.uploadAvatar(file);
+
+        verify(storageService, never()).delete(any());
+        assertThat(user.getAvatarKey()).isEqualTo("users/avts/" + user.getId() + ".png");
+    }
+
+    @Test
+    void uploadAvatar_deleteOfOldObjectFails_uploadStillSucceeds() throws IOException {
+        User user = buildUser();
+        String oldKey = "users/avts/" + user.getId() + ".png";
+        user.setAvatarKey(oldKey);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(userRepository.save(user)).thenReturn(user);
+        doThrow(new RuntimeException("storage down")).when(storageService).delete(oldKey);
+        MockMultipartFile file = new MockMultipartFile("file", "me.jpg", "image/jpeg", JPEG_BYTES);
+
+        UserProfileResponse response = userService.uploadAvatar(file);
+
+        assertThat(response).isNotNull();
+        assertThat(user.getAvatarKey()).isEqualTo("users/avts/" + user.getId() + ".jpg");
+        verify(userRepository).save(user);
+    }
+
+    @Test
+    void uploadAvatar_storageFails_throwsUploadFailedAndKeyUnchanged() throws IOException {
+        User user = buildUser();
+        String oldKey = "users/avts/" + user.getId() + ".png";
+        user.setAvatarKey(oldKey);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        MockMultipartFile file = new MockMultipartFile("file", "me.jpg", "image/jpeg", JPEG_BYTES);
+        doThrow(new IOException("boom")).when(storageService).uploadWithKey(any(), any(), any());
+
+        assertThatThrownBy(() -> userService.uploadAvatar(file))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.FILE_UPLOAD_FAILED);
+
+        assertThat(user.getAvatarKey()).isEqualTo(oldKey);
+        verify(storageService, never()).delete(any());
+        verify(userRepository, never()).save(any());
     }
 
     // -------------------------------------------------------------------------
