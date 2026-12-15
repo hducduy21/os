@@ -71,6 +71,19 @@ public class StorageServiceImpl implements StorageService {
      * {@inheritDoc}
      */
     @Override
+    public String uploadWithKey(MultipartFile file, String key, String contentType) throws IOException {
+        log.info("uploadWithKey - start: key={}, contentType={}", key, contentType);
+
+        putMultipart(key, file, contentType);
+
+        log.info("uploadWithKey - end: key={}", key);
+        return key;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
     public String putBytes(String key, byte[] content, String contentType) {
         log.info("putBytes - start: key={}, size={}", key, content.length);
 
@@ -160,13 +173,17 @@ public class StorageServiceImpl implements StorageService {
     }
 
     private void putMultipart(String key, MultipartFile file) throws IOException {
+        putMultipart(key, file, file.getContentType());
+    }
+
+    private void putMultipart(String key, MultipartFile file, String contentType) throws IOException {
         String bucket = bucketResolver.bucketFor(key);
         try {
             r2Client.putObject(
                     PutObjectRequest.builder()
                             .bucket(bucket)
                             .key(key)
-                            .contentType(file.getContentType())
+                            .contentType(contentType)
                             .contentLength(file.getSize())
                             .build(),
                     RequestBody.fromInputStream(file.getInputStream(), file.getSize())
