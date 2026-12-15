@@ -101,8 +101,9 @@ public class SecurityConfig {
         config.setAllowedOrigins(List.of(allowedOrigins.split(",")));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
-        // Lets the browser read Retry-After of a 429 login throttle response cross-origin (US-7)
-        config.setExposedHeaders(List.of("Retry-After"));
+        // Lets the browser read cross-origin: Retry-After of a 429 login throttle response (US-7)
+        // and Content-Disposition (filename) of the contract download (US-23-BE-3)
+        config.setExposedHeaders(List.of("Retry-After", "Content-Disposition"));
         config.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
