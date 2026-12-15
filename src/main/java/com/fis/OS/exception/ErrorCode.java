@@ -71,7 +71,7 @@ public enum ErrorCode {
     SIGNER_INFO_REQUIRED("Signer information must be submitted and the contract regenerated before signing", HttpStatus.BAD_REQUEST),
     SIGN_PLACEHOLDER_NOT_FOUND("A signing placeholder is missing in the contract PDF", HttpStatus.UNPROCESSABLE_CONTENT),
     CONTRACT_SIGNING_FAILED("Failed to apply the signature to the contract", HttpStatus.INTERNAL_SERVER_ERROR),
-    IDENTITY_VERIFICATION_NOT_REQUESTED("The customer has not requested identity verification yet", HttpStatus.BAD_REQUEST),
+    IDENTITY_NOT_VERIFIED("The customer's identity has not been verified yet", HttpStatus.BAD_REQUEST),
     DATA_CONFLICT("The request conflicts with existing data", HttpStatus.CONFLICT),
     INVALID_LEAD("The project lead must be an admin", HttpStatus.BAD_REQUEST),
     TOO_MANY_LOGIN_ATTEMPTS("Too many failed login attempts. Try again later.", HttpStatus.TOO_MANY_REQUESTS),

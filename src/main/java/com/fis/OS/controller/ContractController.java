@@ -10,7 +10,6 @@ import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.service.ContractService;
 import com.fis.OS.service.ContractService.ContractFile;
-import com.fis.OS.service.ContractSigningTx;
 import com.fis.OS.service.ProjectService;
 import com.fis.OS.service.SignerInfoValidator;
 import lombok.RequiredArgsConstructor;
@@ -48,7 +47,6 @@ public class ContractController {
 
     private final ContractService contractService;
     private final ProjectService projectService;
-    private final ContractSigningTx contractSigningTx;
 
     /**
      * Streams the project's contract PDF (no storage URL or key is exposed). Owner or ADMIN only. Inline by default;
@@ -125,29 +123,5 @@ public class ContractController {
         ProjectDetailResponse project = projectService.getProjectById(id);
         log.info("customerSign - end: project={}", id);
         return ResponseEntity.ok(ApiResponse.success(project, "Contract signed successfully"));
-    }
-
-    /**
-     * Records the owner's identity-verification request at step
-     * {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION} (US-22). Idempotent: a repeated call keeps the first
-     * request time and returns the same body. Owner only (ADMIN and other customers 403). The step is not changed.
-     *
-     * @param id             the project ID
-     * @param authentication the current authentication (principal is the calling {@link User})
-     * @return the refreshed project detail ({@code identityVerificationRequestedAt} set)
-     */
-    @PostMapping("/identity-verification-request")
-    @PreAuthorize("hasRole('CUSTOMER') and @resourceAccess.canAccessProject(#id, authentication)")
-    public ResponseEntity<ApiResponse<ProjectDetailResponse>> requestIdentityVerification(
-            @PathVariable UUID id,
-            Authentication authentication) {
-        log.info("requestIdentityVerification - start: project={}", id);
-        if (!(authentication.getPrincipal() instanceof User caller)) {
-            throw new AppException(ErrorCode.UNAUTHORIZED);
-        }
-        contractSigningTx.requestIdentityVerification(id, caller.getId());
-        ProjectDetailResponse project = projectService.getProjectById(id);
-        log.info("requestIdentityVerification - end: project={}", id);
-        return ResponseEntity.ok(ApiResponse.success(project, "Identity verification requested"));
     }
 }

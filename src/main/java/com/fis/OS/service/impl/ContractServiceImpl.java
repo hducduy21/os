@@ -116,6 +116,16 @@ public class ContractServiceImpl implements ContractService {
     }
 
     /**
+     * {@inheritDoc}
+     */
+    @Override
+    public void verifyIdentity(UUID projectId, UUID adminId) {
+        log.info("verifyIdentity - start: project={}", projectId);
+        boolean recorded = contractSigningTx.verifyIdentity(projectId, adminId);
+        log.info("verifyIdentity - end: project={} recorded={}", projectId, recorded);
+    }
+
+    /**
      * Read-only guard before any record is created: project exists, is ACTIVE and its step allows
      * generation (incl. the legacy case of SD-epic-3 §9.3). Re-checked under the lock in
      * {@link ContractGenerationTx#generateLocked(UUID)}.

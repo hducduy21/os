@@ -104,10 +104,10 @@ public class ProjectDetailResponse {
      */
     private boolean contractDataLocked;
     /**
-     * When the owner requested identity verification (US-22, UTC instant); null when not requested. Gates FIS
-     * signing (US-23).
+     * When an admin verified the customer's identity (US-22, SD-epic-3 §22.6, UTC instant); null when not verified.
+     * Gates FIS signing (US-23). The verifying admin is not exposed.
      */
-    private Instant identityVerificationRequestedAt;
+    private Instant identityVerifiedAt;
 
     // ── Extended: style & detail ──────────────────────────────────────────────
 

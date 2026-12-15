@@ -87,10 +87,22 @@ public interface ContractService {
      * @param adminId   the ID of the signing admin
      * @param request   the signature request; null counts as a missing image
      * @throws com.fis.OS.exception.AppException {@code INVALID_SIGNATURE}, {@code PROJECT_NOT_FOUND},
-     *         {@code PROJECT_NOT_ACTIVE}, {@code INVALID_STEP}, {@code IDENTITY_VERIFICATION_NOT_REQUESTED},
+     *         {@code PROJECT_NOT_ACTIVE}, {@code INVALID_STEP}, {@code IDENTITY_NOT_VERIFIED},
      *         {@code CONTRACT_NOT_FOUND}, {@code SIGN_PLACEHOLDER_NOT_FOUND}, {@code CONTRACT_SIGNING_FAILED}
      */
     void fisSign(UUID projectId, UUID adminId, FisSignRequest request);
+
+    /**
+     * Records that an admin verified the customer's identity outside the system (US-22, SD-epic-3 §22.6). Delegates
+     * to {@link ContractSigningTx#verifyIdentity(UUID, UUID)}; idempotent (first verification kept), step unchanged,
+     * no notification.
+     *
+     * @param projectId the project ID
+     * @param adminId   the ID of the verifying admin
+     * @throws com.fis.OS.exception.AppException {@code PROJECT_NOT_FOUND}, {@code PROJECT_NOT_ACTIVE},
+     *         {@code INVALID_STEP}, {@code UNAUTHORIZED}
+     */
+    void verifyIdentity(UUID projectId, UUID adminId);
 
     /**
      * Contract PDF content for an inline/attachment response.

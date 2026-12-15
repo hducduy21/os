@@ -31,8 +31,9 @@ public enum ProjectStep {
     /** Contract generated; waiting for the customer's signature. */
     CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN(ProjectStage.CONFIRM),
     /**
-     * Customer signed; the admin verifies the customer outside the system and signs as FIS once the customer's
-     * identity-verification request is recorded (US-22/US-23, SD-epic-3 §22.1). Next: {@link #CONFIRM_CONTRACT_SIGNED}.
+     * Customer signed; the admin verifies the customer outside the system, records it with "Verify identity"
+     * ({@code identity_verified_at}) and then signs as FIS (US-22/US-23, SD-epic-3 §22.6). Next:
+     * {@link #CONFIRM_CONTRACT_SIGNED}.
      */
     CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION(ProjectStage.CONFIRM),
     /**

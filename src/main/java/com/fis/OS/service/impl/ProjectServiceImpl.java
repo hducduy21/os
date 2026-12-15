@@ -909,7 +909,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .step(project.getStep())
                 .contractAvailable(contractAvailable)
                 .contractDataLocked(project.isContractDataLocked())
-                .identityVerificationRequestedAt(AppTime.toInstant(project.getIdentityVerificationRequestedAt()))
+                .identityVerifiedAt(AppTime.toInstant(project.getIdentityVerifiedAt()))
                 .contract(ContractInfoResponse.from(contract))
                 .styleDescription(project.getStyleDescription())
                 .styleReferenceUrl(project.getStyleReferenceUrl())

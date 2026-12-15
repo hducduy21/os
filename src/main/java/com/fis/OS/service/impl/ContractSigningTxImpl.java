@@ -34,8 +34,8 @@ import java.util.UUID;
 
 /**
  * Default {@link ContractSigningTx}: lock, guards, PDF overlay (one overwrite), record/project update, step change,
- * activity and admin notifications in one transaction (US-21, SD-epic-3 §5.3, §20.2); identity-verification request
- * (US-22) and FIS sign (US-23, §22.3). Default propagation on purpose:
+ * activity and admin notifications in one transaction (US-21, SD-epic-3 §5.3, §20.2); admin identity verification
+ * (US-22, §22.6) and FIS sign (US-23, §22.3). Default propagation on purpose:
  * called without a surrounding transaction, it runs on the request's open-in-view {@code EntityManager}, so the
  * project refreshed under the lock is the instance the controller's {@code getProjectById} returns afterwards (a
  * {@code REQUIRES_NEW} transaction would leave the stale pre-sign step cached for the response).
@@ -52,8 +52,8 @@ public class ContractSigningTxImpl implements ContractSigningTx {
             "The customer signed the contract for project \"%s\". Please verify their identity.";
     /** Activity text; never contains the place or any signer value. */
     static final String CUSTOMER_SIGNED_ACTION = "Customer signed the contract";
-    /** Activity text of the owner's identity-verification request (US-22); no values. */
-    static final String IDENTITY_VERIFICATION_REQUESTED_ACTION = "Customer requested identity verification";
+    /** Activity text of the admin's identity verification (US-22, §22.6); no values. */
+    static final String IDENTITY_VERIFIED_ACTION = "Identity verified by FIS";
     /** Activity text of the FIS signature (US-23); no values. */
     static final String FIS_SIGNED_ACTION = "FIS signed the contract";
 
@@ -121,30 +121,30 @@ public class ContractSigningTxImpl implements ContractSigningTx {
      */
     @Override
     @Transactional
-    public boolean requestIdentityVerification(UUID projectId, UUID callerId) {
-        log.info("requestIdentityVerification - start: project={}", projectId);
+    public boolean verifyIdentity(UUID projectId, UUID adminId) {
+        log.info("verifyIdentity - start: project={}", projectId);
         Project project = lockProject(projectId);
-        User owner = project.getCustomer();
-        if (owner == null || callerId == null || !callerId.equals(owner.getId())) {
-            log.warn("requestIdentityVerification - rejected project={}: caller is not the owner", projectId);
-            throw new AppException(ErrorCode.FORBIDDEN_ACCESS);
-        }
         if (project.getStatus() != ProjectStatus.ACTIVE) {
             throw new AppException(ErrorCode.PROJECT_NOT_ACTIVE);
         }
         if (project.getStep() != ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION) {
-            log.warn("requestIdentityVerification - rejected project={} step={}", projectId, project.getStep());
+            log.warn("verifyIdentity - rejected project={} step={}", projectId, project.getStep());
             throw new AppException(ErrorCode.INVALID_STEP);
         }
-        if (project.getIdentityVerificationRequestedAt() != null) {
-            log.info("requestIdentityVerification - end: project={} already requested", projectId);
+        if (project.getIdentityVerifiedAt() != null) {
+            log.info("verifyIdentity - end: project={} already verified", projectId);
             return false;
         }
-        project.setIdentityVerificationRequestedAt(AppTime.nowUtc(clock));
-        project.setIdentityVerificationRequestedBy(owner);
+        User admin = adminId == null ? null : userRepository.findById(adminId).orElse(null);
+        if (admin == null) {
+            log.warn("verifyIdentity - rejected project={}: verifying admin not found", projectId);
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+        project.setIdentityVerifiedAt(AppTime.nowUtc(clock));
+        project.setIdentityVerifiedBy(admin);
         projectRepository.save(project);
-        projectActivityService.record(project, owner, IDENTITY_VERIFICATION_REQUESTED_ACTION);
-        log.info("requestIdentityVerification - end: project={} requested", projectId);
+        projectActivityService.record(project, admin, IDENTITY_VERIFIED_ACTION);
+        log.info("verifyIdentity - end: project={} verified", projectId);
         return true;
     }
 
@@ -163,9 +163,9 @@ public class ContractSigningTxImpl implements ContractSigningTx {
             log.warn("fisSign - rejected project={} step={}", projectId, project.getStep());
             throw new AppException(ErrorCode.INVALID_STEP);
         }
-        if (project.getIdentityVerificationRequestedAt() == null) {
-            log.warn("fisSign - rejected project={}: identity verification not requested", projectId);
-            throw new AppException(ErrorCode.IDENTITY_VERIFICATION_NOT_REQUESTED);
+        if (project.getIdentityVerifiedAt() == null) {
+            log.warn("fisSign - rejected project={}: identity not verified", projectId);
+            throw new AppException(ErrorCode.IDENTITY_NOT_VERIFIED);
         }
         Contract contract = contractRepository.findByProjectId(projectId)
                 .orElseThrow(() -> new AppException(ErrorCode.CONTRACT_NOT_FOUND));

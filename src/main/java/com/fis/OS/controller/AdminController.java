@@ -185,8 +185,8 @@ public class AdminController {
 
     /**
      * Signs the contract as FIS (US-23, SD-epic-3 §22.3): allowed only at step
-     * {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION} once the customer's identity-verification request is
-     * recorded; draws the signature at {@code fis_sign_place}, moves the step to {@code CONFIRM_CONTRACT_SIGNED} and
+     * {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION} once an admin verified the customer's identity
+     * ({@code identityVerifiedAt}, else {@code IDENTITY_NOT_VERIFIED}); draws the signature at {@code fis_sign_place}, moves the step to {@code CONFIRM_CONTRACT_SIGNED} and
      * the stage to BUILD in one transaction.
      *
      * @param id             the project ID
@@ -207,6 +207,30 @@ public class AdminController {
         ProjectDetailResponse project = projectService.getProjectById(id);
         log.info("fisSign - end: project={}", id);
         return ResponseEntity.ok(ApiResponse.success(project, "Contract signed by FIS successfully"));
+    }
+
+    /**
+     * Records that the customer's identity was verified outside the system (US-22, SD-epic-3 §22.6): allowed only
+     * for an ACTIVE project at step {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION}. No request body.
+     * Idempotent: a repeated call keeps the first verification and returns the same body. The step is not changed
+     * and nobody is notified.
+     *
+     * @param id             the project ID
+     * @param authentication the current authentication (principal is the verifying admin {@link User})
+     * @return the refreshed project detail ({@code identityVerifiedAt} set)
+     */
+    @PostMapping("/projects/{id}/contract/identity-verification")
+    public ResponseEntity<ApiResponse<ProjectDetailResponse>> verifyIdentity(
+            @PathVariable UUID id,
+            Authentication authentication) {
+        log.info("verifyIdentity - start: project={}", id);
+        if (authentication == null || !(authentication.getPrincipal() instanceof User admin)) {
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+        contractService.verifyIdentity(id, admin.getId());
+        ProjectDetailResponse project = projectService.getProjectById(id);
+        log.info("verifyIdentity - end: project={}", id);
+        return ResponseEntity.ok(ApiResponse.success(project, "Identity verified"));
     }
 
     /**

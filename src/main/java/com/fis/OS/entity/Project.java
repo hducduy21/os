@@ -159,10 +159,12 @@ public class Project {
     @Column(name = "customer_signed_at")
     private LocalDateTime customerSignedAt;
 
+    /** Admin who clicked "Verify identity" (US-22, SD-epic-3 §22.6); stored, not exposed. */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "identity_verified_by")
     private User identityVerifiedBy;
 
+    /** When the admin verified the customer's identity (US-22, UTC wall time); first time kept; gates FIS sign. */
     @Column(name = "identity_verified_at")
     private LocalDateTime identityVerifiedAt;
 
@@ -172,15 +174,6 @@ public class Project {
     @Enumerated(EnumType.STRING)
     @Column(name = "identity_verification_result", length = 20)
     private IdentityVerificationResult identityVerificationResult;
-
-    /** When the owner clicked "Verify identity" (US-22, UTC wall time); first request kept; gates FIS sign. */
-    @Column(name = "identity_verification_requested_at")
-    private LocalDateTime identityVerificationRequestedAt;
-
-    /** Who requested identity verification (always the owner; stored, not exposed). */
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "identity_verification_requested_by")
-    private User identityVerificationRequestedBy;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "fis_signed_by")
