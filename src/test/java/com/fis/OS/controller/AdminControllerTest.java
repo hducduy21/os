@@ -380,6 +380,63 @@ class AdminControllerTest {
     }
 
     // -------------------------------------------------------------------------
+    // POST /api/admin/projects/{id}/contract/identity-verification
+    // -------------------------------------------------------------------------
+
+    private String verifyUrl(UUID id) {
+        return "/api/admin/projects/" + id + "/contract/identity-verification";
+    }
+
+    @Test
+    void verifyIdentity_verifiesThenReturnsRefreshedDetail() throws Exception {
+        User admin = User.builder().email("admin@example.com").role(Role.ADMIN).build();
+        admin.setId(UUID.randomUUID());
+        when(projectService.getProjectById(PROJECT_ID)).thenReturn(ProjectDetailResponse.builder()
+                .id(PROJECT_ID).step(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION)
+                .identityVerifiedAt(java.time.Instant.parse("2026-12-15T10:00:00Z")).build());
+
+        mockMvc.perform(post(verifyUrl(PROJECT_ID)).principal(adminAuth(admin)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").value("Identity verified"))
+                .andExpect(jsonPath("$.data.step").value("CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION"))
+                .andExpect(jsonPath("$.data.identityVerifiedAt").value("2026-12-15T10:00:00Z"));
+
+        InOrder order = inOrder(contractService, projectService);
+        order.verify(contractService).verifyIdentity(PROJECT_ID, admin.getId());
+        order.verify(projectService).getProjectById(PROJECT_ID);
+    }
+
+    @Test
+    void verifyIdentity_noAuthentication_returns401NothingCalled() throws Exception {
+        mockMvc.perform(post(verifyUrl(PROJECT_ID)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+        verifyNoInteractions(contractService, projectService);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "INVALID_STEP, 400",
+            "PROJECT_NOT_ACTIVE, 400",
+            "PROJECT_NOT_FOUND, 404",
+            "UNAUTHORIZED, 401"
+    })
+    void verifyIdentity_serviceError_isMappedWithCodeAndDetailNotLoaded(ErrorCode code, int httpStatus)
+            throws Exception {
+        User admin = User.builder().email("admin@example.com").role(Role.ADMIN).build();
+        admin.setId(UUID.randomUUID());
+        doThrow(new AppException(code)).when(contractService).verifyIdentity(PROJECT_ID, admin.getId());
+
+        mockMvc.perform(post(verifyUrl(PROJECT_ID)).principal(adminAuth(admin)))
+                .andExpect(status().is(httpStatus))
+                .andExpect(jsonPath("$.code").value(code.name()));
+
+        verifyNoInteractions(projectService);
+    }
+
+    // -------------------------------------------------------------------------
     // POST /api/admin/projects/{id}/contract/fis-sign
     // -------------------------------------------------------------------------
 
@@ -435,7 +492,7 @@ class AdminControllerTest {
 
     @ParameterizedTest
     @CsvSource({
-            "IDENTITY_VERIFICATION_NOT_REQUESTED, 400",
+            "IDENTITY_NOT_VERIFIED, 400",
             "INVALID_STEP, 400",
             "PROJECT_NOT_ACTIVE, 400",
             "PROJECT_NOT_FOUND, 404",

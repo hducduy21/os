@@ -1,5 +1,6 @@
 package com.fis.OS.config;
 
+import com.fis.OS.controller.AdminController;
 import com.fis.OS.controller.ContractController;
 import com.fis.OS.dto.response.ProjectDetailResponse;
 import com.fis.OS.entity.Project;
@@ -277,44 +278,63 @@ class ContractSecurityTest {
         verifyNoInteractions(projectService);
     }
 
+    private static final String VERIFY = "/api/admin/projects/" + ID + "/contract/identity-verification";
+
     @Test
-    void identityVerificationRequest_owner_returnsProjectDetail() throws Exception {
+    void verifyIdentity_admin_verifiesThenReturnsProjectDetail() throws Exception {
         when(projectService.getProjectById(ID)).thenReturn(ProjectDetailResponse.builder().id(ID).build());
 
-        mockMvc.perform(post(URL + "/identity-verification-request").with(as(owner)))
+        mockMvc.perform(post(VERIFY).with(as(admin)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.message").value("Identity verification requested"))
+                .andExpect(jsonPath("$.message").value("Identity verified"))
                 .andExpect(jsonPath("$.data.id").value(ID.toString()));
 
-        verify(contractSigningTx).requestIdentityVerification(ID, owner.getId());
+        verify(contractService).verifyIdentity(ID, admin.getId());
     }
 
     @Test
-    void identityVerificationRequest_adminAndOtherCustomer_return403() throws Exception {
-        for (User caller : new User[]{admin, other}) {
-            mockMvc.perform(post(URL + "/identity-verification-request").with(as(caller)))
-                    .andExpect(status().isForbidden());
+    void verifyIdentity_ownerAndOtherCustomer_return403() throws Exception {
+        for (User caller : new User[]{owner, other}) {
+            mockMvc.perform(post(VERIFY).with(as(caller)))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("FORBIDDEN_ACCESS"));
         }
 
-        verifyNoInteractions(contractSigningTx, projectService);
+        verifyNoInteractions(contractService, projectService);
     }
 
     @Test
-    void identityVerificationRequest_anonymous_returns401() throws Exception {
-        mockMvc.perform(post(URL + "/identity-verification-request")).andExpect(status().isUnauthorized());
+    void verifyIdentity_anonymous_returns401() throws Exception {
+        mockMvc.perform(post(VERIFY))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
 
-        verifyNoInteractions(contractSigningTx);
+        verifyNoInteractions(contractService, projectService);
     }
 
     @Test
-    void identityVerificationRequest_wrongStep_returns400() throws Exception {
-        doThrow(new AppException(ErrorCode.INVALID_STEP)).when(contractSigningTx).requestIdentityVerification(any(), any());
+    void verifyIdentity_wrongStep_returns400() throws Exception {
+        doThrow(new AppException(ErrorCode.INVALID_STEP)).when(contractService).verifyIdentity(any(), any());
 
-        mockMvc.perform(post(URL + "/identity-verification-request").with(as(owner)))
+        mockMvc.perform(post(VERIFY).with(as(admin)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_STEP"));
 
         verifyNoInteractions(projectService);
+    }
+
+    @Test
+    void identityVerificationRequest_customerEndpointGone_ownerAdminReachNoHandler() throws Exception {
+        // the production 404 RESOURCE_NOT_FOUND comes from the real resource handling; this slice has none, so
+        // only assert that no controller ran and the call was not successful
+        for (User caller : new User[]{owner, admin}) {
+            int status = mockMvc.perform(post(URL + "/identity-verification-request").with(as(caller)))
+                    .andReturn().getResponse().getStatus();
+            org.assertj.core.api.Assertions.assertThat(status).isGreaterThanOrEqualTo(400);
+        }
+        mockMvc.perform(post(URL + "/identity-verification-request")).andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(contractService, contractSigningTx);
     }
 
     private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder customerSign() {
@@ -343,7 +363,7 @@ class ContractSecurityTest {
 
     @Configuration
     @EnableWebMvc
-    @Import({SecurityConfig.class, ContractController.class, GlobalExceptionHandler.class, ResourceAccess.class})
+    @Import({SecurityConfig.class, ContractController.class, AdminController.class, GlobalExceptionHandler.class, ResourceAccess.class})
     static class TestConfig {
         @Bean
         ContractService contractService() {
@@ -353,6 +373,16 @@ class ContractSecurityTest {
         @Bean
         ContractSigningTx contractSigningTx() {
             return mock(ContractSigningTx.class);
+        }
+
+        @Bean
+        com.fis.OS.service.InvoiceService invoiceService() {
+            return mock(com.fis.OS.service.InvoiceService.class);
+        }
+
+        @Bean
+        com.fis.OS.service.AdminService adminService() {
+            return mock(com.fis.OS.service.AdminService.class);
         }
 
         @Bean

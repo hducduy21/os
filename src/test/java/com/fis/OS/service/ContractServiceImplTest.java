@@ -291,12 +291,44 @@ class ContractServiceImplTest {
     void fisSign_txError_propagates() {
         byte[] png = SignatureImageTestPng.drawn();
         UUID adminId = UUID.randomUUID();
-        doThrow(new AppException(ErrorCode.IDENTITY_VERIFICATION_NOT_REQUESTED))
+        doThrow(new AppException(ErrorCode.IDENTITY_NOT_VERIFIED))
                 .when(contractSigningTx).fisSign(ID, adminId, png);
 
         assertThatThrownBy(() -> contractService.fisSign(ID, adminId, FisSignRequest.builder()
                 .signatureImage(java.util.Base64.getEncoder().encodeToString(png)).build()))
                 .isInstanceOfSatisfying(AppException.class,
-                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.IDENTITY_VERIFICATION_NOT_REQUESTED));
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.IDENTITY_NOT_VERIFIED));
+    }
+
+    @Test
+    void verifyIdentity_delegatesToTxOnlyWithoutLoadingAnything() {
+        UUID adminId = UUID.randomUUID();
+        when(contractSigningTx.verifyIdentity(ID, adminId)).thenReturn(true);
+
+        contractService.verifyIdentity(ID, adminId);
+
+        verify(contractSigningTx).verifyIdentity(ID, adminId);
+        verifyNoMoreInteractions(contractSigningTx);
+        verifyNoInteractions(projectRepository, contractRepository);
+    }
+
+    @Test
+    void verifyIdentity_alreadyVerified_stillSucceeds() {
+        UUID adminId = UUID.randomUUID();
+        when(contractSigningTx.verifyIdentity(ID, adminId)).thenReturn(false);
+
+        contractService.verifyIdentity(ID, adminId);
+
+        verify(contractSigningTx).verifyIdentity(ID, adminId);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ErrorCode.class, names = {"PROJECT_NOT_FOUND", "PROJECT_NOT_ACTIVE", "INVALID_STEP", "UNAUTHORIZED"})
+    void verifyIdentity_txError_propagates(ErrorCode code) {
+        UUID adminId = UUID.randomUUID();
+        when(contractSigningTx.verifyIdentity(ID, adminId)).thenThrow(new AppException(code));
+
+        assertThatThrownBy(() -> contractService.verifyIdentity(ID, adminId))
+                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.getErrorCode()).isEqualTo(code));
     }
 }

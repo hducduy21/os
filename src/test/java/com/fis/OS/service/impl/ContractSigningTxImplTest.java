@@ -233,57 +233,64 @@ class ContractSigningTxImplTest {
     private static final ProjectStep VERIFYING = ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION;
 
     @Test
-    void requestIdentityVerification_first_setsFieldsRecordsActivityKeepsStep() {
+    void verifyIdentity_first_setsFieldsRecordsActivityKeepsStep() {
         Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        User admin = user();
+        when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.of(admin));
 
-        boolean recorded = tx.requestIdentityVerification(ID, owner.getId());
+        boolean recorded = tx.verifyIdentity(ID, ADMIN_ID);
 
         assertThat(recorded).isTrue();
-        assertThat(project.getIdentityVerificationRequestedAt()).isEqualTo(LocalDateTime.of(2026, 12, 31, 17, 30));
-        assertThat(project.getIdentityVerificationRequestedBy()).isSameAs(owner);
+        assertThat(project.getIdentityVerifiedAt()).isEqualTo(LocalDateTime.of(2026, 12, 31, 17, 30));
+        assertThat(project.getIdentityVerifiedBy()).isSameAs(admin);
         assertThat(project.getStep()).isEqualTo(VERIFYING);
+        assertThat(project.getIdentityVerificationNote()).isNull();
+        assertThat(project.getIdentityVerificationResult()).isNull();
         verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
         verify(projectRepository).save(project);
-        verify(projectActivityService).record(project, owner, "Customer requested identity verification");
-        verifyNoInteractions(notificationService, userRepository, signedPdfStore);
+        verify(projectActivityService).record(project, admin, "Identity verified by FIS");
+        verifyNoInteractions(notificationService, signedPdfStore, contractRepository);
     }
 
     @Test
-    void requestIdentityVerification_second_keepsFirstTimeNoWrite() {
+    void verifyIdentity_second_keepsFirstTimeNoWrite() {
         Project project = project(ProjectStatus.ACTIVE, VERIFYING);
         LocalDateTime first = LocalDateTime.of(2026, 12, 1, 8, 0);
-        project.setIdentityVerificationRequestedAt(first);
+        User firstAdmin = user();
+        project.setIdentityVerifiedAt(first);
+        project.setIdentityVerifiedBy(firstAdmin);
 
-        boolean recorded = tx.requestIdentityVerification(ID, owner.getId());
+        boolean recorded = tx.verifyIdentity(ID, ADMIN_ID);
 
         assertThat(recorded).isFalse();
-        assertThat(project.getIdentityVerificationRequestedAt()).isEqualTo(first);
-        assertThat(project.getIdentityVerificationRequestedBy()).isNull();
+        assertThat(project.getIdentityVerifiedAt()).isEqualTo(first);
+        assertThat(project.getIdentityVerifiedBy()).isSameAs(firstAdmin);
         verify(projectRepository, never()).save(any());
-        verifyNoInteractions(projectActivityService, notificationService);
+        verifyNoInteractions(projectActivityService, notificationService, userRepository);
     }
 
     @Test
-    void requestIdentityVerification_nonOwnerOrNullCaller_forbidden() {
+    void verifyIdentity_twiceInARow_secondKeepsFirstTime() {
         Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.of(user()));
 
-        for (UUID caller : new UUID[]{UUID.randomUUID(), null}) {
-            assertRequestError(caller, ErrorCode.FORBIDDEN_ACCESS);
-        }
+        assertThat(tx.verifyIdentity(ID, ADMIN_ID)).isTrue();
+        LocalDateTime at = project.getIdentityVerifiedAt();
+        assertThat(tx.verifyIdentity(ID, ADMIN_ID)).isFalse();
 
-        assertThat(project.getIdentityVerificationRequestedAt()).isNull();
-        verify(projectRepository, never()).save(any());
-        verifyNoInteractions(projectActivityService, notificationService);
+        assertThat(project.getIdentityVerifiedAt()).isEqualTo(at);
+        verify(projectRepository, times(1)).save(project);
+        verify(projectActivityService, times(1)).record(any(), any(), any());
     }
 
     @ParameterizedTest
-    @EnumSource(value = ProjectStatus.class, names = {"CANCELLED", "COMPLETED"})
-    void requestIdentityVerification_notActive_projectNotActive(ProjectStatus status) {
+    @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "ACTIVE")
+    void verifyIdentity_notActive_projectNotActive(ProjectStatus status) {
         Project project = project(status, VERIFYING);
 
-        assertRequestError(owner.getId(), ErrorCode.PROJECT_NOT_ACTIVE);
+        assertVerifyError(ADMIN_ID, ErrorCode.PROJECT_NOT_ACTIVE);
 
-        assertThat(project.getIdentityVerificationRequestedAt()).isNull();
+        assertThat(project.getIdentityVerifiedAt()).isNull();
         verify(projectRepository, never()).save(any());
         verifyNoInteractions(projectActivityService);
     }
@@ -291,24 +298,56 @@ class ContractSigningTxImplTest {
     @ParameterizedTest
     @EnumSource(value = ProjectStep.class, names = "CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION",
             mode = EnumSource.Mode.EXCLUDE)
-    void requestIdentityVerification_wrongStep_invalidStep(ProjectStep step) {
+    void verifyIdentity_wrongStep_invalidStep(ProjectStep step) {
         Project project = project(ProjectStatus.ACTIVE, step);
 
-        assertRequestError(owner.getId(), ErrorCode.INVALID_STEP);
+        assertVerifyError(ADMIN_ID, ErrorCode.INVALID_STEP);
 
         assertThat(project.getStep()).isEqualTo(step);
-        assertThat(project.getIdentityVerificationRequestedAt()).isNull();
+        assertThat(project.getIdentityVerifiedAt()).isNull();
         verify(projectRepository, never()).save(any());
         verifyNoInteractions(projectActivityService);
     }
 
     @Test
-    void requestIdentityVerification_unknownProject_notFound() {
+    void verifyIdentity_wrongStepWinsOverAlreadyVerified() {
+        Project project = project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_CONTRACT_SIGNED);
+        project.setIdentityVerifiedAt(LocalDateTime.now());
+
+        assertVerifyError(ADMIN_ID, ErrorCode.INVALID_STEP);
+    }
+
+    @Test
+    void verifyIdentity_unknownProject_notFound() {
         when(projectRepository.findById(ID)).thenReturn(Optional.empty());
 
-        assertRequestError(owner.getId(), ErrorCode.PROJECT_NOT_FOUND);
+        assertVerifyError(ADMIN_ID, ErrorCode.PROJECT_NOT_FOUND);
 
         verifyNoInteractions(projectActivityService);
+        verify(projectRepository, never()).save(any());
+    }
+
+    @Test
+    void verifyIdentity_adminAccountMissing_unauthorizedNothingWritten() {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.empty());
+
+        assertVerifyError(ADMIN_ID, ErrorCode.UNAUTHORIZED);
+
+        assertThat(project.getIdentityVerifiedAt()).isNull();
+        assertThat(project.getIdentityVerifiedBy()).isNull();
+        verify(projectRepository, never()).save(any());
+        verifyNoInteractions(projectActivityService);
+    }
+
+    @Test
+    void verifyIdentity_nullAdminId_unauthorized() {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+
+        assertVerifyError(null, ErrorCode.UNAUTHORIZED);
+
+        assertThat(project.getIdentityVerifiedAt()).isNull();
+        verifyNoInteractions(userRepository, projectActivityService);
     }
 
     private static final UUID ADMIN_ID = UUID.randomUUID();
@@ -317,7 +356,7 @@ class ContractSigningTxImplTest {
     void fisSign_success_signsThenCompletesStepStageFieldsAndActivity() {
         Project project = project(ProjectStatus.ACTIVE, VERIFYING);
         project.setStage(com.fis.OS.entity.enums.ProjectStage.CONFIRM);
-        project.setIdentityVerificationRequestedAt(LocalDateTime.of(2026, 12, 1, 8, 0));
+        project.setIdentityVerifiedAt(LocalDateTime.of(2026, 12, 1, 8, 0));
         Contract contract = record(KEY, LocalDateTime.now());
         User admin = user();
         when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.of(admin));
@@ -341,10 +380,10 @@ class ContractSigningTxImplTest {
     }
 
     @Test
-    void fisSign_verificationNotRequested_rejectedAndNothingChanged() {
+    void fisSign_identityNotVerified_rejectedAndNothingChanged() {
         Project project = project(ProjectStatus.ACTIVE, VERIFYING);
 
-        assertFisError(ADMIN_ID, ErrorCode.IDENTITY_VERIFICATION_NOT_REQUESTED);
+        assertFisError(ADMIN_ID, ErrorCode.IDENTITY_NOT_VERIFIED);
 
         assertFisUnchanged(project, VERIFYING);
     }
@@ -354,7 +393,7 @@ class ContractSigningTxImplTest {
             names = "CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION")
     void fisSign_wrongStep_invalidStep(ProjectStep step) {
         Project project = project(ProjectStatus.ACTIVE, step);
-        project.setIdentityVerificationRequestedAt(LocalDateTime.now());
+        project.setIdentityVerifiedAt(LocalDateTime.now());
 
         assertFisError(ADMIN_ID, ErrorCode.INVALID_STEP);
 
@@ -365,7 +404,7 @@ class ContractSigningTxImplTest {
     @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "ACTIVE")
     void fisSign_notActive_rejected(ProjectStatus status) {
         Project project = project(status, VERIFYING);
-        project.setIdentityVerificationRequestedAt(LocalDateTime.now());
+        project.setIdentityVerifiedAt(LocalDateTime.now());
 
         assertFisError(ADMIN_ID, ErrorCode.PROJECT_NOT_ACTIVE);
 
@@ -386,7 +425,7 @@ class ContractSigningTxImplTest {
     void fisSign_doubleSubmit_secondRejectedWithoutSecondOverlay() {
         Project project = project(ProjectStatus.ACTIVE, VERIFYING);
         project.setStage(com.fis.OS.entity.enums.ProjectStage.CONFIRM);
-        project.setIdentityVerificationRequestedAt(LocalDateTime.now());
+        project.setIdentityVerifiedAt(LocalDateTime.now());
         record(KEY, LocalDateTime.now());
         when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.of(user()));
 
@@ -400,7 +439,7 @@ class ContractSigningTxImplTest {
     @Test
     void fisSign_noRecord_contractNotFound() {
         Project project = project(ProjectStatus.ACTIVE, VERIFYING);
-        project.setIdentityVerificationRequestedAt(LocalDateTime.now());
+        project.setIdentityVerifiedAt(LocalDateTime.now());
         when(contractRepository.findByProjectId(ID)).thenReturn(Optional.empty());
 
         assertFisError(ADMIN_ID, ErrorCode.CONTRACT_NOT_FOUND);
@@ -413,7 +452,7 @@ class ContractSigningTxImplTest {
     @ValueSource(strings = {"", "  "})
     void fisSign_recordWithoutFile_contractNotFound(String key) {
         Project project = project(ProjectStatus.ACTIVE, VERIFYING);
-        project.setIdentityVerificationRequestedAt(LocalDateTime.now());
+        project.setIdentityVerifiedAt(LocalDateTime.now());
         record(key, LocalDateTime.now());
 
         assertFisError(ADMIN_ID, ErrorCode.CONTRACT_NOT_FOUND);
@@ -424,7 +463,7 @@ class ContractSigningTxImplTest {
     @Test
     void fisSign_adminAccountMissing_unauthorizedAndNothingWritten() {
         Project project = project(ProjectStatus.ACTIVE, VERIFYING);
-        project.setIdentityVerificationRequestedAt(LocalDateTime.now());
+        project.setIdentityVerifiedAt(LocalDateTime.now());
         record(KEY, LocalDateTime.now());
         when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.empty());
 
@@ -438,7 +477,7 @@ class ContractSigningTxImplTest {
     @Test
     void fisSign_nullAdminId_unauthorized() {
         Project project = project(ProjectStatus.ACTIVE, VERIFYING);
-        project.setIdentityVerificationRequestedAt(LocalDateTime.now());
+        project.setIdentityVerifiedAt(LocalDateTime.now());
         record(KEY, LocalDateTime.now());
 
         assertFisError(null, ErrorCode.UNAUTHORIZED);
@@ -465,7 +504,7 @@ class ContractSigningTxImplTest {
     private void assertFisSigningFailure(RuntimeException failure, ErrorCode expected) {
         Project project = project(ProjectStatus.ACTIVE, VERIFYING);
         project.setStage(com.fis.OS.entity.enums.ProjectStage.CONFIRM);
-        project.setIdentityVerificationRequestedAt(LocalDateTime.now());
+        project.setIdentityVerifiedAt(LocalDateTime.now());
         record(KEY, LocalDateTime.now());
         when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.of(user()));
         doThrow(failure).when(signedPdfStore).signAt(any(), any());
@@ -492,8 +531,8 @@ class ContractSigningTxImplTest {
                 .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.getErrorCode()).isEqualTo(code));
     }
 
-    private void assertRequestError(UUID caller, ErrorCode code) {
-        assertThatThrownBy(() -> tx.requestIdentityVerification(ID, caller))
+    private void assertVerifyError(UUID adminId, ErrorCode code) {
+        assertThatThrownBy(() -> tx.verifyIdentity(ID, adminId))
                 .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.getErrorCode()).isEqualTo(code));
     }
 
