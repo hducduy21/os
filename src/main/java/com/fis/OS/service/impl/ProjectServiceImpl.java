@@ -401,13 +401,26 @@ public class ProjectServiceImpl implements ProjectService {
      */
     @Override
     public List<ProjectSummaryResponse> getAllProjects() {
-        log.info("getAllProjects - start");
-        List<ProjectSummaryResponse> result = projectRepository
-                .findAll()
-                .stream()
+        return getAllProjects(null);
+    }
+
+    /**
+     * Returns the projects in the given stage, or all projects when {@code stage} is null (US-31).
+     * Ordering and mapping are the same as the unfiltered list.
+     *
+     * @param stage optional stage filter; null means no filter
+     * @return list of matching project summaries
+     */
+    @Override
+    public List<ProjectSummaryResponse> getAllProjects(ProjectStage stage) {
+        log.info("getAllProjects - start, stage={}", stage);
+        List<Project> projects = stage == null
+                ? projectRepository.findAll()
+                : projectRepository.findAllByStage(stage);
+        List<ProjectSummaryResponse> result = projects.stream()
                 .map(this::toSummary)
                 .toList();
-        log.info("getAllProjects - end");
+        log.info("getAllProjects - end, count={}", result.size());
         return result;
     }
 

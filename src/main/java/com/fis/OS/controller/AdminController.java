@@ -9,6 +9,8 @@ import com.fis.OS.dto.response.ApiResponse;
 import com.fis.OS.dto.response.ClientSummaryResponse;
 import com.fis.OS.dto.response.InvoiceResponse;
 import com.fis.OS.dto.response.ProjectSummaryResponse;
+import com.fis.OS.controller.support.StrictEnumPropertyEditor;
+import com.fis.OS.entity.enums.ProjectStage;
 import com.fis.OS.service.AdminService;
 import com.fis.OS.service.ContractService;
 import com.fis.OS.service.InvoiceService;
@@ -18,6 +20,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -67,14 +70,27 @@ public class AdminController {
     }
 
     /**
-     * Returns all projects in the system.
+     * Binds {@link ProjectStage} request parameters strictly (exact name, empty rejected) so an invalid
+     * {@code stage} filter becomes 400 {@code INVALID_REQUEST_PARAMETER} instead of silently meaning "all".
      *
-     * @return list of all project summaries wrapped in ApiResponse
+     * @param binder the web data binder of the current request
+     */
+    @InitBinder
+    public void initBinder(WebDataBinder binder) {
+        binder.registerCustomEditor(ProjectStage.class, new StrictEnumPropertyEditor<>(ProjectStage.class));
+    }
+
+    /**
+     * Returns all projects in the system, optionally only those in the given stage (US-31).
+     *
+     * @param stage optional stage filter; absent returns every project
+     * @return list of project summaries wrapped in ApiResponse
      */
     @GetMapping("/projects")
-    public ResponseEntity<ApiResponse<List<ProjectSummaryResponse>>> getAllProjects() {
+    public ResponseEntity<ApiResponse<List<ProjectSummaryResponse>>> getAllProjects(
+            @RequestParam(name = "stage", required = false) ProjectStage stage) {
         log.info("getAllProjects - start");
-        List<ProjectSummaryResponse> projects = projectService.getAllProjects();
+        List<ProjectSummaryResponse> projects = projectService.getAllProjects(stage);
         log.info("getAllProjects - end");
         return ResponseEntity.ok(ApiResponse.success(projects, "All projects retrieved successfully"));
     }

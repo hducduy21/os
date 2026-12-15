@@ -1,5 +1,6 @@
 package com.fis.OS.service;
 
+import com.fis.OS.entity.enums.ProjectStage;
 import com.fis.OS.entity.ProjectLinks;
 import com.fis.OS.dto.request.AssignLeadRequest;
 import com.fis.OS.dto.request.CreateProjectRequest;
@@ -71,6 +72,14 @@ public interface ProjectService {
      * @return list of all project summaries
      */
     List<ProjectSummaryResponse> getAllProjects();
+
+    /**
+     * Returns the projects in the given stage, or all projects when {@code stage} is null (admin only, US-31).
+     *
+     * @param stage optional stage filter; null means no filter
+     * @return list of matching project summaries
+     */
+    List<ProjectSummaryResponse> getAllProjects(ProjectStage stage);
 
     /**
      * Sets or revises the estimated price on a project (admin only) and marks it as waiting
