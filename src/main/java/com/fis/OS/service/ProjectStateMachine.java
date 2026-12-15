@@ -56,6 +56,29 @@ public class ProjectStateMachine {
     }
 
     /**
+     * Completes contract signing after the FIS signature (US-23, SD-epic-3 §22.3): step
+     * {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION} -> {@code CONFIRM_CONTRACT_SIGNED} through the
+     * transition table, and stage CONFIRM -> BUILD (progress follows the stage). This is the only path from CONFIRM
+     * to BUILD; {@link #advanceStage(Project)} keeps rejecting CONFIRM. The deprecated
+     * {@code CONFIRM_CONTRACT_AWAITING_FIS_SIGN} is not accepted as a start step.
+     *
+     * @param project the project (mutated, not persisted)
+     * @throws AppException {@link ErrorCode#INVALID_STEP} if the project is not in stage CONFIRM at step
+     *                      {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION}
+     */
+    public void completeContractSigning(Project project) {
+        log.info("completeContractSigning - start");
+        if (project.getStage() != ProjectStage.CONFIRM) {
+            log.warn("completeContractSigning - rejected project={} stage={}", project.getId(), project.getStage());
+            throw new AppException(ErrorCode.INVALID_STEP);
+        }
+        transition(project, ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION,
+                ProjectStep.CONFIRM_CONTRACT_SIGNED);
+        project.setStage(ProjectStage.BUILD);
+        log.info("completeContractSigning - end");
+    }
+
+    /**
      * Advances the project to the next stage through the admin "advance stage" action.
      * REQUIREMENTS (step {@code REQUIREMENT_ANALYSIS}) -> CONFIRM / {@code CONFIRM_PRICE_ESTIMATING};
      * BUILD -> HANDOVER (step null). CONFIRM -> BUILD is only reachable through the FIS signature,

@@ -4,7 +4,7 @@ import java.util.UUID;
 
 /**
  * Locked contract signing transactions (SD-epic-3 §5.3, §20.2). A separate bean from {@link ContractService} so the
- * transaction boundary is applied through the Spring proxy (no self-invocation). FIS sign (US-23) belongs here too.
+ * transaction boundary is applied through the Spring proxy (no self-invocation). Also FIS sign (US-23).
  *
  * @author Claude Code
  */
@@ -14,6 +14,8 @@ public interface ContractSigningTx {
     String CUSTOMER_SIGN_TOKEN = "cus_sign_place";
     /** Placeholder token of the place of signing. */
     String SIGN_PLACE_TOKEN = "sign_place";
+    /** Placeholder token of the FIS signature image (US-23). */
+    String FIS_SIGN_TOKEN = "fis_sign_place";
 
     /**
      * Applies the owner's signature in one transaction (US-21; joins a caller's transaction if any, the facade has none). Order: lock the project row
@@ -50,4 +52,26 @@ public interface ContractSigningTx {
      *         {@code PROJECT_NOT_ACTIVE}, {@code INVALID_STEP}
      */
     boolean requestIdentityVerification(UUID projectId, UUID callerId);
+
+    /**
+     * Applies the FIS (admin) signature and completes contract signing in one transaction (US-23, SD-epic-3 §22.3;
+     * default propagation like {@link #customerSign}). Order: lock the project row, ACTIVE, step
+     * {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION} (a second submit finds {@code CONFIRM_CONTRACT_SIGNED}
+     * -> {@code INVALID_STEP}), the owner's identity-verification request recorded
+     * ({@code identity_verification_requested_at}, else {@code IDENTITY_VERIFICATION_NOT_REQUESTED}), record with file,
+     * then {@link SignedPdfStore#signAt(String, SignOverlay)} (PNG at {@value #FIS_SIGN_TOKEN}, no text, one overwrite
+     * of the same key), then {@code projects.fis_signed_by/_at} (UTC), step {@code CONFIRM_CONTRACT_SIGNED} + stage
+     * BUILD via {@link ProjectStateMachine#completeContractSigning} and an activity entry. No regeneration,
+     * {@code contracts.sign_place} untouched, no notification. Any failure before the overwrite leaves PDF and DB
+     * unchanged.
+     *
+     * @param projectId the project ID
+     * @param adminId   the signing admin's ID
+     * @param png       the validated signature PNG
+     * @throws com.fis.OS.exception.AppException {@code PROJECT_NOT_FOUND}, {@code PROJECT_NOT_ACTIVE},
+     *         {@code INVALID_STEP}, {@code IDENTITY_VERIFICATION_NOT_REQUESTED}, {@code CONTRACT_NOT_FOUND},
+     *         {@code UNAUTHORIZED} (admin account gone), {@code SIGN_PLACEHOLDER_NOT_FOUND},
+     *         {@code CONTRACT_SIGNING_FAILED}
+     */
+    void fisSign(UUID projectId, UUID adminId, byte[] png);
 }

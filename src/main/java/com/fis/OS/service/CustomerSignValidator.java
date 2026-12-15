@@ -7,13 +7,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
 import java.text.Normalizer;
-import java.util.Arrays;
-import java.util.Base64;
 import java.util.Map;
 
 /**
@@ -29,6 +24,7 @@ import java.util.Map;
  *       no control/line-separator characters, and printable by the overlay font
  *       ({@link PdfOverlayService#canRender(String)}; e.g. CJK and emoji are rejected).</li>
  * </ul>
+ * The image rules live in {@link SignatureImageValidator} (shared with the FIS signature, US-23).
  * Signature/agreement problems -> 400 {@link ErrorCode#INVALID_SIGNATURE}; place problems -> 400
  * {@link ErrorCode#INVALID_SIGN_PLACE}; both with {@code data.fieldErrors}. Reasons never echo the values.
  * Signature problems are reported first.
@@ -40,26 +36,26 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class CustomerSignValidator {
 
-    public static final String SIGNATURE_IMAGE_FIELD = "signatureImage";
+    public static final String SIGNATURE_IMAGE_FIELD = SignatureImageValidator.SIGNATURE_IMAGE_FIELD;
     public static final String AGREED_FIELD = "agreed";
     public static final String SIGN_PLACE_FIELD = "signPlace";
 
-    /** Maximum decoded PNG size (200 KB). */
-    public static final int MAX_IMAGE_BYTES = 200 * 1024;
-    /** Maximum width or height of the PNG in pixels. */
-    public static final int MAX_IMAGE_SIDE = 4096;
-    /** Maximum number of pixels of the PNG (guards against decompression bombs). */
-    public static final long MAX_IMAGE_PIXELS = 8L * 1024 * 1024;
+    /** Maximum decoded PNG size (200 KB); see {@link SignatureImageValidator#MAX_IMAGE_BYTES}. */
+    public static final int MAX_IMAGE_BYTES = SignatureImageValidator.MAX_IMAGE_BYTES;
+    /** Maximum width or height of the PNG in pixels; see {@link SignatureImageValidator#MAX_IMAGE_SIDE}. */
+    public static final int MAX_IMAGE_SIDE = SignatureImageValidator.MAX_IMAGE_SIDE;
+    /** Maximum number of pixels of the PNG; see {@link SignatureImageValidator#MAX_IMAGE_PIXELS}. */
+    public static final long MAX_IMAGE_PIXELS = SignatureImageValidator.MAX_IMAGE_PIXELS;
     /**
      * Maximum length of the place of signing: a city name (decision 2026-12-05, BUG-033); the column
      * {@code contracts.sign_place VARCHAR(100)} is unchanged.
      */
     public static final int MAX_SIGN_PLACE_LENGTH = 30;
     /** A channel value at or above this counts as white when detecting an empty signature. */
-    static final int NEAR_WHITE = 245;
+    static final int NEAR_WHITE = SignatureImageValidator.NEAR_WHITE;
 
-    static final byte[] PNG_MAGIC = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
-    static final String DATA_URL_PREFIX = "data:image/png;base64,";
+    static final byte[] PNG_MAGIC = SignatureImageValidator.PNG_MAGIC;
+    static final String DATA_URL_PREFIX = SignatureImageValidator.DATA_URL_PREFIX;
 
     private final PdfOverlayService pdfOverlayService;
 
@@ -93,55 +89,15 @@ public class CustomerSignValidator {
     }
 
     /**
-     * Decodes and checks the signature image.
+     * Decodes and checks the signature image; delegates to {@link SignatureImageValidator#validate(String)} (rules
+     * shared with the FIS signature, US-23).
      *
      * @param signatureImage base64 PNG, optionally as a data URL
      * @return the PNG bytes
      * @throws FieldValidationException {@code INVALID_SIGNATURE}
      */
     public static byte[] validateSignature(String signatureImage) {
-        if (signatureImage == null || signatureImage.isBlank()) {
-            throw signatureError("must not be blank");
-        }
-        String encoded = signatureImage.strip();
-        if (encoded.regionMatches(true, 0, DATA_URL_PREFIX, 0, DATA_URL_PREFIX.length())) {
-            encoded = encoded.substring(DATA_URL_PREFIX.length());
-        }
-        // cheap upper bound before decoding: 4 base64 chars per 3 bytes
-        if ((long) encoded.length() * 3 / 4 > MAX_IMAGE_BYTES + 3L) {
-            throw signatureError("must be at most 200 KB");
-        }
-        byte[] png;
-        try {
-            png = Base64.getMimeDecoder().decode(encoded);
-        } catch (IllegalArgumentException e) {
-            throw signatureError("must be base64-encoded");
-        }
-        if (png.length > MAX_IMAGE_BYTES) {
-            throw signatureError("must be at most 200 KB");
-        }
-        if (png.length < 24 || !Arrays.equals(Arrays.copyOf(png, PNG_MAGIC.length), PNG_MAGIC)) {
-            throw signatureError("must be a PNG image");
-        }
-        long width = readInt(png, 16);
-        long height = readInt(png, 20);
-        if (width <= 0 || height <= 0 || width > MAX_IMAGE_SIDE || height > MAX_IMAGE_SIDE
-                || width * height > MAX_IMAGE_PIXELS) {
-            throw signatureError("has unsupported dimensions");
-        }
-        BufferedImage image;
-        try {
-            image = ImageIO.read(new ByteArrayInputStream(png));
-        } catch (IOException | RuntimeException e) {
-            image = null;
-        }
-        if (image == null) {
-            throw signatureError("must be a readable PNG image");
-        }
-        if (isBlank(image)) {
-            throw signatureError("must not be empty");
-        }
-        return png;
+        return SignatureImageValidator.validate(signatureImage);
     }
 
     /**
@@ -178,39 +134,13 @@ public class CustomerSignValidator {
     }
 
     /**
-     * True if every pixel is transparent or near-white.
+     * True if every pixel is transparent or near-white; delegates to {@link SignatureImageValidator}.
      *
      * @param image the decoded image
      * @return whether nothing was drawn
      */
     static boolean isBlank(BufferedImage image) {
-        boolean hasAlpha = image.getColorModel().hasAlpha();
-        for (int y = 0; y < image.getHeight(); y++) {
-            for (int x = 0; x < image.getWidth(); x++) {
-                int argb = image.getRGB(x, y);
-                int alpha = hasAlpha ? (argb >>> 24) : 0xFF;
-                if (alpha == 0) {
-                    continue;
-                }
-                int r = (argb >> 16) & 0xFF;
-                int g = (argb >> 8) & 0xFF;
-                int b = argb & 0xFF;
-                if (r < NEAR_WHITE || g < NEAR_WHITE || b < NEAR_WHITE) {
-                    return false;
-                }
-            }
-        }
-        return true;
-    }
-
-    private static long readInt(byte[] bytes, int offset) {
-        return ((long) (bytes[offset] & 0xFF) << 24) | ((bytes[offset + 1] & 0xFF) << 16)
-                | ((bytes[offset + 2] & 0xFF) << 8) | (bytes[offset + 3] & 0xFF);
-    }
-
-    private static FieldValidationException signatureError(String reason) {
-        return new FieldValidationException(ErrorCode.INVALID_SIGNATURE,
-                Map.of(SIGNATURE_IMAGE_FIELD, reason));
+        return SignatureImageValidator.isBlank(image);
     }
 
     private static FieldValidationException placeError(String reason) {

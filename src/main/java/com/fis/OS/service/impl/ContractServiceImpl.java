@@ -1,6 +1,7 @@
 package com.fis.OS.service.impl;
 
 import com.fis.OS.dto.request.CustomerSignRequest;
+import com.fis.OS.dto.request.FisSignRequest;
 import com.fis.OS.entity.Contract;
 import com.fis.OS.entity.Project;
 import com.fis.OS.entity.SignerInfo;
@@ -15,6 +16,7 @@ import com.fis.OS.service.ContractService;
 import com.fis.OS.service.ContractSigningTx;
 import com.fis.OS.service.CustomerSignValidator;
 import com.fis.OS.service.CustomerSignValidator.ValidatedSign;
+import com.fis.OS.service.SignatureImageValidator;
 import com.fis.OS.service.StorageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -100,6 +102,17 @@ public class ContractServiceImpl implements ContractService {
         ValidatedSign sign = customerSignValidator.validate(request);
         contractSigningTx.customerSign(projectId, actorId, sign.png(), sign.signPlace());
         log.info("customerSign - end: project={}", projectId);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public void fisSign(UUID projectId, UUID adminId, FisSignRequest request) {
+        log.info("fisSign - start: project={}", projectId);
+        byte[] png = SignatureImageValidator.validate(request == null ? null : request.getSignatureImage());
+        contractSigningTx.fisSign(projectId, adminId, png);
+        log.info("fisSign - end: project={}", projectId);
     }
 
     /**

@@ -1,6 +1,7 @@
 package com.fis.OS.service;
 
 import com.fis.OS.dto.request.CustomerSignRequest;
+import com.fis.OS.dto.request.FisSignRequest;
 import com.fis.OS.entity.SignerInfo;
 
 import java.util.UUID;
@@ -75,6 +76,21 @@ public interface ContractService {
      *         {@code CONTRACT_SIGNING_FAILED}
      */
     void customerSign(UUID projectId, UUID actorId, CustomerSignRequest request);
+
+    /**
+     * Applies the FIS (admin) signature and completes contract signing (US-23, SD-epic-3 §22.3). The image is
+     * validated first ({@link SignatureImageValidator}, nothing loaded or changed on error), then
+     * {@link ContractSigningTx#fisSign(UUID, UUID, byte[])} runs the locked transaction (step
+     * {@code CONFIRM_CONTRACT_SIGNED} + stage BUILD).
+     *
+     * @param projectId the project ID
+     * @param adminId   the ID of the signing admin
+     * @param request   the signature request; null counts as a missing image
+     * @throws com.fis.OS.exception.AppException {@code INVALID_SIGNATURE}, {@code PROJECT_NOT_FOUND},
+     *         {@code PROJECT_NOT_ACTIVE}, {@code INVALID_STEP}, {@code IDENTITY_VERIFICATION_NOT_REQUESTED},
+     *         {@code CONTRACT_NOT_FOUND}, {@code SIGN_PLACEHOLDER_NOT_FOUND}, {@code CONTRACT_SIGNING_FAILED}
+     */
+    void fisSign(UUID projectId, UUID adminId, FisSignRequest request);
 
     /**
      * Contract PDF content for an inline/attachment response.

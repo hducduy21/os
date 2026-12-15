@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
@@ -50,21 +51,26 @@ public class ContractController {
     private final ContractSigningTx contractSigningTx;
 
     /**
-     * Streams the project's contract PDF inline (no storage URL or key is exposed). Owner or ADMIN only.
+     * Streams the project's contract PDF (no storage URL or key is exposed). Owner or ADMIN only. Inline by default;
+     * {@code ?download=true} returns it as an attachment named {@code {contractNumber}.pdf} (US-23, SD-epic-3 §22.4).
+     * A non-boolean {@code download} value -> 400 {@code INVALID_REQUEST_PARAMETER}.
      *
-     * @param id the project ID
-     * @return the PDF bytes with {@code Content-Disposition: inline}
+     * @param id       the project ID
+     * @param download whether to send {@code Content-Disposition: attachment} instead of {@code inline}
+     * @return the PDF bytes
      */
     @GetMapping
     @PreAuthorize("@resourceAccess.canAccessProject(#id, authentication)")
-    public ResponseEntity<byte[]> viewContract(@PathVariable UUID id) {
-        log.info("viewContract - start: project={}", id);
+    public ResponseEntity<byte[]> viewContract(@PathVariable UUID id,
+                                               @RequestParam(defaultValue = "false") boolean download) {
+        log.info("viewContract - start: project={} download={}", id, download);
         ContractFile file = contractService.getContractPdf(id);
+        ContentDisposition disposition = (download ? ContentDisposition.attachment() : ContentDisposition.inline())
+                .filename(file.fileName()).build();
         log.info("viewContract - end: project={}", id);
         return ResponseEntity.ok()
                 .contentType(PDF)
-                .header(HttpHeaders.CONTENT_DISPOSITION,
-                        ContentDisposition.inline().filename(file.fileName()).build().toString())
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
                 .cacheControl(CacheControl.noStore())
                 .body(file.content());
     }

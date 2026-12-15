@@ -1,6 +1,7 @@
 package com.fis.OS.controller;
 
 import com.fis.OS.dto.request.AssignLeadRequest;
+import com.fis.OS.dto.request.FisSignRequest;
 import com.fis.OS.dto.request.SetPriceRequest;
 import com.fis.OS.dto.request.UpdateProjectRequest;
 import com.fis.OS.dto.response.ProjectDetailResponse;
@@ -10,7 +11,10 @@ import com.fis.OS.dto.response.ClientSummaryResponse;
 import com.fis.OS.dto.response.InvoiceResponse;
 import com.fis.OS.dto.response.ProjectSummaryResponse;
 import com.fis.OS.controller.support.StrictEnumPropertyEditor;
+import com.fis.OS.entity.User;
 import com.fis.OS.entity.enums.ProjectStage;
+import com.fis.OS.exception.AppException;
+import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.service.AdminService;
 import com.fis.OS.service.ContractService;
 import com.fis.OS.service.InvoiceService;
@@ -20,6 +24,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
 
@@ -176,6 +181,32 @@ public class AdminController {
         ProjectDetailResponse project = projectService.getProjectById(id);
         log.info("generateContract - end: project={}", id);
         return ResponseEntity.ok(ApiResponse.success(project, "Contract generated successfully"));
+    }
+
+    /**
+     * Signs the contract as FIS (US-23, SD-epic-3 §22.3): allowed only at step
+     * {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION} once the customer's identity-verification request is
+     * recorded; draws the signature at {@code fis_sign_place}, moves the step to {@code CONFIRM_CONTRACT_SIGNED} and
+     * the stage to BUILD in one transaction.
+     *
+     * @param id             the project ID
+     * @param request        the signature request
+     * @param authentication the current authentication (principal is the signing admin {@link User})
+     * @return the refreshed project detail (stage BUILD, step {@code CONFIRM_CONTRACT_SIGNED})
+     */
+    @PostMapping("/projects/{id}/contract/fis-sign")
+    public ResponseEntity<ApiResponse<ProjectDetailResponse>> fisSign(
+            @PathVariable UUID id,
+            @RequestBody(required = false) FisSignRequest request,
+            Authentication authentication) {
+        log.info("fisSign - start: project={}", id);
+        if (authentication == null || !(authentication.getPrincipal() instanceof User admin)) {
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+        contractService.fisSign(id, admin.getId(), request);
+        ProjectDetailResponse project = projectService.getProjectById(id);
+        log.info("fisSign - end: project={}", id);
+        return ResponseEntity.ok(ApiResponse.success(project, "Contract signed by FIS successfully"));
     }
 
     /**
