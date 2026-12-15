@@ -37,7 +37,7 @@ public enum ErrorCode {
     AVATAR_NOT_FOUND("This user has not set an avatar", HttpStatus.NOT_FOUND),
     GOOGLE_AUTH_FAILED("Google authentication failed", HttpStatus.UNAUTHORIZED),
     INVALID_CONTRACT_TYPE("This contract type is not yet available", HttpStatus.BAD_REQUEST),
-    PRIVACY_POLICY_NOT_ACCEPTED("You must accept the Personal Data Processing Policy to register", HttpStatus.BAD_REQUEST),
+    PRIVACY_POLICY_NOT_ACCEPTED("You must accept the Personal Data Processing Policy to create an account", HttpStatus.BAD_REQUEST),
     CHANNEL_NOT_FOUND("Chat channel not found", HttpStatus.NOT_FOUND),
     NO_FILES_PROVIDED("At least one file must be provided", HttpStatus.BAD_REQUEST),
     PAYOS_REQUEST_FAILED("Failed to create PayOS payment link", HttpStatus.INTERNAL_SERVER_ERROR),

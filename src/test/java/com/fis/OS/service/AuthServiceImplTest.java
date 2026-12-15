@@ -628,6 +628,7 @@ class AuthServiceImplTest {
         req.setFullName("Test User");
         req.setPhone("0912345678");
         req.setCompanyName("Test Corp");
+        req.setPrivacyPolicyAccepted(true);
         return req;
     }
 }

@@ -66,7 +66,9 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
 
     /**
      * Exchanges the Google authorization code for user info, then issues our own JWT tokens.
-     * New users are automatically registered with CUSTOMER role on first login.
+     * New users are registered with CUSTOMER role on first login, but only with privacy-policy consent
+     * ({@code privacyPolicyAccepted=true}, US-13); otherwise 400 {@code PRIVACY_POLICY_NOT_ACCEPTED} and
+     * nothing is created. Existing users sign in whatever the flag.
      *
      * @param request the authorization code and redirect URI sent by the frontend
      * @return access and refresh tokens along with user details
@@ -117,6 +119,11 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
         User user;
         boolean isNewUser = existingUser.isEmpty();
         if (isNewUser) {
+            if (!request.isPrivacyPolicyAccepted()) {
+                // US-13 (Decree 13/2023): a first-time Google user must consent before the account exists
+                log.warn("googleAuth - rejected: new user without privacy policy consent");
+                throw new AppException(ErrorCode.PRIVACY_POLICY_NOT_ACCEPTED);
+            }
             LocalDateTime now = AppTime.nowUtc();
             User newUser = User.builder()
                     .email(email)
@@ -124,8 +131,8 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
                     .password(passwordEncoder.encode(UUID.randomUUID().toString()))
                     .role(Role.CUSTOMER)
                     .status(UserStatus.ACTIVE)
-                    .privacyPolicyAccepted(request.isPrivacyPolicyAccepted())
-                    .privacyPolicyAcceptedAt(request.isPrivacyPolicyAccepted() ? now : null)
+                    .privacyPolicyAccepted(true)
+                    .privacyPolicyAcceptedAt(now)
                     .build();
             user = userRepository.save(newUser);
             notificationPreferenceRepository.save(NotificationPreference.builder().user(user).build());

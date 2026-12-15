@@ -27,7 +27,8 @@ public class GoogleAuthRequest {
     /**
      * Required for first-time Google sign-ups. Must be {@code true} — the user agrees to the
      * Personal Data Processing Policy (Nghị định 13/2023/NĐ-CP) before an account is created.
-     * Ignored for returning users.
+     * Absent or {@code false} for a new user -> 400 {@code PRIVACY_POLICY_NOT_ACCEPTED}, no account created
+     * (US-13). Ignored for returning users.
      */
     private boolean privacyPolicyAccepted;
 }

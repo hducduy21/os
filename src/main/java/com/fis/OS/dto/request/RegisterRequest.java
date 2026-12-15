@@ -41,7 +41,8 @@ public class RegisterRequest {
 
     /**
      * Must be {@code true} — the user explicitly agrees to the Personal Data Processing Policy
-     * (Nghị định 13/2023/NĐ-CP) before an account can be created.
+     * (Nghị định 13/2023/NĐ-CP) before an account can be created. Absent or {@code false} -> 400
+     * {@code PRIVACY_POLICY_NOT_ACCEPTED} (checked in the service, US-13).
      */
     private boolean privacyPolicyAccepted;
 }

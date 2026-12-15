@@ -134,6 +134,10 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
     @Override
     public AuthResponse register(RegisterRequest request) {
         log.info("register - start");
+        if (!request.isPrivacyPolicyAccepted()) {
+            // US-13 (Decree 13/2023): consent is required before any account is created
+            throw new AppException(ErrorCode.PRIVACY_POLICY_NOT_ACCEPTED);
+        }
         String email = EmailNormalizer.normalize(request.getEmail());
         if (userRepository.existsByEmail(email)) {
             throw new AppException(ErrorCode.EMAIL_ALREADY_EXISTS);
@@ -148,8 +152,8 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
                 .companyName(request.getCompanyName())
                 .role(Role.CUSTOMER)
                 .status(UserStatus.ACTIVE)
-                .privacyPolicyAccepted(request.isPrivacyPolicyAccepted())
-                .privacyPolicyAcceptedAt(request.isPrivacyPolicyAccepted() ? now : null)
+                .privacyPolicyAccepted(true)
+                .privacyPolicyAcceptedAt(now)
                 .build();
 
         User savedUser = saveNewUser(user);
