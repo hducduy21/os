@@ -210,6 +210,63 @@ class AuthServiceImplTest {
     }
 
     @Test
+    void register_consentFalse_throwsPrivacyPolicyNotAcceptedAndCreatesNothing() {
+        RegisterRequest req = registerRequest("bob@example.com", "pw");
+        req.setPrivacyPolicyAccepted(false);
+
+        assertThatThrownBy(() -> authService.register(req))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.PRIVACY_POLICY_NOT_ACCEPTED);
+
+        verifyNoInteractions(userRepository, notificationPreferenceRepository, chatService, jwtService, refreshTokenService);
+    }
+
+    @Test
+    void register_consentAbsent_defaultsToFalseAndIsRejected() {
+        RegisterRequest req = new RegisterRequest();
+        req.setEmail("bob@example.com");
+        req.setPassword("pw");
+        req.setFullName("Test User");
+
+        assertThatThrownBy(() -> authService.register(req))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.PRIVACY_POLICY_NOT_ACCEPTED);
+
+        verifyNoInteractions(userRepository, notificationPreferenceRepository, chatService, jwtService, refreshTokenService);
+    }
+
+    @Test
+    void register_consentFalseWithExistingEmail_reportsConsentErrorFirst() {
+        RegisterRequest req = registerRequest("existing@example.com", "pw");
+        req.setPrivacyPolicyAccepted(false);
+
+        assertThatThrownBy(() -> authService.register(req))
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.PRIVACY_POLICY_NOT_ACCEPTED);
+
+        verify(userRepository, never()).existsByEmail(anyString());
+    }
+
+    @Test
+    void register_consentTrue_storesConsentFlagAndTime() {
+        RegisterRequest req = registerRequest("bob@example.com", "pw");
+        req.setPrivacyPolicyAccepted(true);
+        User savedUser = buildUser(UUID.randomUUID(), "bob@example.com", UserStatus.ACTIVE);
+        when(passwordEncoder.encode("pw")).thenReturn("hashed");
+        when(userRepository.saveAndFlush(any(User.class))).thenReturn(savedUser);
+
+        LocalDateTime before = JvmZone.utcNow();
+        authService.register(req);
+
+        ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).saveAndFlush(saved.capture());
+        assertThat(saved.getValue().isPrivacyPolicyAccepted()).isTrue();
+        assertThat(saved.getValue().getPrivacyPolicyAcceptedAt()).isBetween(before, JvmZone.utcNow());
+    }
+
+    @Test
     void register_existingEmail_throwsEmailAlreadyExists() {
         when(userRepository.existsByEmail("existing@example.com")).thenReturn(true);
 
