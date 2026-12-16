@@ -1,5 +1,9 @@
 package com.fis.OS.service;
 
+import java.time.LocalDateTime;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
+import com.fis.OS.entity.enums.ProjectStatus;
 import com.fis.OS.dto.event.NotificationEvent;
 import com.fis.OS.entity.Contract;
 import com.fis.OS.entity.Invoice;
@@ -87,5 +91,30 @@ class NotificationEventsTest {
         assertThatThrownBy(() -> event.params().put("a", "b")).isInstanceOf(UnsupportedOperationException.class);
         assertThat(new NotificationEvent(UUID.randomUUID(), null, null, null, null, "x", null, null).params())
                 .isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2026-12-31T16:59:59, 2026-12-31", "2026-12-31T17:00:00, 2027-01-01"})
+    void invoiceCreated_dueDateIsTheVietnamBusinessDate(LocalDateTime utc, String expected) {
+        Invoice invoice = Invoice.builder().id(UUID.randomUUID()).dueAt(utc).build();
+
+        assertThat(NotificationEvents.invoiceCreated(invoice, project).params()).containsEntry("dueDate", expected);
+    }
+
+    @Test
+    void invoiceCreated_missingValuesAreOmitted() {
+        NotificationEvent event = NotificationEvents.invoiceCreated(
+                Invoice.builder().id(UUID.randomUUID()).build(), project);
+
+        assertThat(event.params()).isEqualTo(Map.of("currency", "USD"));
+    }
+
+    @Test
+    void perEventTypes_dedupByEventIdSoRepeatedFactsAreNotCollapsed() {
+        NotificationEvent first = NotificationEvents.projectStatusChanged(project, ProjectStatus.CANCELLED, null);
+        NotificationEvent second = NotificationEvents.projectStatusChanged(project, ProjectStatus.CANCELLED, null);
+
+        assertThat(first.dedupKey(NotificationType.PROJECT_STATUS_CHANGED))
+                .isNotEqualTo(second.dedupKey(NotificationType.PROJECT_STATUS_CHANGED));
     }
 }

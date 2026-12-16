@@ -1,5 +1,6 @@
 package com.fis.OS.service;
 
+import com.fis.OS.entity.enums.ProjectStatus;
 import com.fis.OS.entity.enums.EmailLanguage;
 import com.fis.OS.service.NotificationContentRenderer;
 import com.fis.OS.service.NotificationMessages;
@@ -1089,5 +1090,52 @@ class InvoiceServiceImplTest {
                 .amount(amount)
                 .status(status)
                 .build();
+    }
+
+    // -------------------------------------------------------------------------
+    // PROJECT_STATUS_CHANGED on a paid final balance (US-46)
+    // -------------------------------------------------------------------------
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStatus.class, names = {"ACTIVE", "COMPLETED"})
+    void confirmPayment_finalBalance_publishesStatusChangedOnlyOnRealChange(ProjectStatus before) {
+        project.setStatus(before);
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.FINAL_BALANCE, InvoiceStatus.PENDING,
+                new BigDecimal("495"));
+        User admin = buildUser(EMAIL, Role.ADMIN);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(admin));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+        when(projectRepository.save(project)).thenReturn(project);
+
+        invoiceService.confirmPayment(INVOICE_ID);
+
+        assertFinalBalanceEvents(before != ProjectStatus.COMPLETED, admin.getId());
+    }
+
+    @Test
+    void handlePayosWebhook_finalBalance_publishesStatusChangedWithoutActor() {
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.FINAL_BALANCE, InvoiceStatus.PENDING,
+                new BigDecimal("495"));
+        invoice.setPayosOrderCode(123456L);
+        Map<String, Object> payload = stubWebhookFor(invoice);
+        when(projectRepository.save(project)).thenReturn(project);
+
+        invoiceService.handlePayosWebhook(payload);
+
+        assertFinalBalanceEvents(true, null);
+    }
+
+    private void assertFinalBalanceEvents(boolean statusChanged, UUID actor) {
+        ArgumentCaptor<NotificationEvent> captor = ArgumentCaptor.forClass(NotificationEvent.class);
+        verify(eventPublisher, times(statusChanged ? 2 : 1)).publishEvent(captor.capture());
+        assertThat(captor.getAllValues().get(0).types()).contains(NotificationType.PAYMENT_RECEIVED);
+        if (statusChanged) {
+            NotificationEvent status = captor.getAllValues().get(1);
+            assertThat(status.types()).containsExactly(NotificationType.PROJECT_STATUS_CHANGED);
+            assertThat(status.params()).isEqualTo(Map.of("status", "COMPLETED"));
+            assertThat(status.projectId()).isEqualTo(project.getId());
+            assertThat(status.actorUserId()).isEqualTo(actor);
+        }
     }
 }

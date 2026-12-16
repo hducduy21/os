@@ -370,6 +370,7 @@ class ContractSigningTxImplTest {
         project.setStage(com.fis.OS.entity.enums.ProjectStage.CONFIRM);
         project.setIdentityVerifiedAt(LocalDateTime.of(2026, 12, 1, 8, 0));
         Contract contract = record(KEY, LocalDateTime.now());
+        contract.setContractNumber("FP-2026-0001");
         User admin = user();
         when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.of(admin));
 
@@ -392,6 +393,10 @@ class ContractSigningTxImplTest {
         org.mockito.ArgumentCaptor<NotificationEvent> captor = org.mockito.ArgumentCaptor.forClass(NotificationEvent.class);
         verify(eventPublisher).publishEvent(captor.capture());
         assertThat(captor.getValue().types()).containsExactly(NotificationType.CONTRACT_SIGNED);
+        assertThat(captor.getValue().params()).isEqualTo(java.util.Map.of("contractNumber", "FP-2026-0001"));
+        assertThat(captor.getValue().actorUserId()).isEqualTo(admin.getId());
+        assertThat(captor.getValue().dedupKey(NotificationType.CONTRACT_SIGNED))
+                .isEqualTo("CONTRACT_SIGNED:" + project.getId());
     }
 
     @Test

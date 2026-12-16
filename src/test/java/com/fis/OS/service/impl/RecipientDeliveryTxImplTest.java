@@ -1,5 +1,6 @@
 package com.fis.OS.service.impl;
 
+import com.fis.OS.entity.enums.NotificationCategory;
 import com.fis.OS.dto.event.NotificationEvent;
 import com.fis.OS.entity.Notification;
 import com.fis.OS.entity.NotificationPreference;
@@ -117,6 +118,18 @@ class RecipientDeliveryTxImplTest {
         assertThat(tx.deliver(delivery(type))).isEqualTo(DeliveryOutcome.SKIPPED_BY_PREFERENCE);
 
         verifyNoInteractions(notificationRepository, userRepository);
+    }
+
+    @ParameterizedTest
+    @EnumSource(NotificationType.class)
+    void deliver_ownCategoryOff_writesNothingForAnyType(NotificationType type) {
+        boolean payment = type.category() == NotificationCategory.PAYMENT_RECEIPTS;
+        when(preferenceRepository.findByUserId(userId)).thenReturn(Optional.of(NotificationPreference.builder()
+                .stageChanges(payment).paymentReceipts(!payment).build()));
+
+        assertThat(tx.deliver(delivery(type))).isEqualTo(DeliveryOutcome.SKIPPED_BY_PREFERENCE);
+
+        verifyNoInteractions(notificationRepository);
     }
 
     @ParameterizedTest
