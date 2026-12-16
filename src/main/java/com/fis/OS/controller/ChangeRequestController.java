@@ -2,16 +2,23 @@ package com.fis.OS.controller;
 
 import com.fis.OS.dto.response.ApiResponse;
 import com.fis.OS.dto.response.ChangeRequestDetail;
+import com.fis.OS.dto.response.ChangeRequestSummary;
 import com.fis.OS.entity.User;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.service.ChangeRequestService;
+import com.fis.OS.service.ChangeRequestService.AttachmentFile;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -20,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 
@@ -64,6 +72,74 @@ public class ChangeRequestController {
         log.info("createChangeRequest - end: project={} cr={}", id, detail.getId());
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success(detail, "Change request created"));
+    }
+
+    /**
+     * Lists the Change Requests of a project, newest first (US-24). Owner or ADMIN (other customers 403,
+     * anonymous 401); unknown project -> admin 404 {@code PROJECT_NOT_FOUND}, customer 403. Also for CANCELLED
+     * projects.
+     *
+     * @param id the project ID
+     * @return the CR summaries
+     */
+    @GetMapping("/projects/{id}/change-requests")
+    @PreAuthorize("@resourceAccess.canAccessProject(#id, authentication)")
+    public ResponseEntity<ApiResponse<List<ChangeRequestSummary>>> listChangeRequests(@PathVariable UUID id) {
+        log.info("listChangeRequests - start: project={}", id);
+        List<ChangeRequestSummary> list = changeRequestService.listForProject(id);
+        log.info("listChangeRequests - end: project={}", id);
+        return ResponseEntity.ok(ApiResponse.success(list, "Change requests retrieved"));
+    }
+
+    /**
+     * Returns one Change Request with its attachments (US-24). Owner of its project or ADMIN; unknown or foreign
+     * CR -> customer 403, admin 404 {@code CHANGE_REQUEST_NOT_FOUND}. Also for closed CRs and CANCELLED projects
+     * ({@code projectCancelled} true).
+     *
+     * @param crId the CR ID
+     * @return the CR detail
+     */
+    @GetMapping("/change-requests/{crId}")
+    @PreAuthorize("@resourceAccess.canAccessChangeRequest(#crId, authentication)")
+    public ResponseEntity<ApiResponse<ChangeRequestDetail>> getChangeRequest(@PathVariable UUID crId) {
+        log.info("getChangeRequest - start: cr={}", crId);
+        ChangeRequestDetail detail = changeRequestService.getDetail(crId);
+        log.info("getChangeRequest - end: cr={}", crId);
+        return ResponseEntity.ok(ApiResponse.success(detail, "Change request retrieved"));
+    }
+
+    /**
+     * Streams one attachment of a Change Request (US-24) with its stored content type, inline, with the
+     * sanitized file name and {@code Cache-Control: no-store}. Same access as the CR detail; an unknown id or an
+     * attachment of another CR -> 404 {@code CHANGE_REQUEST_ATTACHMENT_NOT_FOUND}; missing object -> 404
+     * {@code STORAGE_OBJECT_NOT_FOUND}.
+     *
+     * @param crId         the CR ID
+     * @param attachmentId the attachment ID
+     * @return the file bytes
+     */
+    @GetMapping("/change-requests/{crId}/attachments/{attachmentId}")
+    @PreAuthorize("@resourceAccess.canAccessChangeRequest(#crId, authentication)")
+    public ResponseEntity<byte[]> getChangeRequestAttachment(@PathVariable UUID crId,
+                                                             @PathVariable UUID attachmentId) {
+        log.info("getChangeRequestAttachment - start: cr={} attachment={}", crId, attachmentId);
+        AttachmentFile file = changeRequestService.getAttachment(crId, attachmentId);
+        ContentDisposition disposition = ContentDisposition.inline()
+                .filename(file.fileName(), StandardCharsets.UTF_8).build();
+        log.info("getChangeRequestAttachment - end: cr={} attachment={}", crId, attachmentId);
+        return ResponseEntity.ok()
+                .contentType(mediaTypeOf(file.contentType()))
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+                .cacheControl(CacheControl.noStore())
+                .body(file.content());
+    }
+
+    private static MediaType mediaTypeOf(String contentType) {
+        try {
+            return contentType == null ? MediaType.APPLICATION_OCTET_STREAM : MediaType.parseMediaType(contentType);
+        } catch (IllegalArgumentException e) {
+            return MediaType.APPLICATION_OCTET_STREAM;
+        }
     }
 
     private static UUID callerId(Authentication authentication) {

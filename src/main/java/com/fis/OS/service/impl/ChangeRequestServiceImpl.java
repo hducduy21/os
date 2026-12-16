@@ -1,13 +1,19 @@
 package com.fis.OS.service.impl;
 
 import com.fis.OS.dto.response.ChangeRequestDetail;
+import com.fis.OS.dto.response.ChangeRequestSummary;
+import com.fis.OS.entity.ChangeRequest;
+import com.fis.OS.entity.ChangeRequestAttachment;
 import com.fis.OS.entity.Project;
 import com.fis.OS.entity.User;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
+import com.fis.OS.repository.ChangeRequestAttachmentRepository;
+import com.fis.OS.repository.ChangeRequestRepository;
 import com.fis.OS.repository.ProjectRepository;
 import com.fis.OS.service.ChangeRequestCreationTx;
 import com.fis.OS.service.ChangeRequestInput;
+import com.fis.OS.service.ChangeRequestMapper;
 import com.fis.OS.service.ChangeRequestService;
 import com.fis.OS.service.FileNames;
 import com.fis.OS.service.StorageKeys;
@@ -15,6 +21,7 @@ import com.fis.OS.service.StorageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -37,6 +44,9 @@ public class ChangeRequestServiceImpl implements ChangeRequestService {
     private final ProjectRepository projectRepository;
     private final StorageService storageService;
     private final ChangeRequestCreationTx creationTx;
+    private final ChangeRequestRepository changeRequestRepository;
+    private final ChangeRequestAttachmentRepository attachmentRepository;
+    private final ChangeRequestMapper changeRequestMapper;
 
     /**
      * {@inheritDoc}
@@ -62,6 +72,57 @@ public class ChangeRequestServiceImpl implements ChangeRequestService {
             deleteQuietly(projectId, crId, stored);
             throw e;
         }
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public List<ChangeRequestSummary> listForProject(UUID projectId) {
+        log.info("listForProject - start: project={}", projectId);
+        if (!projectRepository.existsById(projectId)) {
+            throw new AppException(ErrorCode.PROJECT_NOT_FOUND);
+        }
+        List<ChangeRequestSummary> list = changeRequestRepository.findByProjectIdOrderBySeqDesc(projectId).stream()
+                .map(changeRequestMapper::toSummary)
+                .toList();
+        log.info("listForProject - end: project={} count={}", projectId, list.size());
+        return list;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public ChangeRequestDetail getDetail(UUID crId) {
+        log.info("getDetail - start: cr={}", crId);
+        ChangeRequest cr = changeRequestRepository.findById(crId)
+                .orElseThrow(() -> new AppException(ErrorCode.CHANGE_REQUEST_NOT_FOUND));
+        List<ChangeRequestAttachment> attachments =
+                attachmentRepository.findByChangeRequestIdOrderByCreatedAtAsc(crId);
+        // deposit invoice: added with invoices.change_request_id (US-30-BE-1)
+        ChangeRequestDetail detail = changeRequestMapper.toDetail(cr, attachments, null);
+        log.info("getDetail - end: cr={}", crId);
+        return detail;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public AttachmentFile getAttachment(UUID crId, UUID attachmentId) {
+        log.info("getAttachment - start: cr={} attachment={}", crId, attachmentId);
+        ChangeRequestAttachment attachment = attachmentRepository.findByIdAndChangeRequestId(attachmentId, crId)
+                .orElseThrow(() -> new AppException(ErrorCode.CHANGE_REQUEST_ATTACHMENT_NOT_FOUND));
+        // STORAGE_OBJECT_NOT_FOUND (404) passes through when the object is gone
+        StorageService.StoredObject object = storageService.getObject(attachment.getStorageKey());
+        String contentType = attachment.getContentType() != null ? attachment.getContentType()
+                : object.contentType();
+        log.info("getAttachment - end: cr={} attachment={}", crId, attachmentId);
+        return new AttachmentFile(object.content(), contentType, attachment.getName());
     }
 
     /** Read-only checks before any upload; repeated under the project row lock in the insert transaction. */

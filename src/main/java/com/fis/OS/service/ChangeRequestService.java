@@ -1,6 +1,7 @@
 package com.fis.OS.service;
 
 import com.fis.OS.dto.response.ChangeRequestDetail;
+import com.fis.OS.dto.response.ChangeRequestSummary;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
@@ -30,4 +31,43 @@ public interface ChangeRequestService {
      */
     ChangeRequestDetail create(UUID projectId, UUID actorId, String title, String description,
                                List<MultipartFile> files);
+
+    /**
+     * Lists the CRs of a project, newest first (US-24). Allowed for CANCELLED projects and closed CRs.
+     *
+     * @param projectId the project id
+     * @return the CRs, possibly empty
+     * @throws com.fis.OS.exception.AppException {@code PROJECT_NOT_FOUND}
+     */
+    List<ChangeRequestSummary> listForProject(UUID projectId);
+
+    /**
+     * Returns one CR with its attachments (US-24). Allowed for CANCELLED projects and closed CRs.
+     *
+     * @param crId the CR id
+     * @return the detail
+     * @throws com.fis.OS.exception.AppException {@code CHANGE_REQUEST_NOT_FOUND}
+     */
+    ChangeRequestDetail getDetail(UUID crId);
+
+    /**
+     * Loads one attachment file of a CR from the private bucket (US-24).
+     *
+     * @param crId         the CR id
+     * @param attachmentId the attachment id
+     * @return the bytes, stored content type and sanitized file name
+     * @throws com.fis.OS.exception.AppException {@code CHANGE_REQUEST_ATTACHMENT_NOT_FOUND} (unknown id or an
+     *                                           attachment of another CR), {@code STORAGE_OBJECT_NOT_FOUND}
+     */
+    AttachmentFile getAttachment(UUID crId, UUID attachmentId);
+
+    /**
+     * An attachment ready to be streamed.
+     *
+     * @param content     the file bytes
+     * @param contentType the stored content type
+     * @param fileName    the sanitized original file name
+     */
+    record AttachmentFile(byte[] content, String contentType, String fileName) {
+    }
 }
