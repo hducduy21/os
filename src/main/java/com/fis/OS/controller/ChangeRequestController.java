@@ -1,6 +1,7 @@
 package com.fis.OS.controller;
 
 import com.fis.OS.dto.request.ChangeRequestPriceDecisionRequest;
+import com.fis.OS.dto.request.CustomerSignRequest;
 import com.fis.OS.dto.response.ApiResponse;
 import com.fis.OS.dto.response.ChangeRequestDetail;
 import com.fis.OS.dto.response.ChangeRequestSummary;
@@ -11,6 +12,7 @@ import com.fis.OS.service.ChangeRequestAppendixService;
 import com.fis.OS.service.ChangeRequestAppendixService.AppendixFile;
 import com.fis.OS.service.ChangeRequestPriceService;
 import com.fis.OS.service.ChangeRequestService;
+import com.fis.OS.service.ChangeRequestSigningService;
 import com.fis.OS.service.ChangeRequestService.AttachmentFile;
 import com.fis.OS.service.ChangeRequestWorkflowService;
 import jakarta.validation.Valid;
@@ -54,6 +56,7 @@ public class ChangeRequestController {
     private final ChangeRequestWorkflowService workflowService;
     private final ChangeRequestPriceService priceService;
     private final ChangeRequestAppendixService appendixService;
+    private final ChangeRequestSigningService signingService;
 
     /**
      * Creates a Change Request on the caller's project (US-24). Owner only (ADMIN and other customers 403,
@@ -212,6 +215,30 @@ public class ChangeRequestController {
         ChangeRequestDetail detail = changeRequestService.getDetail(crId);
         log.info("decideChangeRequestPrice - end: cr={}", crId);
         return ResponseEntity.ok(ApiResponse.success(detail, "Change request price decision recorded"));
+    }
+
+    /**
+     * Signs the CR appendix as the project owner (US-28): signature PNG at {@code cus_sign_place}, place of signing
+     * at {@code sign_place}, step -> {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION}, ACTIVE admins notified
+     * in-app. Owner only (ADMIN and other customers 403, anonymous 401). No signer-info prerequisite (reused from
+     * the project contract).
+     *
+     * @param crId           the CR ID
+     * @param request        signature image, agreement flag, place of signing
+     * @param authentication the current authentication (principal is the calling {@link User})
+     * @return 200 with the updated CR
+     */
+    @PostMapping("/change-requests/{crId}/appendix/customer-sign")
+    @PreAuthorize("hasRole('CUSTOMER') and @resourceAccess.canAccessChangeRequest(#crId, authentication)")
+    public ResponseEntity<ApiResponse<ChangeRequestDetail>> customerSignAppendix(
+            @PathVariable UUID crId,
+            @RequestBody(required = false) CustomerSignRequest request,
+            Authentication authentication) {
+        log.info("customerSignAppendix - start: cr={}", crId);
+        signingService.customerSign(crId, callerId(authentication), request);
+        ChangeRequestDetail detail = changeRequestService.getDetail(crId);
+        log.info("customerSignAppendix - end: cr={}", crId);
+        return ResponseEntity.ok(ApiResponse.success(detail, "Change request appendix signed"));
     }
 
     private static MediaType mediaTypeOf(String contentType) {

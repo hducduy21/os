@@ -309,6 +309,20 @@ public final class NotificationEvents {
                 String.valueOf(cr.getId()), crParams(cr));
     }
 
+    /**
+     * Epic-4 {@code ADMIN_CR_CUSTOMER_SIGNED} (US-28): the owner signed the CR appendix; ACTIVE admins (minus the
+     * actor) are notified in-app only. Params {@code crCode}, {@code changeRequestId}. Dedup per CR.
+     *
+     * @param cr         the signed CR
+     * @param project    the CR's project
+     * @param customerId the signing owner (actor)
+     * @return the event
+     */
+    public static NotificationEvent crCustomerSigned(ChangeRequest cr, Project project, UUID customerId) {
+        return event(List.of(NotificationType.ADMIN_CR_CUSTOMER_SIGNED), project.getId(), null, customerId,
+                String.valueOf(cr.getId()), crParams(cr));
+    }
+
     private static Map<String, String> crParams(ChangeRequest cr) {
         Map<String, String> params = new LinkedHashMap<>();
         params.put(P_CR_CODE, ChangeRequestMapper.code(cr.getSeq()));
