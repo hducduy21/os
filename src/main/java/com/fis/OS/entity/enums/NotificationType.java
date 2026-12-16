@@ -62,7 +62,11 @@ public enum NotificationType {
             NotificationLinkTarget.ADMIN_CHANGE_REQUEST, List.of("crCode", "changeRequestId"), false),
     /** Epic-4 (US-25): an admin rejected the owner's Change Request. In-app only (no email). */
     CR_REJECTED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
-            NotificationLinkTarget.CUSTOMER_CHANGE_REQUEST, List.of("crCode", "changeRequestId"), false);
+            NotificationLinkTarget.CUSTOMER_CHANGE_REQUEST, List.of("crCode", "changeRequestId"), false),
+    /** Epic-4 (US-26): an admin sent or re-sent the price of the owner's Change Request. In-app only (no email). */
+    CR_PRICE_ESTIMATED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.CUSTOMER_CHANGE_REQUEST,
+            List.of("crCode", "changeRequestId", "amount", "deposit", "currency", "revision"), false);
 
     private final NotificationAudience audience;
     private final NotificationCategory category;

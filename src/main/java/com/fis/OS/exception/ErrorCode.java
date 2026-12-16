@@ -81,6 +81,7 @@ public enum ErrorCode {
     CHANGE_REQUEST_CLOSED("This change request is closed", HttpStatus.BAD_REQUEST),
     PROJECT_CANCELLED("The project has been cancelled", HttpStatus.BAD_REQUEST),
     TOO_MANY_FILES("At most 10 files can be attached", HttpStatus.BAD_REQUEST),
+    INVALID_DEPOSIT("The deposit must be between 0 and the price", HttpStatus.BAD_REQUEST),
     INTERNAL_ERROR("An unexpected error occurred", HttpStatus.INTERNAL_SERVER_ERROR);
 
     private final String message;

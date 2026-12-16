@@ -43,6 +43,7 @@ public final class NotificationEvents {
     static final String P_DAYS_OVERDUE = "daysOverdue";
     static final String P_CR_CODE = "crCode";
     static final String P_CHANGE_REQUEST_ID = "changeRequestId";
+    static final String P_DEPOSIT = "deposit";
 
     private NotificationEvents() {
     }
@@ -270,6 +271,29 @@ public final class NotificationEvents {
     public static NotificationEvent crRejected(ChangeRequest cr, Project project, UUID actorAdminId) {
         return event(List.of(NotificationType.CR_REJECTED), project.getId(), null, actorAdminId,
                 String.valueOf(cr.getId()), crParams(cr));
+    }
+
+    /**
+     * Epic-4 {@code CR_PRICE_ESTIMATED} (US-26, SD-epic-4 §3.1): an admin sent or re-sent the CR price; the project
+     * owner is notified in-app only. Params {@code crCode}, {@code changeRequestId}, {@code amount},
+     * {@code deposit}, {@code currency} (the CR currency), {@code revision}. Dedup per event (every send is a new
+     * fact); the producer skips an unchanged re-send while waiting for confirmation.
+     *
+     * @param cr           the CR, already carrying the new price and deposit
+     * @param project      the CR's project
+     * @param revision     true when a price had already been sent before
+     * @param actorAdminId the admin who sent the price
+     * @return the event
+     */
+    public static NotificationEvent crPriceEstimated(ChangeRequest cr, Project project, boolean revision,
+                                                     UUID actorAdminId) {
+        Map<String, String> params = crParams(cr);
+        params.put(P_AMOUNT, cr.getPrice() == null ? null : cr.getPrice().toPlainString());
+        params.put(P_DEPOSIT, cr.getDeposit() == null ? null : cr.getDeposit().toPlainString());
+        params.put(P_CURRENCY, ProjectMoney.orDefault(cr.getCurrency()).name());
+        params.put(P_REVISION, String.valueOf(revision));
+        return eventScopedById(List.of(NotificationType.CR_PRICE_ESTIMATED), project.getId(), null, actorAdminId,
+                params);
     }
 
     private static Map<String, String> crParams(ChangeRequest cr) {

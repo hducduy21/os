@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
  * bundle keys {@code notification.<TYPE>.title|body} (variant {@code notification.<TYPE>.<variant>.*}, see
  * {@link #variant(Map)}). Named placeholders ({@code {projectName}}, {@code {projectCode}},
  * {@code {customerName}} and every param key) are replaced by formatted values: {@code amount} in the project
- * currency, {@code dueDate} as a business date, {@code stage}/{@code status}/{@code invoiceKind} as labels. A
+ * currency (also {@code deposit}, epic-4), {@code dueDate} as a business date, {@code stage}/{@code status}/{@code invoiceKind} as labels. A
  * missing value never leaves a raw key or {@code {...}} in the text. Title/body are cut to 255/1000 code points.
  *
  * @author Claude Code
@@ -126,6 +126,8 @@ public class NotificationContentRenderer {
         Map<String, String> values = new HashMap<>();
         params.forEach((key, value) -> values.put(key, value == null ? "" : value));
         values.put("amount", NotificationFormat.money(params.get("amount"), params.get("currency"),
+                subject.currency(), lang));
+        values.put("deposit", NotificationFormat.money(params.get("deposit"), params.get("currency"),
                 subject.currency(), lang));
         values.put("dueDate", NotificationFormat.date(params.get("dueDate"), lang));
         for (String group : new String[]{"stage", "status", "invoiceKind"}) {

@@ -1,11 +1,13 @@
 package com.fis.OS.controller;
 
 import com.fis.OS.dto.request.RejectChangeRequestRequest;
+import com.fis.OS.dto.request.SetChangeRequestPriceRequest;
 import com.fis.OS.dto.response.ApiResponse;
 import com.fis.OS.dto.response.ChangeRequestDetail;
 import com.fis.OS.entity.User;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
+import com.fis.OS.service.ChangeRequestPriceService;
 import com.fis.OS.service.ChangeRequestService;
 import com.fis.OS.service.ChangeRequestWorkflowService;
 import jakarta.validation.Valid;
@@ -13,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -36,6 +39,7 @@ public class AdminChangeRequestController {
 
     private final ChangeRequestWorkflowService workflowService;
     private final ChangeRequestService changeRequestService;
+    private final ChangeRequestPriceService priceService;
 
     /**
      * Starts the analysis of a CR (US-25): {@code REQUIREMENT_ANALYSIS} -> CONFIRM / {@code CONFIRM_PRICE_ESTIMATING}.
@@ -71,6 +75,27 @@ public class AdminChangeRequestController {
         ChangeRequestDetail detail = changeRequestService.getDetail(crId);
         log.info("reject - end: cr={}", crId);
         return ResponseEntity.ok(ApiResponse.success(detail, "Change request rejected"));
+    }
+
+    /**
+     * Sends or re-sends the CR price and deposit (US-26): allowed at {@code CONFIRM_PRICE_ESTIMATING},
+     * {@code CONFIRM_PRICE_WAITING_CONFIRMATION} and {@code CONFIRM_PRICE_RE_ESTIMATE}; the CR then waits for the
+     * owner's decision.
+     *
+     * @param crId           the CR ID
+     * @param request        the price and deposit (deposit null = 0)
+     * @param authentication the current authentication (principal is the acting admin {@link User})
+     * @return 200 with the updated CR
+     */
+    @PatchMapping("/{crId}/price")
+    public ResponseEntity<ApiResponse<ChangeRequestDetail>> setPrice(@PathVariable UUID crId,
+                                                                    @RequestBody SetChangeRequestPriceRequest request,
+                                                                    Authentication authentication) {
+        log.info("setPrice - start: cr={}", crId);
+        priceService.setPrice(crId, callerId(authentication), request);
+        ChangeRequestDetail detail = changeRequestService.getDetail(crId);
+        log.info("setPrice - end: cr={}", crId);
+        return ResponseEntity.ok(ApiResponse.success(detail, "Change request price sent"));
     }
 
     private static UUID callerId(Authentication authentication) {
