@@ -75,6 +75,12 @@ public enum ErrorCode {
     DATA_CONFLICT("The request conflicts with existing data", HttpStatus.CONFLICT),
     INVALID_LEAD("The project lead must be an admin", HttpStatus.BAD_REQUEST),
     TOO_MANY_LOGIN_ATTEMPTS("Too many failed login attempts. Try again later.", HttpStatus.TOO_MANY_REQUESTS),
+    CHANGE_REQUEST_NOT_FOUND("Change request not found", HttpStatus.NOT_FOUND),
+    CHANGE_REQUEST_ATTACHMENT_NOT_FOUND("Change request attachment not found", HttpStatus.NOT_FOUND),
+    CHANGE_REQUEST_NOT_ALLOWED("Change requests can only be created for projects in build or handover", HttpStatus.BAD_REQUEST),
+    CHANGE_REQUEST_CLOSED("This change request is closed", HttpStatus.BAD_REQUEST),
+    PROJECT_CANCELLED("The project has been cancelled", HttpStatus.BAD_REQUEST),
+    TOO_MANY_FILES("At most 10 files can be attached", HttpStatus.BAD_REQUEST),
     INTERNAL_ERROR("An unexpected error occurred", HttpStatus.INTERNAL_SERVER_ERROR);
 
     private final String message;

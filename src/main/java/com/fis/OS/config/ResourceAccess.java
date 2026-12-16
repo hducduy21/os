@@ -2,6 +2,7 @@ package com.fis.OS.config;
 
 import com.fis.OS.entity.User;
 import com.fis.OS.entity.enums.Role;
+import com.fis.OS.repository.ChangeRequestRepository;
 import com.fis.OS.repository.ChatChannelMemberRepository;
 import com.fis.OS.repository.InvoiceRepository;
 import com.fis.OS.repository.NotificationRepository;
@@ -28,6 +29,7 @@ public class ResourceAccess {
     private final InvoiceRepository invoiceRepository;
     private final ChatChannelMemberRepository channelMemberRepository;
     private final NotificationRepository notificationRepository;
+    private final ChangeRequestRepository changeRequestRepository;
 
     /**
      * True if the caller is an admin, or the customer who owns the given project.
@@ -42,6 +44,26 @@ public class ResourceAccess {
         if (user.getRole() == Role.ADMIN) return true;
         return projectRepository.findById(projectId)
                 .map(project -> project.getCustomer().getId().equals(user.getId()))
+                .orElse(false);
+    }
+
+    /**
+     * True if the caller is an admin, or the customer who owns the project of the given Change Request
+     * (SD-epic-4-change-request §8). An unknown CR is allowed for admins (the service answers 404
+     * {@code CHANGE_REQUEST_NOT_FOUND}) and denied for customers (403, no enumeration).
+     *
+     * @param crId           the Change Request ID
+     * @param authentication the current authentication
+     * @return whether access is allowed
+     */
+    public boolean canAccessChangeRequest(UUID crId, Authentication authentication) {
+        User user = principal(authentication);
+        if (user == null) return false;
+        if (user.getRole() == Role.ADMIN) return true;
+        if (crId == null) return false;
+        return changeRequestRepository.findById(crId)
+                .map(cr -> cr.getProject() != null && cr.getProject().getCustomer() != null
+                        && user.getId().equals(cr.getProject().getCustomer().getId()))
                 .orElse(false);
     }
 

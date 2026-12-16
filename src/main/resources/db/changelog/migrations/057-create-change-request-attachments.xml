@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-24-BE-1 (SD-epic-4-change-request §5): files attached to a Change Request at creation (<= 10 per CR,
+        <= 20 MB each, PNG/JPEG/PDF by detected type). Objects live in the private R2 bucket under
+        project/{projectId}/change-requests/{crId}/attachments/; the key is never exposed. Additive only.
+    -->
+    <changeSet id="057-create-change-request-attachments" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="change_request_attachments"/>
+            </not>
+        </preConditions>
+        <createTable tableName="change_request_attachments">
+            <column name="id" type="UUID" defaultValueComputed="gen_random_uuid()">
+                <constraints primaryKey="true" primaryKeyName="pk_change_request_attachments" nullable="false"/>
+            </column>
+            <column name="change_request_id" type="UUID">
+                <constraints nullable="false"
+                             foreignKeyName="fk_cr_attachments_change_request" references="change_requests(id)"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="content_type" type="VARCHAR(100)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="kind" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="file_size" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="storage_key" type="VARCHAR(1000)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="change_request_attachments" indexName="idx_cr_attachments_change_request">
+            <column name="change_request_id"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="change_request_attachments"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

@@ -26,7 +26,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class Project {
+public class Project implements StepHolder {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

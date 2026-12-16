@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-24-BE-1 (SD-epic-4-change-request §5): Change Requests of a project. A CR has its own stage/step
+        (ProjectStage/ProjectStep values), status ACTIVE/REJECTED/CANCELLED, price, deposit and appendix PDF.
+        The id is assigned in code (same id in the R2 attachment keys). (project_id, seq) is unique: the code
+        CR-%02d is derived from seq and never stored. Additive only.
+    -->
+    <changeSet id="056-create-change-requests" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="change_requests"/>
+            </not>
+        </preConditions>
+        <createTable tableName="change_requests">
+            <column name="id" type="UUID">
+                <constraints primaryKey="true" primaryKeyName="pk_change_requests" nullable="false"/>
+            </column>
+            <column name="project_id" type="UUID">
+                <constraints nullable="false"
+                             foreignKeyName="fk_change_requests_project" references="projects(id)"/>
+            </column>
+            <column name="seq" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="title" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="stage" type="VARCHAR(50)" defaultValue="REQUIREMENTS">
+                <constraints nullable="false"/>
+            </column>
+            <column name="step" type="VARCHAR(60)" defaultValue="REQUIREMENT_ANALYSIS">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="VARCHAR(20)" defaultValue="ACTIVE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="currency" type="VARCHAR(10)" defaultValue="VND">
+                <constraints nullable="false"/>
+            </column>
+            <column name="price" type="DECIMAL(12,2)"/>
+            <column name="deposit" type="DECIMAL(12,2)" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="price_sent_at" type="TIMESTAMP"/>
+            <column name="price_confirmed_at" type="TIMESTAMP"/>
+            <column name="rejection_reason" type="VARCHAR(1000)"/>
+            <column name="rejected_by" type="UUID">
+                <constraints foreignKeyName="fk_change_requests_rejected_by" references="users(id)"/>
+            </column>
+            <column name="rejected_at" type="TIMESTAMP"/>
+            <column name="cancel_reason" type="VARCHAR(255)"/>
+            <column name="cancelled_at" type="TIMESTAMP"/>
+            <column name="appendix_file_key" type="VARCHAR(512)"/>
+            <column name="appendix_generated_at" type="TIMESTAMP"/>
+            <column name="sign_place" type="VARCHAR(100)"/>
+            <column name="customer_signed_at" type="TIMESTAMP"/>
+            <column name="identity_verified_by" type="UUID">
+                <constraints foreignKeyName="fk_change_requests_identity_verifier" references="users(id)"/>
+            </column>
+            <column name="identity_verified_at" type="TIMESTAMP"/>
+            <column name="fis_signed_by" type="UUID">
+                <constraints foreignKeyName="fk_change_requests_fis_signer" references="users(id)"/>
+            </column>
+            <column name="fis_signed_at" type="TIMESTAMP"/>
+            <column name="created_at" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated_at" type="TIMESTAMP"/>
+        </createTable>
+        <addUniqueConstraint tableName="change_requests"
+                             columnNames="project_id, seq"
+                             constraintName="uk_change_requests_project_seq"/>
+        <rollback>
+            <dropTable tableName="change_requests"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>
