@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-45-BE-1 (SD-epic-5-notifications §5.1): additive event fields on notifications so the client can
+        render a notification by type in its own language and navigate to it. All columns nullable; existing
+        rows keep NULL (title/body stay the fallback). No data rewrite, no drop.
+        - unique partial index ux_notifications_user_dedup: one notification per business event and recipient
+        - idx_notifications_user_created: list (newest first) + unread count (pays the notifications.user_id perf debt)
+    -->
+    <changeSet id="052-add-notification-event-fields" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="notifications" columnName="event_type"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="notifications">
+            <column name="event_type" type="VARCHAR(60)"/>
+            <column name="params" type="JSONB"/>
+            <column name="invoice_id" type="UUID"/>
+            <column name="project_code" type="VARCHAR(50)"/>
+            <column name="customer_name" type="VARCHAR(255)"/>
+            <column name="dedup_key" type="VARCHAR(200)"/>
+        </addColumn>
+        <addForeignKeyConstraint baseTableName="notifications" baseColumnNames="invoice_id"
+                                 constraintName="fk_notifications_invoice"
+                                 referencedTableName="invoices" referencedColumnNames="id"/>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="notifications" constraintName="fk_notifications_invoice"/>
+            <dropColumn tableName="notifications">
+                <column name="event_type"/>
+                <column name="params"/>
+                <column name="invoice_id"/>
+                <column name="project_code"/>
+                <column name="customer_name"/>
+                <column name="dedup_key"/>
+            </dropColumn>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="052-add-notification-dedup-index" author="Claude Code" dbms="postgresql">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <indexExists tableName="notifications" indexName="ux_notifications_user_dedup"/>
+            </not>
+        </preConditions>
+        <sql>
+            CREATE UNIQUE INDEX ux_notifications_user_dedup ON notifications (user_id, dedup_key)
+                WHERE dedup_key IS NOT NULL
+        </sql>
+        <rollback>
+            <sql>DROP INDEX IF EXISTS ux_notifications_user_dedup</sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="052-add-notification-user-created-index" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <indexExists tableName="notifications" indexName="idx_notifications_user_created"/>
+            </not>
+        </preConditions>
+        <createIndex tableName="notifications" indexName="idx_notifications_user_created">
+            <column name="user_id"/>
+            <column name="created_at"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="notifications" indexName="idx_notifications_user_created"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

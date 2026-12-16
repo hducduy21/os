@@ -22,6 +22,13 @@ public interface NotificationService {
     List<NotificationResponse> getMyNotifications();
 
     /**
+     * Counts the unread notifications of the currently authenticated user (own rows only).
+     *
+     * @return the unread count
+     */
+    long countMyUnread();
+
+    /**
      * Marks a specific notification as read for the currently authenticated user.
      *
      * @param id the notification ID

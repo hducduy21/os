@@ -2,6 +2,7 @@ package com.fis.OS.controller;
 
 import com.fis.OS.dto.response.ApiResponse;
 import com.fis.OS.dto.response.NotificationResponse;
+import com.fis.OS.dto.response.NotificationUnreadCountResponse;
 import com.fis.OS.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,6 +37,20 @@ public class NotificationController {
         List<NotificationResponse> notifications = notificationService.getMyNotifications();
         log.info("getMyNotifications - end");
         return ResponseEntity.ok(ApiResponse.success(notifications, "Notifications retrieved successfully"));
+    }
+
+    /**
+     * Returns the number of unread notifications of the current user (US-45).
+     *
+     * @return the unread count wrapped in ApiResponse
+     */
+    @GetMapping("/unread-count")
+    public ResponseEntity<ApiResponse<NotificationUnreadCountResponse>> getMyUnreadCount() {
+        log.info("getMyUnreadCount - start");
+        long count = notificationService.countMyUnread();
+        log.info("getMyUnreadCount - end");
+        return ResponseEntity.ok(ApiResponse.success(
+                NotificationUnreadCountResponse.builder().count(count).build(), "Unread count retrieved successfully"));
     }
 
     /**

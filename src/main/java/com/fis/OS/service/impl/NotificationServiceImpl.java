@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.UUID;
 
 /**
@@ -48,6 +49,21 @@ public class NotificationServiceImpl implements NotificationService {
                 .toList();
         log.info("getMyNotifications - end");
         return result;
+    }
+
+    /**
+     * Counts the unread notifications of the currently authenticated user (own rows only).
+     *
+     * @return the unread count
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public long countMyUnread() {
+        log.info("countMyUnread - start");
+        User user = getCurrentUser();
+        long count = notificationRepository.countByUserAndReadFalse(user);
+        log.info("countMyUnread - end");
+        return count;
     }
 
     /**
@@ -125,7 +141,13 @@ public class NotificationServiceImpl implements NotificationService {
         log.info("createNotification - end");
     }
 
-    private NotificationResponse toResponse(Notification notification) {
+    /**
+     * Maps a notification row to its response; rows created before epic-5 have null event fields.
+     *
+     * @param notification the row
+     * @return the response
+     */
+    NotificationResponse toResponse(Notification notification) {
         return NotificationResponse.builder()
                 .id(notification.getId())
                 .title(notification.getTitle())
@@ -133,6 +155,11 @@ public class NotificationServiceImpl implements NotificationService {
                 .kind(notification.getKind())
                 .projectName(notification.getProjectName())
                 .projectId(notification.getProjectId())
+                .type(notification.type())
+                .params(notification.getParams() == null ? null : new LinkedHashMap<>(notification.getParams()))
+                .invoiceId(notification.getInvoiceId())
+                .projectCode(notification.getProjectCode())
+                .customerName(notification.getCustomerName())
                 .read(notification.isRead())
                 .createdAt(AppTime.toInstant(notification.getCreatedAt()))
                 .build();
