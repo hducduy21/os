@@ -83,6 +83,8 @@ public enum ErrorCode {
     TOO_MANY_FILES("At most 10 files can be attached", HttpStatus.BAD_REQUEST),
     INVALID_DEPOSIT("The deposit must be between 0 and the price", HttpStatus.BAD_REQUEST),
     PRICE_CHANGED("The price has changed, please review it again", HttpStatus.CONFLICT),
+    APPENDIX_TEMPLATE_MISSING("The appendix template (reports/appendix.jrxml) is missing", HttpStatus.INTERNAL_SERVER_ERROR),
+    APPENDIX_NOT_FOUND("Appendix not found", HttpStatus.NOT_FOUND),
     INTERNAL_ERROR("An unexpected error occurred", HttpStatus.INTERNAL_SERVER_ERROR);
 
     private final String message;

@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SAMPLE appendix template for tests only (JasperReports 7 format, JSON data source, Groovy expressions).
+  The production template is src/main/resources/reports/appendix.jrxml (US-27-BE-1).
+  Field paths follow the JSON built by AppendixTemplateDataBuilder.
+  Hidden tokens cus_sign_place / fis_sign_place / sign_place are white, unique, single-line static texts.
+-->
+<jasperReport name="appendix-sample" language="groovy" pageWidth="595" pageHeight="842" columnWidth="515"
+              leftMargin="40" rightMargin="40" topMargin="40" bottomMargin="40" whenNoDataType="AllSectionsNoDetail">
+	<field name="appendix_code" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="appendix.code"/>
+	</field>
+	<field name="appendix_signDate" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="appendix.signDate"/>
+	</field>
+	<field name="project_code" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="project.code"/>
+	</field>
+	<field name="project_name" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="project.name"/>
+	</field>
+	<field name="cr_title" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="changeRequest.title"/>
+	</field>
+	<field name="cr_price" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="changeRequest.price"/>
+	</field>
+	<field name="cr_deposit" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="changeRequest.deposit"/>
+	</field>
+	<field name="cr_balance" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="changeRequest.balance"/>
+	</field>
+	<field name="cr_currency" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="changeRequest.currency"/>
+	</field>
+	<field name="cr_hasDeposit" class="java.lang.Boolean">
+		<property name="net.sf.jasperreports.json.field.expression" value="changeRequest.hasDeposit"/>
+	</field>
+	<field name="entity_name" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.name"/>
+	</field>
+	<field name="user_name" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="user.name"/>
+	</field>
+	<title height="60">
+		<element kind="staticText" x="0" y="0" width="515" height="30" fontName="DejaVu Sans" fontSize="16.0" bold="true" hTextAlign="Center">
+			<text><![CDATA[PHỤ LỤC HỢP ĐỒNG]]></text>
+		</element>
+	</title>
+	<detail>
+		<band height="300">
+			<element kind="textField" x="0" y="0" width="515" height="20" fontName="DejaVu Sans">
+				<expression><![CDATA["Số: " + ($F{appendix_code} != null ? $F{appendix_code} : "…………") + " - Ngày " + ($F{appendix_signDate} != null ? $F{appendix_signDate} : "…………")]]></expression>
+			</element>
+			<element kind="textField" x="0" y="22" width="515" height="20" fontName="DejaVu Sans">
+				<expression><![CDATA["Dự án: " + ($F{project_name} != null ? $F{project_name} : "…………") + " - " + ($F{project_code} != null ? $F{project_code} : "…………")]]></expression>
+			</element>
+			<element kind="textField" x="0" y="44" width="515" height="20" fontName="DejaVu Sans">
+				<expression><![CDATA["Nội dung: " + ($F{cr_title} != null ? $F{cr_title} : "…………")]]></expression>
+			</element>
+			<element kind="textField" x="0" y="66" width="515" height="20" fontName="DejaVu Sans">
+				<expression><![CDATA["Giá trị: " + ($F{cr_price} != null ? $F{cr_price} : "…………") + " " + ($F{cr_currency} != null ? $F{cr_currency} : "…………") + " - Còn lại: " + ($F{cr_balance} != null ? $F{cr_balance} : "…………")]]></expression>
+			</element>
+			<element kind="textField" x="0" y="88" width="515" height="20" fontName="DejaVu Sans">
+				<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{cr_hasDeposit})]]></printWhenExpression>
+				<expression><![CDATA["Đặt cọc: " + ($F{cr_deposit} != null ? $F{cr_deposit} : "…………")]]></expression>
+			</element>
+			<element kind="textField" x="0" y="110" width="515" height="20" fontName="DejaVu Sans">
+				<expression><![CDATA["Bên A: " + ($F{entity_name} != null ? $F{entity_name} : "…………") + " / " + ($F{user_name} != null ? $F{user_name} : "…………")]]></expression>
+			</element>
+			<element kind="staticText" x="0" y="140" width="250" height="12" forecolor="#FFFFFF" fontName="DejaVu Sans" fontSize="8.0" hTextAlign="Right">
+				<text><![CDATA[sign_place]]></text>
+			</element>
+			<element kind="staticText" x="60" y="170" width="130" height="10" forecolor="#FFFFFF" fontName="DejaVu Sans" fontSize="6.0">
+				<text><![CDATA[cus_sign_place]]></text>
+			</element>
+			<element kind="staticText" x="325" y="170" width="130" height="10" forecolor="#FFFFFF" fontName="DejaVu Sans" fontSize="6.0">
+				<text><![CDATA[fis_sign_place]]></text>
+			</element>
+		</band>
+	</detail>
+</jasperReport>
