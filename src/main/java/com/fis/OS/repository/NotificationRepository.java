@@ -37,4 +37,13 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
      * @return count of unread notifications
      */
     long countByUserAndReadFalse(User user);
+
+    /**
+     * Whether the user already has the notification of a business event (epic-5 dedup key).
+     *
+     * @param userId   the recipient id
+     * @param dedupKey the dedup key
+     * @return true when a row with this key exists for the user
+     */
+    boolean existsByUserIdAndDedupKey(UUID userId, String dedupKey);
 }

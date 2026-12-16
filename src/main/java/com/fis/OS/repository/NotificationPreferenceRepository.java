@@ -21,4 +21,12 @@ public interface NotificationPreferenceRepository extends JpaRepository<Notifica
      * @return an Optional containing the preference if found
      */
     Optional<NotificationPreference> findByUser(User user);
+
+    /**
+     * Finds the notification preference record of the user with the given id.
+     *
+     * @param userId the user id
+     * @return an Optional containing the preference if found
+     */
+    Optional<NotificationPreference> findByUserId(UUID userId);
 }
