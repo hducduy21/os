@@ -236,9 +236,14 @@ public class ProjectServiceImpl implements ProjectService {
         if (project.getStep() != null && project.getStep().isPriceLocked()) {
             throw new AppException(ErrorCode.PRICE_ALREADY_CONFIRMED);
         }
+        ProjectStep previousStep = project.getStep();
+        BigDecimal previousPrice = project.getPrice();
+        Integer previousDays = project.getDevelopmentDays();
         projectStateMachine.transition(project, PRICE_EDITABLE_STEPS, ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
-        boolean isRevision = project.getPrice() != null;
+        boolean isRevision = previousPrice != null;
         BigDecimal price = request.getPrice().setScale(2, RoundingMode.HALF_UP);
+        boolean unchangedReSave = isUnchangedPriceReSave(previousStep, previousPrice, previousDays, price,
+                developmentDays);
         project.setPrice(price);
         // saved with the price in the same tx; a re-estimate overwrites the previous value
         project.setDevelopmentDays(developmentDays);
@@ -247,11 +252,38 @@ public class ProjectServiceImpl implements ProjectService {
                 (isRevision ? "Revised the project cost estimate to " : "Estimated the project cost at ")
                 + MoneyFormatter.formatWithCode(price, currency)
                 + " with " + developmentDays + " development days");
-        // delivered to the owner after commit; waits for the customer's confirmation (US-46)
-        eventPublisher.publishEvent(NotificationEvents.priceEstimated(saved, price, developmentDays, isRevision,
-                admin.getId()));
+        // delivered to the owner after commit; waits for the customer's confirmation (US-46). A no-op re-save
+        // (already waiting for confirmation, same price and days) notifies nobody (SD-epic-5 §3 C1 rule)
+        if (unchangedReSave) {
+            log.info("setPrice - unchanged re-save, no PRICE_ESTIMATED event: projectId={}", saved.getId());
+        } else {
+            eventPublisher.publishEvent(NotificationEvents.priceEstimated(saved, price, developmentDays, isRevision,
+                    admin.getId()));
+        }
         log.info("setPrice - end");
         return toSummary(saved);
+    }
+
+    /**
+     * Whether a price save repeats the estimate the customer is already looking at: the project was already
+     * {@code CONFIRM_PRICE_WAITING_CONFIRMATION} and both the price (compared by value) and the development days
+     * are unchanged (SD-epic-5 §3, C1 no-op re-save rule).
+     *
+     * @param previousStep    the step before this save
+     * @param previousPrice   the price before this save; null when never priced
+     * @param previousDays    the development days before this save; may be null
+     * @param newPrice        the new price (scale 2)
+     * @param newDays         the new development days
+     * @return true when no {@code PRICE_ESTIMATED} event must be published
+     * @author Claude Code
+     */
+    static boolean isUnchangedPriceReSave(ProjectStep previousStep, BigDecimal previousPrice, Integer previousDays,
+                                          BigDecimal newPrice, int newDays) {
+        return previousStep == ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION
+                && previousPrice != null
+                && previousPrice.compareTo(newPrice) == 0
+                && previousDays != null
+                && previousDays == newDays;
     }
 
     /**
