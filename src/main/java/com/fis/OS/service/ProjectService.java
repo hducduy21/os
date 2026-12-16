@@ -127,7 +127,7 @@ public interface ProjectService {
      * {@code ProjectReference} attachments. Each item's url is a relative link to the
      * single-reference endpoint, not a direct R2 link.
      * Throws FORBIDDEN_ACCESS if the caller is not the project's customer or an admin.
-     * Throws NO_FILES_PROVIDED if {@code files} is null, empty, or contains only empty (0-byte) parts.
+     * Throws NO_FILES_PROVIDED if {@code files} is null, empty, or contains any empty (0-byte) part (BUG-078).
      *
      * @param projectId the project ID
      * @param files     the reference files to upload (PNG, JPG, PDF — max 20 MB each)

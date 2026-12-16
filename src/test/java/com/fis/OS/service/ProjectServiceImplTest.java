@@ -1654,15 +1654,53 @@ class ProjectServiceImplTest {
     }
 
     @Test
-    void addProjectReferences_mixedParts_uploadsOnlyNonEmptyOne() throws IOException {
+    void addProjectReferences_emptyPartNextToValidFile_throwsNoFilesProvided() {
+        MockMultipartFile file = new MockMultipartFile("files", "a.png", "image/png", PNG_BYTES);
+
+        // BUG-078: an empty part is rejected even next to a real file; nothing loaded or stored
+        assertNoFilesProvided(Arrays.asList(file, emptyPart()));
+    }
+
+    @Test
+    void addProjectReferences_emptyPngDeclaredPart_throwsNoFilesProvided() {
+        MockMultipartFile file = new MockMultipartFile("files", "a.png", "image/png", PNG_BYTES);
+        MockMultipartFile emptyPng = new MockMultipartFile("files", "empty.png", "image/png", new byte[0]);
+
+        assertNoFilesProvided(Arrays.asList(emptyPng, file));
+    }
+
+    @Test
+    void addProjectReferences_nullEntryNextToValidFile_uploadsValidOne() throws IOException {
         stubProjectLookup();
         stubReferenceUpload();
         MockMultipartFile file = new MockMultipartFile("files", "a.png", "image/png", PNG_BYTES);
 
-        projectService.addProjectReferences(PROJECT_ID, Arrays.asList(emptyPart(), null, file));
+        projectService.addProjectReferences(PROJECT_ID, Arrays.asList(null, file));
 
         assertReferenceStoredUnderPrivateKey(file);
         verify(storageService, times(1)).uploadWithKey(any(), anyString(), anyString());
+    }
+
+    @Test
+    void createProject_emptyFilePart_throwsNoFilesProvidedAndStoresNothing() {
+        MockMultipartFile emptyPng = new MockMultipartFile("files", "empty.png", "image/png", new byte[0]);
+
+        assertErrorCode(() -> projectService.createProject(buildCreateRequest(), List.of(emptyPng)),
+                ErrorCode.NO_FILES_PROVIDED);
+
+        verifyNoInteractions(projectRepository, projectActivityService, storageService,
+                projectReferenceRepository);
+    }
+
+    @Test
+    void createProject_emptyPartNextToValidFile_throwsNoFilesProvidedAndStoresNothing() {
+        MockMultipartFile file = new MockMultipartFile("files", "a.png", "image/png", PNG_BYTES);
+
+        assertErrorCode(() -> projectService.createProject(buildCreateRequest(), List.of(file, emptyPart())),
+                ErrorCode.NO_FILES_PROVIDED);
+
+        verifyNoInteractions(projectRepository, projectActivityService, storageService,
+                projectReferenceRepository);
     }
 
     @Test

@@ -385,6 +385,8 @@ public class ProjectServiceImpl implements ProjectService {
         if (!hasNonEmptyFile(files)) {
             throw new AppException(ErrorCode.NO_FILES_PROVIDED);
         }
+        // BUG-078: an empty part next to real files is rejected too, before anything is loaded or stored
+        rejectEmptyParts(files);
         User user = getCurrentUser();
         Project project = findProjectById(projectId);
         List<ProjectReference> saved = uploadReferences(project, validateReferences(files));
@@ -639,16 +641,28 @@ public class ProjectServiceImpl implements ProjectService {
 
     /**
      * Validates every non-empty part (size, then content type by magic bytes) before anything is stored
-     * (US-12). Empty parts are skipped (BUG-019).
+     * (US-12). Any empty (0-byte) part -> {@code NO_FILES_PROVIDED} (BUG-078); null entries are skipped.
      */
     private List<ValidatedReference> validateReferences(List<MultipartFile> files) {
         if (files == null) {
             return List.of();
         }
+        rejectEmptyParts(files);
         return files.stream()
-                .filter(file -> file != null && !file.isEmpty())
+                .filter(Objects::nonNull)
                 .map(this::validateFile)
                 .toList();
+    }
+
+    /**
+     * Rejects a request carrying an empty (0-byte) uploaded part with {@code NO_FILES_PROVIDED} (BUG-078,
+     * same rule as avatars). Null entries are ignored; a null list passes (references are optional on create).
+     */
+    static void rejectEmptyParts(List<MultipartFile> files) {
+        if (files != null && files.stream().anyMatch(file -> file != null && file.isEmpty())) {
+            log.warn("rejectEmptyParts - rejected an empty uploaded part");
+            throw new AppException(ErrorCode.NO_FILES_PROVIDED);
+        }
     }
 
     private List<ProjectReference> uploadReferences(Project project, List<ValidatedReference> references) {
