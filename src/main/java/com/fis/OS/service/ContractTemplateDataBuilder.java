@@ -120,8 +120,10 @@ public class ContractTemplateDataBuilder {
         if (invoices == null) {
             return null;
         }
+        // the project's own deposit only: CR deposit invoices (US-30) never feed the contract
         return invoices.stream()
-                .filter(i -> i.getKind() == InvoiceKind.DEPOSIT && i.getAmount() != null)
+                .filter(i -> i.getKind() == InvoiceKind.DEPOSIT && i.getAmount() != null
+                        && i.getChangeRequest() == null)
                 .map(Invoice::getAmount)
                 .findFirst()
                 .orElse(null);

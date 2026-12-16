@@ -30,6 +30,7 @@ import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.ProjectEntityFields;
 import com.fis.OS.service.ProjectMoney;
 import com.fis.OS.service.InvoiceNumberAllocator;
+import com.fis.OS.service.InvoiceTerms;
 import com.fis.OS.service.ProjectCodeAllocator;
 import com.fis.OS.service.ProjectService;
 import com.fis.OS.service.ProjectSpecs;
@@ -76,8 +77,8 @@ public class ProjectServiceImpl implements ProjectService {
 
     /** Largest value of {@code projects.price DECIMAL(12,2)}. */
     private static final BigDecimal MAX_PRICE = new BigDecimal("9999999999.99");
-    /** Days until the deposit invoice is due; matches the contract template (decision 2026-12-13: 15 days). */
-    static final int DEPOSIT_DUE_DAYS = 15;
+    /** Days until the deposit invoice is due; shared with the CR deposit ({@link InvoiceTerms}, US-30). */
+    static final int DEPOSIT_DUE_DAYS = InvoiceTerms.DEPOSIT_DUE_DAYS;
 
     /** Steps at which the admin may set or revise the price. */
     private static final Set<ProjectStep> PRICE_EDITABLE_STEPS = EnumSet.of(
@@ -803,8 +804,8 @@ public class ProjectServiceImpl implements ProjectService {
      */
     private void createDepositInvoice(Project project, BigDecimal price) {
         // at most one deposit per project (BUG-025); the caller holds the project row lock, so this check
-        // cannot race with another confirmation of the same project
-        if (invoiceRepository.existsByProjectIdAndKind(project.getId(), InvoiceKind.DEPOSIT)) {
+        // cannot race with another confirmation of the same project. CR deposit invoices (US-30) do not count.
+        if (invoiceRepository.existsByProjectIdAndKindAndChangeRequestIsNull(project.getId(), InvoiceKind.DEPOSIT)) {
             log.warn("createDepositInvoice - project {} already has a DEPOSIT invoice, none created", project.getId());
             return;
         }

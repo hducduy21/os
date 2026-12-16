@@ -88,7 +88,8 @@ public final class NotificationEvents {
     }
 
     /**
-     * C5 {@code INVOICE_CREATED}: a new invoice was issued. Dedup per invoice.
+     * C5 {@code INVOICE_CREATED}: a new invoice was issued. Dedup per invoice. A Change Request invoice (US-30)
+     * produces an in-app-only event (SD-epic-4 §8: no CR email).
      *
      * @param invoice the created (saved) invoice
      * @param project the invoice's project
@@ -101,7 +102,7 @@ public final class NotificationEvents {
         putMoney(params, invoice.getAmount(), project);
         params.put(P_DUE_DATE, businessDate(invoice.getDueAt()));
         return event(List.of(NotificationType.INVOICE_CREATED), project.getId(), invoice.getId(), null,
-                String.valueOf(invoice.getId()), params);
+                String.valueOf(invoice.getId()), params, isChangeRequestInvoice(invoice));
     }
 
     /**
@@ -355,8 +356,25 @@ public final class NotificationEvents {
 
     private static NotificationEvent event(List<NotificationType> types, UUID projectId, UUID invoiceId,
                                            UUID actorUserId, String dedupScope, Map<String, String> params) {
+        return event(types, projectId, invoiceId, actorUserId, dedupScope, params, false);
+    }
+
+    private static NotificationEvent event(List<NotificationType> types, UUID projectId, UUID invoiceId,
+                                           UUID actorUserId, String dedupScope, Map<String, String> params,
+                                           boolean inAppOnly) {
         params.values().removeIf(v -> v == null);
         return new NotificationEvent(UUID.randomUUID(), types, projectId, invoiceId, actorUserId, dedupScope,
-                params, Instant.now());
+                params, Instant.now(), inAppOnly);
+    }
+
+    /**
+     * Tells whether an invoice belongs to a Change Request (US-30). Its events are in-app only (SD-epic-4 §8). Only
+     * the association is checked, the lazy CR is never initialised.
+     *
+     * @param invoice the invoice
+     * @return true for a CR invoice
+     */
+    public static boolean isChangeRequestInvoice(Invoice invoice) {
+        return invoice != null && invoice.getChangeRequest() != null;
     }
 }

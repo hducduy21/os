@@ -1,12 +1,13 @@
 package com.fis.OS.service;
 
 import com.fis.OS.dto.request.CustomerSignRequest;
+import com.fis.OS.dto.request.FisSignRequest;
 
 import java.util.UUID;
 
 /**
- * Signing of a Change Request appendix (SD-epic-4-change-request §4.3): customer sign (US-28). Facade without a
- * transaction (customer sign, US-28; identity verification, US-29): request validators run first (nothing loaded on a validation error), then
+ * Signing of a Change Request appendix (SD-epic-4-change-request §4.3). Facade without a
+ * transaction (customer sign, US-28; identity verification, US-29; FIS sign, US-30): request validators run first (nothing loaded on a validation error), then
  * {@link ChangeRequestSigningTx} (default propagation).
  *
  * @author Claude Code
@@ -39,4 +40,19 @@ public interface ChangeRequestSigningService {
      *         {@code CHANGE_REQUEST_CLOSED}, {@code INVALID_STEP}, {@code UNAUTHORIZED} (admin gone)
      */
     boolean verifyIdentity(UUID crId, UUID adminId);
+
+    /**
+     * Signs the CR appendix for FIS (US-30): the signature image is validated first
+     * ({@link SignatureImageValidator}, nothing loaded on error), then {@link ChangeRequestSigningTx#fisSign} moves
+     * the CR to {@code CONFIRM_CONTRACT_SIGNED} / stage BUILD and issues the deposit invoice when the deposit is > 0.
+     *
+     * @param crId    the CR ID
+     * @param adminId the signing admin
+     * @param request the signature image; null is treated as a missing image
+     * @throws com.fis.OS.exception.AppException {@code INVALID_SIGNATURE}, {@code CHANGE_REQUEST_NOT_FOUND},
+     *         {@code PROJECT_CANCELLED}, {@code CHANGE_REQUEST_CLOSED}, {@code INVALID_STEP},
+     *         {@code IDENTITY_NOT_VERIFIED}, {@code APPENDIX_NOT_FOUND}, {@code UNAUTHORIZED},
+     *         {@code SIGN_PLACEHOLDER_NOT_FOUND}, {@code CONTRACT_SIGNING_FAILED}
+     */
+    void fisSign(UUID crId, UUID adminId, FisSignRequest request);
 }

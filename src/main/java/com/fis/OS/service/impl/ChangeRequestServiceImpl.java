@@ -4,12 +4,15 @@ import com.fis.OS.dto.response.ChangeRequestDetail;
 import com.fis.OS.dto.response.ChangeRequestSummary;
 import com.fis.OS.entity.ChangeRequest;
 import com.fis.OS.entity.ChangeRequestAttachment;
+import com.fis.OS.entity.Invoice;
 import com.fis.OS.entity.Project;
 import com.fis.OS.entity.User;
+import com.fis.OS.entity.enums.InvoiceKind;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.ChangeRequestAttachmentRepository;
 import com.fis.OS.repository.ChangeRequestRepository;
+import com.fis.OS.repository.InvoiceRepository;
 import com.fis.OS.repository.ProjectRepository;
 import com.fis.OS.service.ChangeRequestCreationTx;
 import com.fis.OS.service.ChangeRequestInput;
@@ -47,6 +50,7 @@ public class ChangeRequestServiceImpl implements ChangeRequestService {
     private final ChangeRequestRepository changeRequestRepository;
     private final ChangeRequestAttachmentRepository attachmentRepository;
     private final ChangeRequestMapper changeRequestMapper;
+    private final InvoiceRepository invoiceRepository;
 
     /**
      * {@inheritDoc}
@@ -102,8 +106,10 @@ public class ChangeRequestServiceImpl implements ChangeRequestService {
                 .orElseThrow(() -> new AppException(ErrorCode.CHANGE_REQUEST_NOT_FOUND));
         List<ChangeRequestAttachment> attachments =
                 attachmentRepository.findByChangeRequestIdOrderByCreatedAtAsc(crId);
-        // deposit invoice: added with invoices.change_request_id (US-30-BE-1)
-        ChangeRequestDetail detail = changeRequestMapper.toDetail(cr, attachments, null);
+        // the CR deposit invoice exists only after the FIS signature and when the deposit is > 0 (US-30)
+        Invoice depositInvoice = invoiceRepository.findFirstByChangeRequestIdAndKind(crId, InvoiceKind.DEPOSIT)
+                .orElse(null);
+        ChangeRequestDetail detail = changeRequestMapper.toDetail(cr, attachments, depositInvoice);
         log.info("getDetail - end: cr={}", crId);
         return detail;
     }

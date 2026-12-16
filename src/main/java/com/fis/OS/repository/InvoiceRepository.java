@@ -68,6 +68,26 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
     boolean existsByProjectIdAndKind(UUID projectId, InvoiceKind kind);
 
     /**
+     * Tells whether the project already has an invoice of its own of the given kind, ignoring Change Request
+     * invoices (US-30: a CR deposit never blocks the project deposit).
+     *
+     * @param projectId the project ID
+     * @param kind      the invoice kind
+     * @return true if a project invoice (no CR) of that kind exists
+     */
+    boolean existsByProjectIdAndKindAndChangeRequestIsNull(UUID projectId, InvoiceKind kind);
+
+    /**
+     * Finds the invoice of the given kind of a Change Request (US-30: the CR deposit invoice, at most one per CR,
+     * {@code uk_invoices_cr_deposit}).
+     *
+     * @param changeRequestId the CR ID
+     * @param kind            the invoice kind
+     * @return the invoice, if any
+     */
+    Optional<Invoice> findFirstByChangeRequestIdAndKind(UUID changeRequestId, InvoiceKind kind);
+
+    /**
      * Invoices the reminder job considers (US-54, SD-epic-5 §4.3): PENDING, with a due date before {@code dueBefore},
      * on a project with the given status. Oldest due date first.
      *

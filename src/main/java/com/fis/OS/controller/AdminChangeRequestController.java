@@ -1,5 +1,6 @@
 package com.fis.OS.controller;
 
+import com.fis.OS.dto.request.FisSignRequest;
 import com.fis.OS.dto.request.RejectChangeRequestRequest;
 import com.fis.OS.dto.request.SetChangeRequestPriceRequest;
 import com.fis.OS.dto.response.ApiResponse;
@@ -140,6 +141,28 @@ public class AdminChangeRequestController {
         log.info("verifyIdentity - end: cr={}", crId);
         return ResponseEntity.ok(ApiResponse.success(detail,
                 recorded ? "Identity verified" : "Identity already verified"));
+    }
+
+    /**
+     * Signs the CR appendix for FIS (US-30): allowed at {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION} once
+     * the identity is verified (else 400 {@code IDENTITY_NOT_VERIFIED}); the CR moves to
+     * {@code CONFIRM_CONTRACT_SIGNED} / stage BUILD (project unchanged) and, when the deposit is > 0, one deposit
+     * invoice is issued ({@code depositInvoice} in the response).
+     *
+     * @param crId           the CR ID
+     * @param request        the FIS signature image (base64 PNG)
+     * @param authentication the current authentication (principal is the signing admin {@link User})
+     * @return 200 with the signed CR
+     */
+    @PostMapping("/{crId}/appendix/fis-sign")
+    public ResponseEntity<ApiResponse<ChangeRequestDetail>> fisSign(@PathVariable UUID crId,
+                                                                   @RequestBody(required = false) FisSignRequest request,
+                                                                   Authentication authentication) {
+        log.info("fisSign - start: cr={}", crId);
+        signingService.fisSign(crId, callerId(authentication), request);
+        ChangeRequestDetail detail = changeRequestService.getDetail(crId);
+        log.info("fisSign - end: cr={}", crId);
+        return ResponseEntity.ok(ApiResponse.success(detail, "Change request appendix signed by FIS"));
     }
 
     private static UUID callerId(Authentication authentication) {

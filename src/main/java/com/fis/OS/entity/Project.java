@@ -186,6 +186,14 @@ public class Project implements StepHolder {
     @Builder.Default
     private BigDecimal paid = BigDecimal.ZERO;
 
+    /**
+     * Share of {@link #paid} that comes from paid Change Request deposit invoices (US-30, SD-epic-4 §2.1); the
+     * project's own paid amount is {@code paid - crPaid}. Never null.
+     */
+    @Column(name = "cr_paid", nullable = false, precision = 12, scale = 2)
+    @Builder.Default
+    private BigDecimal crPaid = BigDecimal.ZERO;
+
     @Column(name = "due_date")
     private LocalDate dueDate;
 

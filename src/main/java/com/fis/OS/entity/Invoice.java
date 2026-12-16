@@ -36,6 +36,13 @@ public class Invoice {
     @JoinColumn(name = "project_id", nullable = false)
     private Project project;
 
+    /**
+     * The Change Request this invoice belongs to (CR deposit invoice, US-30); null for the project's own invoices.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "change_request_id")
+    private ChangeRequest changeRequest;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private InvoiceKind kind;

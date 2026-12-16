@@ -38,4 +38,21 @@ public interface ChangeRequestSigningTx {
      * @return true when recorded now, false when already verified
      */
     boolean verifyIdentity(UUID crId, UUID adminId);
+
+    /**
+     * FIS sign (US-30, SD-epic-4 §4.3): {@link ChangeRequestGuard#lockForAdmin} (a withdrawn CR ->
+     * {@code CHANGE_REQUEST_CLOSED}) -> step {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION} (else
+     * {@code INVALID_STEP}, covers a double submit) -> {@code identity_verified_at} set (else 400
+     * {@code IDENTITY_NOT_VERIFIED}, nothing changed) -> {@code appendix_file_key} (else 404
+     * {@code APPENDIX_NOT_FOUND}) -> admin loaded (gone -> 401 {@code UNAUTHORIZED}) -> {@link SignedPdfStore#signAt}
+     * (PNG at {@code fis_sign_place}; nothing written before) -> {@code fis_signed_by}/{@code fis_signed_at} ->
+     * {@link ProjectStateMachine#completeContractSigning} (CR step {@code CONFIRM_CONTRACT_SIGNED}, CR stage BUILD;
+     * the project is untouched) -> deposit > 0: one PENDING DEPOSIT invoice of the deposit amount linked to the CR,
+     * due in {@link InvoiceTerms#DEPOSIT_DUE_DAYS} days, {@code INVOICE_CREATED} in-app only -> activity.
+     *
+     * @param crId    the CR ID
+     * @param adminId the signing admin
+     * @param png     the validated signature PNG
+     */
+    void fisSign(UUID crId, UUID adminId, byte[] png);
 }
