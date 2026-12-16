@@ -4,17 +4,15 @@ import com.fis.OS.service.AppTime;
 import com.fis.OS.entity.Contract;
 import com.fis.OS.entity.Project;
 import com.fis.OS.entity.User;
-import com.fis.OS.entity.enums.NotificationKind;
 import com.fis.OS.entity.enums.ProjectStatus;
 import com.fis.OS.entity.enums.ProjectStep;
-import com.fis.OS.entity.enums.Role;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.ContractRepository;
 import com.fis.OS.repository.ProjectRepository;
 import com.fis.OS.repository.UserRepository;
 import com.fis.OS.service.ContractSigningTx;
-import com.fis.OS.service.NotificationService;
+import com.fis.OS.service.NotificationEvents;
 import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.ProjectStateMachine;
 import com.fis.OS.service.SignOverlay;
@@ -23,18 +21,17 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.UUID;
 
 /**
  * Default {@link ContractSigningTx}: lock, guards, PDF overlay (one overwrite), record/project update, step change,
- * activity and admin notifications in one transaction (US-21, SD-epic-3 §5.3, §20.2); admin identity verification
+ * activity and the admin notification event (delivered after commit) in one transaction (US-21, SD-epic-3 §5.3, §20.2); admin identity verification
  * (US-22, §22.6) and FIS sign (US-23, §22.3). Default propagation on purpose:
  * called without a surrounding transaction, it runs on the request's open-in-view {@code EntityManager}, so the
  * project refreshed under the lock is the instance the controller's {@code getProjectById} returns afterwards (a
@@ -47,9 +44,6 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ContractSigningTxImpl implements ContractSigningTx {
 
-    static final String CUSTOMER_SIGNED_TITLE = "Customer signed";
-    static final String CUSTOMER_SIGNED_BODY =
-            "The customer signed the contract for project \"%s\". Please verify their identity.";
     /** Activity text; never contains the place or any signer value. */
     static final String CUSTOMER_SIGNED_ACTION = "Customer signed the contract";
     /** Activity text of the admin's identity verification (US-22, §22.6); no values. */
@@ -62,7 +56,7 @@ public class ContractSigningTxImpl implements ContractSigningTx {
     private final UserRepository userRepository;
     private final ProjectStateMachine projectStateMachine;
     private final SignedPdfStore signedPdfStore;
-    private final NotificationService notificationService;
+    private final ApplicationEventPublisher eventPublisher;
     private final ProjectActivityService projectActivityService;
     private final EntityManager entityManager;
     private final Clock clock;
@@ -112,8 +106,9 @@ public class ContractSigningTxImpl implements ContractSigningTx {
                 ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
         projectRepository.save(project);
         projectActivityService.record(project, owner, CUSTOMER_SIGNED_ACTION);
-        int notified = notifyAdmins(project);
-        log.info("customerSign - end: project={} adminsNotified={}", projectId, notified);
+        // "Customer signed" (A3) goes to ACTIVE admins after this transaction commits (US-45)
+        eventPublisher.publishEvent(NotificationEvents.customerSigned(project, contract, owner.getId()));
+        log.info("customerSign - end: project={}", projectId);
     }
 
     /**
@@ -189,6 +184,8 @@ public class ContractSigningTxImpl implements ContractSigningTx {
         projectStateMachine.completeContractSigning(project);
         projectRepository.save(project);
         projectActivityService.record(project, admin, FIS_SIGNED_ACTION);
+        // one owner event for "signed + moved to BUILD", delivered after commit (US-46, no separate stage event)
+        eventPublisher.publishEvent(NotificationEvents.contractSigned(project, contract, admin.getId()));
         log.info("fisSign - end: project={} stage={} step={}", projectId, project.getStage(), project.getStep());
     }
 
@@ -205,23 +202,6 @@ public class ContractSigningTxImpl implements ContractSigningTx {
             log.error("signPdf - signing failed for project={}", projectId, e);
             throw new AppException(ErrorCode.CONTRACT_SIGNING_FAILED, e);
         }
-    }
-
-    /**
-     * Sends one "Customer signed" notification to every admin (deduplicated by ID).
-     *
-     * @param project the signed project
-     * @return the number of admins notified
-     */
-    private int notifyAdmins(Project project) {
-        Map<UUID, User> admins = new LinkedHashMap<>();
-        for (User admin : userRepository.findByRole(Role.ADMIN)) {
-            admins.putIfAbsent(admin.getId(), admin);
-        }
-        String body = String.format(CUSTOMER_SIGNED_BODY, project.getName());
-        admins.values().forEach(admin -> notificationService.createNotification(admin, CUSTOMER_SIGNED_TITLE, body,
-                NotificationKind.GENERAL, project.getName(), project.getId()));
-        return admins.size();
     }
 
     /**

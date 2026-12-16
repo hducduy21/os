@@ -1,5 +1,8 @@
 package com.fis.OS.service;
 
+import java.util.Map;
+import com.fis.OS.entity.enums.NotificationType;
+import com.fis.OS.dto.event.NotificationEvent;
 import org.springframework.web.multipart.MultipartFile;
 import java.util.Arrays;
 import java.io.IOException;
@@ -805,7 +808,11 @@ class ProjectServiceImplTest {
         assertThat(result.getStep()).isEqualTo(ProjectStep.CONFIRM_PRICE_RE_ESTIMATE);
         verify(invoiceRepository, never()).save(any(Invoice.class));
         verify(projectActivityService).record(any(), any(), argThat((String a) -> a.startsWith("Requested a re-estimate")));
-        verifyNoInteractions(eventPublisher);
+        // US-47: only the admin re-estimate notification, no contract generation
+        verify(eventPublisher).publishEvent(argThat((Object e) -> e instanceof com.fis.OS.dto.event.NotificationEvent ne
+                && ne.types().equals(java.util.List.of(
+                        com.fis.OS.entity.enums.NotificationType.ADMIN_RE_ESTIMATE_REQUESTED))));
+        verifyNoMoreInteractions(eventPublisher);
     }
 
     @Test
@@ -2070,7 +2077,7 @@ class ProjectServiceImplTest {
         assertThat(project.getDevelopmentDays()).isNull();
         assertThat(project.getStep()).isEqualTo(stepBefore);
         verify(projectRepository, never()).save(any(Project.class));
-        verifyNoInteractions(projectActivityService);
+        verifyNoInteractions(projectActivityService, eventPublisher);
     }
 
     private void assertErrorCode(ThrowingCallable call, ErrorCode expected) {
@@ -2147,5 +2154,224 @@ class ProjectServiceImplTest {
         req.setBudget(new BigDecimal("2000"));
         req.setContractType(ProjectContractType.FIXED_PRICE);
         return req;
+    }
+
+    // -------------------------------------------------------------------------
+    // notification events (US-46, US-47)
+    // -------------------------------------------------------------------------
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+            "CONFIRM_PRICE_ESTIMATING, NULL, false",
+            "CONFIRM_PRICE_RE_ESTIMATE, 3000, true",
+            "CONFIRM_PRICE_WAITING_CONFIRMATION, 3000, true"
+    })
+    void setPrice_publishesPriceEstimatedWithRevisionFlag(ProjectStep step, BigDecimal oldPrice, String revision) {
+        Project project = buildProjectAt(ProjectStage.CONFIRM, step);
+        project.setPrice(oldPrice);
+        stubAdvance(project);
+        SetPriceRequest req = priceRequest();
+        req.setPrice(new BigDecimal("2500"));
+
+        projectService.setPrice(PROJECT_ID, req);
+
+        NotificationEvent event = onlyNotification(NotificationType.PRICE_ESTIMATED);
+        assertThat(event.params()).containsOnlyKeys("amount", "currency", "developmentDays", "revision")
+                .containsEntry("currency", "VND").containsEntry("developmentDays", "30")
+                .containsEntry("revision", revision);
+        assertThat(new BigDecimal(event.params().get("amount"))).isEqualByComparingTo("2500");
+        assertThat(event.projectId()).isEqualTo(PROJECT_ID);
+        assertThat(event.actorUserId()).isEqualTo(customer.getId());
+        assertThat(event.dedupScope()).isEqualTo(event.eventId().toString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"3000", "3000.00", "3000.0"})
+    void setPrice_unchangedReSaveWhileWaiting_publishesNoNotification(String price) {
+        Project project = buildPricedProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
+        project.setDevelopmentDays(30);
+        stubAdvance(project);
+        SetPriceRequest req = priceRequest();
+        req.setPrice(new BigDecimal(price));
+
+        projectService.setPrice(PROJECT_ID, req);
+
+        verify(projectRepository).save(project);
+        verify(eventPublisher, never()).publishEvent(any(NotificationEvent.class));
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+            "CONFIRM_PRICE_WAITING_CONFIRMATION, 3001,    30",
+            "CONFIRM_PRICE_WAITING_CONFIRMATION, 3000,    31",
+            "CONFIRM_PRICE_WAITING_CONFIRMATION, 3000,    NULL",
+            "CONFIRM_PRICE_RE_ESTIMATE,          3000,    30"
+    })
+    void setPrice_realRevision_stillNotifies(ProjectStep step, BigDecimal newPrice, Integer previousDays) {
+        Project project = buildPricedProject(step);
+        project.setDevelopmentDays(previousDays);
+        stubAdvance(project);
+        SetPriceRequest req = priceRequest();
+        req.setPrice(newPrice);
+
+        projectService.setPrice(PROJECT_ID, req);
+
+        assertThat(onlyNotification(NotificationType.PRICE_ESTIMATED).params()).containsEntry("revision", "true");
+    }
+
+    @Test
+    void createProject_publishesAdminProjectCreatedOncePerProject() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.save(any(Project.class))).thenAnswer(inv -> {
+            Project saved = inv.getArgument(0);
+            saved.setId(PROJECT_ID);
+            return saved;
+        });
+
+        projectService.createProject(buildCreateRequest(), null);
+
+        NotificationEvent event = onlyNotification(NotificationType.ADMIN_PROJECT_CREATED);
+        assertThat(event.projectId()).isEqualTo(PROJECT_ID);
+        assertThat(event.actorUserId()).isEqualTo(customer.getId());
+        assertThat(event.dedupKey(NotificationType.ADMIN_PROJECT_CREATED))
+                .isEqualTo("ADMIN_PROJECT_CREATED:" + PROJECT_ID);
+    }
+
+    @Test
+    void createProject_rejected_publishesNothing() {
+        CreateProjectRequest req = buildCreateRequest();
+        req.setBudgetCurrency("EUR");
+        lenient().when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+
+        assertErrorCode(() -> projectService.createProject(req, null), ErrorCode.UNSUPPORTED_CURRENCY);
+
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    void submitPriceDecision_confirm_publishesInvoiceCreatedAndAdminPriceConfirmed() {
+        Project project = buildPricedProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
+        stubPriceDecision(project);
+        when(invoiceNumberAllocator.next()).thenReturn("INV-2026-0001");
+        UUID invoiceId = UUID.randomUUID();
+        when(invoiceRepository.save(any(Invoice.class))).thenAnswer(inv -> {
+            Invoice invoice = inv.getArgument(0);
+            invoice.setId(invoiceId);
+            return invoice;
+        });
+
+        projectService.submitPriceDecision(PROJECT_ID, buildDecision(PriceDecision.CONFIRMED));
+
+        List<NotificationEvent> events = notifications();
+        assertThat(events).extracting(NotificationEvent::types).containsExactlyInAnyOrder(
+                List.of(NotificationType.INVOICE_CREATED), List.of(NotificationType.ADMIN_PRICE_CONFIRMED));
+        NotificationEvent created = ofType(events, NotificationType.INVOICE_CREATED);
+        assertThat(created.params())
+                .containsOnlyKeys("invoiceNumber", "invoiceKind", "amount", "currency", "dueDate")
+                .containsEntry("invoiceNumber", "INV-2026-0001").containsEntry("invoiceKind", "DEPOSIT")
+                .containsEntry("currency", "VND").containsEntry("dueDate", "2026-12-28");
+        assertThat(new BigDecimal(created.params().get("amount"))).isEqualByComparingTo("1500");
+        assertThat(created.invoiceId()).isEqualTo(invoiceId);
+        assertThat(created.dedupKey(NotificationType.INVOICE_CREATED)).isEqualTo("INVOICE_CREATED:" + invoiceId);
+        NotificationEvent admin = ofType(events, NotificationType.ADMIN_PRICE_CONFIRMED);
+        assertThat(admin.params()).containsOnlyKeys("amount", "currency");
+        assertThat(new BigDecimal(admin.params().get("amount"))).isEqualByComparingTo("3000");
+        assertThat(admin.actorUserId()).isEqualTo(customer.getId());
+    }
+
+    @Test
+    void submitPriceDecision_depositAlreadyExists_publishesNoInvoiceCreated() {
+        Project project = buildPricedProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
+        stubPriceDecision(project);
+        when(invoiceRepository.existsByProjectIdAndKind(PROJECT_ID, InvoiceKind.DEPOSIT)).thenReturn(true);
+
+        projectService.submitPriceDecision(PROJECT_ID, buildDecision(PriceDecision.CONFIRMED));
+
+        onlyNotification(NotificationType.ADMIN_PRICE_CONFIRMED);
+    }
+
+    @Test
+    void advanceStage_toHandover_publishesStageAdvanced() {
+        stubAdvance(buildProjectAt(ProjectStage.BUILD, ProjectStep.CONFIRM_CONTRACT_SIGNED));
+
+        projectService.advanceStage(PROJECT_ID);
+
+        NotificationEvent event = onlyNotification(NotificationType.STAGE_ADVANCED);
+        assertThat(event.params()).isEqualTo(Map.of("stage", "HANDOVER"));
+        assertThat(event.dedupKey(NotificationType.STAGE_ADVANCED))
+                .isEqualTo("STAGE_ADVANCED:" + PROJECT_ID + ":HANDOVER");
+    }
+
+    @Test
+    void advanceStage_toConfirm_publishesNothing() {
+        stubAdvance(buildProjectAt(ProjectStage.REQUIREMENTS, ProjectStep.REQUIREMENT_ANALYSIS));
+
+        projectService.advanceStage(PROJECT_ID);
+
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ACTIVE, COMPLETED", "ACTIVE, CANCELLED", "CANCELLED, COMPLETED"})
+    void updateProject_statusChangedToFinal_publishesStatusChanged(ProjectStatus from, ProjectStatus to) {
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        project.setStatus(from);
+        stubPriceDecision(project);
+        UpdateProjectRequest req = new UpdateProjectRequest();
+        req.setStatus(to);
+
+        projectService.updateProject(PROJECT_ID, req);
+
+        NotificationEvent event = onlyNotification(NotificationType.PROJECT_STATUS_CHANGED);
+        assertThat(event.params()).isEqualTo(Map.of("status", to.name()));
+        assertThat(event.actorUserId()).isEqualTo(customer.getId());
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+            "ACTIVE, NULL", "ACTIVE, ACTIVE", "COMPLETED, COMPLETED", "CANCELLED, CANCELLED", "COMPLETED, ACTIVE"
+    })
+    void updateProject_statusUnchangedOrNotFinal_publishesNothing(ProjectStatus from, ProjectStatus to) {
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        project.setStatus(from);
+        stubPriceDecision(project);
+        UpdateProjectRequest req = new UpdateProjectRequest();
+        req.setStatus(to);
+
+        projectService.updateProject(PROJECT_ID, req);
+
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    void updateProject_rejectedWithStatusChange_publishesNothing() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        UpdateProjectRequest req = new UpdateProjectRequest();
+        req.setStatus(ProjectStatus.CANCELLED);
+        req.setBudgetCurrency("USD");
+
+        assertErrorCode(() -> projectService.updateProject(PROJECT_ID, req), ErrorCode.CURRENCY_NOT_CHANGEABLE);
+
+        verifyNoInteractions(eventPublisher);
+    }
+
+    private List<NotificationEvent> notifications() {
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher, atLeastOnce()).publishEvent(captor.capture());
+        return captor.getAllValues().stream()
+                .filter(NotificationEvent.class::isInstance).map(NotificationEvent.class::cast).toList();
+    }
+
+    private NotificationEvent ofType(List<NotificationEvent> events, NotificationType type) {
+        return events.stream().filter(e -> e.types().contains(type)).findFirst().orElseThrow();
+    }
+
+    private NotificationEvent onlyNotification(NotificationType type) {
+        List<NotificationEvent> events = notifications();
+        assertThat(events).hasSize(1);
+        assertThat(events.get(0).types()).containsExactly(type);
+        return events.get(0);
     }
 }

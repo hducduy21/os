@@ -2,6 +2,7 @@ package com.fis.OS.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fis.OS.dto.request.NotificationPreferenceRequest;
 import com.fis.OS.dto.request.PrivacyPolicyConsentRequest;
 import com.fis.OS.dto.request.UpdateProfileRequest;
 import com.fis.OS.dto.response.NotificationPreferenceResponse;
@@ -255,6 +256,46 @@ class UserRequestValidationTest {
         mockMvc.perform(put("/api/users/me/notification-preferences")
                         .contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isOk());
+    }
+
+    // ---------------------------------------------------------------- PUT notification-preferences: emailLanguage (US-50)
+
+    @ParameterizedTest
+    @ValueSource(strings = {"vi", "en"})
+    void notificationPreferences_supportedLanguage_reachesService(String code) throws Exception {
+        when(userService.updateNotificationPreferences(any())).thenReturn(new NotificationPreferenceResponse());
+
+        mockMvc.perform(put("/api/users/me/notification-preferences")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"emailLanguage\":\"" + code + "\"}"))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<NotificationPreferenceRequest> captor =
+                ArgumentCaptor.forClass(NotificationPreferenceRequest.class);
+        verify(userService).updateNotificationPreferences(captor.capture());
+        assertThat(captor.getValue().getEmailLanguage()).isEqualTo(code);
+    }
+
+    @Test
+    void notificationPreferences_nullLanguage_isAccepted() throws Exception {
+        when(userService.updateNotificationPreferences(any())).thenReturn(new NotificationPreferenceResponse());
+
+        mockMvc.perform(put("/api/users/me/notification-preferences")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"emailLanguage\":null}"))
+                .andExpect(status().isOk());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "fr", "VI", "En", "vi-VN", "vi "})
+    void notificationPreferences_unsupportedLanguage_returns400(String code) throws Exception {
+        MvcResult result = mockMvc.perform(put("/api/users/me/notification-preferences")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("emailLanguage", code))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andReturn();
+
+        assertThat(json(result).at("/data/fieldErrors/emailLanguage").asText()).isEqualTo("must be one of: vi, en");
+        verifyNoInteractions(userService);
     }
 
     @Test

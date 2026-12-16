@@ -5,7 +5,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * Enables Spring's {@code @Scheduled} support (first introduced by US-7 for the login-throttle sweep).
- * Uses the default single-threaded scheduler; keep scheduled jobs short and non-blocking.
+ * Uses Boot's scheduler with {@code spring.task.scheduling.pool.size} = 2 (US-51: the email outbox worker may wait
+ * on SMTP timeouts); keep scheduled jobs short and non-blocking.
  *
  * @author Claude Code
  */

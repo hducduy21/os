@@ -5,7 +5,6 @@ import com.fis.OS.entity.Contract;
 import com.fis.OS.entity.Project;
 import com.fis.OS.entity.SignerInfo;
 import com.fis.OS.entity.User;
-import com.fis.OS.entity.enums.NotificationKind;
 import com.fis.OS.entity.enums.ProjectStatus;
 import com.fis.OS.entity.enums.ProjectStep;
 import com.fis.OS.exception.AppException;
@@ -15,7 +14,7 @@ import com.fis.OS.repository.ProjectRepository;
 import com.fis.OS.service.ContractGenerationTx;
 import com.fis.OS.service.ContractPdfService;
 import com.fis.OS.service.ContractTemplateDataBuilder;
-import com.fis.OS.service.NotificationService;
+import com.fis.OS.service.NotificationEvents;
 import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.ProjectStateMachine;
 import com.fis.OS.service.StorageKeys;
@@ -24,6 +23,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,7 +35,7 @@ import java.util.UUID;
 
 /**
  * Default {@link ContractGenerationTx}: lock, guards, render, private upload, record update, step change and
- * the one-time "Contract ready" notification, all in one {@code REQUIRES_NEW} transaction.
+ * the one-time "Contract ready" notification event (delivered after commit), all in one {@code REQUIRES_NEW} transaction.
  *
  * @author Claude Code
  */
@@ -45,8 +45,6 @@ import java.util.UUID;
 public class ContractGenerationTxImpl implements ContractGenerationTx {
 
     static final String PDF_CONTENT_TYPE = "application/pdf";
-    static final String CONTRACT_READY_TITLE = "Contract ready";
-    static final String CONTRACT_READY_BODY = "The contract for project \"%s\" is ready. Please review and sign it.";
     /** Activity text of a successful regeneration; never contains the submitted values (US-38). */
     static final String SIGNER_INFO_SUBMITTED_ACTION = "Signer information submitted";
 
@@ -58,7 +56,7 @@ public class ContractGenerationTxImpl implements ContractGenerationTx {
     private final ContractPdfService contractPdfService;
     private final ContractTemplateDataBuilder templateDataBuilder;
     private final StorageService storageService;
-    private final NotificationService notificationService;
+    private final ApplicationEventPublisher eventPublisher;
     private final EntityManager entityManager;
     private final Clock clock;
     private final ProjectActivityService projectActivityService;
@@ -108,9 +106,8 @@ public class ContractGenerationTxImpl implements ContractGenerationTx {
             projectStateMachine.transition(project, ProjectStep.CONFIRM_CONTRACT_GENERATING,
                     ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
             projectRepository.save(project);
-            notificationService.createNotification(project.getCustomer(), CONTRACT_READY_TITLE,
-                    String.format(CONTRACT_READY_BODY, project.getName()), NotificationKind.GENERAL,
-                    project.getName(), project.getId());
+            // "Contract ready" (C2) is delivered after this transaction commits; first generation only (US-45)
+            eventPublisher.publishEvent(NotificationEvents.contractReady(project, contract));
         } else {
             log.info("generateLocked - legacy project={} regenerated, step kept, no notification", projectId);
         }

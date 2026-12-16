@@ -1,0 +1,129 @@
+package com.fis.OS.entity.enums;
+
+import java.util.List;
+
+/**
+ * Event type of a notification (SD-epic-5 §3). Stored by name in {@code notifications.event_type} and exposed as
+ * {@code NotificationResponse.type}. Each value carries its metadata (audience, preference category, kind, link
+ * target, parameter keys) so services never switch on the type.
+ *
+ * @author Claude Code
+ */
+public enum NotificationType {
+
+    /** C1: price estimated (or re-estimated) by FIS, awaiting the customer's decision. */
+    PRICE_ESTIMATED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.CUSTOMER_PROJECT, List.of("amount", "currency", "developmentDays", "revision")),
+    /** C2: contract generated and ready for the customer to sign. */
+    CONTRACT_READY(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.CUSTOMER_PROJECT, List.of("contractNumber")),
+    /** C3: contract signed by both parties, project moved to BUILD. */
+    CONTRACT_SIGNED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.BUILD,
+            NotificationLinkTarget.CUSTOMER_PROJECT, List.of("contractNumber")),
+    /** C4: project advanced to HANDOVER. */
+    STAGE_ADVANCED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.BUILD,
+            NotificationLinkTarget.CUSTOMER_PROJECT, List.of("stage")),
+    /** C4: project status changed to COMPLETED or CANCELLED. */
+    PROJECT_STATUS_CHANGED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.CUSTOMER_PROJECT, List.of("status")),
+    /** C5: invoice issued to the customer. */
+    INVOICE_CREATED(NotificationAudience.OWNER, NotificationCategory.PAYMENT_RECEIPTS, NotificationKind.PAYMENT,
+            NotificationLinkTarget.CUSTOMER_PAYMENTS,
+            List.of("invoiceNumber", "invoiceKind", "amount", "currency", "dueDate")),
+    /** C6: payment received for an invoice. */
+    PAYMENT_RECEIVED(NotificationAudience.OWNER, NotificationCategory.PAYMENT_RECEIPTS, NotificationKind.PAYMENT,
+            NotificationLinkTarget.CUSTOMER_PAYMENTS, List.of("invoiceNumber", "amount", "currency")),
+    /** C7: invoice due within 3 days. */
+    INVOICE_DUE_SOON(NotificationAudience.OWNER, NotificationCategory.PAYMENT_RECEIPTS, NotificationKind.PAYMENT,
+            NotificationLinkTarget.CUSTOMER_PAYMENTS,
+            List.of("invoiceNumber", "amount", "currency", "dueDate", "daysLeft")),
+    /** C7: invoice overdue (1, 3 or 7 days). */
+    INVOICE_OVERDUE(NotificationAudience.OWNER, NotificationCategory.PAYMENT_RECEIPTS, NotificationKind.PAYMENT,
+            NotificationLinkTarget.CUSTOMER_PAYMENTS,
+            List.of("invoiceNumber", "amount", "currency", "dueDate", "daysOverdue")),
+    /** A1: new project submitted by a customer. */
+    ADMIN_PROJECT_CREATED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.ADMIN_PROJECT, List.of()),
+    /** A2: customer confirmed the price. */
+    ADMIN_PRICE_CONFIRMED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.ADMIN_PROJECT, List.of("amount", "currency")),
+    /** A2: customer asked for a re-estimate. */
+    ADMIN_RE_ESTIMATE_REQUESTED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES,
+            NotificationKind.GENERAL, NotificationLinkTarget.ADMIN_PROJECT, List.of("amount", "currency")),
+    /** A3: customer signed the contract. */
+    ADMIN_CUSTOMER_SIGNED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.ADMIN_PROJECT, List.of("contractNumber")),
+    /** A4: payment received (admins except the confirming admin). */
+    ADMIN_PAYMENT_RECEIVED(NotificationAudience.ADMINS, NotificationCategory.PAYMENT_RECEIPTS,
+            NotificationKind.PAYMENT, NotificationLinkTarget.ADMIN_PAYMENTS,
+            List.of("invoiceNumber", "amount", "currency"));
+
+    private final NotificationAudience audience;
+    private final NotificationCategory category;
+    private final NotificationKind kind;
+    private final NotificationLinkTarget linkTarget;
+    private final List<String> paramKeys;
+
+    NotificationType(NotificationAudience audience, NotificationCategory category, NotificationKind kind,
+                     NotificationLinkTarget linkTarget, List<String> paramKeys) {
+        this.audience = audience;
+        this.category = category;
+        this.kind = kind;
+        this.linkTarget = linkTarget;
+        this.paramKeys = paramKeys;
+    }
+
+    /**
+     * Returns who receives this type.
+     *
+     * @return the audience
+     */
+    public NotificationAudience audience() {
+        return audience;
+    }
+
+    /**
+     * Returns the preference category (toggle pair) consulted for this type.
+     *
+     * @return the category
+     */
+    public NotificationCategory category() {
+        return category;
+    }
+
+    /**
+     * Returns the legacy {@link NotificationKind} stored with the row.
+     *
+     * @return the kind
+     */
+    public NotificationKind kind() {
+        return kind;
+    }
+
+    /**
+     * Returns where the client navigates when the notification is opened.
+     *
+     * @return the link target
+     */
+    public NotificationLinkTarget linkTarget() {
+        return linkTarget;
+    }
+
+    /**
+     * Returns the parameter keys carried in {@code params} for this type (immutable, may be empty).
+     *
+     * @return the parameter keys
+     */
+    public List<String> paramKeys() {
+        return paramKeys;
+    }
+
+    /**
+     * Whether this type is addressed to admins.
+     *
+     * @return true for the {@code ADMIN_*} types
+     */
+    public boolean isAdminType() {
+        return audience == NotificationAudience.ADMINS;
+    }
+}

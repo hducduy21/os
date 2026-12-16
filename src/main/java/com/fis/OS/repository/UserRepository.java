@@ -2,6 +2,7 @@ package com.fis.OS.repository;
 
 import com.fis.OS.entity.User;
 import com.fis.OS.entity.enums.Role;
+import com.fis.OS.entity.enums.UserStatus;
 import com.fis.OS.service.EmailNormalizer;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -68,4 +69,13 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     }
 
     List<User> findByRole(Role role);
+
+    /**
+     * Finds the users with the given role and account status (epic-5: notification recipients are ACTIVE admins).
+     *
+     * @param role   the role
+     * @param status the account status
+     * @return the matching users, unordered
+     */
+    List<User> findByRoleAndStatus(Role role, UserStatus status);
 }

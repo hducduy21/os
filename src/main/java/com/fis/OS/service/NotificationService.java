@@ -22,6 +22,13 @@ public interface NotificationService {
     List<NotificationResponse> getMyNotifications();
 
     /**
+     * Counts the unread notifications of the currently authenticated user (own rows only).
+     *
+     * @return the unread count
+     */
+    long countMyUnread();
+
+    /**
      * Marks a specific notification as read for the currently authenticated user.
      *
      * @param id the notification ID
@@ -42,7 +49,11 @@ public interface NotificationService {
      * @param body        notification body text
      * @param kind        notification category
      * @param projectName optional denormalised project name for display
+     * @deprecated since US-45 (epic-5): bypasses preferences, dedup and the after-commit rule. No producer calls
+     *             it; publish a {@link com.fis.OS.dto.event.NotificationEvent} built by
+     *             {@link com.fis.OS.service.NotificationEvents} instead. Kept for binary compatibility only.
      */
+    @Deprecated
     void createNotification(User user, String title, String body, NotificationKind kind, String projectName);
 
     /**
@@ -54,7 +65,11 @@ public interface NotificationService {
      * @param kind        notification category
      * @param projectName optional denormalised project name for display
      * @param projectId   optional id of the project the notification refers to
+     * @deprecated since US-45 (epic-5): bypasses preferences, dedup and the after-commit rule. No producer calls
+     *             it; publish a {@link com.fis.OS.dto.event.NotificationEvent} built by
+     *             {@link com.fis.OS.service.NotificationEvents} instead. Kept for binary compatibility only.
      */
+    @Deprecated
     void createNotification(User user, String title, String body, NotificationKind kind, String projectName,
                             UUID projectId);
 }

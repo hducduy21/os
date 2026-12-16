@@ -1,0 +1,147 @@
+package com.fis.OS.service;
+
+import java.time.LocalDateTime;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
+import com.fis.OS.entity.enums.ProjectStatus;
+import com.fis.OS.dto.event.NotificationEvent;
+import com.fis.OS.entity.Contract;
+import com.fis.OS.entity.Invoice;
+import com.fis.OS.entity.Project;
+import com.fis.OS.entity.enums.BudgetCurrency;
+import com.fis.OS.entity.enums.NotificationType;
+import com.fis.OS.entity.enums.ReminderStage;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * Unit tests of {@link NotificationEvents} and {@link NotificationEvent}.
+ *
+ * @author Claude Code
+ */
+class NotificationEventsTest {
+
+    private final Project project = Project.builder().id(UUID.randomUUID()).name("Shop")
+            .budgetCurrency(BudgetCurrency.USD).build();
+
+    @Test
+    void paymentReceived_capturesValuesAndDedupsPerInvoice() {
+        UUID invoiceId = UUID.randomUUID();
+        UUID admin = UUID.randomUUID();
+        Invoice invoice = Invoice.builder().id(invoiceId).invoiceNumber("INV-1")
+                .amount(new BigDecimal("1200.50")).build();
+
+        NotificationEvent event = NotificationEvents.paymentReceived(invoice, project, admin);
+
+        assertThat(event.types())
+                .containsExactly(NotificationType.PAYMENT_RECEIVED, NotificationType.ADMIN_PAYMENT_RECEIVED);
+        assertThat(event.projectId()).isEqualTo(project.getId());
+        assertThat(event.invoiceId()).isEqualTo(invoiceId);
+        assertThat(event.actorUserId()).isEqualTo(admin);
+        assertThat(event.params())
+                .isEqualTo(Map.of("invoiceNumber", "INV-1", "amount", "1200.50", "currency", "USD"));
+        assertThat(event.dedupKey(NotificationType.PAYMENT_RECEIVED)).isEqualTo("PAYMENT_RECEIVED:" + invoiceId);
+        assertThat(event.eventId()).isNotNull();
+        assertThat(event.occurredAt()).isNotNull();
+    }
+
+    @Test
+    void paymentReceived_missingValuesAreOmittedFromParams() {
+        Invoice invoice = Invoice.builder().id(UUID.randomUUID()).build();
+
+        NotificationEvent event = NotificationEvents.paymentReceived(invoice, project, null);
+
+        assertThat(event.params()).isEqualTo(Map.of("currency", "USD"));
+        assertThat(event.actorUserId()).isNull();
+    }
+
+    @Test
+    void contractEvents_dedupPerProjectAndTolerateMissingNumber() {
+        UUID customer = UUID.randomUUID();
+        Contract numbered = Contract.builder().contractNumber("FP-1").build();
+
+        NotificationEvent ready = NotificationEvents.contractReady(project, numbered);
+        NotificationEvent signed = NotificationEvents.customerSigned(project, null, customer);
+
+        assertThat(ready.params()).isEqualTo(Map.of("contractNumber", "FP-1"));
+        assertThat(ready.actorUserId()).isNull();
+        assertThat(ready.dedupKey(NotificationType.CONTRACT_READY))
+                .isEqualTo("CONTRACT_READY:" + project.getId());
+        assertThat(signed.types()).containsExactly(NotificationType.ADMIN_CUSTOMER_SIGNED);
+        assertThat(signed.actorUserId()).isEqualTo(customer);
+        assertThat(signed.params()).isEmpty();
+    }
+
+    @Test
+    void event_copiesCollectionsAndNormalisesNulls() {
+        Map<String, String> params = new HashMap<>(Map.of("stage", "BUILD"));
+
+        NotificationEvent event = new NotificationEvent(UUID.randomUUID(), null, null, null, null, "x", params, null);
+        params.put("stage", "HANDOVER");
+
+        assertThat(event.types()).isEqualTo(List.of());
+        assertThat(event.params()).isEqualTo(Map.of("stage", "BUILD"));
+        assertThatThrownBy(() -> event.params().put("a", "b")).isInstanceOf(UnsupportedOperationException.class);
+        assertThat(new NotificationEvent(UUID.randomUUID(), null, null, null, null, "x", null, null).params())
+                .isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2026-12-31T16:59:59, 2026-12-31", "2026-12-31T17:00:00, 2027-01-01"})
+    void invoiceCreated_dueDateIsTheVietnamBusinessDate(LocalDateTime utc, String expected) {
+        Invoice invoice = Invoice.builder().id(UUID.randomUUID()).dueAt(utc).build();
+
+        assertThat(NotificationEvents.invoiceCreated(invoice, project).params()).containsEntry("dueDate", expected);
+    }
+
+    @Test
+    void invoiceCreated_missingValuesAreOmitted() {
+        NotificationEvent event = NotificationEvents.invoiceCreated(
+                Invoice.builder().id(UUID.randomUUID()).build(), project);
+
+        assertThat(event.params()).isEqualTo(Map.of("currency", "USD"));
+    }
+
+    @Test
+    void perEventTypes_dedupByEventIdSoRepeatedFactsAreNotCollapsed() {
+        NotificationEvent first = NotificationEvents.projectStatusChanged(project, ProjectStatus.CANCELLED, null);
+        NotificationEvent second = NotificationEvents.projectStatusChanged(project, ProjectStatus.CANCELLED, null);
+
+        assertThat(first.dedupKey(NotificationType.PROJECT_STATUS_CHANGED))
+                .isNotEqualTo(second.dedupKey(NotificationType.PROJECT_STATUS_CHANGED));
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+            "DUE_SOON,  3,   INVOICE_DUE_SOON, daysLeft,    3,  NULL",
+            "DUE_SOON,  0,   INVOICE_DUE_SOON, daysLeft,    0,  NULL",
+            "OVERDUE_1, -2,  INVOICE_OVERDUE,  daysOverdue, 2,  1",
+            "OVERDUE_3, -3,  INVOICE_OVERDUE,  daysOverdue, 3,  3",
+            "OVERDUE_7, -40, INVOICE_OVERDUE,  daysOverdue, 40, 7"
+    })
+    void invoiceReminder_carriesActualDaysAndStageDedup(ReminderStage stage, long daysUntilDue,
+            NotificationType type, String daysKey, String days, String dedupSuffix) {
+        UUID invoiceId = UUID.randomUUID();
+        // 18:00 UTC is already the next day in Vietnam
+        Invoice invoice = Invoice.builder().id(invoiceId).invoiceNumber("INV-1").amount(new BigDecimal("10.00"))
+                .dueAt(LocalDateTime.of(2026, 12, 30, 18, 0)).build();
+
+        NotificationEvent event = NotificationEvents.invoiceReminder(invoice, project, stage, daysUntilDue);
+
+        assertThat(event.types()).containsExactly(type);
+        assertThat(event.params()).isEqualTo(Map.of("invoiceNumber", "INV-1", "amount", "10.00", "currency", "USD",
+                "dueDate", "2026-12-31", daysKey, days));
+        assertThat(event.invoiceId()).isEqualTo(invoiceId);
+        assertThat(event.actorUserId()).isNull();
+        assertThat(event.dedupKey(type))
+                .isEqualTo(type + ":" + invoiceId + (dedupSuffix == null ? "" : ":" + dedupSuffix));
+    }
+}

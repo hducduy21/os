@@ -1,6 +1,11 @@
 spring:
   application:
     name: OS
+  task:
+    scheduling:
+      pool:
+        # email outbox worker (US-51) must not delay the other @Scheduled jobs (login-throttle sweep, reminders)
+        size: 2
   servlet:
     multipart:
       max-file-size: 20MB
@@ -81,3 +86,33 @@ app:
     checksum-key: ${PAYOS_CHECKSUM_KEY}
     return-url: ${PAYOS_RETURN_URL:http://localhost:5173/app/payos/success}
     cancel-url: ${PAYOS_CANCEL_URL:http://localhost:5173/app/payos/cancel}
+  # Email notifications (US-51, SD-epic-5 §8). Disabled by default: nothing is queued, no SMTP sender, no worker.
+  mail:
+    enabled: ${APP_MAIL_ENABLED:false}
+    # blank host counts as disabled
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USERNAME:}
+    # read literally by MailConfig (RawPropertyLookup, BUG-051), never logged
+    password: ${SMTP_PASSWORD}
+    auth: ${SMTP_AUTH:true}
+    starttls: ${SMTP_STARTTLS:true}
+    ssl: ${SMTP_SSL:false}
+    # required when enabled (startup fails naming app.mail.from otherwise)
+    from: ${MAIL_FROM:}
+    reply-to: ${MAIL_REPLY_TO:}
+    max-attempts: ${APP_MAIL_MAX_ATTEMPTS:3}
+    worker-delay: ${APP_MAIL_WORKER_DELAY:PT15S}
+    batch-size: 20
+    # claim lease; a SENDING row whose lease expired (crashed worker) is claimed again
+    lease: PT15M
+    # delay before the 2nd and 3rd attempt
+    backoff: PT1M,PT5M
+    timeout: PT10S
+  portal:
+    # frontend origin used for links in emails
+    base-url: ${APP_PORTAL_BASE_URL:http://localhost:5173}
+  # Invoice due-soon / overdue reminders (US-54, SD-epic-5 §4.3). Cron zone is fixed to Asia/Ho_Chi_Minh.
+  reminders:
+    enabled: ${APP_REMINDERS_ENABLED:true}
+    cron: ${APP_REMINDERS_CRON:0 0 9 * * *}

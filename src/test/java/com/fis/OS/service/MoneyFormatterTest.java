@@ -1,5 +1,6 @@
 package com.fis.OS.service;
 
+import com.fis.OS.entity.enums.EmailLanguage;
 import com.fis.OS.entity.enums.BudgetCurrency;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -48,5 +49,15 @@ class MoneyFormatterTest {
     void nullAmount_givesEmptyString() {
         assertThat(MoneyFormatter.format(null, BudgetCurrency.USD)).isEmpty();
         assertThat(MoneyFormatter.formatWithCode(null, null)).isEmpty();
+    }
+
+    @Test
+    void formatWithCodeByLanguage_usesLanguageSeparators() {
+        assertThat(MoneyFormatter.formatWithCode(new BigDecimal("50000000"), BudgetCurrency.VND, EmailLanguage.EN))
+                .isEqualTo("50,000,000 VND");
+        assertThat(MoneyFormatter.formatWithCode(new BigDecimal("2000"), BudgetCurrency.USD, EmailLanguage.VI))
+                .isEqualTo("2.000,00 USD");
+        assertThat(MoneyFormatter.formatWithCode(new BigDecimal("2000"), null, null)).isEqualTo("2.000 VND");
+        assertThat(MoneyFormatter.formatWithCode(null, BudgetCurrency.USD, EmailLanguage.EN)).isEmpty();
     }
 }

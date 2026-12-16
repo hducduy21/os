@@ -23,4 +23,7 @@ public class NotificationPreferenceResponse {
     private boolean teamMessages;
     private boolean productUpdates;
     private boolean productUpdatesEmail;
+
+    /** Email language code ({@code vi} or {@code en}); always present. */
+    private String emailLanguage;
 }

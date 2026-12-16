@@ -188,6 +188,13 @@ class SecurityConfigTest {
     }
 
     @Test
+    void notificationUnreadCount_unauthenticated_returnsJson401() throws Exception {
+        mockMvc.perform(get("/api/notifications/unread-count"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
     void removedPayEndpoint_unauthenticated_returnsJson401() throws Exception {
         mockMvc.perform(post("/api/invoices/{id}/pay", UUID.randomUUID()))
                 .andExpect(status().isUnauthorized())

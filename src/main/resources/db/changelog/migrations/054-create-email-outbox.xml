@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-51-BE-1 (SD-epic-5-notifications §5.3): transactional email outbox. One row per recipient and
+        business event (unique recipient + dedup key), rendered at enqueue time and sent by the scheduled
+        EmailOutboxWorker with retries. Additive only: new table, no change to existing data.
+    -->
+    <changeSet id="054-create-email-outbox" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="email_outbox"/>
+            </not>
+        </preConditions>
+        <createTable tableName="email_outbox">
+            <column name="id" type="UUID" defaultValueComputed="gen_random_uuid()">
+                <constraints primaryKey="true" primaryKeyName="pk_email_outbox" nullable="false"/>
+            </column>
+            <column name="recipient_user_id" type="UUID">
+                <constraints nullable="false"
+                             foreignKeyName="fk_email_outbox_user" references="users(id)"/>
+            </column>
+            <column name="to_email" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="language" type="VARCHAR(5)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="notification_type" type="VARCHAR(60)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="dedup_key" type="VARCHAR(200)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="invoice_id" type="UUID">
+                <constraints foreignKeyName="fk_email_outbox_invoice" references="invoices(id)"/>
+            </column>
+            <column name="project_id" type="UUID">
+                <constraints foreignKeyName="fk_email_outbox_project" references="projects(id)"/>
+            </column>
+            <column name="subject" type="VARCHAR(500)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="body_text" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="body_html" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="VARCHAR(20)" defaultValue="PENDING">
+                <constraints nullable="false"/>
+            </column>
+            <column name="attempts" type="INTEGER" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="next_attempt_at" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="locked_until" type="TIMESTAMP"/>
+            <column name="last_error" type="VARCHAR(500)"/>
+            <column name="sent_at" type="TIMESTAMP"/>
+            <column name="created_at" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated_at" type="TIMESTAMP"/>
+        </createTable>
+        <addUniqueConstraint tableName="email_outbox"
+                             columnNames="recipient_user_id, dedup_key"
+                             constraintName="uk_email_outbox_recipient_dedup"/>
+        <createIndex tableName="email_outbox" indexName="idx_email_outbox_status_next">
+            <column name="status"/>
+            <column name="next_attempt_at"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="email_outbox"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

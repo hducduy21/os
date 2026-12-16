@@ -7,6 +7,7 @@ import com.fis.OS.dto.response.UserProfileResponse;
 import com.fis.OS.entity.NotificationPreference;
 import com.fis.OS.entity.SignerInfo;
 import com.fis.OS.entity.User;
+import com.fis.OS.entity.enums.EmailLanguage;
 import com.fis.OS.entity.enums.Role;
 import com.fis.OS.entity.enums.SignerIdType;
 import com.fis.OS.entity.enums.UserStatus;
@@ -20,6 +21,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -223,15 +227,28 @@ class UserServiceImplTest {
     }
 
     @Test
-    void getNotificationPreferences_preferenceNotFound_throwsUserNotFound() {
+    void getNotificationPreferences_noRow_returnsDefaultsWithoutSaving() {
         User user = buildUser();
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
         when(notificationPreferenceRepository.findByUser(user)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> userService.getNotificationPreferences())
-                .isInstanceOf(AppException.class)
-                .extracting(e -> ((AppException) e).getErrorCode())
-                .isEqualTo(ErrorCode.USER_NOT_FOUND);
+        NotificationPreferenceResponse response = userService.getNotificationPreferences();
+
+        NotificationPreference defaults = NotificationPreference.builder().build();
+        assertThat(response.getEmailLanguage()).isEqualTo("vi");
+        assertThat(response).usingRecursiveComparison().ignoringFields("emailLanguage").isEqualTo(defaults);
+        verify(notificationPreferenceRepository, never()).save(any());
+    }
+
+    @Test
+    void getNotificationPreferences_storedEnglish_returnsEn() {
+        User user = buildUser();
+        NotificationPreference pref = buildPreference(user);
+        pref.setEmailLanguage(EmailLanguage.EN);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(notificationPreferenceRepository.findByUser(user)).thenReturn(Optional.of(pref));
+
+        assertThat(userService.getNotificationPreferences().getEmailLanguage()).isEqualTo("en");
     }
 
     // -------------------------------------------------------------------------
@@ -263,15 +280,65 @@ class UserServiceImplTest {
     }
 
     @Test
-    void updateNotificationPreferences_preferenceNotFound_throwsUserNotFound() {
+    void updateNotificationPreferences_noRow_createsRowForCallerWithDefaultLanguage() {
         User user = buildUser();
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
         when(notificationPreferenceRepository.findByUser(user)).thenReturn(Optional.empty());
+        when(notificationPreferenceRepository.save(any(NotificationPreference.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+        NotificationPreferenceRequest req = new NotificationPreferenceRequest();
+        req.setProductUpdates(true);
 
-        assertThatThrownBy(() -> userService.updateNotificationPreferences(new NotificationPreferenceRequest()))
+        NotificationPreferenceResponse response = userService.updateNotificationPreferences(req);
+
+        ArgumentCaptor<NotificationPreference> captor = ArgumentCaptor.forClass(NotificationPreference.class);
+        verify(notificationPreferenceRepository).save(captor.capture());
+        assertThat(captor.getValue().getUser()).isSameAs(user);
+        assertThat(captor.getValue().getEmailLanguage()).isEqualTo(EmailLanguage.VI);
+        assertThat(captor.getValue().isProductUpdates()).isTrue();
+        // booleans are a full overwrite: omitted = false, even where the default is true
+        assertThat(captor.getValue().isStageChanges()).isFalse();
+        assertThat(response.getEmailLanguage()).isEqualTo("vi");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"vi,EN,VI", "en,VI,EN"})
+    void updateNotificationPreferences_language_isSaved(String code, EmailLanguage stored, EmailLanguage expected) {
+        NotificationPreference pref = stubExistingPreference(stored);
+        NotificationPreferenceRequest req = new NotificationPreferenceRequest();
+        req.setEmailLanguage(code);
+
+        NotificationPreferenceResponse response = userService.updateNotificationPreferences(req);
+
+        assertThat(pref.getEmailLanguage()).isEqualTo(expected);
+        assertThat(response.getEmailLanguage()).isEqualTo(code);
+        verify(notificationPreferenceRepository).save(pref);
+    }
+
+    @Test
+    void updateNotificationPreferences_languageOmitted_keepsStoredValue() {
+        NotificationPreference pref = stubExistingPreference(EmailLanguage.EN);
+
+        NotificationPreferenceResponse response =
+                userService.updateNotificationPreferences(new NotificationPreferenceRequest());
+
+        assertThat(pref.getEmailLanguage()).isEqualTo(EmailLanguage.EN);
+        assertThat(response.getEmailLanguage()).isEqualTo("en");
+    }
+
+    @Test
+    void updateNotificationPreferences_unknownLanguage_throwsValidationErrorAndSavesNothing() {
+        User user = buildUser();
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(notificationPreferenceRepository.findByUser(user)).thenReturn(Optional.of(buildPreference(user)));
+        NotificationPreferenceRequest req = new NotificationPreferenceRequest();
+        req.setEmailLanguage("fr");
+
+        assertThatThrownBy(() -> userService.updateNotificationPreferences(req))
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode())
-                .isEqualTo(ErrorCode.USER_NOT_FOUND);
+                .isEqualTo(ErrorCode.VALIDATION_ERROR);
+        verify(notificationPreferenceRepository, never()).save(any());
     }
 
     // -------------------------------------------------------------------------
@@ -556,6 +623,16 @@ class UserServiceImplTest {
                 .status(UserStatus.ACTIVE)
                 .avatarHue(120)
                 .build();
+    }
+
+    private NotificationPreference stubExistingPreference(EmailLanguage stored) {
+        User user = buildUser();
+        NotificationPreference pref = buildPreference(user);
+        pref.setEmailLanguage(stored);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(notificationPreferenceRepository.findByUser(user)).thenReturn(Optional.of(pref));
+        when(notificationPreferenceRepository.save(pref)).thenReturn(pref);
+        return pref;
     }
 
     private NotificationPreference buildPreference(User user) {
