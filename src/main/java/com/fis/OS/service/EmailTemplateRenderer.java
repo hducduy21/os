@@ -14,7 +14,8 @@ import java.util.Map;
 /**
  * Renders the base notification email (US-51-BE-2, SD-epic-5 §7) from the {@code i18n/notifications} bundles in the
  * recipient's language: subject, headline, greeting by name (generic fallback), message, detail lines, one button
- * plus the plain link, footer with the "Manage notification preferences" link. Layout and escaping live in
+ * plus the plain link, footer ({@code email.footer.<AUDIENCE>}, else {@code email.footer}) with the "Manage
+ * notification preferences" link. Layout and escaping live in
  * {@link EmailLayout}.
  * <p>
  * Keys per type (all optional; US-52/US-53 add them): {@code email.<TYPE>.subject|headline|message|button}
@@ -77,7 +78,8 @@ public class EmailTemplateRenderer {
                 button,
                 portalLinks.forTarget(type.linkTarget(), safeSubject.projectId()),
                 messages.text(PREFIX + "linkHint", lang, ""),
-                messages.text(PREFIX + "footer", lang, ""),
+                messages.text(PREFIX + "footer." + type.audience().name(), lang,
+                        messages.text(PREFIX + "footer", lang, "")),
                 messages.text(PREFIX + "preferences", lang, ""),
                 portalLinks.preferences(type.audience()),
                 messages.text(PREFIX + "brand", lang, "FIS"));
