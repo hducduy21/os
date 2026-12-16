@@ -7,6 +7,7 @@ import com.fis.OS.dto.response.ChangeRequestDetail;
 import com.fis.OS.entity.User;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
+import com.fis.OS.service.ChangeRequestAppendixService;
 import com.fis.OS.service.ChangeRequestPriceService;
 import com.fis.OS.service.ChangeRequestService;
 import com.fis.OS.service.ChangeRequestWorkflowService;
@@ -40,6 +41,7 @@ public class AdminChangeRequestController {
     private final ChangeRequestWorkflowService workflowService;
     private final ChangeRequestService changeRequestService;
     private final ChangeRequestPriceService priceService;
+    private final ChangeRequestAppendixService appendixService;
 
     /**
      * Starts the analysis of a CR (US-25): {@code REQUIREMENT_ANALYSIS} -> CONFIRM / {@code CONFIRM_PRICE_ESTIMATING}.
@@ -96,6 +98,26 @@ public class AdminChangeRequestController {
         ChangeRequestDetail detail = changeRequestService.getDetail(crId);
         log.info("setPrice - end: cr={}", crId);
         return ResponseEntity.ok(ApiResponse.success(detail, "Change request price sent"));
+    }
+
+    /**
+     * Retries the appendix generation of a CR (US-27): allowed at {@code CONFIRM_PRICE_CONFIRMED} /
+     * {@code CONFIRM_CONTRACT_GENERATING} (e.g. after a failed automatic generation); idempotent through the step
+     * guard (a second call -> 400 {@code INVALID_STEP}, no second notification). Errors of the generation pass
+     * through ({@code APPENDIX_TEMPLATE_MISSING}, {@code CONTRACT_GENERATION_FAILED}).
+     *
+     * @param crId           the CR ID
+     * @param authentication the current authentication (principal is the acting admin {@link User})
+     * @return 200 with the updated CR
+     */
+    @PostMapping("/{crId}/appendix/generate")
+    public ResponseEntity<ApiResponse<ChangeRequestDetail>> generateAppendix(@PathVariable UUID crId,
+                                                                            Authentication authentication) {
+        log.info("generateAppendix - start: cr={}", crId);
+        appendixService.generate(crId, callerId(authentication));
+        ChangeRequestDetail detail = changeRequestService.getDetail(crId);
+        log.info("generateAppendix - end: cr={}", crId);
+        return ResponseEntity.ok(ApiResponse.success(detail, "Change request appendix generated"));
     }
 
     private static UUID callerId(Authentication authentication) {

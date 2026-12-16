@@ -296,6 +296,19 @@ public final class NotificationEvents {
                 params);
     }
 
+    /**
+     * Epic-4 {@code CR_APPENDIX_READY} (US-27): the CR appendix was generated; the project owner is notified in-app
+     * only. Params {@code crCode}, {@code changeRequestId}. Dedup per CR, so a retried generation never notifies twice.
+     *
+     * @param cr      the CR whose appendix is ready
+     * @param project the CR's project
+     * @return the event (no actor: system generation, the owner is always notified)
+     */
+    public static NotificationEvent crAppendixReady(ChangeRequest cr, Project project) {
+        return event(List.of(NotificationType.CR_APPENDIX_READY), project.getId(), null, null,
+                String.valueOf(cr.getId()), crParams(cr));
+    }
+
     private static Map<String, String> crParams(ChangeRequest cr) {
         Map<String, String> params = new LinkedHashMap<>();
         params.put(P_CR_CODE, ChangeRequestMapper.code(cr.getSeq()));

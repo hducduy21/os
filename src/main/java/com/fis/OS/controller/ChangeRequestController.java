@@ -7,6 +7,8 @@ import com.fis.OS.dto.response.ChangeRequestSummary;
 import com.fis.OS.entity.User;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
+import com.fis.OS.service.ChangeRequestAppendixService;
+import com.fis.OS.service.ChangeRequestAppendixService.AppendixFile;
 import com.fis.OS.service.ChangeRequestPriceService;
 import com.fis.OS.service.ChangeRequestService;
 import com.fis.OS.service.ChangeRequestService.AttachmentFile;
@@ -51,6 +53,7 @@ public class ChangeRequestController {
     private final ChangeRequestService changeRequestService;
     private final ChangeRequestWorkflowService workflowService;
     private final ChangeRequestPriceService priceService;
+    private final ChangeRequestAppendixService appendixService;
 
     /**
      * Creates a Change Request on the caller's project (US-24). Owner only (ADMIN and other customers 403,
@@ -136,6 +139,33 @@ public class ChangeRequestController {
         log.info("getChangeRequestAttachment - end: cr={} attachment={}", crId, attachmentId);
         return ResponseEntity.ok()
                 .contentType(mediaTypeOf(file.contentType()))
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+                .cacheControl(CacheControl.noStore())
+                .body(file.content());
+    }
+
+    /**
+     * Streams the appendix PDF of a Change Request (US-27; download US-30). Same access as the CR detail (owner or
+     * ADMIN; other customers 403, anonymous 401). Inline by default; {@code ?download=true} -> attachment named
+     * {@code {projectCode}-{CR-0n}-appendix.pdf}; {@code Cache-Control: no-store}. No appendix yet or missing object
+     * -> 404 {@code APPENDIX_NOT_FOUND}; a non-boolean {@code download} -> 400 {@code INVALID_REQUEST_PARAMETER}.
+     *
+     * @param crId     the CR ID
+     * @param download whether to send {@code Content-Disposition: attachment} instead of {@code inline}
+     * @return the PDF bytes
+     */
+    @GetMapping("/change-requests/{crId}/appendix")
+    @PreAuthorize("@resourceAccess.canAccessChangeRequest(#crId, authentication)")
+    public ResponseEntity<byte[]> getChangeRequestAppendix(@PathVariable UUID crId,
+                                                           @RequestParam(defaultValue = "false") boolean download) {
+        log.info("getChangeRequestAppendix - start: cr={} download={}", crId, download);
+        AppendixFile file = appendixService.getPdf(crId);
+        // ASCII name (generated project code + CR code): plain filename="..." as for the contract download
+        ContentDisposition disposition = (download ? ContentDisposition.attachment() : ContentDisposition.inline())
+                .filename(file.fileName()).build();
+        log.info("getChangeRequestAppendix - end: cr={}", crId);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
                 .cacheControl(CacheControl.noStore())
                 .body(file.content());

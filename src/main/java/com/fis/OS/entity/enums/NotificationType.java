@@ -66,7 +66,10 @@ public enum NotificationType {
     /** Epic-4 (US-26): an admin sent or re-sent the price of the owner's Change Request. In-app only (no email). */
     CR_PRICE_ESTIMATED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
             NotificationLinkTarget.CUSTOMER_CHANGE_REQUEST,
-            List.of("crCode", "changeRequestId", "amount", "deposit", "currency", "revision"), false);
+            List.of("crCode", "changeRequestId", "amount", "deposit", "currency", "revision"), false),
+    /** Epic-4 (US-27): the CR appendix was generated and is ready for the owner to sign. In-app only (no email). */
+    CR_APPENDIX_READY(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.CUSTOMER_CHANGE_REQUEST, List.of("crCode", "changeRequestId"), false);
 
     private final NotificationAudience audience;
     private final NotificationCategory category;
