@@ -56,21 +56,41 @@ public enum NotificationType {
     /** A4: payment received (admins except the confirming admin). */
     ADMIN_PAYMENT_RECEIVED(NotificationAudience.ADMINS, NotificationCategory.PAYMENT_RECEIPTS,
             NotificationKind.PAYMENT, NotificationLinkTarget.ADMIN_PAYMENTS,
-            List.of("invoiceNumber", "amount", "currency"));
+            List.of("invoiceNumber", "amount", "currency")),
+    /** Epic-4 (US-24): a customer created a Change Request. In-app only (no email). */
+    ADMIN_CR_CREATED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.ADMIN_CHANGE_REQUEST, List.of("crCode", "changeRequestId"), false);
 
     private final NotificationAudience audience;
     private final NotificationCategory category;
     private final NotificationKind kind;
     private final NotificationLinkTarget linkTarget;
     private final List<String> paramKeys;
+    private final boolean emailEnabled;
 
     NotificationType(NotificationAudience audience, NotificationCategory category, NotificationKind kind,
                      NotificationLinkTarget linkTarget, List<String> paramKeys) {
+        this(audience, category, kind, linkTarget, paramKeys, true);
+    }
+
+    NotificationType(NotificationAudience audience, NotificationCategory category, NotificationKind kind,
+                     NotificationLinkTarget linkTarget, List<String> paramKeys, boolean emailEnabled) {
         this.audience = audience;
         this.category = category;
         this.kind = kind;
         this.linkTarget = linkTarget;
         this.paramKeys = paramKeys;
+        this.emailEnabled = emailEnabled;
+    }
+
+    /**
+     * Whether this type may produce an email (SD-epic-4 §8). False for the Change Request types, which are in-app
+     * only whatever the recipient's email toggles say.
+     *
+     * @return true when the email channel is allowed for this type
+     */
+    public boolean emailEnabled() {
+        return emailEnabled;
     }
 
     /**

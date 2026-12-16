@@ -1,6 +1,7 @@
 package com.fis.OS.service;
 
 import com.fis.OS.dto.event.NotificationEvent;
+import com.fis.OS.entity.ChangeRequest;
 import com.fis.OS.entity.Contract;
 import com.fis.OS.entity.Invoice;
 import com.fis.OS.entity.Project;
@@ -40,6 +41,8 @@ public final class NotificationEvents {
     static final String P_DUE_DATE = "dueDate";
     static final String P_DAYS_LEFT = "daysLeft";
     static final String P_DAYS_OVERDUE = "daysOverdue";
+    static final String P_CR_CODE = "crCode";
+    static final String P_CHANGE_REQUEST_ID = "changeRequestId";
 
     private NotificationEvents() {
     }
@@ -239,6 +242,27 @@ public final class NotificationEvents {
     public static NotificationEvent customerSigned(Project project, Contract contract, UUID customerId) {
         return event(List.of(NotificationType.ADMIN_CUSTOMER_SIGNED), project.getId(), null, customerId,
                 String.valueOf(project.getId()), contractParams(contract));
+    }
+
+    /**
+     * Epic-4 {@code ADMIN_CR_CREATED} (US-24): the owner created a Change Request; ACTIVE admins (minus the actor)
+     * are notified in-app only (the type has no email). Params {@code crCode}, {@code changeRequestId}. Dedup per CR.
+     *
+     * @param cr         the saved CR (id and seq set)
+     * @param project    the CR's project
+     * @param customerId the creating customer (actor)
+     * @return the event
+     */
+    public static NotificationEvent crCreated(ChangeRequest cr, Project project, UUID customerId) {
+        return event(List.of(NotificationType.ADMIN_CR_CREATED), project.getId(), null, customerId,
+                String.valueOf(cr.getId()), crParams(cr));
+    }
+
+    private static Map<String, String> crParams(ChangeRequest cr) {
+        Map<String, String> params = new LinkedHashMap<>();
+        params.put(P_CR_CODE, ChangeRequestMapper.code(cr.getSeq()));
+        params.put(P_CHANGE_REQUEST_ID, cr.getId() == null ? null : cr.getId().toString());
+        return params;
     }
 
     private static Map<String, String> contractParams(Contract contract) {

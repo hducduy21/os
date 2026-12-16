@@ -13,5 +13,9 @@ public enum NotificationLinkTarget {
     /** Admin project detail ({@code projectId}). */
     ADMIN_PROJECT,
     /** Admin payments page. */
-    ADMIN_PAYMENTS
+    ADMIN_PAYMENTS,
+    /** Customer Change Request detail ({@code projectId} + {@code params.changeRequestId}, epic-4). */
+    CUSTOMER_CHANGE_REQUEST,
+    /** Admin Change Request detail ({@code projectId} + {@code params.changeRequestId}, epic-4). */
+    ADMIN_CHANGE_REQUEST
 }
