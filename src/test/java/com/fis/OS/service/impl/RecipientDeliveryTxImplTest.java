@@ -1,7 +1,14 @@
 package com.fis.OS.service.impl;
 
 import com.fis.OS.entity.enums.NotificationCategory;
+import com.fis.OS.config.MailDeliveryGate;
+import com.fis.OS.config.PortalProperties;
 import com.fis.OS.dto.event.NotificationEvent;
+import com.fis.OS.entity.EmailOutbox;
+import com.fis.OS.entity.enums.EmailOutboxStatus;
+import com.fis.OS.repository.EmailOutboxRepository;
+import com.fis.OS.service.EmailTemplateRenderer;
+import com.fis.OS.service.PortalLinks;
 import com.fis.OS.entity.Notification;
 import com.fis.OS.entity.NotificationPreference;
 import com.fis.OS.entity.User;
@@ -59,6 +66,10 @@ class RecipientDeliveryTxImplTest {
     private UserRepository userRepository;
     @Mock
     private NotificationPreferenceRepository preferenceRepository;
+    @Mock
+    private EmailOutboxRepository emailOutboxRepository;
+    @Mock
+    private MailDeliveryGate mailGate;
 
     private final UUID userId = UUID.randomUUID();
     private final UUID projectId = UUID.randomUUID();
@@ -67,9 +78,12 @@ class RecipientDeliveryTxImplTest {
 
     @BeforeEach
     void setUp() {
+        NotificationMessages messages = new NotificationMessages();
+        NotificationContentRenderer contentRenderer = new NotificationContentRenderer(messages);
         tx = new RecipientDeliveryTxImpl(notificationRepository, userRepository,
-                new NotificationPreferencePolicy(preferenceRepository),
-                new NotificationContentRenderer(new NotificationMessages()));
+                new NotificationPreferencePolicy(preferenceRepository), contentRenderer, emailOutboxRepository,
+                new EmailTemplateRenderer(messages, contentRenderer, new PortalLinks(new PortalProperties())),
+                mailGate);
     }
 
     @Test
@@ -168,6 +182,146 @@ class RecipientDeliveryTxImplTest {
                 .getMethod("deliver", NotificationDelivery.class).getAnnotation(Transactional.class);
 
         assertThat(transactional.propagation()).isEqualTo(Propagation.REQUIRES_NEW);
+    }
+
+    @Test
+    void deliver_emailAndInAppOn_writesBothWithSameDedupKey() {
+        mailOn(activeUser());
+        when(notificationRepository.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
+        when(emailOutboxRepository.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
+
+        assertThat(tx.deliver(delivery(NotificationType.PAYMENT_RECEIVED))).isEqualTo(DeliveryOutcome.CREATED);
+
+        EmailOutbox row = queued();
+        assertThat(row.getRecipientUserId()).isEqualTo(userId);
+        assertThat(row.getToEmail()).isEqualTo("c@example.com");
+        assertThat(row.getLanguage()).isEqualTo("vi");
+        assertThat(row.getNotificationType()).isEqualTo("PAYMENT_RECEIVED");
+        assertThat(row.getDedupKey()).isEqualTo(saved().getDedupKey());
+        assertThat(row.getInvoiceId()).isEqualTo(invoiceId);
+        assertThat(row.getProjectId()).isEqualTo(projectId);
+        assertThat(row.getStatus()).isEqualTo(EmailOutboxStatus.PENDING);
+        assertThat(row.getAttempts()).isZero();
+        assertThat(row.getNextAttemptAt()).isNotNull();
+        assertThat(row.getSubject()).isEqualTo("Đã nhận thanh toán");
+        assertThat(row.getBodyText()).contains("Xin chào Nguyễn An,");
+        assertThat(row.getBodyHtml()).startsWith("<!DOCTYPE html>");
+    }
+
+    @Test
+    void deliver_englishPreference_queuesEnglishEmail() {
+        mailOn(activeUser());
+        when(preferenceRepository.findByUserId(userId)).thenReturn(Optional.of(
+                NotificationPreference.builder().emailLanguage(EmailLanguage.EN).build()));
+        when(notificationRepository.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
+        when(emailOutboxRepository.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
+
+        tx.deliver(delivery(NotificationType.PAYMENT_RECEIVED));
+
+        assertThat(queued().getLanguage()).isEqualTo("en");
+        assertThat(queued().getSubject()).isEqualTo("Payment received");
+    }
+
+    @Test
+    void deliver_inAppOffEmailOn_queuesEmailOnly() {
+        mailOn(activeUser());
+        when(preferenceRepository.findByUserId(userId)).thenReturn(Optional.of(
+                NotificationPreference.builder().paymentReceipts(false).build()));
+        when(emailOutboxRepository.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
+
+        assertThat(tx.deliver(delivery(NotificationType.PAYMENT_RECEIVED))).isEqualTo(DeliveryOutcome.CREATED);
+
+        verify(emailOutboxRepository).saveAndFlush(any());
+        verifyNoInteractions(notificationRepository);
+    }
+
+    @Test
+    void deliver_emailOffInAppOn_writesInAppOnly() {
+        when(preferenceRepository.findByUserId(userId)).thenReturn(Optional.of(
+                NotificationPreference.builder().paymentReceiptsEmail(false).build()));
+        when(notificationRepository.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
+
+        assertThat(tx.deliver(delivery(NotificationType.PAYMENT_RECEIVED))).isEqualTo(DeliveryOutcome.CREATED);
+
+        verifyNoInteractions(emailOutboxRepository);
+    }
+
+    @Test
+    void deliver_mailDisabled_queuesNothing() {
+        when(notificationRepository.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
+
+        assertThat(tx.deliver(delivery(NotificationType.PAYMENT_RECEIVED))).isEqualTo(DeliveryOutcome.CREATED);
+
+        verifyNoInteractions(emailOutboxRepository);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = UserStatus.class, names = "ACTIVE", mode = EnumSource.Mode.EXCLUDE)
+    void deliver_recipientNotActive_queuesNothing(UserStatus status) {
+        User user = activeUser();
+        user.setStatus(status);
+        mailOn(user);
+        when(preferenceRepository.findByUserId(userId)).thenReturn(Optional.of(
+                NotificationPreference.builder().paymentReceipts(false).build()));
+
+        assertThat(tx.deliver(delivery(NotificationType.PAYMENT_RECEIVED)))
+                .isEqualTo(DeliveryOutcome.SKIPPED_BY_PREFERENCE);
+
+        verifyNoInteractions(emailOutboxRepository);
+    }
+
+    @Test
+    void deliver_recipientGoneOrWithoutAddress_queuesNothing() {
+        when(mailGate.isEnabled()).thenReturn(true);
+        when(preferenceRepository.findByUserId(userId)).thenReturn(Optional.of(
+                NotificationPreference.builder().paymentReceipts(false).build()));
+        User blank = activeUser();
+        blank.setEmail("  ");
+        when(userRepository.findById(userId)).thenReturn(Optional.empty(), Optional.of(blank));
+
+        tx.deliver(delivery(NotificationType.PAYMENT_RECEIVED));
+        tx.deliver(delivery(NotificationType.PAYMENT_RECEIVED));
+
+        verifyNoInteractions(emailOutboxRepository);
+    }
+
+    @Test
+    void deliver_emailAlreadyQueued_isDuplicate() {
+        mailOn(activeUser());
+        when(notificationRepository.existsByUserIdAndDedupKey(userId, "PAYMENT_RECEIVED:key")).thenReturn(true);
+        when(emailOutboxRepository.existsByRecipientUserIdAndDedupKey(userId, "PAYMENT_RECEIVED:key"))
+                .thenReturn(true);
+
+        assertThat(tx.deliver(delivery(NotificationType.PAYMENT_RECEIVED))).isEqualTo(DeliveryOutcome.DUPLICATE);
+
+        verify(emailOutboxRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void deliver_inAppDuplicateButEmailMissing_stillQueuesEmail() {
+        mailOn(activeUser());
+        when(notificationRepository.existsByUserIdAndDedupKey(userId, "PAYMENT_RECEIVED:key")).thenReturn(true);
+        when(emailOutboxRepository.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
+
+        assertThat(tx.deliver(delivery(NotificationType.PAYMENT_RECEIVED))).isEqualTo(DeliveryOutcome.CREATED);
+
+        verify(emailOutboxRepository).saveAndFlush(any());
+        verify(notificationRepository, never()).saveAndFlush(any());
+    }
+
+    private User activeUser() {
+        return User.builder().email(" c@example.com ").fullName("Nguyễn An").status(UserStatus.ACTIVE).build();
+    }
+
+    private void mailOn(User user) {
+        when(mailGate.isEnabled()).thenReturn(true);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+    }
+
+    private EmailOutbox queued() {
+        ArgumentCaptor<EmailOutbox> captor = ArgumentCaptor.forClass(EmailOutbox.class);
+        verify(emailOutboxRepository).saveAndFlush(captor.capture());
+        return captor.getValue();
     }
 
     private Notification saved() {
