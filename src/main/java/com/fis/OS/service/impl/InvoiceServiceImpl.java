@@ -146,15 +146,17 @@ public class InvoiceServiceImpl implements InvoiceService {
         Invoice saved = invoiceRepository.save(invoice);
 
         project.setPaid(project.getPaid().add(invoice.getAmount()));
-        if (invoice.getKind() == InvoiceKind.FINAL_BALANCE) {
-            project.setStatus(ProjectStatus.COMPLETED);
-        }
+        boolean completed = completeOnFinalBalance(invoice, project);
         projectRepository.save(project);
 
         projectActivityService.record(project, admin, "Payment confirmed for invoice " + invoice.getInvoiceNumber());
 
         // delivered after commit (preferences, dedup per invoice); the confirming admin is the actor (US-45)
         eventPublisher.publishEvent(NotificationEvents.paymentReceived(saved, project, admin.getId()));
+        if (completed) {
+            eventPublisher.publishEvent(NotificationEvents.projectStatusChanged(project, ProjectStatus.COMPLETED,
+                    admin.getId()));
+        }
 
         log.info("confirmPayment - end");
         return toResponse(saved);
@@ -287,9 +289,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         invoiceRepository.save(invoice);
 
         project.setPaid(project.getPaid().add(invoice.getAmount()));
-        if (invoice.getKind() == InvoiceKind.FINAL_BALANCE) {
-            project.setStatus(ProjectStatus.COMPLETED);
-        }
+        boolean completed = completeOnFinalBalance(invoice, project);
         projectRepository.save(project);
 
         User customer = project.getCustomer();
@@ -297,6 +297,10 @@ public class InvoiceServiceImpl implements InvoiceService {
 
         // delivered after commit (preferences, dedup per invoice); no admin actor for the webhook (US-45)
         eventPublisher.publishEvent(NotificationEvents.paymentReceived(invoice, project, null));
+        if (completed) {
+            eventPublisher.publishEvent(NotificationEvents.projectStatusChanged(project, ProjectStatus.COMPLETED,
+                    null));
+        }
 
         log.info("handlePayosWebhook - end");
     }
@@ -304,6 +308,19 @@ public class InvoiceServiceImpl implements InvoiceService {
     // -------------------------------------------------------------------------
     // Private helpers
     // -------------------------------------------------------------------------
+
+    /**
+     * A paid FINAL_BALANCE invoice completes the project. Returns true only when the status really changed, so
+     * {@code PROJECT_STATUS_CHANGED} is published once (US-46).
+     */
+    private static boolean completeOnFinalBalance(Invoice invoice, Project project) {
+        if (invoice.getKind() != InvoiceKind.FINAL_BALANCE) {
+            return false;
+        }
+        boolean changed = project.getStatus() != ProjectStatus.COMPLETED;
+        project.setStatus(ProjectStatus.COMPLETED);
+        return changed;
+    }
 
     private Invoice findInvoiceById(UUID id) {
         return invoiceRepository.findById(id)

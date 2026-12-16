@@ -25,6 +25,7 @@ import com.fis.OS.service.DevelopmentDays;
 import com.fis.OS.service.FileNames;
 import com.fis.OS.service.FileTypeSniffer;
 import com.fis.OS.service.MoneyFormatter;
+import com.fis.OS.service.NotificationEvents;
 import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.ProjectEntityFields;
 import com.fis.OS.service.ProjectMoney;
@@ -244,6 +245,9 @@ public class ProjectServiceImpl implements ProjectService {
                 (isRevision ? "Revised the project cost estimate to " : "Estimated the project cost at ")
                 + MoneyFormatter.formatWithCode(price, currency)
                 + " with " + developmentDays + " development days");
+        // delivered to the owner after commit; waits for the customer's confirmation (US-46)
+        eventPublisher.publishEvent(NotificationEvents.priceEstimated(saved, price, developmentDays, isRevision,
+                admin.getId()));
         log.info("setPrice - end");
         return toSummary(saved);
     }
@@ -311,6 +315,10 @@ public class ProjectServiceImpl implements ProjectService {
         ProjectStage next = projectStateMachine.advanceStage(project);
         Project saved = projectRepository.save(project);
         projectActivityService.record(saved, admin, "Stage advanced to " + next.name());
+        // only HANDOVER is notified; BUILD is covered by the FIS-signed event (US-46)
+        if (next == ProjectStage.HANDOVER) {
+            eventPublisher.publishEvent(NotificationEvents.stageAdvanced(saved, next, admin.getId()));
+        }
         log.info("advanceStage - end");
         return toSummary(saved);
     }
@@ -491,6 +499,7 @@ public class ProjectServiceImpl implements ProjectService {
         // contract data is frozen once the price is confirmed (US-40): any differing value rejects the request
         ContractDataLock.requireUnchanged(project, request, userPosition, features, specs);
         Map<String, String> before = ProjectChangeTracker.snapshot(project);
+        ProjectStatus statusBefore = project.getStatus();
         applyEntityInfo(project, request, userPosition);
         applyProjectInfo(project, request, features);
         applyLinksAndLifecycle(project, request);
@@ -501,6 +510,7 @@ public class ProjectServiceImpl implements ProjectService {
         if (!changes.isEmpty()) {
             projectActivityService.record(saved, admin, "Project details updated", changes);
         }
+        publishStatusChange(saved, statusBefore, admin);
         ProjectDetailResponse response = buildDetail(saved);
         log.info("updateProject - end");
         return response;
@@ -627,6 +637,17 @@ public class ProjectServiceImpl implements ProjectService {
         ProjectLinks current = project.getLinks() != null ? project.getLinks() : new ProjectLinks();
         // Assign a new instance so Hibernate detects the JSON column as dirty
         project.setLinks(current.merge(changes));
+    }
+
+    /**
+     * Publishes {@code PROJECT_STATUS_CHANGED} when the status really changed to COMPLETED or CANCELLED (US-46);
+     * saving the same status or any other status creates nothing.
+     */
+    private void publishStatusChange(Project project, ProjectStatus before, User admin) {
+        ProjectStatus after = project.getStatus();
+        if (after != before && (after == ProjectStatus.COMPLETED || after == ProjectStatus.CANCELLED)) {
+            eventPublisher.publishEvent(NotificationEvents.projectStatusChanged(project, after, admin.getId()));
+        }
     }
 
     private void applyLinksAndLifecycle(Project project, UpdateProjectRequest request) {
@@ -763,6 +784,9 @@ public class ProjectServiceImpl implements ProjectService {
                 .dueAt(AppTime.nowUtc(clock).plusDays(DEPOSIT_DUE_DAYS))
                 .build();
         invoiceRepository.save(invoice);
+        // delivered to the owner after commit, only when an invoice was really created (US-46); persist assigns
+        // the id on this instance
+        eventPublisher.publishEvent(NotificationEvents.invoiceCreated(invoice, project));
     }
 
     /**

@@ -5,9 +5,13 @@ import com.fis.OS.entity.Contract;
 import com.fis.OS.entity.Invoice;
 import com.fis.OS.entity.Project;
 import com.fis.OS.entity.enums.NotificationType;
+import com.fis.OS.entity.enums.ProjectStage;
+import com.fis.OS.entity.enums.ProjectStatus;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +31,12 @@ public final class NotificationEvents {
     static final String P_CURRENCY = "currency";
     static final String P_INVOICE_NUMBER = "invoiceNumber";
     static final String P_CONTRACT_NUMBER = "contractNumber";
+    static final String P_DEVELOPMENT_DAYS = "developmentDays";
+    static final String P_REVISION = "revision";
+    static final String P_STAGE = "stage";
+    static final String P_STATUS = "status";
+    static final String P_INVOICE_KIND = "invoiceKind";
+    static final String P_DUE_DATE = "dueDate";
 
     private NotificationEvents() {
     }
@@ -45,6 +55,100 @@ public final class NotificationEvents {
         putMoney(params, invoice.getAmount(), project);
         return event(List.of(NotificationType.PAYMENT_RECEIVED), project.getId(), invoice.getId(), actorAdminId,
                 String.valueOf(invoice.getId()), params);
+    }
+
+    /**
+     * C1 {@code PRICE_ESTIMATED}: an admin set or revised the price; it waits for the customer's confirmation.
+     * Dedup per event (every estimate is a new fact).
+     *
+     * @param project         the project, already carrying the new price
+     * @param price           the estimated price
+     * @param developmentDays the estimated development days
+     * @param revision        true when a previous price was replaced
+     * @param actorAdminId    the admin who set the price
+     * @return the event
+     */
+    public static NotificationEvent priceEstimated(Project project, BigDecimal price, int developmentDays,
+                                                   boolean revision, UUID actorAdminId) {
+        Map<String, String> params = new LinkedHashMap<>();
+        putMoney(params, price, project);
+        params.put(P_DEVELOPMENT_DAYS, String.valueOf(developmentDays));
+        params.put(P_REVISION, String.valueOf(revision));
+        return eventScopedById(List.of(NotificationType.PRICE_ESTIMATED), project.getId(), null, actorAdminId,
+                params);
+    }
+
+    /**
+     * C5 {@code INVOICE_CREATED}: a new invoice was issued. Dedup per invoice.
+     *
+     * @param invoice the created (saved) invoice
+     * @param project the invoice's project
+     * @return the event
+     */
+    public static NotificationEvent invoiceCreated(Invoice invoice, Project project) {
+        Map<String, String> params = new LinkedHashMap<>();
+        params.put(P_INVOICE_NUMBER, invoice.getInvoiceNumber());
+        params.put(P_INVOICE_KIND, invoice.getKind() == null ? null : invoice.getKind().name());
+        putMoney(params, invoice.getAmount(), project);
+        params.put(P_DUE_DATE, businessDate(invoice.getDueAt()));
+        return event(List.of(NotificationType.INVOICE_CREATED), project.getId(), invoice.getId(), null,
+                String.valueOf(invoice.getId()), params);
+    }
+
+    /**
+     * C3 {@code CONTRACT_SIGNED}: FIS signed the contract and the project moved to BUILD (no separate stage event).
+     * Dedup per project.
+     *
+     * @param project      the project
+     * @param contract     the project's contract record
+     * @param actorAdminId the signing admin
+     * @return the event
+     */
+    public static NotificationEvent contractSigned(Project project, Contract contract, UUID actorAdminId) {
+        return event(List.of(NotificationType.CONTRACT_SIGNED), project.getId(), null, actorAdminId,
+                String.valueOf(project.getId()), contractParams(contract));
+    }
+
+    /**
+     * C4 {@code STAGE_ADVANCED}: an admin advanced the project stage. Producers publish it only for
+     * {@link ProjectStage#HANDOVER}. Dedup per project and stage.
+     *
+     * @param project      the project
+     * @param stage        the new stage
+     * @param actorAdminId the admin who advanced the stage
+     * @return the event
+     */
+    public static NotificationEvent stageAdvanced(Project project, ProjectStage stage, UUID actorAdminId) {
+        Map<String, String> params = new LinkedHashMap<>();
+        params.put(P_STAGE, stage.name());
+        return event(List.of(NotificationType.STAGE_ADVANCED), project.getId(), null, actorAdminId,
+                project.getId() + ":" + stage.name(), params);
+    }
+
+    /**
+     * C4 {@code PROJECT_STATUS_CHANGED}: the project status changed (producers publish it only for COMPLETED and
+     * CANCELLED, and only when the status really changed). Dedup per event.
+     *
+     * @param project     the project
+     * @param status      the new status
+     * @param actorUserId the user who caused the change; null for the PayOS webhook
+     * @return the event
+     */
+    public static NotificationEvent projectStatusChanged(Project project, ProjectStatus status, UUID actorUserId) {
+        Map<String, String> params = new LinkedHashMap<>();
+        params.put(P_STATUS, status.name());
+        return eventScopedById(List.of(NotificationType.PROJECT_STATUS_CHANGED), project.getId(), null, actorUserId,
+                params);
+    }
+
+    /**
+     * Converts a stored UTC wall time to its {@code YYYY-MM-DD} business date (Asia/Ho_Chi_Minh).
+     */
+    static String businessDate(LocalDateTime utcWallTime) {
+        if (utcWallTime == null) {
+            return null;
+        }
+        return LocalDate.ofInstant(AppTime.toInstant(utcWallTime), AppTime.BUSINESS_ZONE).toString();
     }
 
     /**
@@ -87,6 +191,14 @@ public final class NotificationEvents {
             params.put(P_AMOUNT, amount.toPlainString());
         }
         params.put(P_CURRENCY, ProjectMoney.currencyOf(project).name());
+    }
+
+    private static NotificationEvent eventScopedById(List<NotificationType> types, UUID projectId, UUID invoiceId,
+                                                     UUID actorUserId, Map<String, String> params) {
+        params.values().removeIf(v -> v == null);
+        UUID eventId = UUID.randomUUID();
+        return new NotificationEvent(eventId, types, projectId, invoiceId, actorUserId, eventId.toString(),
+                params, Instant.now());
     }
 
     private static NotificationEvent event(List<NotificationType> types, UUID projectId, UUID invoiceId,

@@ -388,7 +388,10 @@ class ContractSigningTxImplTest {
         order.verify(projectRepository).save(project);
         order.verify(projectActivityService).record(project, admin, "FIS signed the contract");
         verify(contractRepository, never()).save(any());
-        verifyNoInteractions(eventPublisher);
+        // US-46: exactly one owner event "contract signed", no separate stage event
+        org.mockito.ArgumentCaptor<NotificationEvent> captor = org.mockito.ArgumentCaptor.forClass(NotificationEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        assertThat(captor.getValue().types()).containsExactly(NotificationType.CONTRACT_SIGNED);
     }
 
     @Test

@@ -184,6 +184,8 @@ public class ContractSigningTxImpl implements ContractSigningTx {
         projectStateMachine.completeContractSigning(project);
         projectRepository.save(project);
         projectActivityService.record(project, admin, FIS_SIGNED_ACTION);
+        // one owner event for "signed + moved to BUILD", delivered after commit (US-46, no separate stage event)
+        eventPublisher.publishEvent(NotificationEvents.contractSigned(project, contract, admin.getId()));
         log.info("fisSign - end: project={} stage={} step={}", projectId, project.getStage(), project.getStep());
     }
 
