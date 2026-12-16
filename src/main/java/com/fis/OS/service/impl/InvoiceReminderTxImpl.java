@@ -3,8 +3,6 @@ package com.fis.OS.service.impl;
 import com.fis.OS.entity.Invoice;
 import com.fis.OS.entity.InvoiceReminder;
 import com.fis.OS.entity.Project;
-import com.fis.OS.entity.enums.InvoiceStatus;
-import com.fis.OS.entity.enums.ProjectStatus;
 import com.fis.OS.entity.enums.ReminderStage;
 import com.fis.OS.repository.InvoiceReminderRepository;
 import com.fis.OS.repository.InvoiceRepository;
@@ -49,7 +47,7 @@ public class InvoiceReminderTxImpl implements InvoiceReminderTx {
     public boolean remind(UUID invoiceId, ReminderStage stage, LocalDate today) {
         log.info("remind - start: invoice={} stage={}", invoiceId, stage);
         Optional<Invoice> found = invoiceRepository.findWithProjectById(invoiceId);
-        if (found.isEmpty() || !isRemindable(found.get())) {
+        if (found.isEmpty() || !ReminderStagePolicy.isRemindable(found.get())) {
             log.info("remind - end: invoice={} stage={} skipped (no longer remindable)", invoiceId, stage);
             return false;
         }
@@ -71,20 +69,5 @@ public class InvoiceReminderTxImpl implements InvoiceReminderTx {
         eventPublisher.publishEvent(NotificationEvents.invoiceReminder(invoice, project, stage, daysUntilDue));
         log.info("remind - end: invoice={} stage={} recorded", invoiceId, stage);
         return true;
-    }
-
-    /**
-     * Whether an invoice may still get a reminder: PENDING, with a due date, on an ACTIVE project.
-     *
-     * @param invoice the invoice with its project
-     * @return true when remindable
-     * @author Claude Code
-     */
-    static boolean isRemindable(Invoice invoice) {
-        Project project = invoice.getProject();
-        return invoice.getStatus() == InvoiceStatus.PENDING
-                && invoice.getDueAt() != null
-                && project != null
-                && project.getStatus() == ProjectStatus.ACTIVE;
     }
 }

@@ -1,5 +1,9 @@
 package com.fis.OS.service;
 
+import com.fis.OS.entity.Invoice;
+import com.fis.OS.entity.Project;
+import com.fis.OS.entity.enums.InvoiceStatus;
+import com.fis.OS.entity.enums.ProjectStatus;
 import com.fis.OS.entity.enums.ReminderStage;
 
 import java.time.LocalDate;
@@ -50,6 +54,25 @@ public final class ReminderStagePolicy {
             return Optional.of(ReminderStage.OVERDUE_3);
         }
         return Optional.of(ReminderStage.OVERDUE_1);
+    }
+
+    /**
+     * Whether an invoice may (still) get a reminder: PENDING, with a due date, on an ACTIVE project. Used by the job
+     * before recording a stage and by the outbox send-time guard (US-54).
+     *
+     * @param invoice the invoice with its project; null gives false
+     * @return true when remindable
+     * @author Claude Code
+     */
+    public static boolean isRemindable(Invoice invoice) {
+        if (invoice == null) {
+            return false;
+        }
+        Project project = invoice.getProject();
+        return invoice.getStatus() == InvoiceStatus.PENDING
+                && invoice.getDueAt() != null
+                && project != null
+                && project.getStatus() == ProjectStatus.ACTIVE;
     }
 
     /**

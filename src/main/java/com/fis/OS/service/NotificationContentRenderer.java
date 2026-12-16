@@ -13,8 +13,8 @@ import java.util.regex.Pattern;
 
 /**
  * Renders the stored in-app title/body of a notification in the recipient's language (SD-epic-5 §7) from the
- * bundle keys {@code notification.<TYPE>.title|body} (variant {@code notification.<TYPE>.revised.*} when the
- * {@code revision} param is {@code true}). Named placeholders ({@code {projectName}}, {@code {projectCode}},
+ * bundle keys {@code notification.<TYPE>.title|body} (variant {@code notification.<TYPE>.<variant>.*}, see
+ * {@link #variant(Map)}). Named placeholders ({@code {projectName}}, {@code {projectCode}},
  * {@code {customerName}} and every param key) are replaced by formatted values: {@code amount} in the project
  * currency, {@code dueDate} as a business date, {@code stage}/{@code status}/{@code invoiceKind} as labels. A
  * missing value never leaves a raw key or {@code {...}} in the text. Title/body are cut to 255/1000 code points.
@@ -48,7 +48,7 @@ public class NotificationContentRenderer {
         Map<String, String> safeParams = params == null ? Map.of() : params;
         NotificationSubject safeSubject = subject == null ? NotificationSubject.EMPTY : subject;
         Map<String, String> values = values(lang, safeParams, safeSubject);
-        String variant = "true".equalsIgnoreCase(safeParams.get("revision")) ? "revised." : "";
+        String variant = variant(safeParams);
         String title = fill(template(type, variant, "title", lang), values);
         String body = fill(template(type, variant, "body", lang), values);
         RenderedNotification rendered = new RenderedNotification(
@@ -56,6 +56,32 @@ public class NotificationContentRenderer {
                 NotificationFormat.truncate(body, NotificationFormat.BODY_MAX));
         log.info("render - end: type={}", type);
         return rendered;
+    }
+
+    /**
+     * Returns the text variant of a notification, tried before the base key ({@code <TYPE>.<variant><part>}):
+     * {@code revised.} when {@code revision=true} (C1), {@code today.} when {@code daysLeft=0} and {@code one.} when
+     * {@code daysLeft=1} or {@code daysOverdue=1} (C7, singular wording); otherwise none.
+     *
+     * @param params the event params; never null
+     * @return the variant prefix ending with a dot, or an empty string
+     * @author Claude Code
+     */
+    public static String variant(Map<String, String> params) {
+        if ("true".equalsIgnoreCase(params.get("revision"))) {
+            return "revised.";
+        }
+        if ("0".equals(trimmed(params.get("daysLeft")))) {
+            return "today.";
+        }
+        if ("1".equals(trimmed(params.get("daysLeft"))) || "1".equals(trimmed(params.get("daysOverdue")))) {
+            return "one.";
+        }
+        return "";
+    }
+
+    private static String trimmed(String value) {
+        return value == null ? null : value.trim();
     }
 
     /**

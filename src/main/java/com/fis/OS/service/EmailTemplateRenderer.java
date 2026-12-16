@@ -19,7 +19,8 @@ import java.util.Map;
  * {@link EmailLayout}.
  * <p>
  * Keys per type (all optional; US-52/US-53 add them): {@code email.<TYPE>.subject|headline|message|button}
- * (variant {@code email.<TYPE>.revised.*} when {@code revision=true}) and {@code email.<TYPE>.details}, a comma
+ * (variant {@code email.<TYPE>.<variant>.*}, see {@link NotificationContentRenderer#variant(Map)}, also for
+ * {@code details}) and {@code email.<TYPE>.details}, a comma
  * list of detail names labelled by {@code email.detail.<name>}. A type without keys uses the generic layout: the
  * in-app title as subject/headline, the in-app body as message, project name and code as details. Missing values
  * drop their line; no raw key or {@code {...}} is ever sent.
@@ -59,7 +60,7 @@ public class EmailTemplateRenderer {
         Map<String, String> safeParams = params == null ? Map.of() : params;
         NotificationSubject safeSubject = subject == null ? NotificationSubject.EMPTY : subject;
         Map<String, String> values = contentRenderer.values(lang, safeParams, safeSubject);
-        String variant = "true".equalsIgnoreCase(safeParams.get("revision")) ? "revised." : "";
+        String variant = NotificationContentRenderer.variant(safeParams);
 
         String headline = orElse(typeText(type, variant, "headline", lang, values), inApp.title());
         String emailSubject = EmailLayout.singleLine(orElse(typeText(type, variant, "subject", lang, values),
@@ -74,7 +75,7 @@ public class EmailTemplateRenderer {
                 headline,
                 greeting(recipientName, lang),
                 message,
-                details(type, lang, values, safeSubject),
+                details(type, variant, lang, values, safeSubject),
                 button,
                 portalLinks.forTarget(type.linkTarget(), safeSubject.projectId()),
                 messages.text(PREFIX + "linkHint", lang, ""),
@@ -107,9 +108,12 @@ public class EmailTemplateRenderer {
                 Map.of("name", name));
     }
 
-    private List<EmailLayout.Detail> details(NotificationType type, EmailLanguage lang, Map<String, String> values,
-                                             NotificationSubject subject) {
+    private List<EmailLayout.Detail> details(NotificationType type, String variant, EmailLanguage lang,
+                                             Map<String, String> values, NotificationSubject subject) {
         String names = messages.text(PREFIX + type.name() + ".details", lang, GENERIC_DETAILS);
+        if (!variant.isEmpty()) {
+            names = messages.text(PREFIX + type.name() + "." + variant + "details", lang, names);
+        }
         List<EmailLayout.Detail> details = new ArrayList<>();
         for (String raw : names.split(",")) {
             String name = raw.trim();
