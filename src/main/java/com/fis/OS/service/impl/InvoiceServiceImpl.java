@@ -10,15 +10,13 @@ import com.fis.OS.entity.*;
 import com.fis.OS.entity.enums.BudgetCurrency;
 import com.fis.OS.entity.enums.InvoiceKind;
 import com.fis.OS.entity.enums.InvoiceStatus;
-import com.fis.OS.entity.enums.NotificationKind;
 import com.fis.OS.entity.enums.ProjectStatus;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.*;
 import com.fis.OS.service.CurrencyTotals;
 import com.fis.OS.service.InvoiceService;
-import com.fis.OS.service.MoneyFormatter;
-import com.fis.OS.service.NotificationService;
+import com.fis.OS.service.NotificationEvents;
 import com.fis.OS.service.PayosWebhookGuard;
 import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.ProjectMoney;
@@ -26,6 +24,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,7 +55,7 @@ public class InvoiceServiceImpl implements InvoiceService {
     private final ProjectRepository projectRepository;
     private final ProjectActivityService projectActivityService;
     private final UserRepository userRepository;
-    private final NotificationService notificationService;
+    private final ApplicationEventPublisher eventPublisher;
     private final PayOS payOsClient;
     private final PayOsProperties payOsProperties;
     private final EntityManager entityManager;
@@ -154,14 +153,8 @@ public class InvoiceServiceImpl implements InvoiceService {
 
         projectActivityService.record(project, admin, "Payment confirmed for invoice " + invoice.getInvoiceNumber());
 
-        notificationService.createNotification(
-                project.getCustomer(),
-                "Payment confirmed",
-                "Your payment of " + MoneyFormatter.formatWithCode(invoice.getAmount(), project.getBudgetCurrency())
-                        + " for " + project.getName() + " has been confirmed.",
-                NotificationKind.PAYMENT,
-                project.getName()
-        );
+        // delivered after commit (preferences, dedup per invoice); the confirming admin is the actor (US-45)
+        eventPublisher.publishEvent(NotificationEvents.paymentReceived(saved, project, admin.getId()));
 
         log.info("confirmPayment - end");
         return toResponse(saved);
@@ -302,14 +295,8 @@ public class InvoiceServiceImpl implements InvoiceService {
         User customer = project.getCustomer();
         projectActivityService.record(project, customer, "Invoice " + invoice.getInvoiceNumber() + " paid via PayOS QR");
 
-        notificationService.createNotification(
-                customer,
-                "Payment received",
-                "Your payment of " + MoneyFormatter.formatWithCode(invoice.getAmount(), project.getBudgetCurrency())
-                        + " for " + project.getName() + " has been received.",
-                NotificationKind.PAYMENT,
-                project.getName()
-        );
+        // delivered after commit (preferences, dedup per invoice); no admin actor for the webhook (US-45)
+        eventPublisher.publishEvent(NotificationEvents.paymentReceived(invoice, project, null));
 
         log.info("handlePayosWebhook - end");
     }

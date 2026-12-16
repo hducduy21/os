@@ -106,7 +106,11 @@ public class NotificationServiceImpl implements NotificationService {
      * @param body        notification body text
      * @param kind        notification category
      * @param projectName optional denormalised project name for display
+     * @deprecated since US-45 (epic-5): bypasses preferences, dedup and the after-commit rule. No producer calls
+     *             it; publish a {@link com.fis.OS.dto.event.NotificationEvent} built by
+     *             {@link com.fis.OS.service.NotificationEvents} instead. Kept for binary compatibility only.
      */
+    @Deprecated
     @Override
     @Transactional
     public void createNotification(User user, String title, String body, NotificationKind kind, String projectName) {
@@ -122,7 +126,11 @@ public class NotificationServiceImpl implements NotificationService {
      * @param kind        notification category
      * @param projectName optional denormalised project name for display
      * @param projectId   optional id of the project the notification refers to
+     * @deprecated since US-45 (epic-5): bypasses preferences, dedup and the after-commit rule. No producer calls
+     *             it; publish a {@link com.fis.OS.dto.event.NotificationEvent} built by
+     *             {@link com.fis.OS.service.NotificationEvents} instead. Kept for binary compatibility only.
      */
+    @Deprecated
     @Override
     @Transactional
     public void createNotification(User user, String title, String body, NotificationKind kind, String projectName,
