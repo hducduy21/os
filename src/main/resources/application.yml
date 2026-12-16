@@ -94,7 +94,7 @@ app:
     port: ${SMTP_PORT:587}
     username: ${SMTP_USERNAME:}
     # read literally by MailConfig (RawPropertyLookup, BUG-051), never logged
-    password: ${SMTP_PASSWORD:}
+    password: ${SMTP_PASSWORD}
     auth: ${SMTP_AUTH:true}
     starttls: ${SMTP_STARTTLS:true}
     ssl: ${SMTP_SSL:false}
