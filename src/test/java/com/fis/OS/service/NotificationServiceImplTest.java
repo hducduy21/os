@@ -4,6 +4,7 @@ import com.fis.OS.dto.response.NotificationResponse;
 import com.fis.OS.entity.Notification;
 import com.fis.OS.entity.User;
 import com.fis.OS.entity.enums.NotificationKind;
+import com.fis.OS.entity.enums.NotificationType;
 import com.fis.OS.entity.enums.Role;
 import com.fis.OS.entity.enums.UserStatus;
 import com.fis.OS.exception.AppException;
@@ -22,7 +23,9 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -246,6 +249,100 @@ class NotificationServiceImplTest {
         NotificationResponse result = notificationService.markAsRead(NOTIF_ID_5);
 
         assertThat(result.getProjectId()).isEqualTo(projectId);
+    }
+
+    // -------------------------------------------------------------------------
+    // countMyUnread (US-45)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void countMyUnread_countsOnlyThePrincipalsRows() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(notificationRepository.countByUserAndReadFalse(user)).thenReturn(7L);
+
+        assertThat(notificationService.countMyUnread()).isEqualTo(7L);
+
+        verify(notificationRepository).countByUserAndReadFalse(user);
+        verifyNoMoreInteractions(notificationRepository);
+    }
+
+    @Test
+    void countMyUnread_nothingUnread_returnsZero() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(notificationRepository.countByUserAndReadFalse(user)).thenReturn(0L);
+
+        assertThat(notificationService.countMyUnread()).isZero();
+    }
+
+    @Test
+    void countMyUnread_unknownPrincipal_throwsUserNotFoundWithoutCounting() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> notificationService.countMyUnread())
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.USER_NOT_FOUND);
+        verifyNoInteractions(notificationRepository);
+    }
+
+    // -------------------------------------------------------------------------
+    // event field response mapping (US-45)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void getMyNotifications_mapsEventFields() {
+        UUID invoiceId = UUID.randomUUID();
+        Map<String, String> params = new LinkedHashMap<>();
+        params.put("invoiceNumber", "INV-1");
+        params.put("amount", "50000000.00");
+        params.put("currency", "VND");
+        Notification row = buildNotification(NOTIF_ID_1, false);
+        row.setType(NotificationType.PAYMENT_RECEIVED);
+        row.setParams(params);
+        row.setInvoiceId(invoiceId);
+        row.setProjectCode("FIS-001");
+        row.setCustomerName("Jane Customer");
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(notificationRepository.findByUserOrderByCreatedAtDesc(user)).thenReturn(List.of(row));
+
+        NotificationResponse result = notificationService.getMyNotifications().getFirst();
+
+        assertThat(result.getType()).isEqualTo(NotificationType.PAYMENT_RECEIVED);
+        assertThat(result.getParams()).containsExactlyEntriesOf(params).isNotSameAs(params);
+        assertThat(result.getInvoiceId()).isEqualTo(invoiceId);
+        assertThat(result.getProjectCode()).isEqualTo("FIS-001");
+        assertThat(result.getCustomerName()).isEqualTo("Jane Customer");
+    }
+
+    @Test
+    void getMyNotifications_oldRow_hasNullEventFieldsAndKeepsLegacyOnes() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(notificationRepository.findByUserOrderByCreatedAtDesc(user))
+                .thenReturn(List.of(buildNotification(NOTIF_ID_1, false)));
+
+        NotificationResponse result = notificationService.getMyNotifications().getFirst();
+
+        assertThat(result.getType()).isNull();
+        assertThat(result.getParams()).isNull();
+        assertThat(result.getInvoiceId()).isNull();
+        assertThat(result.getProjectCode()).isNull();
+        assertThat(result.getCustomerName()).isNull();
+        assertThat(result.getTitle()).isEqualTo("Test Notification");
+        assertThat(result.getBody()).isEqualTo("Notification body");
+        assertThat(result.getKind()).isEqualTo(NotificationKind.PAYMENT);
+    }
+
+    @Test
+    void markAsRead_unknownEventType_returnsNullTypeAndKeepsStoredValue() {
+        Notification row = buildNotification(NOTIF_ID_5, false);
+        row.setEventType("FUTURE_TYPE");
+        when(notificationRepository.findById(NOTIF_ID_5)).thenReturn(Optional.of(row));
+        when(notificationRepository.save(row)).thenReturn(row);
+
+        NotificationResponse result = notificationService.markAsRead(NOTIF_ID_5);
+
+        assertThat(result.getType()).isNull();
+        assertThat(row.getEventType()).isEqualTo("FUTURE_TYPE");
     }
 
     // -------------------------------------------------------------------------

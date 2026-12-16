@@ -1,0 +1,66 @@
+package com.fis.OS.entity;
+
+import com.fis.OS.entity.enums.NotificationAudience;
+import com.fis.OS.entity.enums.NotificationCategory;
+import com.fis.OS.entity.enums.NotificationKind;
+import com.fis.OS.entity.enums.NotificationLinkTarget;
+import com.fis.OS.entity.enums.NotificationType;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import java.util.Arrays;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * Pins the {@link NotificationType} metadata to the SD-epic-5 §3 event catalogue (US-45).
+ *
+ * @author Claude Code
+ */
+class NotificationTypeMetadataTest {
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = ';', value = {
+            "PRICE_ESTIMATED;OWNER;STAGE_CHANGES;GENERAL;CUSTOMER_PROJECT;amount,currency,developmentDays,revision",
+            "CONTRACT_READY;OWNER;STAGE_CHANGES;GENERAL;CUSTOMER_PROJECT;contractNumber",
+            "CONTRACT_SIGNED;OWNER;STAGE_CHANGES;BUILD;CUSTOMER_PROJECT;contractNumber",
+            "STAGE_ADVANCED;OWNER;STAGE_CHANGES;BUILD;CUSTOMER_PROJECT;stage",
+            "PROJECT_STATUS_CHANGED;OWNER;STAGE_CHANGES;GENERAL;CUSTOMER_PROJECT;status",
+            "INVOICE_CREATED;OWNER;PAYMENT_RECEIPTS;PAYMENT;CUSTOMER_PAYMENTS;invoiceNumber,invoiceKind,amount,currency,dueDate",
+            "PAYMENT_RECEIVED;OWNER;PAYMENT_RECEIPTS;PAYMENT;CUSTOMER_PAYMENTS;invoiceNumber,amount,currency",
+            "INVOICE_DUE_SOON;OWNER;PAYMENT_RECEIPTS;PAYMENT;CUSTOMER_PAYMENTS;invoiceNumber,amount,currency,dueDate,daysLeft",
+            "INVOICE_OVERDUE;OWNER;PAYMENT_RECEIPTS;PAYMENT;CUSTOMER_PAYMENTS;invoiceNumber,amount,currency,dueDate,daysOverdue",
+            "ADMIN_PROJECT_CREATED;ADMINS;STAGE_CHANGES;GENERAL;ADMIN_PROJECT;''",
+            "ADMIN_PRICE_CONFIRMED;ADMINS;STAGE_CHANGES;GENERAL;ADMIN_PROJECT;amount,currency",
+            "ADMIN_RE_ESTIMATE_REQUESTED;ADMINS;STAGE_CHANGES;GENERAL;ADMIN_PROJECT;amount,currency",
+            "ADMIN_CUSTOMER_SIGNED;ADMINS;STAGE_CHANGES;GENERAL;ADMIN_PROJECT;contractNumber",
+            "ADMIN_PAYMENT_RECEIVED;ADMINS;PAYMENT_RECEIPTS;PAYMENT;ADMIN_PAYMENTS;invoiceNumber,amount,currency"
+    })
+    void metadataMatchesCatalogue(NotificationType type, NotificationAudience audience,
+                                  NotificationCategory category, NotificationKind kind,
+                                  NotificationLinkTarget linkTarget, String paramKeys) {
+        assertThat(type.audience()).isEqualTo(audience);
+        assertThat(type.category()).isEqualTo(category);
+        assertThat(type.kind()).isEqualTo(kind);
+        assertThat(type.linkTarget()).isEqualTo(linkTarget);
+        assertThat(type.paramKeys()).containsExactlyElementsOf(
+                paramKeys.isEmpty() ? List.of() : Arrays.asList(paramKeys.split(",")));
+        assertThat(type.isAdminType()).isEqualTo(audience == NotificationAudience.ADMINS);
+        assertThat(type.isAdminType()).isEqualTo(type.name().startsWith("ADMIN_"));
+    }
+
+    @Test
+    void catalogueHasNoExtraTypesAndNamesFitTheColumn() {
+        assertThat(NotificationType.values()).hasSize(14);
+        assertThat(NotificationType.values()).allSatisfy(t -> assertThat(t.name().length()).isLessThanOrEqualTo(60));
+    }
+
+    @Test
+    void paramKeysAreImmutable() {
+        assertThatThrownBy(() -> NotificationType.CONTRACT_READY.paramKeys().add("x"))
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+}

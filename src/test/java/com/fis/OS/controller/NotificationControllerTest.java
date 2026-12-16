@@ -2,6 +2,7 @@ package com.fis.OS.controller;
 
 import com.fis.OS.dto.response.NotificationResponse;
 import com.fis.OS.entity.enums.NotificationKind;
+import com.fis.OS.entity.enums.NotificationType;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.exception.GlobalExceptionHandler;
@@ -16,6 +17,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.mockito.Mockito.*;
@@ -137,6 +139,51 @@ class NotificationControllerTest {
         mockMvc.perform(get("/api/notifications"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].projectId").value(projectId.toString()));
+    }
+
+    // -------------------------------------------------------------------------
+    // GET /api/notifications/unread-count (US-45)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void getMyUnreadCount_returns200WithCount() throws Exception {
+        when(notificationService.countMyUnread()).thenReturn(3L);
+
+        mockMvc.perform(get("/api/notifications/unread-count"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").value("Unread count retrieved successfully"))
+                .andExpect(jsonPath("$.data.count").value(3));
+    }
+
+    @Test
+    void getMyUnreadCount_userNotFound_returns404() throws Exception {
+        when(notificationService.countMyUnread()).thenThrow(new AppException(ErrorCode.USER_NOT_FOUND));
+
+        mockMvc.perform(get("/api/notifications/unread-count"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void getMyNotifications_serialisesEventFields() throws Exception {
+        UUID invoiceId = UUID.randomUUID();
+        NotificationResponse n = NotificationResponse.builder()
+                .id(NOTIF_ID)
+                .type(NotificationType.INVOICE_CREATED)
+                .params(Map.of("invoiceNumber", "INV-1"))
+                .invoiceId(invoiceId)
+                .projectCode("FIS-001")
+                .customerName("Jane Customer")
+                .build();
+        when(notificationService.getMyNotifications()).thenReturn(List.of(n));
+
+        mockMvc.perform(get("/api/notifications"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].type").value("INVOICE_CREATED"))
+                .andExpect(jsonPath("$.data[0].params.invoiceNumber").value("INV-1"))
+                .andExpect(jsonPath("$.data[0].invoiceId").value(invoiceId.toString()))
+                .andExpect(jsonPath("$.data[0].projectCode").value("FIS-001"))
+                .andExpect(jsonPath("$.data[0].customerName").value("Jane Customer"));
     }
 
     // -------------------------------------------------------------------------
