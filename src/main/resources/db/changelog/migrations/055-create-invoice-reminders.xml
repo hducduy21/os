@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-54-BE-1 (SD-epic-5-notifications §5.4): one row per invoice and reminder stage processed by the daily
+        InvoiceReminderJob (DUE_SOON, OVERDUE_1, OVERDUE_3, OVERDUE_7). The unique (invoice_id, stage) key makes
+        every stage happen at most once per invoice, also across reruns and instances. Additive only.
+    -->
+    <changeSet id="055-create-invoice-reminders" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="invoice_reminders"/>
+            </not>
+        </preConditions>
+        <createTable tableName="invoice_reminders">
+            <column name="id" type="UUID" defaultValueComputed="gen_random_uuid()">
+                <constraints primaryKey="true" primaryKeyName="pk_invoice_reminders" nullable="false"/>
+            </column>
+            <column name="invoice_id" type="UUID">
+                <constraints nullable="false"
+                             foreignKeyName="fk_invoice_reminders_invoice" references="invoices(id)"/>
+            </column>
+            <column name="stage" type="VARCHAR(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="business_date" type="DATE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="invoice_reminders"
+                             columnNames="invoice_id, stage"
+                             constraintName="uk_invoice_reminders_invoice_stage"/>
+        <rollback>
+            <dropTable tableName="invoice_reminders"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

@@ -7,6 +7,7 @@ import com.fis.OS.entity.Project;
 import com.fis.OS.entity.enums.NotificationType;
 import com.fis.OS.entity.enums.ProjectStage;
 import com.fis.OS.entity.enums.ProjectStatus;
+import com.fis.OS.entity.enums.ReminderStage;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -37,6 +38,8 @@ public final class NotificationEvents {
     static final String P_STATUS = "status";
     static final String P_INVOICE_KIND = "invoiceKind";
     static final String P_DUE_DATE = "dueDate";
+    static final String P_DAYS_LEFT = "daysLeft";
+    static final String P_DAYS_OVERDUE = "daysOverdue";
 
     private NotificationEvents() {
     }
@@ -172,6 +175,33 @@ public final class NotificationEvents {
                 ? NotificationType.ADMIN_PRICE_CONFIRMED
                 : NotificationType.ADMIN_RE_ESTIMATE_REQUESTED;
         return eventScopedById(List.of(type), project.getId(), null, customerId, params);
+    }
+
+    /**
+     * C7 {@code INVOICE_DUE_SOON} / {@code INVOICE_OVERDUE}: a reminder stage of a PENDING invoice was reached
+     * (US-54). Owner only. Dedup per invoice ({@code INVOICE_DUE_SOON:{invoiceId}}) or per invoice and overdue stage
+     * ({@code INVOICE_OVERDUE:{invoiceId}:{1|3|7}}).
+     *
+     * @param invoice      the invoice
+     * @param project      the invoice's project
+     * @param stage        the reached stage
+     * @param daysUntilDue {@code dueDate - today} in days (0..3 for due soon, negative when overdue)
+     * @return the event
+     */
+    public static NotificationEvent invoiceReminder(Invoice invoice, Project project, ReminderStage stage,
+                                                    long daysUntilDue) {
+        Map<String, String> params = new LinkedHashMap<>();
+        params.put(P_INVOICE_NUMBER, invoice.getInvoiceNumber());
+        putMoney(params, invoice.getAmount(), project);
+        params.put(P_DUE_DATE, businessDate(invoice.getDueAt()));
+        if (stage == ReminderStage.DUE_SOON) {
+            params.put(P_DAYS_LEFT, String.valueOf(Math.max(0, daysUntilDue)));
+        } else {
+            params.put(P_DAYS_OVERDUE, String.valueOf(Math.max(1, -daysUntilDue)));
+        }
+        String scope = stage.dedupSuffix() == null ? String.valueOf(invoice.getId())
+                : invoice.getId() + ":" + stage.dedupSuffix();
+        return event(List.of(stage.notificationType()), project.getId(), invoice.getId(), null, scope, params);
     }
 
     /**

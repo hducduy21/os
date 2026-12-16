@@ -4,9 +4,15 @@ import com.fis.OS.entity.Invoice;
 import com.fis.OS.entity.Project;
 import com.fis.OS.entity.User;
 import com.fis.OS.entity.enums.InvoiceKind;
+import com.fis.OS.entity.enums.InvoiceStatus;
+import com.fis.OS.entity.enums.ProjectStatus;
+import com.fis.OS.service.ReminderCandidate;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -60,4 +66,29 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
      * @return true if such an invoice exists
      */
     boolean existsByProjectIdAndKind(UUID projectId, InvoiceKind kind);
+
+    /**
+     * Invoices the reminder job considers (US-54, SD-epic-5 §4.3): PENDING, with a due date before {@code dueBefore},
+     * on a project with the given status. Oldest due date first.
+     *
+     * @param status        the invoice status (PENDING)
+     * @param projectStatus the project status (ACTIVE)
+     * @param dueBefore     exclusive upper bound of {@code due_at} (UTC wall time)
+     * @return id and due date of each candidate
+     */
+    @Query("select new com.fis.OS.service.ReminderCandidate(i.id, i.dueAt) from Invoice i "
+            + "where i.status = :status and i.dueAt is not null and i.dueAt < :dueBefore "
+            + "and i.project.status = :projectStatus order by i.dueAt asc")
+    List<ReminderCandidate> findReminderCandidates(@Param("status") InvoiceStatus status,
+                                                   @Param("projectStatus") ProjectStatus projectStatus,
+                                                   @Param("dueBefore") LocalDateTime dueBefore);
+
+    /**
+     * Loads an invoice together with its project (reminder re-check and send-time guard).
+     *
+     * @param id the invoice id
+     * @return the invoice with its project initialised, if any
+     */
+    @Query("select i from Invoice i join fetch i.project where i.id = :id")
+    Optional<Invoice> findWithProjectById(@Param("id") UUID id);
 }

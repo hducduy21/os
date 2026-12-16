@@ -112,3 +112,7 @@ app:
   portal:
     # frontend origin used for links in emails
     base-url: ${APP_PORTAL_BASE_URL:http://localhost:5173}
+  # Invoice due-soon / overdue reminders (US-54, SD-epic-5 §4.3). Cron zone is fixed to Asia/Ho_Chi_Minh.
+  reminders:
+    enabled: ${APP_REMINDERS_ENABLED:true}
+    cron: ${APP_REMINDERS_CRON:0 0 9 * * *}
