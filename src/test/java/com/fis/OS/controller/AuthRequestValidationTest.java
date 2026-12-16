@@ -369,6 +369,37 @@ class AuthRequestValidationTest {
                 .andExpect(jsonPath("$.data.fieldErrors.redirectUri").value("must be at most 2048 characters"));
     }
 
+    // ---------------------------------------------------------------- register: consent (BUG-081/082)
+
+    @ParameterizedTest
+    @ValueSource(strings = {"null", "\"true\"", "1", "\"yes\"", "{}"})
+    void register_nonBooleanOrNullConsent_returns400PrivacyPolicyNotAccepted(String consent) throws Exception {
+        when(authService.register(any())).thenAnswer(inv -> {
+            com.fis.OS.dto.request.RegisterRequest request = inv.getArgument(0);
+            if (!request.isPrivacyPolicyAccepted()) {
+                throw new AppException(ErrorCode.PRIVACY_POLICY_NOT_ACCEPTED);
+            }
+            return AuthResponse.builder().token("t").build();
+        });
+        String body = objectMapper.writeValueAsString(register("password123"))
+                .replace("\"privacyPolicyAccepted\":true", "\"privacyPolicyAccepted\":" + consent);
+
+        mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("PRIVACY_POLICY_NOT_ACCEPTED"));
+        verify(authService).register(any());
+    }
+
+    @Test
+    void register_booleanTrueConsent_returns201() throws Exception {
+        when(authService.register(any())).thenReturn(AuthResponse.builder().token("t").build());
+
+        mockMvc.perform(postJson("/api/auth/register", register("password123")))
+                .andExpect(status().isCreated());
+        verify(authService).register(org.mockito.ArgumentMatchers.argThat(
+                com.fis.OS.dto.request.RegisterRequest::isPrivacyPolicyAccepted));
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private Map<String, Object> register(String password) {

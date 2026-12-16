@@ -12,6 +12,7 @@ import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.ContractRepository;
 import com.fis.OS.repository.ProjectRepository;
 import com.fis.OS.repository.UserRepository;
+import com.fis.OS.service.AppTime;
 import com.fis.OS.service.NotificationService;
 import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.ProjectStateMachine;
@@ -250,6 +251,23 @@ class ContractSigningTxImplTest {
         verify(projectRepository).save(project);
         verify(projectActivityService).record(project, admin, "Identity verified by FIS");
         verifyNoInteractions(notificationService, signedPdfStore, contractRepository);
+    }
+
+    @Test
+    void verifyIdentity_nanosecondClock_storesMicrosecondValueReturnedAsIs() {
+        // BUG-083: the first response must carry the same microsecond value Postgres stores
+        Clock nanoClock = Clock.fixed(Instant.parse("2026-12-16T02:34:46.368336680Z"), ZoneOffset.UTC);
+        tx = new ContractSigningTxImpl(projectRepository, contractRepository, userRepository,
+                new ProjectStateMachine(), signedPdfStore, notificationService, projectActivityService,
+                entityManager, nanoClock);
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.of(user()));
+
+        tx.verifyIdentity(ID, ADMIN_ID);
+
+        assertThat(project.getIdentityVerifiedAt()).isEqualTo(LocalDateTime.of(2026, 12, 16, 2, 34, 46, 368_336_000));
+        assertThat(AppTime.toInstant(project.getIdentityVerifiedAt()))
+                .isEqualTo(Instant.parse("2026-12-16T02:34:46.368336Z"));
     }
 
     @Test
