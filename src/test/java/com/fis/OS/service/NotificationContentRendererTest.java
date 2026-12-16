@@ -6,6 +6,7 @@ import com.fis.OS.entity.enums.NotificationType;
 import com.fis.OS.entity.enums.UserStatus;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.HashMap;
@@ -85,6 +86,41 @@ class NotificationContentRendererTest {
 
         assertThat(text.body()).contains("A() {amount} $1").endsWith("…");
         assertThat(text.body().codePointCount(0, text.body().length())).isEqualTo(NotificationFormat.BODY_MAX);
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+            "true, 0, NULL, revised.",
+            "NULL, 0, NULL, today.",
+            "NULL, ' 0 ', NULL, today.",
+            "NULL, 1, NULL, one.",
+            "NULL, NULL, 1, one.",
+            "NULL, 2, NULL, ''",
+            "NULL, NULL, 3, ''",
+            "false, NULL, NULL, ''"
+    })
+    void variant_picksTheTextVariant(String revision, String daysLeft, String daysOverdue, String expected) {
+        Map<String, String> params = new HashMap<>();
+        params.put("revision", revision);
+        params.put("daysLeft", daysLeft);
+        params.put("daysOverdue", daysOverdue);
+
+        assertThat(NotificationContentRenderer.variant(params)).isEqualTo(expected);
+    }
+
+    @Test
+    void reminderVariants_changeTheInAppText() {
+        Map<String, String> today = new HashMap<>(ALL_PARAMS);
+        today.put("daysLeft", "0");
+        today.remove("daysOverdue");
+        Map<String, String> oneDayOverdue = new HashMap<>(ALL_PARAMS);
+        oneDayOverdue.remove("daysLeft");
+        oneDayOverdue.put("daysOverdue", "1");
+
+        assertThat(renderer.render(NotificationType.INVOICE_DUE_SOON, EmailLanguage.EN, today, subject).title())
+                .isEqualTo("Invoice due today");
+        assertThat(renderer.render(NotificationType.INVOICE_OVERDUE, EmailLanguage.EN, oneDayOverdue, subject)
+                .body()).contains("1 day overdue").doesNotContain("1 days");
     }
 
     @Test

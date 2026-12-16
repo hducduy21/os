@@ -203,7 +203,7 @@ class RecipientDeliveryTxImplTest {
         assertThat(row.getStatus()).isEqualTo(EmailOutboxStatus.PENDING);
         assertThat(row.getAttempts()).isZero();
         assertThat(row.getNextAttemptAt()).isNotNull();
-        assertThat(row.getSubject()).isEqualTo("Đã nhận thanh toán");
+        assertThat(row.getSubject()).isEqualTo("Đã nhận thanh toán cho hóa đơn INV-1");
         assertThat(row.getBodyText()).contains("Xin chào Nguyễn An,");
         assertThat(row.getBodyHtml()).startsWith("<!DOCTYPE html>");
     }
@@ -219,7 +219,7 @@ class RecipientDeliveryTxImplTest {
         tx.deliver(delivery(NotificationType.PAYMENT_RECEIVED));
 
         assertThat(queued().getLanguage()).isEqualTo("en");
-        assertThat(queued().getSubject()).isEqualTo("Payment received");
+        assertThat(queued().getSubject()).isEqualTo("Payment received for invoice INV-1");
     }
 
     @Test

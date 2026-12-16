@@ -2185,6 +2185,40 @@ class ProjectServiceImplTest {
         assertThat(event.dedupScope()).isEqualTo(event.eventId().toString());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"3000", "3000.00", "3000.0"})
+    void setPrice_unchangedReSaveWhileWaiting_publishesNoNotification(String price) {
+        Project project = buildPricedProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
+        project.setDevelopmentDays(30);
+        stubAdvance(project);
+        SetPriceRequest req = priceRequest();
+        req.setPrice(new BigDecimal(price));
+
+        projectService.setPrice(PROJECT_ID, req);
+
+        verify(projectRepository).save(project);
+        verify(eventPublisher, never()).publishEvent(any(NotificationEvent.class));
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+            "CONFIRM_PRICE_WAITING_CONFIRMATION, 3001,    30",
+            "CONFIRM_PRICE_WAITING_CONFIRMATION, 3000,    31",
+            "CONFIRM_PRICE_WAITING_CONFIRMATION, 3000,    NULL",
+            "CONFIRM_PRICE_RE_ESTIMATE,          3000,    30"
+    })
+    void setPrice_realRevision_stillNotifies(ProjectStep step, BigDecimal newPrice, Integer previousDays) {
+        Project project = buildPricedProject(step);
+        project.setDevelopmentDays(previousDays);
+        stubAdvance(project);
+        SetPriceRequest req = priceRequest();
+        req.setPrice(newPrice);
+
+        projectService.setPrice(PROJECT_ID, req);
+
+        assertThat(onlyNotification(NotificationType.PRICE_ESTIMATED).params()).containsEntry("revision", "true");
+    }
+
     @Test
     void createProject_publishesAdminProjectCreatedOncePerProject() {
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));

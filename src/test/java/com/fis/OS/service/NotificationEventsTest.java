@@ -10,6 +10,7 @@ import com.fis.OS.entity.Invoice;
 import com.fis.OS.entity.Project;
 import com.fis.OS.entity.enums.BudgetCurrency;
 import com.fis.OS.entity.enums.NotificationType;
+import com.fis.OS.entity.enums.ReminderStage;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -116,5 +117,31 @@ class NotificationEventsTest {
 
         assertThat(first.dedupKey(NotificationType.PROJECT_STATUS_CHANGED))
                 .isNotEqualTo(second.dedupKey(NotificationType.PROJECT_STATUS_CHANGED));
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+            "DUE_SOON,  3,   INVOICE_DUE_SOON, daysLeft,    3,  NULL",
+            "DUE_SOON,  0,   INVOICE_DUE_SOON, daysLeft,    0,  NULL",
+            "OVERDUE_1, -2,  INVOICE_OVERDUE,  daysOverdue, 2,  1",
+            "OVERDUE_3, -3,  INVOICE_OVERDUE,  daysOverdue, 3,  3",
+            "OVERDUE_7, -40, INVOICE_OVERDUE,  daysOverdue, 40, 7"
+    })
+    void invoiceReminder_carriesActualDaysAndStageDedup(ReminderStage stage, long daysUntilDue,
+            NotificationType type, String daysKey, String days, String dedupSuffix) {
+        UUID invoiceId = UUID.randomUUID();
+        // 18:00 UTC is already the next day in Vietnam
+        Invoice invoice = Invoice.builder().id(invoiceId).invoiceNumber("INV-1").amount(new BigDecimal("10.00"))
+                .dueAt(LocalDateTime.of(2026, 12, 30, 18, 0)).build();
+
+        NotificationEvent event = NotificationEvents.invoiceReminder(invoice, project, stage, daysUntilDue);
+
+        assertThat(event.types()).containsExactly(type);
+        assertThat(event.params()).isEqualTo(Map.of("invoiceNumber", "INV-1", "amount", "10.00", "currency", "USD",
+                "dueDate", "2026-12-31", daysKey, days));
+        assertThat(event.invoiceId()).isEqualTo(invoiceId);
+        assertThat(event.actorUserId()).isNull();
+        assertThat(event.dedupKey(type))
+                .isEqualTo(type + ":" + invoiceId + (dedupSuffix == null ? "" : ":" + dedupSuffix));
     }
 }
