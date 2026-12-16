@@ -39,4 +39,7 @@ public class InvoiceResponse {
     private Instant paidAt;
     private Instant dueAt;
     private Instant createdAt;
+
+    /** Current PayOS order code (US-42); null if no payment link was ever created. */
+    private Long orderCode;
 }

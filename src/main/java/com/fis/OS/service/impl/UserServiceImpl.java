@@ -13,6 +13,7 @@ import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.NotificationPreferenceRepository;
 import com.fis.OS.repository.UserRepository;
+import com.fis.OS.service.FileTypeSniffer;
 import com.fis.OS.service.StorageService;
 import com.fis.OS.service.StorageService.StoredObject;
 import com.fis.OS.service.UserService;
@@ -25,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.util.EnumSet;
 import java.util.Set;
 import java.util.UUID;
 
@@ -39,7 +41,9 @@ import java.util.UUID;
 public class UserServiceImpl implements UserService {
 
     private static final long MAX_AVATAR_SIZE = 5 * 1024 * 1024L; // 5 MB
-    private static final Set<String> ALLOWED_AVATAR_CONTENT_TYPES = Set.of("image/png", "image/jpeg");
+    private static final Set<FileTypeSniffer.DetectedType> ALLOWED_AVATAR_TYPES =
+            EnumSet.of(FileTypeSniffer.DetectedType.PNG, FileTypeSniffer.DetectedType.JPEG);
+    private static final String AVATAR_KEY_PREFIX = "users/avts/";
 
     private final UserRepository userRepository;
     private final NotificationPreferenceRepository notificationPreferenceRepository;
@@ -151,8 +155,11 @@ public class UserServiceImpl implements UserService {
 
     /**
      * Uploads and stores the avatar image of the currently authenticated user, replacing any
-     * previously stored avatar. The image is stored at the fixed key
-     * {@code users/avts/<userId>.png}, overwriting any existing object.
+     * previously stored avatar (US-12). The real type is detected from the file's magic bytes and must
+     * be PNG or JPEG and equal to the declared {@code Content-Type}; the object is stored at
+     * {@code users/avts/<userId>.png|.jpg} with the detected content type. When the previous avatar
+     * used a different key (e.g. {@code .png} -> {@code .jpg}) the old object is deleted after the
+     * new one is stored; a failed delete is logged and does not fail the upload.
      *
      * @param file the avatar image (PNG or JPG, max 5 MB)
      * @return updated user profile response with the new avatar URL
@@ -161,19 +168,32 @@ public class UserServiceImpl implements UserService {
     @Transactional
     public UserProfileResponse uploadAvatar(MultipartFile file) {
         log.info("uploadAvatar - start");
-        validateAvatar(file);
+        FileTypeSniffer.DetectedType type = validateAvatar(file);
         User user = getCurrentUser();
-        String key = "users/avts/" + user.getId() + ".png";
+        String key = AVATAR_KEY_PREFIX + user.getId() + type.extension();
+        String previousKey = user.getAvatarKey();
         try {
-            storageService.uploadWithKey(file, key);
+            storageService.uploadWithKey(file, key, type.mimeType());
         } catch (IOException e) {
             log.error("uploadAvatar - failed to upload file for userId={}", user.getId(), e);
             throw new AppException(ErrorCode.FILE_UPLOAD_FAILED);
         }
         user.setAvatarKey(key);
         User saved = userRepository.save(user);
+        deletePreviousAvatar(previousKey, key);
         log.info("uploadAvatar - end: key={}", key);
         return toProfileResponse(saved);
+    }
+
+    private void deletePreviousAvatar(String previousKey, String newKey) {
+        if (previousKey == null || previousKey.equals(newKey)) {
+            return;
+        }
+        try {
+            storageService.delete(previousKey);
+        } catch (RuntimeException e) {
+            log.warn("uploadAvatar - failed to delete previous avatar object: key={}", previousKey, e);
+        }
     }
 
     /**
@@ -196,16 +216,35 @@ public class UserServiceImpl implements UserService {
         return avatar;
     }
 
-    private void validateAvatar(MultipartFile file) {
+    /**
+     * Checks the avatar part: present, size first ({@code AVATAR_TOO_LARGE}), then the type detected
+     * from its bytes must be PNG or JPEG and equal the declared type, else {@code INVALID_AVATAR_FILE_TYPE}.
+     *
+     * @param file the uploaded part
+     * @return the detected type, used for the key extension and stored content type
+     */
+    private FileTypeSniffer.DetectedType validateAvatar(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new AppException(ErrorCode.NO_FILES_PROVIDED);
         }
         if (file.getSize() > MAX_AVATAR_SIZE) {
             throw new AppException(ErrorCode.AVATAR_TOO_LARGE);
         }
-        String contentType = file.getContentType();
-        if (contentType == null || !ALLOWED_AVATAR_CONTENT_TYPES.contains(contentType)) {
+        FileTypeSniffer.DetectedType detected = detectAvatarType(file);
+        if (detected == null || !ALLOWED_AVATAR_TYPES.contains(detected)
+                || !FileTypeSniffer.matchesDeclared(file.getContentType(), detected)) {
+            log.warn("validateAvatar - rejected avatar: detected={}", detected);
             throw new AppException(ErrorCode.INVALID_AVATAR_FILE_TYPE);
+        }
+        return detected;
+    }
+
+    private FileTypeSniffer.DetectedType detectAvatarType(MultipartFile file) {
+        try {
+            return FileTypeSniffer.detect(file).orElse(null);
+        } catch (IOException e) {
+            log.error("detectAvatarType - failed to read the uploaded avatar", e);
+            throw new AppException(ErrorCode.FILE_UPLOAD_FAILED);
         }
     }
 

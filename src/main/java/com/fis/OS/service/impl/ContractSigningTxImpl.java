@@ -34,7 +34,8 @@ import java.util.UUID;
 
 /**
  * Default {@link ContractSigningTx}: lock, guards, PDF overlay (one overwrite), record/project update, step change,
- * activity and admin notifications in one transaction (US-21, SD-epic-3 §5.3, §20.2). Default propagation on purpose:
+ * activity and admin notifications in one transaction (US-21, SD-epic-3 §5.3, §20.2); admin identity verification
+ * (US-22, §22.6) and FIS sign (US-23, §22.3). Default propagation on purpose:
  * called without a surrounding transaction, it runs on the request's open-in-view {@code EntityManager}, so the
  * project refreshed under the lock is the instance the controller's {@code getProjectById} returns afterwards (a
  * {@code REQUIRES_NEW} transaction would leave the stale pre-sign step cached for the response).
@@ -51,8 +52,10 @@ public class ContractSigningTxImpl implements ContractSigningTx {
             "The customer signed the contract for project \"%s\". Please verify their identity.";
     /** Activity text; never contains the place or any signer value. */
     static final String CUSTOMER_SIGNED_ACTION = "Customer signed the contract";
-
-    /** Contract dates use Vietnam time. */
+    /** Activity text of the admin's identity verification (US-22, §22.6); no values. */
+    static final String IDENTITY_VERIFIED_ACTION = "Identity verified by FIS";
+    /** Activity text of the FIS signature (US-23); no values. */
+    static final String FIS_SIGNED_ACTION = "FIS signed the contract";
 
     private final ProjectRepository projectRepository;
     private final ContractRepository contractRepository;
@@ -111,6 +114,82 @@ public class ContractSigningTxImpl implements ContractSigningTx {
         projectActivityService.record(project, owner, CUSTOMER_SIGNED_ACTION);
         int notified = notifyAdmins(project);
         log.info("customerSign - end: project={} adminsNotified={}", projectId, notified);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional
+    public boolean verifyIdentity(UUID projectId, UUID adminId) {
+        log.info("verifyIdentity - start: project={}", projectId);
+        Project project = lockProject(projectId);
+        if (project.getStatus() != ProjectStatus.ACTIVE) {
+            throw new AppException(ErrorCode.PROJECT_NOT_ACTIVE);
+        }
+        if (project.getStep() != ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION) {
+            log.warn("verifyIdentity - rejected project={} step={}", projectId, project.getStep());
+            throw new AppException(ErrorCode.INVALID_STEP);
+        }
+        if (project.getIdentityVerifiedAt() != null) {
+            log.info("verifyIdentity - end: project={} already verified", projectId);
+            return false;
+        }
+        User admin = adminId == null ? null : userRepository.findById(adminId).orElse(null);
+        if (admin == null) {
+            log.warn("verifyIdentity - rejected project={}: verifying admin not found", projectId);
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+        project.setIdentityVerifiedAt(AppTime.nowUtc(clock));
+        project.setIdentityVerifiedBy(admin);
+        projectRepository.save(project);
+        projectActivityService.record(project, admin, IDENTITY_VERIFIED_ACTION);
+        log.info("verifyIdentity - end: project={} verified", projectId);
+        return true;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional
+    public void fisSign(UUID projectId, UUID adminId, byte[] png) {
+        log.info("fisSign - start: project={}", projectId);
+        Project project = lockProject(projectId);
+        if (project.getStatus() != ProjectStatus.ACTIVE) {
+            throw new AppException(ErrorCode.PROJECT_NOT_ACTIVE);
+        }
+        if (project.getStep() != ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION) {
+            log.warn("fisSign - rejected project={} step={}", projectId, project.getStep());
+            throw new AppException(ErrorCode.INVALID_STEP);
+        }
+        if (project.getIdentityVerifiedAt() == null) {
+            log.warn("fisSign - rejected project={}: identity not verified", projectId);
+            throw new AppException(ErrorCode.IDENTITY_NOT_VERIFIED);
+        }
+        Contract contract = contractRepository.findByProjectId(projectId)
+                .orElseThrow(() -> new AppException(ErrorCode.CONTRACT_NOT_FOUND));
+        entityManager.refresh(contract);
+        String key = contract.getFileKey();
+        if (key == null || key.isBlank()) {
+            log.warn("fisSign - record of project={} has no file", projectId);
+            throw new AppException(ErrorCode.CONTRACT_NOT_FOUND);
+        }
+        User admin = adminId == null ? null : userRepository.findById(adminId).orElse(null);
+        if (admin == null) {
+            log.warn("fisSign - rejected project={}: signing admin not found", projectId);
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+
+        // overlay before any DB write: a missing token or render failure leaves PDF and DB untouched
+        signPdf(key, SignOverlay.image(png, FIS_SIGN_TOKEN), projectId);
+
+        project.setFisSignedBy(admin);
+        project.setFisSignedAt(AppTime.nowUtc(clock));
+        projectStateMachine.completeContractSigning(project);
+        projectRepository.save(project);
+        projectActivityService.record(project, admin, FIS_SIGNED_ACTION);
+        log.info("fisSign - end: project={} stage={} step={}", projectId, project.getStage(), project.getStep());
     }
 
     private void signPdf(String key, SignOverlay overlay, UUID projectId) {

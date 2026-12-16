@@ -1,6 +1,7 @@
 package com.fis.OS.controller;
 
 import com.fis.OS.dto.request.AssignLeadRequest;
+import com.fis.OS.dto.request.FisSignRequest;
 import com.fis.OS.dto.request.SetPriceRequest;
 import com.fis.OS.dto.request.UpdateProjectRequest;
 import com.fis.OS.dto.response.ProjectDetailResponse;
@@ -9,6 +10,11 @@ import com.fis.OS.dto.response.ApiResponse;
 import com.fis.OS.dto.response.ClientSummaryResponse;
 import com.fis.OS.dto.response.InvoiceResponse;
 import com.fis.OS.dto.response.ProjectSummaryResponse;
+import com.fis.OS.controller.support.StrictEnumPropertyEditor;
+import com.fis.OS.entity.User;
+import com.fis.OS.entity.enums.ProjectStage;
+import com.fis.OS.exception.AppException;
+import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.service.AdminService;
 import com.fis.OS.service.ContractService;
 import com.fis.OS.service.InvoiceService;
@@ -18,6 +24,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -67,14 +75,27 @@ public class AdminController {
     }
 
     /**
-     * Returns all projects in the system.
+     * Binds {@link ProjectStage} request parameters strictly (exact name, empty rejected) so an invalid
+     * {@code stage} filter becomes 400 {@code INVALID_REQUEST_PARAMETER} instead of silently meaning "all".
      *
-     * @return list of all project summaries wrapped in ApiResponse
+     * @param binder the web data binder of the current request
+     */
+    @InitBinder
+    public void initBinder(WebDataBinder binder) {
+        binder.registerCustomEditor(ProjectStage.class, new StrictEnumPropertyEditor<>(ProjectStage.class));
+    }
+
+    /**
+     * Returns all projects in the system, optionally only those in the given stage (US-31).
+     *
+     * @param stage optional stage filter; absent returns every project
+     * @return list of project summaries wrapped in ApiResponse
      */
     @GetMapping("/projects")
-    public ResponseEntity<ApiResponse<List<ProjectSummaryResponse>>> getAllProjects() {
+    public ResponseEntity<ApiResponse<List<ProjectSummaryResponse>>> getAllProjects(
+            @RequestParam(name = "stage", required = false) ProjectStage stage) {
         log.info("getAllProjects - start");
-        List<ProjectSummaryResponse> projects = projectService.getAllProjects();
+        List<ProjectSummaryResponse> projects = projectService.getAllProjects(stage);
         log.info("getAllProjects - end");
         return ResponseEntity.ok(ApiResponse.success(projects, "All projects retrieved successfully"));
     }
@@ -160,6 +181,56 @@ public class AdminController {
         ProjectDetailResponse project = projectService.getProjectById(id);
         log.info("generateContract - end: project={}", id);
         return ResponseEntity.ok(ApiResponse.success(project, "Contract generated successfully"));
+    }
+
+    /**
+     * Signs the contract as FIS (US-23, SD-epic-3 §22.3): allowed only at step
+     * {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION} once an admin verified the customer's identity
+     * ({@code identityVerifiedAt}, else {@code IDENTITY_NOT_VERIFIED}); draws the signature at {@code fis_sign_place}, moves the step to {@code CONFIRM_CONTRACT_SIGNED} and
+     * the stage to BUILD in one transaction.
+     *
+     * @param id             the project ID
+     * @param request        the signature request
+     * @param authentication the current authentication (principal is the signing admin {@link User})
+     * @return the refreshed project detail (stage BUILD, step {@code CONFIRM_CONTRACT_SIGNED})
+     */
+    @PostMapping("/projects/{id}/contract/fis-sign")
+    public ResponseEntity<ApiResponse<ProjectDetailResponse>> fisSign(
+            @PathVariable UUID id,
+            @RequestBody(required = false) FisSignRequest request,
+            Authentication authentication) {
+        log.info("fisSign - start: project={}", id);
+        if (authentication == null || !(authentication.getPrincipal() instanceof User admin)) {
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+        contractService.fisSign(id, admin.getId(), request);
+        ProjectDetailResponse project = projectService.getProjectById(id);
+        log.info("fisSign - end: project={}", id);
+        return ResponseEntity.ok(ApiResponse.success(project, "Contract signed by FIS successfully"));
+    }
+
+    /**
+     * Records that the customer's identity was verified outside the system (US-22, SD-epic-3 §22.6): allowed only
+     * for an ACTIVE project at step {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION}. No request body.
+     * Idempotent: a repeated call keeps the first verification and returns the same body. The step is not changed
+     * and nobody is notified.
+     *
+     * @param id             the project ID
+     * @param authentication the current authentication (principal is the verifying admin {@link User})
+     * @return the refreshed project detail ({@code identityVerifiedAt} set)
+     */
+    @PostMapping("/projects/{id}/contract/identity-verification")
+    public ResponseEntity<ApiResponse<ProjectDetailResponse>> verifyIdentity(
+            @PathVariable UUID id,
+            Authentication authentication) {
+        log.info("verifyIdentity - start: project={}", id);
+        if (authentication == null || !(authentication.getPrincipal() instanceof User admin)) {
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+        contractService.verifyIdentity(id, admin.getId());
+        ProjectDetailResponse project = projectService.getProjectById(id);
+        log.info("verifyIdentity - end: project={}", id);
+        return ResponseEntity.ok(ApiResponse.success(project, "Identity verified"));
     }
 
     /**

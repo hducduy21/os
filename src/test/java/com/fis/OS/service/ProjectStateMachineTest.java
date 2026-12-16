@@ -115,6 +115,57 @@ class ProjectStateMachineTest {
         assertThat(project.getStage()).isEqualTo(stage);
     }
 
+    @Test
+    void completeContractSigning_awaitingIdentityVerification_movesToSignedAndBuild() {
+        Project project = project(ProjectStage.CONFIRM, ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
+
+        stateMachine.completeContractSigning(project);
+
+        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_SIGNED);
+        assertThat(project.getStage()).isEqualTo(ProjectStage.BUILD);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class, mode = EnumSource.Mode.EXCLUDE,
+            names = "CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION")
+    void completeContractSigning_otherStep_invalidStepAndUnchanged(ProjectStep step) {
+        Project project = project(ProjectStage.CONFIRM, step);
+
+        assertError(() -> stateMachine.completeContractSigning(project), ErrorCode.INVALID_STEP);
+
+        assertThat(project.getStep()).isEqualTo(step);
+        assertThat(project.getStage()).isEqualTo(ProjectStage.CONFIRM);
+    }
+
+    @Test
+    void completeContractSigning_nullStep_invalidStep() {
+        Project project = project(ProjectStage.CONFIRM, null);
+
+        assertError(() -> stateMachine.completeContractSigning(project), ErrorCode.INVALID_STEP);
+
+        assertThat(project.getStage()).isEqualTo(ProjectStage.CONFIRM);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStage.class, mode = EnumSource.Mode.EXCLUDE, names = "CONFIRM")
+    void completeContractSigning_stageNotConfirm_invalidStep(ProjectStage stage) {
+        Project project = project(stage, ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
+
+        assertError(() -> stateMachine.completeContractSigning(project), ErrorCode.INVALID_STEP);
+
+        assertThat(project.getStage()).isEqualTo(stage);
+        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
+    }
+
+    @Test
+    void advanceStage_confirmAtIdentityVerification_stillRejected() {
+        Project project = project(ProjectStage.CONFIRM, ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
+
+        assertError(() -> stateMachine.advanceStage(project), ErrorCode.INVALID_STAGE_TRANSITION);
+
+        assertThat(project.getStage()).isEqualTo(ProjectStage.CONFIRM);
+    }
+
     private static Project project(ProjectStage stage, ProjectStep step) {
         return Project.builder().stage(stage).step(step).build();
     }

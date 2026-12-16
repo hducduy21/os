@@ -1,5 +1,6 @@
 package com.fis.OS.service;
 
+import com.fis.OS.entity.enums.ProjectStage;
 import com.fis.OS.entity.ProjectLinks;
 import com.fis.OS.dto.request.AssignLeadRequest;
 import com.fis.OS.dto.request.CreateProjectRequest;
@@ -73,6 +74,14 @@ public interface ProjectService {
     List<ProjectSummaryResponse> getAllProjects();
 
     /**
+     * Returns the projects in the given stage, or all projects when {@code stage} is null (admin only, US-31).
+     *
+     * @param stage optional stage filter; null means no filter
+     * @return list of matching project summaries
+     */
+    List<ProjectSummaryResponse> getAllProjects(ProjectStage stage);
+
+    /**
      * Sets or revises the estimated price on a project (admin only) and marks it as waiting
      * for the customer's confirmation.
      *
@@ -118,7 +127,7 @@ public interface ProjectService {
      * {@code ProjectReference} attachments. Each item's url is a relative link to the
      * single-reference endpoint, not a direct R2 link.
      * Throws FORBIDDEN_ACCESS if the caller is not the project's customer or an admin.
-     * Throws NO_FILES_PROVIDED if {@code files} is null, empty, or contains only empty (0-byte) parts.
+     * Throws NO_FILES_PROVIDED if {@code files} is null, empty, or contains any empty (0-byte) part (BUG-078).
      *
      * @param projectId the project ID
      * @param files     the reference files to upload (PNG, JPG, PDF — max 20 MB each)

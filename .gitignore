@@ -35,3 +35,6 @@ build/
 ### Local secrets (US-8) ###
 .env
 docker/.env
+
+### macOS ###
+.DS_Store

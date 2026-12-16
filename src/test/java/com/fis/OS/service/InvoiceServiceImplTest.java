@@ -257,6 +257,66 @@ class InvoiceServiceImplTest {
     }
 
     // -------------------------------------------------------------------------
+    // InvoiceResponse.orderCode (US-42)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void getMyInvoices_withPayosOrderCode_exposesOrderCode() {
+        Invoice inv = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
+        inv.setPayosOrderCode(1765000000123L);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(invoiceRepository.findByProjectCustomerOrderByCreatedAtDesc(customer)).thenReturn(List.of(inv));
+
+        List<InvoiceResponse> result = invoiceService.getMyInvoices();
+
+        assertThat(result.get(0).getOrderCode()).isEqualTo(1765000000123L);
+    }
+
+    @Test
+    void getMyInvoices_withoutPayosOrderCode_orderCodeIsNull() {
+        Invoice inv = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(invoiceRepository.findByProjectCustomerOrderByCreatedAtDesc(customer)).thenReturn(List.of(inv));
+
+        List<InvoiceResponse> result = invoiceService.getMyInvoices();
+
+        assertThat(result.get(0).getOrderCode()).isNull();
+    }
+
+    @Test
+    void getAllInvoices_mapsOrderCodePerInvoice() {
+        Invoice linked = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
+        linked.setPayosOrderCode(555L);
+        Invoice unlinked = buildInvoice(INVOICE_ID_2, InvoiceKind.FINAL_BALANCE, InvoiceStatus.PENDING, new BigDecimal("745"));
+        when(invoiceRepository.findAll()).thenReturn(List.of(linked, unlinked));
+
+        List<InvoiceResponse> result = invoiceService.getAllInvoices();
+
+        assertThat(result).extracting(InvoiceResponse::getOrderCode).containsExactly(555L, null);
+    }
+
+    @Test
+    void getMyInvoices_afterLinkRegenerated_returnsNewOrderCode() {
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
+        invoice.setPayosOrderCode(111L);
+        invoice.setPayosExpiredAt(JvmZone.utcNow().minusMinutes(1));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+        when(payOsProperties.getReturnUrl()).thenReturn("http://localhost/success");
+        when(payOsProperties.getCancelUrl()).thenReturn("http://localhost/cancel");
+        when(payOsClient.paymentRequests()).thenReturn(paymentRequestsService);
+        when(paymentRequestsService.create(any()))
+                .thenReturn(buildPayosResponse(222L, "link-2", "https://pay/new", "qr"));
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(invoiceRepository.findByProjectCustomerOrderByCreatedAtDesc(customer)).thenReturn(List.of(invoice));
+
+        invoiceService.createPayosPayment(INVOICE_ID);
+        List<InvoiceResponse> result = invoiceService.getMyInvoices();
+
+        assertThat(result.get(0).getOrderCode()).isEqualTo(222L).isNotEqualTo(111L);
+    }
+
+    // -------------------------------------------------------------------------
     // confirmPayment
     // -------------------------------------------------------------------------
 

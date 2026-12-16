@@ -1,5 +1,6 @@
 package com.fis.OS.repository;
 
+import com.fis.OS.entity.enums.ProjectStage;
 import com.fis.OS.entity.Project;
 import com.fis.OS.entity.User;
 import org.springframework.data.domain.Page;
@@ -45,6 +46,14 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
      * @return list of projects newest first
      */
     List<Project> findByLeadOrderByCreatedAtDesc(User lead);
+
+    /**
+     * Finds all projects currently in the given stage (admin list filter, US-31).
+     *
+     * @param stage the project stage
+     * @return list of projects in that stage
+     */
+    List<Project> findAllByStage(ProjectStage stage);
 
     /**
      * Loads a project and takes a row lock ({@code SELECT ... FOR UPDATE}) until the surrounding

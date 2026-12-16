@@ -553,6 +553,36 @@ class ProjectServiceImplTest {
         assertThat(result).isEmpty();
     }
 
+    @ParameterizedTest
+    @EnumSource(ProjectStage.class)
+    void getAllProjects_withStage_queriesByStageOnly(ProjectStage stage) {
+        Project p = buildProject(PROJECT_ID, stage);
+        when(projectRepository.findAllByStage(stage)).thenReturn(List.of(p));
+
+        List<ProjectSummaryResponse> result = projectService.getAllProjects(stage);
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).getStage()).isEqualTo(stage);
+        verify(projectRepository).findAllByStage(stage);
+        verify(projectRepository, never()).findAll();
+    }
+
+    @Test
+    void getAllProjects_withStage_noMatch_returnsEmptyList() {
+        when(projectRepository.findAllByStage(ProjectStage.HANDOVER)).thenReturn(Collections.emptyList());
+
+        assertThat(projectService.getAllProjects(ProjectStage.HANDOVER)).isEmpty();
+    }
+
+    @Test
+    void getAllProjects_nullStage_returnsAllWithoutFilter() {
+        when(projectRepository.findAll()).thenReturn(List.of(
+                buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS), buildProject(PROJECT_ID_2, ProjectStage.BUILD)));
+
+        assertThat(projectService.getAllProjects(null)).hasSize(2);
+        verify(projectRepository, never()).findAllByStage(any());
+    }
+
     // -------------------------------------------------------------------------
     // summary step mapping
     // -------------------------------------------------------------------------
@@ -1466,7 +1496,7 @@ class ProjectServiceImplTest {
         Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
         when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
-        MockMultipartFile file = new MockMultipartFile("files", "mock.up.png", "image/png", new byte[]{1});
+        MockMultipartFile file = new MockMultipartFile("files", "mock.up.png", "image/png", PNG_BYTES);
         stubReferenceUpload();
 
         projectService.addProjectReferences(PROJECT_ID, List.of(file));
@@ -1482,7 +1512,7 @@ class ProjectServiceImplTest {
             project.setId(PROJECT_ID);
             return project;
         });
-        MockMultipartFile file = new MockMultipartFile("files", "brief.pdf", "application/pdf", new byte[]{1});
+        MockMultipartFile file = new MockMultipartFile("files", "brief.pdf", "application/pdf", PDF_BYTES);
         stubReferenceUpload();
 
         projectService.createProject(buildCreateRequest(), List.of(file));
@@ -1495,12 +1525,112 @@ class ProjectServiceImplTest {
         Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
         when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
-        when(storageService.uploadWithKey(any(), anyString())).thenThrow(new IOException("boom"));
-        MockMultipartFile file = new MockMultipartFile("files", "a.png", "image/png", new byte[]{1});
+        when(storageService.uploadWithKey(any(), anyString(), anyString())).thenThrow(new IOException("boom"));
+        MockMultipartFile file = new MockMultipartFile("files", "a.png", "image/png", PNG_BYTES);
 
         assertErrorCode(() -> projectService.addProjectReferences(PROJECT_ID, List.of(file)),
                 ErrorCode.FILE_UPLOAD_FAILED);
 
+        verify(projectReferenceRepository, never()).save(any());
+    }
+
+
+    private static final byte[] PNG_BYTES = {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2};
+    private static final byte[] JPEG_BYTES = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 0x10};
+    private static final byte[] PDF_BYTES = "%PDF-1.7\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+
+    @Test
+    void addProjectReferences_jpegBytesDeclaredPng_rejectedNothingStored() throws IOException {
+        stubProjectLookup();
+        MockMultipartFile file = new MockMultipartFile("files", "a.png", "image/png", JPEG_BYTES);
+
+        assertErrorCode(() -> projectService.addProjectReferences(PROJECT_ID, List.of(file)),
+                ErrorCode.INVALID_FILE_TYPE);
+
+        verify(storageService, never()).uploadWithKey(any(), anyString(), anyString());
+        verify(projectReferenceRepository, never()).save(any());
+    }
+
+    @Test
+    void addProjectReferences_pdfBytesDeclaredPng_rejected() throws IOException {
+        stubProjectLookup();
+        MockMultipartFile file = new MockMultipartFile("files", "a.png", "image/png", PDF_BYTES);
+
+        assertErrorCode(() -> projectService.addProjectReferences(PROJECT_ID, List.of(file)),
+                ErrorCode.INVALID_FILE_TYPE);
+
+        verify(storageService, never()).uploadWithKey(any(), anyString(), anyString());
+    }
+
+    @Test
+    void addProjectReferences_pngBytesRenamedPdfDeclaredPdf_rejected() throws IOException {
+        stubProjectLookup();
+        MockMultipartFile file = new MockMultipartFile("files", "a.pdf", "application/pdf", PNG_BYTES);
+
+        assertErrorCode(() -> projectService.addProjectReferences(PROJECT_ID, List.of(file)),
+                ErrorCode.INVALID_FILE_TYPE);
+
+        verify(storageService, never()).uploadWithKey(any(), anyString(), anyString());
+    }
+
+    @Test
+    void addProjectReferences_textRenamedPng_rejected() throws IOException {
+        stubProjectLookup();
+        MockMultipartFile file = new MockMultipartFile("files", "a.png", "image/png", "MZ not an image".getBytes());
+
+        assertErrorCode(() -> projectService.addProjectReferences(PROJECT_ID, List.of(file)),
+                ErrorCode.INVALID_FILE_TYPE);
+
+        verify(storageService, never()).uploadWithKey(any(), anyString(), anyString());
+    }
+
+    @Test
+    void addProjectReferences_nullDeclaredContentType_rejected() throws IOException {
+        stubProjectLookup();
+        MockMultipartFile file = new MockMultipartFile("files", "a.png", null, PNG_BYTES);
+
+        assertErrorCode(() -> projectService.addProjectReferences(PROJECT_ID, List.of(file)),
+                ErrorCode.INVALID_FILE_TYPE);
+
+        verify(storageService, never()).uploadWithKey(any(), anyString(), anyString());
+    }
+
+    @Test
+    void addProjectReferences_jpegDeclaredImageJpg_storedAsJpgWithCanonicalContentType() throws IOException {
+        stubProjectLookup();
+        stubReferenceUpload();
+        MockMultipartFile file = new MockMultipartFile("files", "photo.jpeg", "image/jpg", JPEG_BYTES);
+
+        projectService.addProjectReferences(PROJECT_ID, List.of(file));
+
+        ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
+        verify(storageService).uploadWithKey(eq(file), key.capture(), eq("image/jpeg"));
+        assertThat(key.getValue()).endsWith(".jpg");
+        verify(projectReferenceRepository).save(argThat(ref -> "image".equals(ref.getKind())));
+    }
+
+    @Test
+    void addProjectReferences_pdf_kindPdfAndSanitisedName() throws IOException {
+        stubProjectLookup();
+        stubReferenceUpload();
+        MockMultipartFile file = new MockMultipartFile("files", "..\\..\\x/brief\u0007  v2.pdf", "application/pdf", PDF_BYTES);
+
+        projectService.addProjectReferences(PROJECT_ID, List.of(file));
+
+        verify(storageService).uploadWithKey(eq(file), anyString(), eq("application/pdf"));
+        verify(projectReferenceRepository).save(argThat(ref ->
+                "pdf".equals(ref.getKind()) && "brief v2.pdf".equals(ref.getName())));
+    }
+
+    @Test
+    void createProject_invalidReference_nothingStoredNoProjectInserted() throws IOException {
+        MockMultipartFile bad = new MockMultipartFile("files", "a.png", "image/png", JPEG_BYTES);
+
+        assertErrorCode(() -> projectService.createProject(buildCreateRequest(), List.of(bad)),
+                ErrorCode.INVALID_FILE_TYPE);
+
+        verify(projectRepository, never()).save(any());
+        verify(storageService, never()).uploadWithKey(any(), anyString(), anyString());
         verify(projectReferenceRepository, never()).save(any());
     }
 
@@ -1524,41 +1654,79 @@ class ProjectServiceImplTest {
     }
 
     @Test
-    void addProjectReferences_mixedParts_uploadsOnlyNonEmptyOne() throws IOException {
+    void addProjectReferences_emptyPartNextToValidFile_throwsNoFilesProvided() {
+        MockMultipartFile file = new MockMultipartFile("files", "a.png", "image/png", PNG_BYTES);
+
+        // BUG-078: an empty part is rejected even next to a real file; nothing loaded or stored
+        assertNoFilesProvided(Arrays.asList(file, emptyPart()));
+    }
+
+    @Test
+    void addProjectReferences_emptyPngDeclaredPart_throwsNoFilesProvided() {
+        MockMultipartFile file = new MockMultipartFile("files", "a.png", "image/png", PNG_BYTES);
+        MockMultipartFile emptyPng = new MockMultipartFile("files", "empty.png", "image/png", new byte[0]);
+
+        assertNoFilesProvided(Arrays.asList(emptyPng, file));
+    }
+
+    @Test
+    void addProjectReferences_nullEntryNextToValidFile_uploadsValidOne() throws IOException {
         stubProjectLookup();
         stubReferenceUpload();
-        MockMultipartFile file = new MockMultipartFile("files", "a.png", "image/png", new byte[]{1});
+        MockMultipartFile file = new MockMultipartFile("files", "a.png", "image/png", PNG_BYTES);
 
-        projectService.addProjectReferences(PROJECT_ID, Arrays.asList(emptyPart(), null, file));
+        projectService.addProjectReferences(PROJECT_ID, Arrays.asList(null, file));
 
         assertReferenceStoredUnderPrivateKey(file);
-        verify(storageService, times(1)).uploadWithKey(any(), anyString());
+        verify(storageService, times(1)).uploadWithKey(any(), anyString(), anyString());
+    }
+
+    @Test
+    void createProject_emptyFilePart_throwsNoFilesProvidedAndStoresNothing() {
+        MockMultipartFile emptyPng = new MockMultipartFile("files", "empty.png", "image/png", new byte[0]);
+
+        assertErrorCode(() -> projectService.createProject(buildCreateRequest(), List.of(emptyPng)),
+                ErrorCode.NO_FILES_PROVIDED);
+
+        verifyNoInteractions(projectRepository, projectActivityService, storageService,
+                projectReferenceRepository);
+    }
+
+    @Test
+    void createProject_emptyPartNextToValidFile_throwsNoFilesProvidedAndStoresNothing() {
+        MockMultipartFile file = new MockMultipartFile("files", "a.png", "image/png", PNG_BYTES);
+
+        assertErrorCode(() -> projectService.createProject(buildCreateRequest(), List.of(file, emptyPart())),
+                ErrorCode.NO_FILES_PROVIDED);
+
+        verifyNoInteractions(projectRepository, projectActivityService, storageService,
+                projectReferenceRepository);
     }
 
     @Test
     void addProjectReferences_badTypeSecondFile_uploadsNothing() throws IOException {
         stubProjectLookup();
-        MockMultipartFile good = new MockMultipartFile("files", "a.png", "image/png", new byte[]{1});
-        MockMultipartFile bad = new MockMultipartFile("files", "b.txt", "text/plain", new byte[]{1});
+        MockMultipartFile good = new MockMultipartFile("files", "a.png", "image/png", PNG_BYTES);
+        MockMultipartFile bad = new MockMultipartFile("files", "b.txt", "text/plain", "hello world".getBytes());
 
         assertErrorCode(() -> projectService.addProjectReferences(PROJECT_ID, List.of(good, bad)),
                 ErrorCode.INVALID_FILE_TYPE);
 
-        verify(storageService, never()).uploadWithKey(any(), anyString());
+        verify(storageService, never()).uploadWithKey(any(), anyString(), anyString());
         verify(projectReferenceRepository, never()).save(any());
     }
 
     @Test
     void addProjectReferences_oversizeSecondFile_uploadsNothing() throws IOException {
         stubProjectLookup();
-        MockMultipartFile good = new MockMultipartFile("files", "a.png", "image/png", new byte[]{1});
+        MockMultipartFile good = new MockMultipartFile("files", "a.png", "image/png", PNG_BYTES);
         MultipartFile big = mock(MultipartFile.class);
         when(big.getSize()).thenReturn(20L * 1024 * 1024 + 1);
 
         assertErrorCode(() -> projectService.addProjectReferences(PROJECT_ID, List.of(good, big)),
                 ErrorCode.FILE_TOO_LARGE);
 
-        verify(storageService, never()).uploadWithKey(any(), anyString());
+        verify(storageService, never()).uploadWithKey(any(), anyString(), anyString());
         verify(projectReferenceRepository, never()).save(any());
     }
 
@@ -1579,14 +1747,14 @@ class ProjectServiceImplTest {
     }
 
     private void stubReferenceUpload() throws IOException {
-        when(storageService.uploadWithKey(any(), anyString())).thenAnswer(inv -> inv.getArgument(1));
+        when(storageService.uploadWithKey(any(), anyString(), anyString())).thenAnswer(inv -> inv.getArgument(1));
         when(projectReferenceRepository.save(any(ProjectReference.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 
     private void assertReferenceStoredUnderPrivateKey(MockMultipartFile file) throws IOException {
         String extension = file.getOriginalFilename().substring(file.getOriginalFilename().lastIndexOf('.'));
         ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
-        verify(storageService).uploadWithKey(eq(file), key.capture());
+        verify(storageService).uploadWithKey(eq(file), key.capture(), anyString());
         assertThat(key.getValue()).matches("project/" + PROJECT_ID + "/reference/[0-9a-f-]{36}\\" + extension);
         verify(projectReferenceRepository).save(argThat(ref -> key.getValue().equals(ref.getUrl())));
         verify(storageService, never()).upload(any(), anyString());

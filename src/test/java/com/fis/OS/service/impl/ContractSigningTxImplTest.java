@@ -12,6 +12,7 @@ import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.ContractRepository;
 import com.fis.OS.repository.ProjectRepository;
 import com.fis.OS.repository.UserRepository;
+import com.fis.OS.service.AppTime;
 import com.fis.OS.service.NotificationService;
 import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.ProjectStateMachine;
@@ -228,6 +229,329 @@ class ContractSigningTxImplTest {
     @Test
     void customerSign_unexpectedSigningError_signingFailed() {
         assertSigningFailure(new IllegalStateException("boom"), ErrorCode.CONTRACT_SIGNING_FAILED);
+    }
+
+    private static final ProjectStep VERIFYING = ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION;
+
+    @Test
+    void verifyIdentity_first_setsFieldsRecordsActivityKeepsStep() {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        User admin = user();
+        when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.of(admin));
+
+        boolean recorded = tx.verifyIdentity(ID, ADMIN_ID);
+
+        assertThat(recorded).isTrue();
+        assertThat(project.getIdentityVerifiedAt()).isEqualTo(LocalDateTime.of(2026, 12, 31, 17, 30));
+        assertThat(project.getIdentityVerifiedBy()).isSameAs(admin);
+        assertThat(project.getStep()).isEqualTo(VERIFYING);
+        assertThat(project.getIdentityVerificationNote()).isNull();
+        assertThat(project.getIdentityVerificationResult()).isNull();
+        verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
+        verify(projectRepository).save(project);
+        verify(projectActivityService).record(project, admin, "Identity verified by FIS");
+        verifyNoInteractions(notificationService, signedPdfStore, contractRepository);
+    }
+
+    @Test
+    void verifyIdentity_nanosecondClock_storesMicrosecondValueReturnedAsIs() {
+        // BUG-083: the first response must carry the same microsecond value Postgres stores
+        Clock nanoClock = Clock.fixed(Instant.parse("2026-12-16T02:34:46.368336680Z"), ZoneOffset.UTC);
+        tx = new ContractSigningTxImpl(projectRepository, contractRepository, userRepository,
+                new ProjectStateMachine(), signedPdfStore, notificationService, projectActivityService,
+                entityManager, nanoClock);
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.of(user()));
+
+        tx.verifyIdentity(ID, ADMIN_ID);
+
+        assertThat(project.getIdentityVerifiedAt()).isEqualTo(LocalDateTime.of(2026, 12, 16, 2, 34, 46, 368_336_000));
+        assertThat(AppTime.toInstant(project.getIdentityVerifiedAt()))
+                .isEqualTo(Instant.parse("2026-12-16T02:34:46.368336Z"));
+    }
+
+    @Test
+    void verifyIdentity_second_keepsFirstTimeNoWrite() {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        LocalDateTime first = LocalDateTime.of(2026, 12, 1, 8, 0);
+        User firstAdmin = user();
+        project.setIdentityVerifiedAt(first);
+        project.setIdentityVerifiedBy(firstAdmin);
+
+        boolean recorded = tx.verifyIdentity(ID, ADMIN_ID);
+
+        assertThat(recorded).isFalse();
+        assertThat(project.getIdentityVerifiedAt()).isEqualTo(first);
+        assertThat(project.getIdentityVerifiedBy()).isSameAs(firstAdmin);
+        verify(projectRepository, never()).save(any());
+        verifyNoInteractions(projectActivityService, notificationService, userRepository);
+    }
+
+    @Test
+    void verifyIdentity_twiceInARow_secondKeepsFirstTime() {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.of(user()));
+
+        assertThat(tx.verifyIdentity(ID, ADMIN_ID)).isTrue();
+        LocalDateTime at = project.getIdentityVerifiedAt();
+        assertThat(tx.verifyIdentity(ID, ADMIN_ID)).isFalse();
+
+        assertThat(project.getIdentityVerifiedAt()).isEqualTo(at);
+        verify(projectRepository, times(1)).save(project);
+        verify(projectActivityService, times(1)).record(any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "ACTIVE")
+    void verifyIdentity_notActive_projectNotActive(ProjectStatus status) {
+        Project project = project(status, VERIFYING);
+
+        assertVerifyError(ADMIN_ID, ErrorCode.PROJECT_NOT_ACTIVE);
+
+        assertThat(project.getIdentityVerifiedAt()).isNull();
+        verify(projectRepository, never()).save(any());
+        verifyNoInteractions(projectActivityService);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class, names = "CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION",
+            mode = EnumSource.Mode.EXCLUDE)
+    void verifyIdentity_wrongStep_invalidStep(ProjectStep step) {
+        Project project = project(ProjectStatus.ACTIVE, step);
+
+        assertVerifyError(ADMIN_ID, ErrorCode.INVALID_STEP);
+
+        assertThat(project.getStep()).isEqualTo(step);
+        assertThat(project.getIdentityVerifiedAt()).isNull();
+        verify(projectRepository, never()).save(any());
+        verifyNoInteractions(projectActivityService);
+    }
+
+    @Test
+    void verifyIdentity_wrongStepWinsOverAlreadyVerified() {
+        Project project = project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_CONTRACT_SIGNED);
+        project.setIdentityVerifiedAt(LocalDateTime.now());
+
+        assertVerifyError(ADMIN_ID, ErrorCode.INVALID_STEP);
+    }
+
+    @Test
+    void verifyIdentity_unknownProject_notFound() {
+        when(projectRepository.findById(ID)).thenReturn(Optional.empty());
+
+        assertVerifyError(ADMIN_ID, ErrorCode.PROJECT_NOT_FOUND);
+
+        verifyNoInteractions(projectActivityService);
+        verify(projectRepository, never()).save(any());
+    }
+
+    @Test
+    void verifyIdentity_adminAccountMissing_unauthorizedNothingWritten() {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.empty());
+
+        assertVerifyError(ADMIN_ID, ErrorCode.UNAUTHORIZED);
+
+        assertThat(project.getIdentityVerifiedAt()).isNull();
+        assertThat(project.getIdentityVerifiedBy()).isNull();
+        verify(projectRepository, never()).save(any());
+        verifyNoInteractions(projectActivityService);
+    }
+
+    @Test
+    void verifyIdentity_nullAdminId_unauthorized() {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+
+        assertVerifyError(null, ErrorCode.UNAUTHORIZED);
+
+        assertThat(project.getIdentityVerifiedAt()).isNull();
+        verifyNoInteractions(userRepository, projectActivityService);
+    }
+
+    private static final UUID ADMIN_ID = UUID.randomUUID();
+
+    @Test
+    void fisSign_success_signsThenCompletesStepStageFieldsAndActivity() {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        project.setStage(com.fis.OS.entity.enums.ProjectStage.CONFIRM);
+        project.setIdentityVerifiedAt(LocalDateTime.of(2026, 12, 1, 8, 0));
+        Contract contract = record(KEY, LocalDateTime.now());
+        User admin = user();
+        when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.of(admin));
+
+        tx.fisSign(ID, ADMIN_ID, PNG);
+
+        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_SIGNED);
+        assertThat(project.getStage()).isEqualTo(com.fis.OS.entity.enums.ProjectStage.BUILD);
+        assertThat(project.getFisSignedBy()).isSameAs(admin);
+        assertThat(project.getFisSignedAt()).isEqualTo(LocalDateTime.of(2026, 12, 31, 17, 30));
+        assertThat(contract.getSignPlace()).isNull();
+        InOrder order = inOrder(entityManager, contractRepository, signedPdfStore, projectRepository,
+                projectActivityService);
+        order.verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
+        order.verify(entityManager).refresh(contract);
+        order.verify(signedPdfStore).signAt(KEY, new SignOverlay(PNG, "fis_sign_place", null));
+        order.verify(projectRepository).save(project);
+        order.verify(projectActivityService).record(project, admin, "FIS signed the contract");
+        verify(contractRepository, never()).save(any());
+        verifyNoInteractions(notificationService);
+    }
+
+    @Test
+    void fisSign_identityNotVerified_rejectedAndNothingChanged() {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+
+        assertFisError(ADMIN_ID, ErrorCode.IDENTITY_NOT_VERIFIED);
+
+        assertFisUnchanged(project, VERIFYING);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class, mode = EnumSource.Mode.EXCLUDE,
+            names = "CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION")
+    void fisSign_wrongStep_invalidStep(ProjectStep step) {
+        Project project = project(ProjectStatus.ACTIVE, step);
+        project.setIdentityVerifiedAt(LocalDateTime.now());
+
+        assertFisError(ADMIN_ID, ErrorCode.INVALID_STEP);
+
+        assertFisUnchanged(project, step);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "ACTIVE")
+    void fisSign_notActive_rejected(ProjectStatus status) {
+        Project project = project(status, VERIFYING);
+        project.setIdentityVerifiedAt(LocalDateTime.now());
+
+        assertFisError(ADMIN_ID, ErrorCode.PROJECT_NOT_ACTIVE);
+
+        assertFisUnchanged(project, VERIFYING);
+    }
+
+    @Test
+    void fisSign_unknownProject_notFound() {
+        when(projectRepository.findById(ID)).thenReturn(Optional.empty());
+
+        assertFisError(ADMIN_ID, ErrorCode.PROJECT_NOT_FOUND);
+
+        verify(projectRepository, never()).save(any());
+        verifyNoInteractions(signedPdfStore, projectActivityService);
+    }
+
+    @Test
+    void fisSign_doubleSubmit_secondRejectedWithoutSecondOverlay() {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        project.setStage(com.fis.OS.entity.enums.ProjectStage.CONFIRM);
+        project.setIdentityVerifiedAt(LocalDateTime.now());
+        record(KEY, LocalDateTime.now());
+        when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.of(user()));
+
+        tx.fisSign(ID, ADMIN_ID, PNG);
+        assertFisError(ADMIN_ID, ErrorCode.INVALID_STEP);
+
+        verify(signedPdfStore).signAt(any(), any());
+        verify(projectActivityService).record(any(), any(), any());
+    }
+
+    @Test
+    void fisSign_noRecord_contractNotFound() {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        project.setIdentityVerifiedAt(LocalDateTime.now());
+        when(contractRepository.findByProjectId(ID)).thenReturn(Optional.empty());
+
+        assertFisError(ADMIN_ID, ErrorCode.CONTRACT_NOT_FOUND);
+
+        assertFisUnchanged(project, VERIFYING);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  "})
+    void fisSign_recordWithoutFile_contractNotFound(String key) {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        project.setIdentityVerifiedAt(LocalDateTime.now());
+        record(key, LocalDateTime.now());
+
+        assertFisError(ADMIN_ID, ErrorCode.CONTRACT_NOT_FOUND);
+
+        assertFisUnchanged(project, VERIFYING);
+    }
+
+    @Test
+    void fisSign_adminAccountMissing_unauthorizedAndNothingWritten() {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        project.setIdentityVerifiedAt(LocalDateTime.now());
+        record(KEY, LocalDateTime.now());
+        when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.empty());
+
+        assertFisError(ADMIN_ID, ErrorCode.UNAUTHORIZED);
+
+        assertThat(project.getFisSignedBy()).isNull();
+        verify(projectRepository, never()).save(any());
+        verifyNoInteractions(signedPdfStore, projectActivityService);
+    }
+
+    @Test
+    void fisSign_nullAdminId_unauthorized() {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        project.setIdentityVerifiedAt(LocalDateTime.now());
+        record(KEY, LocalDateTime.now());
+
+        assertFisError(null, ErrorCode.UNAUTHORIZED);
+
+        verifyNoInteractions(userRepository, signedPdfStore, projectActivityService);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ErrorCode.class, names = {"SIGN_PLACEHOLDER_NOT_FOUND", "CONTRACT_SIGNING_FAILED"})
+    void fisSign_signingAppError_propagatedAndNothingWritten(ErrorCode code) {
+        assertFisSigningFailure(new AppException(code), code);
+    }
+
+    @Test
+    void fisSign_storageObjectMissing_contractNotFound() {
+        assertFisSigningFailure(new AppException(ErrorCode.STORAGE_OBJECT_NOT_FOUND), ErrorCode.CONTRACT_NOT_FOUND);
+    }
+
+    @Test
+    void fisSign_unexpectedSigningError_signingFailed() {
+        assertFisSigningFailure(new IllegalStateException("boom"), ErrorCode.CONTRACT_SIGNING_FAILED);
+    }
+
+    private void assertFisSigningFailure(RuntimeException failure, ErrorCode expected) {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        project.setStage(com.fis.OS.entity.enums.ProjectStage.CONFIRM);
+        project.setIdentityVerifiedAt(LocalDateTime.now());
+        record(KEY, LocalDateTime.now());
+        when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.of(user()));
+        doThrow(failure).when(signedPdfStore).signAt(any(), any());
+
+        assertFisError(ADMIN_ID, expected);
+
+        assertThat(project.getStep()).isEqualTo(VERIFYING);
+        assertThat(project.getStage()).isEqualTo(com.fis.OS.entity.enums.ProjectStage.CONFIRM);
+        assertThat(project.getFisSignedAt()).isNull();
+        assertThat(project.getFisSignedBy()).isNull();
+        verify(projectRepository, never()).save(any());
+        verifyNoInteractions(projectActivityService);
+    }
+
+    private void assertFisUnchanged(Project project, ProjectStep step) {
+        assertThat(project.getStep()).isEqualTo(step);
+        assertThat(project.getFisSignedAt()).isNull();
+        verify(projectRepository, never()).save(any());
+        verifyNoInteractions(signedPdfStore, projectActivityService, notificationService);
+    }
+
+    private void assertFisError(UUID adminId, ErrorCode code) {
+        assertThatThrownBy(() -> tx.fisSign(ID, adminId, PNG))
+                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.getErrorCode()).isEqualTo(code));
+    }
+
+    private void assertVerifyError(UUID adminId, ErrorCode code) {
+        assertThatThrownBy(() -> tx.verifyIdentity(ID, adminId))
+                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.getErrorCode()).isEqualTo(code));
     }
 
     private void assertSigningFailure(RuntimeException failure, ErrorCode expected) {

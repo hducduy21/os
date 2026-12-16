@@ -1,5 +1,6 @@
 package com.fis.OS.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonSetter;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
@@ -27,7 +28,20 @@ public class GoogleAuthRequest {
     /**
      * Required for first-time Google sign-ups. Must be {@code true} — the user agrees to the
      * Personal Data Processing Policy (Nghị định 13/2023/NĐ-CP) before an account is created.
-     * Ignored for returning users.
+     * Absent, {@code null}, {@code false} or a non-boolean value (strict, BUG-081/082) for a new user -> 400 {@code PRIVACY_POLICY_NOT_ACCEPTED}, no account created
+     * (US-13). Ignored for returning users.
      */
     private boolean privacyPolicyAccepted;
+
+    /**
+     * JSON binding of {@code privacyPolicyAccepted}: only the JSON boolean {@code true} is consent; {@code null},
+     * {@code "true"}, {@code 1} or any other non-boolean value binds as {@code false} (BUG-081/082, strict boolean,
+     * see {@link ConsentFlag}). Java callers use {@code setPrivacyPolicyAccepted(boolean)}.
+     *
+     * @param raw the raw JSON value
+     */
+    @JsonSetter("privacyPolicyAccepted")
+    public void readPrivacyPolicyAccepted(Object raw) {
+        this.privacyPolicyAccepted = ConsentFlag.isAccepted(raw);
+    }
 }

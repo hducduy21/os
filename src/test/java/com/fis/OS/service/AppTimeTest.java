@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -24,7 +25,7 @@ class AppTimeTest {
     @Test
     void nowUtc_systemClock_ignoresJvmDefaultZone() {
         try (JvmZone zone = JvmZone.vietnam()) {
-            LocalDateTime before = JvmZone.utcNow();
+            LocalDateTime before = JvmZone.utcNow().truncatedTo(ChronoUnit.MICROS);
 
             assertThat(AppTime.nowUtc()).isBetween(before, JvmZone.utcNow());
         }
@@ -36,6 +37,21 @@ class AppTimeTest {
         Clock clock = Clock.fixed(Instant.parse("2026-12-31T17:30:00Z"), ZoneId.of(zone));
 
         assertThat(AppTime.nowUtc(clock)).isEqualTo(LocalDateTime.of(2026, 12, 31, 17, 30));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Z", "Asia/Ho_Chi_Minh"})
+    void nowUtc_injectedClock_truncatesToMicroseconds(String zone) {
+        // BUG-083: Postgres TIMESTAMP keeps microseconds; the value returned must equal the one read back
+        Clock clock = Clock.fixed(Instant.parse("2026-12-16T02:34:46.368336680Z"), ZoneId.of(zone));
+
+        assertThat(AppTime.nowUtc(clock)).isEqualTo(LocalDateTime.of(2026, 12, 16, 2, 34, 46, 368_336_000));
+        assertThat(AppTime.toInstant(AppTime.nowUtc(clock))).isEqualTo(Instant.parse("2026-12-16T02:34:46.368336Z"));
+    }
+
+    @Test
+    void nowUtc_systemClock_hasNoSubMicrosecondPart() {
+        assertThat(AppTime.nowUtc().getNano() % 1_000).isZero();
     }
 
     @ParameterizedTest

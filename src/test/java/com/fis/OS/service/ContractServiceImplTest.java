@@ -1,6 +1,7 @@
 package com.fis.OS.service;
 
 import com.fis.OS.dto.request.CustomerSignRequest;
+import com.fis.OS.dto.request.FisSignRequest;
 import com.fis.OS.entity.Contract;
 import com.fis.OS.entity.Project;
 import com.fis.OS.entity.SignerInfo;
@@ -250,5 +251,84 @@ class ContractServiceImplTest {
                 .isInstanceOf(AppException.class);
 
         verifyNoInteractions(contractSigningTx, projectRepository, contractRepository, storageService);
+    }
+
+    @Test
+    void fisSign_validImage_delegatesDecodedPngToLockedTx() throws Exception {
+        byte[] png = SignatureImageTestPng.drawn();
+        UUID adminId = UUID.randomUUID();
+
+        contractService.fisSign(ID, adminId, FisSignRequest.builder()
+                .signatureImage(java.util.Base64.getEncoder().encodeToString(png)).build());
+
+        verify(contractSigningTx).fisSign(ID, adminId, png);
+        verifyNoInteractions(projectRepository, contractRepository);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  ", "not-a-png-at-all!"})
+    void fisSign_invalidImage_400BeforeAnyLoad(String image) {
+        FisSignRequest request = FisSignRequest.builder().signatureImage(image).build();
+
+        assertThatThrownBy(() -> contractService.fisSign(ID, UUID.randomUUID(), request))
+                .isInstanceOfSatisfying(com.fis.OS.exception.FieldValidationException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_SIGNATURE));
+
+        verifyNoInteractions(contractSigningTx, projectRepository, contractRepository);
+    }
+
+    @Test
+    void fisSign_nullRequest_invalidSignature() {
+        assertThatThrownBy(() -> contractService.fisSign(ID, UUID.randomUUID(), null))
+                .isInstanceOfSatisfying(com.fis.OS.exception.FieldValidationException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_SIGNATURE));
+
+        verifyNoInteractions(contractSigningTx);
+    }
+
+    @Test
+    void fisSign_txError_propagates() {
+        byte[] png = SignatureImageTestPng.drawn();
+        UUID adminId = UUID.randomUUID();
+        doThrow(new AppException(ErrorCode.IDENTITY_NOT_VERIFIED))
+                .when(contractSigningTx).fisSign(ID, adminId, png);
+
+        assertThatThrownBy(() -> contractService.fisSign(ID, adminId, FisSignRequest.builder()
+                .signatureImage(java.util.Base64.getEncoder().encodeToString(png)).build()))
+                .isInstanceOfSatisfying(AppException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.IDENTITY_NOT_VERIFIED));
+    }
+
+    @Test
+    void verifyIdentity_delegatesToTxOnlyWithoutLoadingAnything() {
+        UUID adminId = UUID.randomUUID();
+        when(contractSigningTx.verifyIdentity(ID, adminId)).thenReturn(true);
+
+        contractService.verifyIdentity(ID, adminId);
+
+        verify(contractSigningTx).verifyIdentity(ID, adminId);
+        verifyNoMoreInteractions(contractSigningTx);
+        verifyNoInteractions(projectRepository, contractRepository);
+    }
+
+    @Test
+    void verifyIdentity_alreadyVerified_stillSucceeds() {
+        UUID adminId = UUID.randomUUID();
+        when(contractSigningTx.verifyIdentity(ID, adminId)).thenReturn(false);
+
+        contractService.verifyIdentity(ID, adminId);
+
+        verify(contractSigningTx).verifyIdentity(ID, adminId);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ErrorCode.class, names = {"PROJECT_NOT_FOUND", "PROJECT_NOT_ACTIVE", "INVALID_STEP", "UNAUTHORIZED"})
+    void verifyIdentity_txError_propagates(ErrorCode code) {
+        UUID adminId = UUID.randomUUID();
+        when(contractSigningTx.verifyIdentity(ID, adminId)).thenThrow(new AppException(code));
+
+        assertThatThrownBy(() -> contractService.verifyIdentity(ID, adminId))
+                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.getErrorCode()).isEqualTo(code));
     }
 }

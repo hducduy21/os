@@ -30,9 +30,17 @@ public enum ProjectStep {
     CONFIRM_CONTRACT_GENERATING(ProjectStage.CONFIRM),
     /** Contract generated; waiting for the customer's signature. */
     CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN(ProjectStage.CONFIRM),
-    /** Customer signed; waiting for an admin to verify the customer's identity. */
+    /**
+     * Customer signed; the admin verifies the customer outside the system, records it with "Verify identity"
+     * ({@code identity_verified_at}) and then signs as FIS (US-22/US-23, SD-epic-3 §22.6). Next:
+     * {@link #CONFIRM_CONTRACT_SIGNED}.
+     */
     CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION(ProjectStage.CONFIRM),
-    /** Identity verified; waiting for the FIS signature. */
+    /**
+     * Deprecated, unreachable (2026-12-15, SD-epic-3 §22.1): no transition leads here any more since FIS signs
+     * directly from {@link #CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION}. Kept so the enum, stored values and the
+     * API contract stay stable; no rows are expected.
+     */
     CONFIRM_CONTRACT_AWAITING_FIS_SIGN(ProjectStage.CONFIRM),
     /** Both parties signed; the project moves to stage BUILD keeping this step. */
     CONFIRM_CONTRACT_SIGNED(ProjectStage.CONFIRM);
@@ -67,7 +75,7 @@ public enum ProjectStep {
             case CONFIRM_PRICE_CONFIRMED -> EnumSet.of(CONFIRM_CONTRACT_GENERATING);
             case CONFIRM_CONTRACT_GENERATING -> EnumSet.of(CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
             case CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN -> EnumSet.of(CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
-            case CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION -> EnumSet.of(CONFIRM_CONTRACT_AWAITING_FIS_SIGN);
+            case CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION -> EnumSet.of(CONFIRM_CONTRACT_SIGNED);
             case CONFIRM_CONTRACT_AWAITING_FIS_SIGN -> EnumSet.of(CONFIRM_CONTRACT_SIGNED);
             case CONFIRM_CONTRACT_SIGNED -> EnumSet.noneOf(ProjectStep.class);
         };

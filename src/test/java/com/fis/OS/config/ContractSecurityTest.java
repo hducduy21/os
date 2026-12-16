@@ -1,5 +1,6 @@
 package com.fis.OS.config;
 
+import com.fis.OS.controller.AdminController;
 import com.fis.OS.controller.ContractController;
 import com.fis.OS.dto.response.ProjectDetailResponse;
 import com.fis.OS.entity.Project;
@@ -13,6 +14,7 @@ import com.fis.OS.repository.InvoiceRepository;
 import com.fis.OS.repository.NotificationRepository;
 import com.fis.OS.repository.ProjectRepository;
 import com.fis.OS.service.ContractService;
+import com.fis.OS.service.ContractSigningTx;
 import com.fis.OS.service.ProjectService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -79,12 +81,14 @@ class ContractSecurityTest {
     private ProjectService projectService;
     @Autowired
     private ProjectRepository projectRepository;
+    @Autowired
+    private ContractSigningTx contractSigningTx;
 
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
-        reset(contractService, projectService, projectRepository);
+        reset(contractService, projectService, projectRepository, contractSigningTx);
         when(projectRepository.findById(ID))
                 .thenReturn(Optional.of(Project.builder().id(ID).customer(owner).build()));
         mockMvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
@@ -104,6 +108,54 @@ class ContractSecurityTest {
                             "inline; filename=\"FP-2026-0001.pdf\""))
                     .andExpect(content().bytes(pdf));
         }
+    }
+
+    @Test
+    void view_downloadTrue_ownerAndAdmin_getAttachmentNoStore() throws Exception {
+        byte[] pdf = {1, 2, 3};
+        when(contractService.getContractPdf(ID))
+                .thenReturn(new ContractService.ContractFile(pdf, "FP-2026-0001.pdf"));
+
+        for (User caller : new User[]{owner, admin}) {
+            mockMvc.perform(get(URL).param("download", "true").with(as(caller)))
+                    .andExpect(status().isOk())
+                    .andExpect(content().contentType(MediaType.APPLICATION_PDF))
+                    .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION,
+                            "attachment; filename=\"FP-2026-0001.pdf\""))
+                    .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                    .andExpect(content().bytes(pdf));
+        }
+    }
+
+    @Test
+    void view_downloadFalse_staysInline() throws Exception {
+        when(contractService.getContractPdf(ID))
+                .thenReturn(new ContractService.ContractFile(new byte[]{1}, "FP-2026-0001.pdf"));
+
+        mockMvc.perform(get(URL).param("download", "false").with(as(owner)))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"FP-2026-0001.pdf\""));
+    }
+
+    @Test
+    void view_downloadNotBoolean_returns400InvalidRequestParameter() throws Exception {
+        mockMvc.perform(get(URL).param("download", "maybe").with(as(owner)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST_PARAMETER"));
+
+        verifyNoInteractions(contractService);
+    }
+
+    @Test
+    void view_downloadTrue_otherCustomer403_anonymous401_noContract404() throws Exception {
+        mockMvc.perform(get(URL).param("download", "true").with(as(other))).andExpect(status().isForbidden());
+        mockMvc.perform(get(URL).param("download", "true")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(contractService);
+
+        when(contractService.getContractPdf(ID)).thenThrow(new AppException(ErrorCode.CONTRACT_NOT_FOUND));
+        mockMvc.perform(get(URL).param("download", "true").with(as(owner)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("CONTRACT_NOT_FOUND"));
     }
 
     @Test
@@ -226,6 +278,65 @@ class ContractSecurityTest {
         verifyNoInteractions(projectService);
     }
 
+    private static final String VERIFY = "/api/admin/projects/" + ID + "/contract/identity-verification";
+
+    @Test
+    void verifyIdentity_admin_verifiesThenReturnsProjectDetail() throws Exception {
+        when(projectService.getProjectById(ID)).thenReturn(ProjectDetailResponse.builder().id(ID).build());
+
+        mockMvc.perform(post(VERIFY).with(as(admin)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("Identity verified"))
+                .andExpect(jsonPath("$.data.id").value(ID.toString()));
+
+        verify(contractService).verifyIdentity(ID, admin.getId());
+    }
+
+    @Test
+    void verifyIdentity_ownerAndOtherCustomer_return403() throws Exception {
+        for (User caller : new User[]{owner, other}) {
+            mockMvc.perform(post(VERIFY).with(as(caller)))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("FORBIDDEN_ACCESS"));
+        }
+
+        verifyNoInteractions(contractService, projectService);
+    }
+
+    @Test
+    void verifyIdentity_anonymous_returns401() throws Exception {
+        mockMvc.perform(post(VERIFY))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+        verifyNoInteractions(contractService, projectService);
+    }
+
+    @Test
+    void verifyIdentity_wrongStep_returns400() throws Exception {
+        doThrow(new AppException(ErrorCode.INVALID_STEP)).when(contractService).verifyIdentity(any(), any());
+
+        mockMvc.perform(post(VERIFY).with(as(admin)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_STEP"));
+
+        verifyNoInteractions(projectService);
+    }
+
+    @Test
+    void identityVerificationRequest_customerEndpointGone_ownerAdminReachNoHandler() throws Exception {
+        // the production 404 RESOURCE_NOT_FOUND comes from the real resource handling; this slice has none, so
+        // only assert that no controller ran and the call was not successful
+        for (User caller : new User[]{owner, admin}) {
+            int status = mockMvc.perform(post(URL + "/identity-verification-request").with(as(caller)))
+                    .andReturn().getResponse().getStatus();
+            org.assertj.core.api.Assertions.assertThat(status).isGreaterThanOrEqualTo(400);
+        }
+        mockMvc.perform(post(URL + "/identity-verification-request")).andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(contractService, contractSigningTx);
+    }
+
     private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder customerSign() {
         return post(URL + "/customer-sign").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"signatureImage\":\"abc\",\"agreed\":true,\"signPlace\":\"Hue\"}");
@@ -252,11 +363,26 @@ class ContractSecurityTest {
 
     @Configuration
     @EnableWebMvc
-    @Import({SecurityConfig.class, ContractController.class, GlobalExceptionHandler.class, ResourceAccess.class})
+    @Import({SecurityConfig.class, ContractController.class, AdminController.class, GlobalExceptionHandler.class, ResourceAccess.class})
     static class TestConfig {
         @Bean
         ContractService contractService() {
             return mock(ContractService.class);
+        }
+
+        @Bean
+        ContractSigningTx contractSigningTx() {
+            return mock(ContractSigningTx.class);
+        }
+
+        @Bean
+        com.fis.OS.service.InvoiceService invoiceService() {
+            return mock(com.fis.OS.service.InvoiceService.class);
+        }
+
+        @Bean
+        com.fis.OS.service.AdminService adminService() {
+            return mock(com.fis.OS.service.AdminService.class);
         }
 
         @Bean

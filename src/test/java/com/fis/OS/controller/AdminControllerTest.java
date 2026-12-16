@@ -34,6 +34,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -49,6 +51,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -98,7 +101,7 @@ class AdminControllerTest {
     @Test
     void getAllProjects_returns200WithList() throws Exception {
         ProjectSummaryResponse p = buildSummary(PROJECT_ID);
-        when(projectService.getAllProjects()).thenReturn(List.of(p));
+        when(projectService.getAllProjects(null)).thenReturn(List.of(p));
 
         mockMvc.perform(get("/api/admin/projects"))
                 .andExpect(status().isOk())
@@ -109,11 +112,52 @@ class AdminControllerTest {
 
     @Test
     void getAllProjects_empty_returns200WithEmptyList() throws Exception {
-        when(projectService.getAllProjects()).thenReturn(List.of());
+        when(projectService.getAllProjects(null)).thenReturn(List.of());
 
         mockMvc.perform(get("/api/admin/projects"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data").isEmpty());
+    }
+
+    @ParameterizedTest
+    @EnumSource(ProjectStage.class)
+    void getAllProjects_withStage_passesStageToService(ProjectStage stage) throws Exception {
+        when(projectService.getAllProjects(stage)).thenReturn(List.of(buildSummary(PROJECT_ID)));
+
+        mockMvc.perform(get("/api/admin/projects").param("stage", stage.name()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].id").value(PROJECT_ID.toString()));
+
+        verify(projectService).getAllProjects(stage);
+    }
+
+    @Test
+    void getAllProjects_noStage_callsServiceWithNull() throws Exception {
+        when(projectService.getAllProjects(null)).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/admin/projects")).andExpect(status().isOk());
+
+        verify(projectService).getAllProjects(null);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SIGN_OFF", "build", "Build", "", " ", "UNKNOWN"})
+    void getAllProjects_invalidStage_returns400(String value) throws Exception {
+        mockMvc.perform(get("/api/admin/projects").param("stage", value))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST_PARAMETER"));
+
+        verifyNoInteractions(projectService);
+    }
+
+    @Test
+    void getAllProjects_emptyStageInQueryString_returns400() throws Exception {
+        mockMvc.perform(get("/api/admin/projects?stage="))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST_PARAMETER"));
+
+        verifyNoInteractions(projectService);
     }
 
     // -------------------------------------------------------------------------
@@ -336,8 +380,148 @@ class AdminControllerTest {
     }
 
     // -------------------------------------------------------------------------
+    // POST /api/admin/projects/{id}/contract/identity-verification
+    // -------------------------------------------------------------------------
+
+    private String verifyUrl(UUID id) {
+        return "/api/admin/projects/" + id + "/contract/identity-verification";
+    }
+
+    @Test
+    void verifyIdentity_verifiesThenReturnsRefreshedDetail() throws Exception {
+        User admin = User.builder().email("admin@example.com").role(Role.ADMIN).build();
+        admin.setId(UUID.randomUUID());
+        when(projectService.getProjectById(PROJECT_ID)).thenReturn(ProjectDetailResponse.builder()
+                .id(PROJECT_ID).step(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION)
+                .identityVerifiedAt(java.time.Instant.parse("2026-12-15T10:00:00Z")).build());
+
+        mockMvc.perform(post(verifyUrl(PROJECT_ID)).principal(adminAuth(admin)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").value("Identity verified"))
+                .andExpect(jsonPath("$.data.step").value("CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION"))
+                .andExpect(jsonPath("$.data.identityVerifiedAt").value("2026-12-15T10:00:00Z"));
+
+        InOrder order = inOrder(contractService, projectService);
+        order.verify(contractService).verifyIdentity(PROJECT_ID, admin.getId());
+        order.verify(projectService).getProjectById(PROJECT_ID);
+    }
+
+    @Test
+    void verifyIdentity_noAuthentication_returns401NothingCalled() throws Exception {
+        mockMvc.perform(post(verifyUrl(PROJECT_ID)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+        verifyNoInteractions(contractService, projectService);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "INVALID_STEP, 400",
+            "PROJECT_NOT_ACTIVE, 400",
+            "PROJECT_NOT_FOUND, 404",
+            "UNAUTHORIZED, 401"
+    })
+    void verifyIdentity_serviceError_isMappedWithCodeAndDetailNotLoaded(ErrorCode code, int httpStatus)
+            throws Exception {
+        User admin = User.builder().email("admin@example.com").role(Role.ADMIN).build();
+        admin.setId(UUID.randomUUID());
+        doThrow(new AppException(code)).when(contractService).verifyIdentity(PROJECT_ID, admin.getId());
+
+        mockMvc.perform(post(verifyUrl(PROJECT_ID)).principal(adminAuth(admin)))
+                .andExpect(status().is(httpStatus))
+                .andExpect(jsonPath("$.code").value(code.name()));
+
+        verifyNoInteractions(projectService);
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /api/admin/projects/{id}/contract/fis-sign
+    // -------------------------------------------------------------------------
+
+    private static final String FIS_SIGN_BODY = "{\"signatureImage\":\"abc\"}";
+
+    private static org.springframework.security.core.Authentication adminAuth(User admin) {
+        return new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                admin, null, admin.getAuthorities());
+    }
+
+    @Test
+    void fisSign_signsThenReturnsRefreshedDetail() throws Exception {
+        User admin = User.builder().email("admin@example.com").role(Role.ADMIN).build();
+        admin.setId(UUID.randomUUID());
+        when(projectService.getProjectById(PROJECT_ID)).thenReturn(ProjectDetailResponse.builder()
+                .id(PROJECT_ID).stage(ProjectStage.BUILD).step(ProjectStep.CONFIRM_CONTRACT_SIGNED).build());
+
+        mockMvc.perform(post(fisSignUrl(PROJECT_ID)).principal(adminAuth(admin))
+                        .contentType(MediaType.APPLICATION_JSON).content(FIS_SIGN_BODY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.stage").value("BUILD"))
+                .andExpect(jsonPath("$.data.step").value("CONFIRM_CONTRACT_SIGNED"));
+
+        InOrder order = inOrder(contractService, projectService);
+        order.verify(contractService).fisSign(eq(PROJECT_ID), eq(admin.getId()),
+                argThat(r -> "abc".equals(r.getSignatureImage())));
+        order.verify(projectService).getProjectById(PROJECT_ID);
+    }
+
+    @Test
+    void fisSign_missingBody_passesNullRequestToService() throws Exception {
+        User admin = User.builder().email("admin@example.com").role(Role.ADMIN).build();
+        admin.setId(UUID.randomUUID());
+        doThrow(new AppException(ErrorCode.INVALID_SIGNATURE)).when(contractService)
+                .fisSign(PROJECT_ID, admin.getId(), null);
+
+        mockMvc.perform(post(fisSignUrl(PROJECT_ID)).principal(adminAuth(admin)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_SIGNATURE"));
+
+        verifyNoInteractions(projectService);
+    }
+
+    @Test
+    void fisSign_noAuthentication_returns401() throws Exception {
+        mockMvc.perform(post(fisSignUrl(PROJECT_ID)).contentType(MediaType.APPLICATION_JSON).content(FIS_SIGN_BODY))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+
+        verifyNoInteractions(contractService, projectService);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "IDENTITY_NOT_VERIFIED, 400",
+            "INVALID_STEP, 400",
+            "PROJECT_NOT_ACTIVE, 400",
+            "PROJECT_NOT_FOUND, 404",
+            "CONTRACT_NOT_FOUND, 404",
+            "SIGN_PLACEHOLDER_NOT_FOUND, 422",
+            "CONTRACT_SIGNING_FAILED, 500",
+            "UNAUTHORIZED, 401"
+    })
+    void fisSign_serviceError_isMappedWithCodeAndDetailNotLoaded(ErrorCode code, int httpStatus) throws Exception {
+        User admin = User.builder().email("admin@example.com").role(Role.ADMIN).build();
+        admin.setId(UUID.randomUUID());
+        doThrow(new AppException(code)).when(contractService).fisSign(eq(PROJECT_ID), eq(admin.getId()), any());
+
+        mockMvc.perform(post(fisSignUrl(PROJECT_ID)).principal(adminAuth(admin))
+                        .contentType(MediaType.APPLICATION_JSON).content(FIS_SIGN_BODY))
+                .andExpect(status().is(httpStatus))
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value(code.name()));
+
+        verifyNoInteractions(projectService);
+    }
+
+    // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+
+    private String fisSignUrl(UUID id) {
+        return "/api/admin/projects/" + id + "/contract/fis-sign";
+    }
 
     private String generateUrl(UUID id) {
         return "/api/admin/projects/" + id + "/contract/generate";

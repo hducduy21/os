@@ -84,14 +84,14 @@ class SecurityConfigTest {
     private org.springframework.web.cors.CorsConfigurationSource corsConfigurationSource;
 
     @Test
-    void corsConfiguration_exposesRetryAfterHeaderOnApiPaths() {
+    void corsConfiguration_exposesRetryAfterAndContentDispositionHeadersOnApiPaths() {
         var request = new org.springframework.mock.web.MockHttpServletRequest("POST", "/api/auth/login");
         request.setServletPath("/api/auth/login");
 
         var cors = corsConfigurationSource.getCorsConfiguration(request);
 
         org.junit.jupiter.api.Assertions.assertNotNull(cors);
-        org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of("Retry-After"), cors.getExposedHeaders());
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of("Retry-After", "Content-Disposition"), cors.getExposedHeaders());
     }
 
     @Test

@@ -22,6 +22,8 @@ import com.fis.OS.service.ChatService;
 import com.fis.OS.service.ClearableText;
 import com.fis.OS.service.ContractDataLock;
 import com.fis.OS.service.DevelopmentDays;
+import com.fis.OS.service.FileNames;
+import com.fis.OS.service.FileTypeSniffer;
 import com.fis.OS.service.MoneyFormatter;
 import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.ProjectEntityFields;
@@ -67,9 +69,9 @@ import java.util.stream.Collectors;
 public class ProjectServiceImpl implements ProjectService {
 
     private static final long MAX_FILE_SIZE = 20 * 1024 * 1024L; // 20 MB
-    private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
-            "image/png", "image/jpeg", "application/pdf"
-    );
+    /** Reference types accepted by content (US-12): detected from magic bytes, must equal the declared type. */
+    private static final Set<FileTypeSniffer.DetectedType> ALLOWED_REFERENCE_TYPES = EnumSet.of(
+            FileTypeSniffer.DetectedType.PNG, FileTypeSniffer.DetectedType.JPEG, FileTypeSniffer.DetectedType.PDF);
 
     /** Largest value of {@code projects.price DECIMAL(12,2)}. */
     private static final BigDecimal MAX_PRICE = new BigDecimal("9999999999.99");
@@ -159,6 +161,8 @@ public class ProjectServiceImpl implements ProjectService {
         }
         ProjectCurrency currency = ProjectMoney.parseCreateCurrency(request.getBudgetCurrency());
         String userPosition = ProjectEntityFields.normalizeUserPosition(request.getEntityUserPosition());
+        // US-12: every reference is checked by content before the insert, so a bad file stores nothing
+        List<ValidatedReference> references = validateReferences(files);
         User customer = getCurrentUser();
         Project project = Project.builder()
                 .name(request.getName() != null ? request.getName().trim() : null)
@@ -194,10 +198,8 @@ public class ProjectServiceImpl implements ProjectService {
         project.setCode(projectCodeAllocator.next());
         Project saved = projectRepository.save(project);
 
-        // Upload and persist reference files
-        if (files != null && !files.isEmpty()) {
-            uploadReferences(saved, files);
-        }
+        // Upload and persist reference files (already validated)
+        uploadReferences(saved, references);
 
         projectActivityService.record(saved, customer, "Project created");
         chatService.createProjectChannel(saved);
@@ -383,9 +385,11 @@ public class ProjectServiceImpl implements ProjectService {
         if (!hasNonEmptyFile(files)) {
             throw new AppException(ErrorCode.NO_FILES_PROVIDED);
         }
+        // BUG-078: an empty part next to real files is rejected too, before anything is loaded or stored
+        rejectEmptyParts(files);
         User user = getCurrentUser();
         Project project = findProjectById(projectId);
-        List<ProjectReference> saved = uploadReferences(project, files);
+        List<ProjectReference> saved = uploadReferences(project, validateReferences(files));
         projectActivityService.record(project, user, saved.size() + " reference file(s) added");
         List<ProjectReferenceResponse> result = saved.stream()
                 .map(ref -> toReferenceLinkResponse(project, ref))
@@ -401,13 +405,26 @@ public class ProjectServiceImpl implements ProjectService {
      */
     @Override
     public List<ProjectSummaryResponse> getAllProjects() {
-        log.info("getAllProjects - start");
-        List<ProjectSummaryResponse> result = projectRepository
-                .findAll()
-                .stream()
+        return getAllProjects(null);
+    }
+
+    /**
+     * Returns the projects in the given stage, or all projects when {@code stage} is null (US-31).
+     * Ordering and mapping are the same as the unfiltered list.
+     *
+     * @param stage optional stage filter; null means no filter
+     * @return list of matching project summaries
+     */
+    @Override
+    public List<ProjectSummaryResponse> getAllProjects(ProjectStage stage) {
+        log.info("getAllProjects - start, stage={}", stage);
+        List<Project> projects = stage == null
+                ? projectRepository.findAll()
+                : projectRepository.findAllByStage(stage);
+        List<ProjectSummaryResponse> result = projects.stream()
                 .map(this::toSummary)
                 .toList();
-        log.info("getAllProjects - end");
+        log.info("getAllProjects - end, count={}", result.size());
         return result;
     }
 
@@ -622,27 +639,51 @@ public class ProjectServiceImpl implements ProjectService {
         }
     }
 
-    private List<ProjectReference> uploadReferences(Project project, List<MultipartFile> files) {
-        List<MultipartFile> nonEmpty = files.stream()
-                .filter(file -> file != null && !file.isEmpty())
+    /**
+     * Validates every non-empty part (size, then content type by magic bytes) before anything is stored
+     * (US-12). Any empty (0-byte) part -> {@code NO_FILES_PROVIDED} (BUG-078); null entries are skipped.
+     */
+    private List<ValidatedReference> validateReferences(List<MultipartFile> files) {
+        if (files == null) {
+            return List.of();
+        }
+        rejectEmptyParts(files);
+        return files.stream()
+                .filter(Objects::nonNull)
+                .map(this::validateFile)
                 .toList();
-        // Validate every part before uploading any, so a bad file later in the batch leaves no object behind.
-        nonEmpty.forEach(this::validateFile);
-        List<ProjectReference> saved = new java.util.ArrayList<>();
-        for (MultipartFile file : nonEmpty) {
+    }
+
+    /**
+     * Rejects a request carrying an empty (0-byte) uploaded part with {@code NO_FILES_PROVIDED} (BUG-078,
+     * same rule as avatars). Null entries are ignored; a null list passes (references are optional on create).
+     */
+    static void rejectEmptyParts(List<MultipartFile> files) {
+        if (files != null && files.stream().anyMatch(file -> file != null && file.isEmpty())) {
+            log.warn("rejectEmptyParts - rejected an empty uploaded part");
+            throw new AppException(ErrorCode.NO_FILES_PROVIDED);
+        }
+    }
+
+    private List<ProjectReference> uploadReferences(Project project, List<ValidatedReference> references) {
+        List<ProjectReference> saved = new ArrayList<>();
+        for (ValidatedReference reference : references) {
+            MultipartFile file = reference.file();
+            FileTypeSniffer.DetectedType type = reference.type();
             try {
+                // key extension and stored content type come from the detected type, never from the client
                 String key = storageService.uploadWithKey(file,
-                        StorageKeys.projectReference(project.getId(), StorageKeys.extensionOf(file.getOriginalFilename())));
+                        StorageKeys.projectReference(project.getId(), type.extension()), type.mimeType());
                 ProjectReference ref = ProjectReference.builder()
                         .project(project)
-                        .name(file.getOriginalFilename() != null ? file.getOriginalFilename() : key)
-                        .kind(resolveKind(file.getContentType()))
+                        .name(FileNames.sanitize(file.getOriginalFilename()))
+                        .kind(resolveKind(type))
                         .fileSize(formatFileSize(file.getSize()))
                         .url(key)
                         .build();
                 saved.add(projectReferenceRepository.save(ref));
             } catch (IOException e) {
-                log.error("uploadReferences - failed to upload file: {}", file.getOriginalFilename(), e);
+                log.error("uploadReferences - failed to upload a reference file of project {}", project.getId(), e);
                 throw new AppException(ErrorCode.FILE_UPLOAD_FAILED);
             }
         }
@@ -657,21 +698,40 @@ public class ProjectServiceImpl implements ProjectService {
         return files != null && files.stream().anyMatch(file -> file != null && !file.isEmpty());
     }
 
-    private void validateFile(MultipartFile file) {
+    /**
+     * Size first ({@code FILE_TOO_LARGE}), then content (US-12): the type detected from the magic bytes must be
+     * PNG/JPEG/PDF and equal the declared {@code Content-Type} ({@code image/jpg} = {@code image/jpeg}); a
+     * mismatch in either direction (e.g. JPEG bytes declared {@code image/png}, TC-US12-015) is rejected with
+     * {@code INVALID_FILE_TYPE}.
+     */
+    private ValidatedReference validateFile(MultipartFile file) {
         if (file.getSize() > MAX_FILE_SIZE) {
             throw new AppException(ErrorCode.FILE_TOO_LARGE);
         }
-        String contentType = file.getContentType();
-        if (contentType == null || !ALLOWED_CONTENT_TYPES.contains(contentType)) {
+        FileTypeSniffer.DetectedType detected = detectType(file);
+        if (detected == null || !ALLOWED_REFERENCE_TYPES.contains(detected)
+                || !FileTypeSniffer.matchesDeclared(file.getContentType(), detected)) {
+            log.warn("validateFile - rejected reference: detected={}", detected);
             throw new AppException(ErrorCode.INVALID_FILE_TYPE);
+        }
+        return new ValidatedReference(file, detected);
+    }
+
+    private FileTypeSniffer.DetectedType detectType(MultipartFile file) {
+        try {
+            return FileTypeSniffer.detect(file).orElse(null);
+        } catch (IOException e) {
+            log.error("detectType - failed to read an uploaded part", e);
+            throw new AppException(ErrorCode.FILE_UPLOAD_FAILED);
         }
     }
 
-    private String resolveKind(String contentType) {
-        if (contentType == null) return "file";
-        if (contentType.startsWith("image/")) return "image";
-        if (contentType.equals("application/pdf")) return "pdf";
-        return "file";
+    private String resolveKind(FileTypeSniffer.DetectedType type) {
+        return type == FileTypeSniffer.DetectedType.PDF ? "pdf" : "image";
+    }
+
+    /** An uploaded part that passed {@link #validateFile} together with its detected type. */
+    private record ValidatedReference(MultipartFile file, FileTypeSniffer.DetectedType type) {
     }
 
     private String formatFileSize(long bytes) {
@@ -863,6 +923,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .step(project.getStep())
                 .contractAvailable(contractAvailable)
                 .contractDataLocked(project.isContractDataLocked())
+                .identityVerifiedAt(AppTime.toInstant(project.getIdentityVerifiedAt()))
                 .contract(ContractInfoResponse.from(contract))
                 .styleDescription(project.getStyleDescription())
                 .styleReferenceUrl(project.getStyleReferenceUrl())
