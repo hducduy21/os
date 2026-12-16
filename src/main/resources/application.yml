@@ -1,6 +1,11 @@
 spring:
   application:
     name: OS
+  task:
+    scheduling:
+      pool:
+        # email outbox worker (US-51) must not delay the other @Scheduled jobs (login-throttle sweep, reminders)
+        size: 2
   servlet:
     multipart:
       max-file-size: 20MB
@@ -98,6 +103,11 @@ app:
     reply-to: ${MAIL_REPLY_TO:}
     max-attempts: ${APP_MAIL_MAX_ATTEMPTS:3}
     worker-delay: ${APP_MAIL_WORKER_DELAY:PT15S}
+    batch-size: 20
+    # claim lease; a SENDING row whose lease expired (crashed worker) is claimed again
+    lease: PT15M
+    # delay before the 2nd and 3rd attempt
+    backoff: PT1M,PT5M
     timeout: PT10S
   portal:
     # frontend origin used for links in emails

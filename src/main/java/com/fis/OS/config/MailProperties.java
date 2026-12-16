@@ -5,6 +5,7 @@ import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
+import java.util.List;
 
 /**
  * Binding for {@code app.mail.*} (SD-epic-5 §8). Env: {@code APP_MAIL_ENABLED}, {@code SMTP_HOST},
@@ -54,6 +55,15 @@ public class MailProperties {
 
     /** Delay between two worker runs (end to start). */
     private Duration workerDelay = Duration.ofSeconds(15);
+
+    /** Rows claimed per worker run. */
+    private int batchSize = 20;
+
+    /** Claim lease: a SENDING row whose lease has expired (worker crashed) is claimed again. */
+    private Duration lease = Duration.ofMinutes(15);
+
+    /** Delays before the 2nd, 3rd, … attempt; the last value repeats. */
+    private List<Duration> backoff = List.of(Duration.ofMinutes(1), Duration.ofMinutes(5));
 
     /** SMTP connect/read/write timeout so a hanging server never blocks the worker for long. */
     private Duration timeout = Duration.ofSeconds(10);
