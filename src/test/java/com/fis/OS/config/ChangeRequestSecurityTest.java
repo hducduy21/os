@@ -5,7 +5,9 @@ import com.fis.OS.controller.ChangeRequestController;
 import com.fis.OS.dto.response.ChangeRequestPriceChangedData;
 import com.fis.OS.entity.enums.BudgetCurrency;
 import com.fis.OS.exception.PriceChangedException;
+import com.fis.OS.service.ChangeRequestAppendixService;
 import com.fis.OS.service.ChangeRequestPriceService;
+import com.fis.OS.service.ChangeRequestSigningService;
 import com.fis.OS.service.ChangeRequestWorkflowService;
 import com.fis.OS.dto.response.ChangeRequestDetail;
 import com.fis.OS.entity.ChangeRequest;
@@ -92,6 +94,7 @@ class ChangeRequestSecurityTest {
     private static final String ATTACHMENT = DETAIL + "/attachments/" + ATTACHMENT_ID;
 
     private static final String ADMIN_CR = "/api/admin/change-requests/" + CR_ID;
+    private static final String APPENDIX = DETAIL + "/appendix";
     private static final String DECISION = "{\"status\":\"CONFIRMED\",\"price\":100,\"deposit\":0}";
 
     private final User owner = user(Role.CUSTOMER);
@@ -111,12 +114,17 @@ class ChangeRequestSecurityTest {
     private ChangeRequestWorkflowService workflowService;
     @Autowired
     private ChangeRequestPriceService priceService;
+    @Autowired
+    private ChangeRequestAppendixService appendixService;
+    @Autowired
+    private ChangeRequestSigningService signingService;
 
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
-        reset(service, workflowService, priceService, projectRepository, changeRequestRepository);
+        reset(service, workflowService, priceService, appendixService, signingService, projectRepository,
+                changeRequestRepository);
         Project project = Project.builder().id(PROJECT_ID).customer(owner).build();
         when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
         when(changeRequestRepository.findById(CR_ID))
@@ -305,6 +313,98 @@ class ChangeRequestSecurityTest {
         verifyNoInteractions(workflowService);
     }
 
+    @Test
+    void appendixView_ownerAndAdmin_streamInlineByDefaultAndAttachmentOnDownload() throws Exception {
+        byte[] bytes = {4, 5, 6};
+        when(appendixService.getPdf(CR_ID))
+                .thenReturn(new ChangeRequestAppendixService.AppendixFile(bytes, "FP-1-CR-01-appendix.pdf"));
+
+        for (User caller : new User[]{owner, admin}) {
+            mockMvc.perform(get(APPENDIX).with(as(caller)))
+                    .andExpect(status().isOk())
+                    .andExpect(content().contentType(MediaType.APPLICATION_PDF))
+                    .andExpect(content().bytes(bytes))
+                    .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                    .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION,
+                            "inline; filename=\"FP-1-CR-01-appendix.pdf\""));
+        }
+        mockMvc.perform(get(APPENDIX).param("download", "true").with(as(owner)))
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"FP-1-CR-01-appendix.pdf\""));
+    }
+
+    @Test
+    void appendixView_otherCustomer403_anonymous401_badParam400_missing404() throws Exception {
+        mockMvc.perform(get(APPENDIX).with(as(other))).andExpect(status().isForbidden());
+        mockMvc.perform(get(APPENDIX)).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(APPENDIX).param("download", "maybe").with(as(owner)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST_PARAMETER"));
+        verifyNoInteractions(appendixService);
+
+        when(appendixService.getPdf(CR_ID)).thenThrow(new AppException(ErrorCode.APPENDIX_NOT_FOUND));
+        mockMvc.perform(get(APPENDIX).with(as(owner)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("APPENDIX_NOT_FOUND"));
+    }
+
+    @Test
+    void customerSign_ownerOnly() throws Exception {
+        String body = "{\"signatureImage\":\"x\",\"agreed\":true,\"signPlace\":\"Hue\"}";
+        for (User caller : new User[]{admin, other}) {
+            mockMvc.perform(json(post(APPENDIX + "/customer-sign"), body).with(as(caller)))
+                    .andExpect(status().isForbidden());
+        }
+        mockMvc.perform(json(post(APPENDIX + "/customer-sign"), body)).andExpect(status().isUnauthorized());
+        verifyNoInteractions(signingService);
+
+        mockMvc.perform(json(post(APPENDIX + "/customer-sign"), body).with(as(owner))).andExpect(status().isOk());
+
+        verify(signingService).customerSign(eq(CR_ID), eq(owner.getId()),
+                argThat(r -> "Hue".equals(r.getSignPlace()) && r.getAgreed()));
+    }
+
+    @Test
+    void customerSign_missingBody_reachesTheServiceValidation() throws Exception {
+        doThrow(new AppException(ErrorCode.INVALID_SIGNATURE))
+                .when(signingService).customerSign(eq(CR_ID), eq(owner.getId()), isNull());
+
+        mockMvc.perform(post(APPENDIX + "/customer-sign").with(as(owner)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_SIGNATURE"));
+    }
+
+    @Test
+    void generateAndVerifyIdentity_adminOnly() throws Exception {
+        for (String url : new String[]{ADMIN_CR + "/appendix/generate",
+                ADMIN_CR + "/appendix/identity-verification"}) {
+            for (User caller : new User[]{owner, other}) {
+                mockMvc.perform(post(url).with(as(caller))).andExpect(status().isForbidden());
+            }
+            mockMvc.perform(post(url)).andExpect(status().isUnauthorized());
+        }
+        verifyNoInteractions(appendixService, signingService);
+
+        mockMvc.perform(post(ADMIN_CR + "/appendix/generate").with(as(admin))).andExpect(status().isOk());
+        when(signingService.verifyIdentity(CR_ID, admin.getId())).thenReturn(true, false);
+        mockMvc.perform(post(ADMIN_CR + "/appendix/identity-verification").with(as(admin)))
+                .andExpect(jsonPath("$.message").value("Identity verified"));
+        mockMvc.perform(post(ADMIN_CR + "/appendix/identity-verification").with(as(admin)))
+                .andExpect(jsonPath("$.message").value("Identity already verified"));
+
+        verify(appendixService).generate(CR_ID, admin.getId());
+    }
+
+    @Test
+    void generate_serviceErrorPassesThrough() throws Exception {
+        doThrow(new AppException(ErrorCode.APPENDIX_TEMPLATE_MISSING))
+                .when(appendixService).generate(CR_ID, admin.getId());
+
+        mockMvc.perform(post(ADMIN_CR + "/appendix/generate").with(as(admin)))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("APPENDIX_TEMPLATE_MISSING"));
+    }
+
     private static MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request, String body) {
         return request.contentType(MediaType.APPLICATION_JSON).content(body);
     }
@@ -337,6 +437,16 @@ class ChangeRequestSecurityTest {
         @Bean
         ChangeRequestPriceService changeRequestPriceService() {
             return mock(ChangeRequestPriceService.class);
+        }
+
+        @Bean
+        ChangeRequestAppendixService changeRequestAppendixService() {
+            return mock(ChangeRequestAppendixService.class);
+        }
+
+        @Bean
+        ChangeRequestSigningService changeRequestSigningService() {
+            return mock(ChangeRequestSigningService.class);
         }
 
         @Bean

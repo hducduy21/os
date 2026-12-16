@@ -192,4 +192,31 @@ class NotificationEventsTest {
         assertThat(first.dedupKey(NotificationType.CR_PRICE_ESTIMATED))
                 .isNotEqualTo(second.dedupKey(NotificationType.CR_PRICE_ESTIMATED));
     }
+
+    @Test
+    void crAppendixReady_hasNoActorAndDedupsPerChangeRequest() {
+        ChangeRequest cr = ChangeRequest.builder().id(UUID.randomUUID()).seq(2).build();
+
+        NotificationEvent event = NotificationEvents.crAppendixReady(cr, project);
+
+        assertThat(event.types()).containsExactly(NotificationType.CR_APPENDIX_READY);
+        assertThat(event.projectId()).isEqualTo(project.getId());
+        assertThat(event.actorUserId()).isNull();
+        assertThat(event.dedupKey(NotificationType.CR_APPENDIX_READY)).isEqualTo("CR_APPENDIX_READY:" + cr.getId());
+        assertThat(event.params()).isEqualTo(Map.of("crCode", "CR-02", "changeRequestId", cr.getId().toString()));
+    }
+
+    @Test
+    void crCustomerSigned_targetsAdminsOncePerChangeRequest() {
+        UUID customer = UUID.randomUUID();
+        ChangeRequest cr = ChangeRequest.builder().id(UUID.randomUUID()).seq(4).build();
+
+        NotificationEvent event = NotificationEvents.crCustomerSigned(cr, project, customer);
+
+        assertThat(event.types()).containsExactly(NotificationType.ADMIN_CR_CUSTOMER_SIGNED);
+        assertThat(event.actorUserId()).isEqualTo(customer);
+        assertThat(event.dedupKey(NotificationType.ADMIN_CR_CUSTOMER_SIGNED))
+                .isEqualTo("ADMIN_CR_CUSTOMER_SIGNED:" + cr.getId());
+        assertThat(event.params()).containsEntry("crCode", "CR-04");
+    }
 }
