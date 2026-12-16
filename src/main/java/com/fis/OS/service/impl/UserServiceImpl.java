@@ -9,6 +9,7 @@ import com.fis.OS.dto.response.SignerInfoResponse;
 import com.fis.OS.dto.response.UserProfileResponse;
 import com.fis.OS.entity.NotificationPreference;
 import com.fis.OS.entity.User;
+import com.fis.OS.entity.enums.EmailLanguage;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.NotificationPreferenceRepository;
@@ -92,23 +93,28 @@ public class UserServiceImpl implements UserService {
     }
 
     /**
-     * Returns the notification preferences of the currently authenticated user.
+     * Returns the notification preferences of the currently authenticated user (customer or admin). A user
+     * without a preference row gets the defaults (all categories on except product updates, {@code vi}); nothing
+     * is saved (US-50, SD-epic-5 §4.4).
      *
      * @return notification preference response
      */
     @Override
+    @Transactional(readOnly = true)
     public NotificationPreferenceResponse getNotificationPreferences() {
         log.info("getNotificationPreferences - start");
         User user = getCurrentUser();
         NotificationPreference pref = notificationPreferenceRepository.findByUser(user)
-                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+                .orElseGet(() -> NotificationPreference.builder().user(user).build());
         NotificationPreferenceResponse response = toPreferenceResponse(pref);
         log.info("getNotificationPreferences - end");
         return response;
     }
 
     /**
-     * Updates the notification preferences of the currently authenticated user.
+     * Updates the notification preferences of the currently authenticated user (own row only). The booleans are
+     * a full overwrite; {@code emailLanguage} null keeps the stored value (the request DTO already rejected any
+     * value other than {@code vi}/{@code en}). A user without a preference row gets one created (US-50).
      *
      * @param request the new preference values
      * @return updated notification preference response
@@ -119,7 +125,7 @@ public class UserServiceImpl implements UserService {
         log.info("updateNotificationPreferences - start");
         User user = getCurrentUser();
         NotificationPreference pref = notificationPreferenceRepository.findByUser(user)
-                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+                .orElseGet(() -> NotificationPreference.builder().user(user).build());
         pref.setStageChanges(request.isStageChanges());
         pref.setStageChangesEmail(request.isStageChangesEmail());
         pref.setPaymentReceipts(request.isPaymentReceipts());
@@ -127,6 +133,10 @@ public class UserServiceImpl implements UserService {
         pref.setTeamMessages(request.isTeamMessages());
         pref.setProductUpdates(request.isProductUpdates());
         pref.setProductUpdatesEmail(request.isProductUpdatesEmail());
+        if (request.getEmailLanguage() != null) {
+            pref.setEmailLanguage(EmailLanguage.fromCode(request.getEmailLanguage())
+                    .orElseThrow(() -> new AppException(ErrorCode.VALIDATION_ERROR)));
+        }
         NotificationPreference saved = notificationPreferenceRepository.save(pref);
         log.info("updateNotificationPreferences - end");
         return toPreferenceResponse(saved);
@@ -278,6 +288,7 @@ public class UserServiceImpl implements UserService {
                 .teamMessages(pref.isTeamMessages())
                 .productUpdates(pref.isProductUpdates())
                 .productUpdatesEmail(pref.isProductUpdatesEmail())
+                .emailLanguage((pref.getEmailLanguage() == null ? EmailLanguage.DEFAULT : pref.getEmailLanguage()).code())
                 .build();
     }
 

@@ -1,12 +1,15 @@
 package com.fis.OS.entity;
 
+import com.fis.OS.entity.converter.EmailLanguageConverter;
+import com.fis.OS.entity.enums.EmailLanguage;
 import jakarta.persistence.*;
 import lombok.*;
 import java.util.UUID;
 
 /**
  * Stores a user's notification channel preferences for different event categories.
- * Created automatically when a user registers.
+ * Created automatically when a user registers; a user without a row gets the builder defaults (US-50) and the row
+ * is created on the first preference update.
  *
  * @author Claude Code
  */
@@ -54,4 +57,13 @@ public class NotificationPreference {
     @Column(name = "product_updates_email", nullable = false)
     @Builder.Default
     private boolean productUpdatesEmail = false;
+
+    /**
+     * Language of notification emails and stored notification text (053, US-50); default {@code vi}. Unknown
+     * stored values are read as {@code vi}, see {@link EmailLanguageConverter}.
+     */
+    @Convert(converter = EmailLanguageConverter.class)
+    @Column(name = "email_language", nullable = false, length = 5)
+    @Builder.Default
+    private EmailLanguage emailLanguage = EmailLanguage.DEFAULT;
 }

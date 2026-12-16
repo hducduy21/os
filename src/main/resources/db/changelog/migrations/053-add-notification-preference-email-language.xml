@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-50-BE-1 (SD-epic-5-notifications §5.2): language of the user's notification emails and stored
+        notification text, independent of the UI language. Additive: NOT NULL with default 'vi', so every
+        existing row gets 'vi'. No data rewrite, no drop.
+    -->
+    <changeSet id="053-add-notification-preference-email-language" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="notification_preferences" columnName="email_language"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="notification_preferences">
+            <column name="email_language" type="VARCHAR(5)" defaultValue="vi">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="notification_preferences" columnName="email_language"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

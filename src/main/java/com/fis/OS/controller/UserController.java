@@ -80,7 +80,7 @@ public class UserController {
      */
     @PutMapping("/me/notification-preferences")
     public ResponseEntity<ApiResponse<NotificationPreferenceResponse>> updateNotificationPreferences(
-            @RequestBody NotificationPreferenceRequest request) {
+            @Valid @RequestBody NotificationPreferenceRequest request) {
         log.info("updateNotificationPreferences - start");
         NotificationPreferenceResponse prefs = userService.updateNotificationPreferences(request);
         log.info("updateNotificationPreferences - end");
