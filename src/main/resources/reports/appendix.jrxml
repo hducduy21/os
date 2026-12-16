@@ -657,7 +657,7 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="30b42c45-e8df-4f11-bb40-3203cc5ab006" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["2.3. Số tiền còn lại: <b>" + ($F{cr_balance} != null ? $F{cr_balance} : "…………") + " " + ($F{cr_currency} != null ? $F{cr_currency} : "…………") + "</b>, thanh toán trong vòng 3 ngày kể từ ngày nghiệm thu các công việc thay đổi và trước khi Bên B bàn giao các công việc đó."]]></expression>
+				<expression><![CDATA["2.3. Số tiền còn lại: <b>" + ($F{cr_balance} != null ? $F{cr_balance} : "…………") + " " + ($F{cr_currency} != null ? $F{cr_currency} : "…………") + "</b>, thanh toán theo thời hạn do Hai Bên thỏa thuận thống nhất."]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
