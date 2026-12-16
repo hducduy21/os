@@ -309,6 +309,44 @@ class RecipientDeliveryTxImplTest {
         verify(notificationRepository, never()).saveAndFlush(any());
     }
 
+    @Test
+    void deliver_changeRequestType_writesInAppButNeverEmails() {
+        when(mailGate.isEnabled()).thenReturn(true);
+        when(notificationRepository.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
+
+        assertThat(tx.deliver(delivery(NotificationType.ADMIN_CR_CREATED))).isEqualTo(DeliveryOutcome.CREATED);
+
+        assertThat(saved().type()).isEqualTo(NotificationType.ADMIN_CR_CREATED);
+        verifyNoInteractions(emailOutboxRepository);
+    }
+
+    @Test
+    void deliver_changeRequestTypeWithInAppOff_isSkippedEvenWithEmailOn() {
+        when(mailGate.isEnabled()).thenReturn(true);
+        when(preferenceRepository.findByUserId(userId)).thenReturn(Optional.of(
+                NotificationPreference.builder().stageChanges(false).build()));
+
+        assertThat(tx.deliver(delivery(NotificationType.ADMIN_CR_CREATED)))
+                .isEqualTo(DeliveryOutcome.SKIPPED_BY_PREFERENCE);
+
+        verifyNoInteractions(notificationRepository, emailOutboxRepository);
+    }
+
+    @Test
+    void deliver_inAppOnlyEvent_neverEmailsAnEmailCapableType() {
+        when(mailGate.isEnabled()).thenReturn(true);
+        when(notificationRepository.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
+        NotificationDelivery base = delivery(NotificationType.PAYMENT_RECEIVED);
+        NotificationEvent e = base.event();
+        NotificationDelivery inAppOnly = new NotificationDelivery(new NotificationEvent(e.eventId(), e.types(),
+                e.projectId(), e.invoiceId(), e.actorUserId(), e.dedupScope(), e.params(), e.occurredAt(), true),
+                base.type(), base.recipient(), base.subject());
+
+        assertThat(tx.deliver(inAppOnly)).isEqualTo(DeliveryOutcome.CREATED);
+
+        verifyNoInteractions(emailOutboxRepository);
+    }
+
     private User activeUser() {
         return User.builder().email(" c@example.com ").fullName("Nguyễn An").status(UserStatus.ACTIVE).build();
     }

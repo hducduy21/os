@@ -5,6 +5,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.ParameterizedTest;
 import com.fis.OS.entity.enums.ProjectStatus;
 import com.fis.OS.dto.event.NotificationEvent;
+import com.fis.OS.entity.ChangeRequest;
 import com.fis.OS.entity.Contract;
 import com.fis.OS.entity.Invoice;
 import com.fis.OS.entity.Project;
@@ -143,5 +144,21 @@ class NotificationEventsTest {
         assertThat(event.actorUserId()).isNull();
         assertThat(event.dedupKey(type))
                 .isEqualTo(type + ":" + invoiceId + (dedupSuffix == null ? "" : ":" + dedupSuffix));
+    }
+
+    @Test
+    void crCreated_targetsAdminsOncePerChangeRequestWithCodeAndId() {
+        UUID customer = UUID.randomUUID();
+        ChangeRequest cr = ChangeRequest.builder().id(UUID.randomUUID()).seq(2).build();
+
+        NotificationEvent event = NotificationEvents.crCreated(cr, project, customer);
+
+        assertThat(event.types()).containsExactly(NotificationType.ADMIN_CR_CREATED);
+        assertThat(event.projectId()).isEqualTo(project.getId());
+        assertThat(event.invoiceId()).isNull();
+        assertThat(event.actorUserId()).isEqualTo(customer);
+        assertThat(event.dedupKey(NotificationType.ADMIN_CR_CREATED)).isEqualTo("ADMIN_CR_CREATED:" + cr.getId());
+        assertThat(event.params()).isEqualTo(Map.of("crCode", "CR-02", "changeRequestId", cr.getId().toString()));
+        assertThat(event.inAppOnly()).isFalse();
     }
 }

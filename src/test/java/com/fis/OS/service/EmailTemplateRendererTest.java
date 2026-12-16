@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -147,6 +148,8 @@ class EmailTemplateRendererTest {
     @ParameterizedTest
     @EnumSource(NotificationType.class)
     void everyType_hasItsOwnEmailTextsInBothLanguages(NotificationType type) {
+        // in-app only types (Change Request, SD-epic-4 §8) have no email texts by design
+        assumeTrue(type.emailEnabled());
         for (EmailLanguage language : EmailLanguage.values()) {
             assertThat(messages.text("email." + type.name() + ".subject", language, null)).isNotBlank();
             assertThat(messages.text("email." + type.name() + ".message", language, null)).isNotBlank();
