@@ -151,6 +151,13 @@ class ChangeRequestWorkflowServiceImplTest {
                 .isInstanceOf(FieldValidationException.class);
     }
 
+    @Test
+    void normalizeReason_crlfCountsAsOneCharacter() {
+        String reason = String.join("\r\n", java.util.Collections.nCopies(500, "x")) + "y";
+
+        assertThat(ChangeRequestWorkflowServiceImpl.normalizeReason(reason)).hasSize(1000).doesNotContain("\r");
+    }
+
     @ParameterizedTest
     @EnumSource(value = ProjectStep.class, mode = EnumSource.Mode.EXCLUDE, names = "CONFIRM_CONTRACT_SIGNED")
     void withdraw_anyPreSignedStep_cancelsKeepingStepAndStage(ProjectStep step) {

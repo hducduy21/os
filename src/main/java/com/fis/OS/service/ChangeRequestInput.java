@@ -29,7 +29,7 @@ public final class ChangeRequestInput {
 
     /** Maximum title length (code points, after trimming). */
     public static final int TITLE_MAX = 255;
-    /** Maximum description length (code points, after trimming). */
+    /** Maximum description length (code points, after line-ending normalization and trimming). */
     public static final int DESCRIPTION_MAX = 10_000;
     /** Maximum number of attachments per CR. */
     public static final int MAX_FILES = 10;
@@ -63,7 +63,9 @@ public final class ChangeRequestInput {
     }
 
     /**
-     * Trims ({@link String#strip()}) and checks the title and description; all field errors are reported at once.
+     * Normalizes line endings ({@link #normalizeLineEndings}), trims ({@link String#strip()}) and checks the title and
+     * description; all field errors are reported at once. A line break counts as one character, whatever the client
+     * sent (multipart form fields carry CRLF), and is stored as {@code \n} (BUG-091).
      *
      * @param title       the raw title, may be null
      * @param description the raw description, may be null
@@ -71,8 +73,8 @@ public final class ChangeRequestInput {
      * @throws FieldValidationException {@code VALIDATION_ERROR} with {@code fieldErrors.title|description}
      */
     public static Text normalizeText(String title, String description) {
-        String t = title == null ? null : title.strip();
-        String d = description == null ? null : description.strip();
+        String t = title == null ? null : normalizeLineEndings(title).strip();
+        String d = description == null ? null : normalizeLineEndings(description).strip();
         Map<String, String> errors = new LinkedHashMap<>();
         check(errors, "title", t, TITLE_MAX, ValidationRules.MAX_255);
         check(errors, "description", d, DESCRIPTION_MAX, ValidationRules.MAX_10000);
@@ -125,6 +127,19 @@ public final class ChangeRequestInput {
         if (!CREATABLE_STAGES.contains(project.getStage()) || !CREATABLE_STATUSES.contains(project.getStatus())) {
             throw new AppException(ErrorCode.CHANGE_REQUEST_NOT_ALLOWED);
         }
+    }
+
+    /**
+     * Converts every CRLF and lone CR to LF so that one line break is one character (BUG-091).
+     *
+     * @param value the raw text, may be null
+     * @return the text with {@code \n} line breaks only, or null
+     */
+    public static String normalizeLineEndings(String value) {
+        if (value == null || value.indexOf('\r') < 0) {
+            return value;
+        }
+        return value.replace("\r\n", "\n").replace('\r', '\n');
     }
 
     private static void check(Map<String, String> errors, String field, String value, int max, String tooLong) {

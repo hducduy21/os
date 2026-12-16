@@ -14,6 +14,7 @@ import com.fis.OS.repository.ChangeRequestRepository;
 import com.fis.OS.repository.UserRepository;
 import com.fis.OS.service.AppTime;
 import com.fis.OS.service.ChangeRequestGuard;
+import com.fis.OS.service.ChangeRequestInput;
 import com.fis.OS.service.ChangeRequestMapper;
 import com.fis.OS.service.ChangeRequestWorkflowService;
 import com.fis.OS.service.NotificationEvents;
@@ -124,14 +125,14 @@ public class ChangeRequestWorkflowServiceImpl implements ChangeRequestWorkflowSe
     }
 
     /**
-     * Trims the rejection reason and checks it: not blank, at most {@value #REJECTION_REASON_MAX} code points.
+     * Normalizes line endings (CRLF/CR -> LF, BUG-091), trims the rejection reason and checks it: not blank, at most {@value #REJECTION_REASON_MAX} code points.
      *
      * @param raw the reason as sent
      * @return the trimmed reason
      * @throws FieldValidationException {@code VALIDATION_ERROR} with {@code fieldErrors.reason}
      */
     static String normalizeReason(String raw) {
-        String reason = raw == null ? null : raw.strip();
+        String reason = raw == null ? null : ChangeRequestInput.normalizeLineEndings(raw).strip();
         if (reason == null || reason.isEmpty()) {
             throw new FieldValidationException(REASON_FIELD, ValidationRules.REQUIRED);
         }

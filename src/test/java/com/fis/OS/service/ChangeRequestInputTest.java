@@ -49,6 +49,24 @@ class ChangeRequestInputTest {
     }
 
     @Test
+    void normalizeText_crlfCountsAsOneCharacterAndIsStoredAsLf() {
+        // 5000 lines of "x" joined by CRLF: 9999 characters once line breaks are LF (BUG-091)
+        String crlf = String.join("\r\n", Collections.nCopies(5000, "x")) + "y";
+
+        ChangeRequestInput.Text text = ChangeRequestInput.normalizeText("a\r\nb", crlf);
+
+        assertThat(text.title()).isEqualTo("a\nb");
+        assertThat(text.description()).hasSize(10_000).doesNotContain("\r");
+    }
+
+    @Test
+    void normalizeLineEndings_convertsCrlfAndLoneCr() {
+        assertThat(ChangeRequestInput.normalizeLineEndings(null)).isNull();
+        assertThat(ChangeRequestInput.normalizeLineEndings("a\nb")).isEqualTo("a\nb");
+        assertThat(ChangeRequestInput.normalizeLineEndings("a\r\nb\rc\r\n\r\nd")).isEqualTo("a\nb\nc\n\nd");
+    }
+
+    @Test
     void normalizeText_overLimit_reportsBothFields() {
         assertFieldErrors(() -> ChangeRequestInput.normalizeText("t".repeat(256), "d".repeat(10_001)),
                 "title", "description");
