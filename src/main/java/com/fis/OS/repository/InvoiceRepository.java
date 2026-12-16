@@ -6,6 +6,7 @@ import com.fis.OS.entity.User;
 import com.fis.OS.entity.enums.InvoiceKind;
 import com.fis.OS.entity.enums.InvoiceStatus;
 import com.fis.OS.entity.enums.ProjectStatus;
+import com.fis.OS.service.ProjectAmount;
 import com.fis.OS.service.ReminderCandidate;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -111,4 +112,15 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
      */
     @Query("select i from Invoice i join fetch i.project where i.id = :id")
     Optional<Invoice> findWithProjectById(@Param("id") UUID id);
+
+    /**
+     * Sums the issued Change Request invoices of the given kind per project (US-30 dashboard, SD-epic-4 §2.1 Q4):
+     * every CR invoice that exists was issued at the FIS signature, whatever its status. One grouped query.
+     *
+     * @param kind the invoice kind (DEPOSIT)
+     * @return one row per project that has such invoices
+     */
+    @Query("select new com.fis.OS.service.ProjectAmount(i.project.id, sum(i.amount)) from Invoice i "
+            + "where i.changeRequest is not null and i.kind = :kind group by i.project.id")
+    List<ProjectAmount> sumChangeRequestInvoicesByProject(@Param("kind") InvoiceKind kind);
 }

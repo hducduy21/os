@@ -883,6 +883,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .currency(ProjectMoney.currencyOf(project))
                 .price(project.getPrice())
                 .paid(project.getPaid())
+                .crPaid(crPaidOf(project))
                 .dueDate(project.getDueDate())
                 .createdAt(AppTime.toInstant(project.getCreatedAt()))
                 .leadName(project.getLead() != null ? project.getLead().getFullName() : null)
@@ -904,13 +905,29 @@ public class ProjectServiceImpl implements ProjectService {
         if (project.getDueDate() != null && project.getDueDate().isBefore(AppTime.businessToday(clock))) {
             return ProjectFlag.OVERDUE;
         }
-        if (isPriceConfirmed(project) && project.getPaid().compareTo(BigDecimal.ZERO) == 0) {
+        // the project's own payments only: a paid CR deposit (US-30) never clears UNPAID
+        if (isPriceConfirmed(project) && ownPaidOf(project).signum() == 0) {
             return ProjectFlag.UNPAID;
         }
         if (project.getStage() == ProjectStage.CONFIRM) {
             return ProjectFlag.REVIEW;
         }
         return null;
+    }
+
+    /**
+     * CR share of {@code paid} (US-30), null read as 0.
+     */
+    private static BigDecimal crPaidOf(Project project) {
+        return project.getCrPaid() != null ? project.getCrPaid() : BigDecimal.ZERO;
+    }
+
+    /**
+     * The project's own paid amount = {@code paid - crPaid} (US-30, SD-epic-4 §2.1), null {@code paid} read as 0.
+     */
+    private static BigDecimal ownPaidOf(Project project) {
+        BigDecimal paid = project.getPaid() != null ? project.getPaid() : BigDecimal.ZERO;
+        return paid.subtract(crPaidOf(project));
     }
 
     /**
@@ -959,6 +976,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .price(project.getPrice())
                 .developmentDays(project.getDevelopmentDays())
                 .paid(project.getPaid())
+                .crPaid(crPaidOf(project))
                 .dueDate(project.getDueDate())
                 .createdAt(AppTime.toInstant(project.getCreatedAt()))
                 .leadName(project.getLead() != null ? project.getLead().getFullName() : null)

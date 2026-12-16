@@ -12,15 +12,18 @@ import com.fis.OS.entity.Project;
 import com.fis.OS.entity.ProjectActivity;
 import com.fis.OS.entity.User;
 import com.fis.OS.entity.enums.BudgetCurrency;
+import com.fis.OS.entity.enums.InvoiceKind;
 import com.fis.OS.entity.enums.ProjectStage;
 import com.fis.OS.entity.enums.ProjectStatus;
 import com.fis.OS.entity.enums.Role;
 import com.fis.OS.entity.enums.UserStatus;
+import com.fis.OS.repository.InvoiceRepository;
 import com.fis.OS.repository.ProjectActivityRepository;
 import com.fis.OS.repository.ProjectRepository;
 import com.fis.OS.repository.UserRepository;
 import com.fis.OS.service.AdminService;
 import com.fis.OS.service.CurrencyTotals;
+import com.fis.OS.service.ProjectAmount;
 import com.fis.OS.service.ProjectService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,8 +31,10 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * Implementation of {@link AdminService} for admin dashboard and client roster aggregation.
@@ -47,6 +52,7 @@ public class AdminServiceImpl implements AdminService {
     private final ProjectRepository projectRepository;
     private final UserRepository userRepository;
     private final ProjectActivityRepository projectActivityRepository;
+    private final InvoiceRepository invoiceRepository;
 
     /**
      * {@inheritDoc}
@@ -55,11 +61,14 @@ public class AdminServiceImpl implements AdminService {
     public AdminDashboardResponse getDashboard() {
         log.info("getDashboard - start");
         List<ProjectSummaryResponse> projects = projectService.getAllProjects();
+        // issued CR deposit invoices per project (US-30, Q4): added to totalValue so outstanding stays meaningful
+        Map<UUID, BigDecimal> crInvoiced = crDepositInvoicedByProject();
 
         Map<BudgetCurrency, DashboardCurrencyTotalsResponse> byCurrency = CurrencyTotals.mapGroups(
                 CurrencyTotals.groupByCurrency(projects, ProjectSummaryResponse::getCurrency),
-                this::toDashboardTotals);
-        DashboardCurrencyTotalsResponse vnd = byCurrency.getOrDefault(BudgetCurrency.VND, toDashboardTotals(List.of()));
+                group -> toDashboardTotals(group, crInvoiced));
+        DashboardCurrencyTotalsResponse vnd = byCurrency.getOrDefault(BudgetCurrency.VND,
+                toDashboardTotals(List.of(), crInvoiced));
 
         int activeProjectCount = (int) projects.stream()
                 .filter(p -> p.getStatus() == ProjectStatus.ACTIVE)
@@ -166,16 +175,34 @@ public class AdminServiceImpl implements AdminService {
     }
 
     /**
-     * Money totals of projects that all share one currency (US-32); never called with mixed currencies.
+     * Money totals of projects that all share one currency (US-32); never called with mixed currencies. A CR
+     * invoice is in its project's currency (CR currency = project currency snapshot), so per-project sums can be
+     * added to the group. {@code collected} includes paid CR deposits ({@code paid}); {@code totalValue} = Σ price +
+     * Σ issued CR deposit invoices (US-30, SD-epic-4 §2.1 Q4); {@code outstanding = totalValue - collected}.
      */
-    private DashboardCurrencyTotalsResponse toDashboardTotals(List<ProjectSummaryResponse> projects) {
+    private DashboardCurrencyTotalsResponse toDashboardTotals(List<ProjectSummaryResponse> projects,
+                                                              Map<UUID, BigDecimal> crInvoicedByProject) {
         BigDecimal collected = CurrencyTotals.sum(projects, ProjectSummaryResponse::getPaid);
-        BigDecimal totalValue = CurrencyTotals.sum(projects, ProjectSummaryResponse::getPrice);
+        BigDecimal totalValue = CurrencyTotals.sum(projects, ProjectSummaryResponse::getPrice)
+                .add(CurrencyTotals.sum(projects, p -> crInvoicedByProject.get(p.getId())));
         return DashboardCurrencyTotalsResponse.builder()
                 .collectedAmount(collected)
                 .totalValue(totalValue)
                 .outstandingAmount(totalValue.subtract(collected))
                 .build();
+    }
+
+    /**
+     * Issued CR deposit invoice amounts per project, from one grouped query.
+     */
+    private Map<UUID, BigDecimal> crDepositInvoicedByProject() {
+        Map<UUID, BigDecimal> result = new HashMap<>();
+        for (ProjectAmount row : invoiceRepository.sumChangeRequestInvoicesByProject(InvoiceKind.DEPOSIT)) {
+            if (row != null && row.projectId() != null && row.amount() != null) {
+                result.put(row.projectId(), row.amount());
+            }
+        }
+        return result;
     }
 
     private AdminActivityResponse toActivityResponse(ProjectActivity activity) {

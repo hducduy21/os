@@ -51,7 +51,7 @@ public final class NotificationEvents {
     /**
      * C6 {@code PAYMENT_RECEIVED} + A4 {@code ADMIN_PAYMENT_RECEIVED}: an invoice was paid (admin confirmation or
      * PayOS webhook). The owner and every ACTIVE admin except the acting admin are notified. Dedup per invoice, so a
-     * repeated webhook never notifies twice.
+     * repeated webhook never notifies twice. In-app only for a Change Request invoice (US-30).
      *
      * @param invoice      the paid invoice
      * @param project      the invoice's project
@@ -63,7 +63,8 @@ public final class NotificationEvents {
         params.put(P_INVOICE_NUMBER, invoice.getInvoiceNumber());
         putMoney(params, invoice.getAmount(), project);
         return event(List.of(NotificationType.PAYMENT_RECEIVED, NotificationType.ADMIN_PAYMENT_RECEIVED),
-                project.getId(), invoice.getId(), actorAdminId, String.valueOf(invoice.getId()), params);
+                project.getId(), invoice.getId(), actorAdminId, String.valueOf(invoice.getId()), params,
+                isChangeRequestInvoice(invoice));
     }
 
     /**
@@ -185,7 +186,7 @@ public final class NotificationEvents {
     /**
      * C7 {@code INVOICE_DUE_SOON} / {@code INVOICE_OVERDUE}: a reminder stage of a PENDING invoice was reached
      * (US-54). Owner only. Dedup per invoice ({@code INVOICE_DUE_SOON:{invoiceId}}) or per invoice and overdue stage
-     * ({@code INVOICE_OVERDUE:{invoiceId}:{1|3|7}}).
+     * ({@code INVOICE_OVERDUE:{invoiceId}:{1|3|7}}). In-app only for a Change Request invoice (US-30).
      *
      * @param invoice      the invoice
      * @param project      the invoice's project
@@ -206,7 +207,8 @@ public final class NotificationEvents {
         }
         String scope = stage.dedupSuffix() == null ? String.valueOf(invoice.getId())
                 : invoice.getId() + ":" + stage.dedupSuffix();
-        return event(List.of(stage.notificationType()), project.getId(), invoice.getId(), null, scope, params);
+        return event(List.of(stage.notificationType()), project.getId(), invoice.getId(), null, scope, params,
+                isChangeRequestInvoice(invoice));
     }
 
     /**

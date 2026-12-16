@@ -42,4 +42,10 @@ public class InvoiceResponse {
 
     /** Current PayOS order code (US-42); null if no payment link was ever created. */
     private Long orderCode;
+
+    /** Change Request of a CR deposit invoice (US-30); null for project invoices. */
+    private java.util.UUID changeRequestId;
+
+    /** Display code of that Change Request ({@code CR-01}); null for project invoices. */
+    private String changeRequestCode;
 }

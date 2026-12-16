@@ -48,6 +48,12 @@ public class ProjectSummaryResponse {
     /** Admin-quoted price; null until admin reviews and sets it. */
     private BigDecimal price;
     private BigDecimal paid;
+
+    /**
+     * Share of {@code paid} from paid Change Request deposit invoices (US-30); the project's own paid amount is
+     * {@code paid - crPaid}. Never null.
+     */
+    private BigDecimal crPaid;
     private LocalDate dueDate;
     private Instant createdAt;
 

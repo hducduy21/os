@@ -14,6 +14,7 @@ import com.fis.OS.entity.enums.ProjectStatus;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.*;
+import com.fis.OS.service.ChangeRequestMapper;
 import com.fis.OS.service.CurrencyTotals;
 import com.fis.OS.service.InvoiceService;
 import com.fis.OS.service.NotificationEvents;
@@ -145,11 +146,10 @@ public class InvoiceServiceImpl implements InvoiceService {
         invoice.setPaidAt(AppTime.nowUtc());
         Invoice saved = invoiceRepository.save(invoice);
 
-        project.setPaid(project.getPaid().add(invoice.getAmount()));
-        boolean completed = completeOnFinalBalance(invoice, project);
+        boolean completed = applyPayment(invoice, project);
         projectRepository.save(project);
 
-        projectActivityService.record(project, admin, "Payment confirmed for invoice " + invoice.getInvoiceNumber());
+        projectActivityService.record(project, admin, "Payment confirmed for invoice " + invoiceLabel(invoice));
 
         // delivered after commit (preferences, dedup per invoice); the confirming admin is the actor (US-45)
         eventPublisher.publishEvent(NotificationEvents.paymentReceived(saved, project, admin.getId()));
@@ -288,12 +288,11 @@ public class InvoiceServiceImpl implements InvoiceService {
         invoice.setPaidAt(AppTime.nowUtc());
         invoiceRepository.save(invoice);
 
-        project.setPaid(project.getPaid().add(invoice.getAmount()));
-        boolean completed = completeOnFinalBalance(invoice, project);
+        boolean completed = applyPayment(invoice, project);
         projectRepository.save(project);
 
         User customer = project.getCustomer();
-        projectActivityService.record(project, customer, "Invoice " + invoice.getInvoiceNumber() + " paid via PayOS QR");
+        projectActivityService.record(project, customer, "Invoice " + invoiceLabel(invoice) + " paid via PayOS QR");
 
         // delivered after commit (preferences, dedup per invoice); no admin actor for the webhook (US-45)
         eventPublisher.publishEvent(NotificationEvents.paymentReceived(invoice, project, null));
@@ -308,6 +307,40 @@ public class InvoiceServiceImpl implements InvoiceService {
     // -------------------------------------------------------------------------
     // Private helpers
     // -------------------------------------------------------------------------
+
+    /**
+     * Applies a payment to the (locked) project, shared by the admin confirmation and the PayOS webhook (US-30,
+     * SD-epic-4 §4.5): {@code paid += amount}; a Change Request invoice also adds to {@code crPaid}; only a project
+     * FINAL_BALANCE completes the project (a CR invoice is a DEPOSIT and never does). Callers checked PAID first, so
+     * an invoice is applied once.
+     *
+     * @return true when the project status changed to COMPLETED
+     */
+    private static boolean applyPayment(Invoice invoice, Project project) {
+        BigDecimal amount = invoice.getAmount() != null ? invoice.getAmount() : BigDecimal.ZERO;
+        project.setPaid(orZero(project.getPaid()).add(amount));
+        if (NotificationEvents.isChangeRequestInvoice(invoice)) {
+            project.setCrPaid(orZero(project.getCrPaid()).add(amount));
+        }
+        return completeOnFinalBalance(invoice, project);
+    }
+
+    private static BigDecimal orZero(BigDecimal value) {
+        return value != null ? value : BigDecimal.ZERO;
+    }
+
+    /**
+     * Invoice number for activity texts; a CR invoice also names the CR code, e.g. {@code INV-2026-0007 (CR-01)}.
+     */
+    private static String invoiceLabel(Invoice invoice) {
+        String crCode = changeRequestCodeOf(invoice);
+        return crCode == null ? invoice.getInvoiceNumber() : invoice.getInvoiceNumber() + " (" + crCode + ")";
+    }
+
+    private static String changeRequestCodeOf(Invoice invoice) {
+        ChangeRequest cr = invoice.getChangeRequest();
+        return cr == null ? null : ChangeRequestMapper.code(cr.getSeq());
+    }
 
     /**
      * A paid FINAL_BALANCE invoice completes the project. Returns true only when the status really changed, so
@@ -344,6 +377,8 @@ public class InvoiceServiceImpl implements InvoiceService {
                 .dueAt(AppTime.toInstant(invoice.getDueAt()))
                 .createdAt(AppTime.toInstant(invoice.getCreatedAt()))
                 .orderCode(invoice.getPayosOrderCode())
+                .changeRequestId(invoice.getChangeRequest() != null ? invoice.getChangeRequest().getId() : null)
+                .changeRequestCode(changeRequestCodeOf(invoice))
                 .build();
     }
 
