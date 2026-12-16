@@ -101,6 +101,29 @@ public class ChangeRequestWorkflowServiceImpl implements ChangeRequestWorkflowSe
     }
 
     /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional
+    public void withdraw(UUID crId, UUID ownerId) {
+        log.info("withdraw - start: cr={}", crId);
+        ChangeRequest cr = guard.lockForOwner(crId, ownerId);
+        if (cr.getStep() == ProjectStep.CONFIRM_CONTRACT_SIGNED) {
+            log.warn("withdraw - rejected cr={}: appendix already signed", crId);
+            throw new AppException(ErrorCode.INVALID_STEP);
+        }
+        cr.setStatus(ChangeRequestStatus.CANCELLED);
+        cr.setCancelReason(WITHDRAWN_BY_CUSTOMER);
+        cr.setCancelledAt(AppTime.nowUtc(clock));
+        changeRequestRepository.save(cr);
+        Project project = cr.getProject();
+        // the guard checked that the caller is the project owner
+        projectActivityService.record(project, project.getCustomer(),
+                ChangeRequestMapper.code(cr.getSeq()) + " withdrawn by customer");
+        log.info("withdraw - end: cr={}", crId);
+    }
+
+    /**
      * Trims the rejection reason and checks it: not blank, at most {@value #REJECTION_REASON_MAX} code points.
      *
      * @param raw the reason as sent

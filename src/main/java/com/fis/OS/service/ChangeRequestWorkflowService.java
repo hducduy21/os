@@ -12,6 +12,9 @@ import java.util.UUID;
  */
 public interface ChangeRequestWorkflowService {
 
+    /** Reason stored when the owner withdraws a CR. */
+    String WITHDRAWN_BY_CUSTOMER = "Withdrawn by customer";
+
     /** Maximum rejection reason length in code points, after trimming. */
     int REJECTION_REASON_MAX = 1000;
 
@@ -41,4 +44,17 @@ public interface ChangeRequestWorkflowService {
      * @throws com.fis.OS.exception.AppException             guard and step errors as for {@link #startAnalysis}
      */
     void reject(UUID crId, UUID adminId, String rawReason);
+
+    /**
+     * Withdraws a CR (owner): allowed at every step except {@code CONFIRM_CONTRACT_SIGNED} ({@code INVALID_STEP});
+     * status CANCELLED, {@code cancel_reason} {@value #WITHDRAWN_BY_CUSTOMER}, {@code cancelled_at}; step and stage
+     * unchanged; activity "CR-0n withdrawn by customer"; no notification. Attachments and appendix are kept.
+     *
+     * @param crId    the CR id
+     * @param ownerId the calling customer
+     * @throws com.fis.OS.exception.AppException {@code CHANGE_REQUEST_NOT_FOUND}, {@code FORBIDDEN_ACCESS},
+     *                                           {@code PROJECT_CANCELLED}, {@code CHANGE_REQUEST_CLOSED},
+     *                                           {@code INVALID_STEP}
+     */
+    void withdraw(UUID crId, UUID ownerId);
 }

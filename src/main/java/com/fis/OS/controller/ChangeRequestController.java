@@ -8,6 +8,7 @@ import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.service.ChangeRequestService;
 import com.fis.OS.service.ChangeRequestService.AttachmentFile;
+import com.fis.OS.service.ChangeRequestWorkflowService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.CacheControl;
@@ -33,7 +34,7 @@ import java.util.UUID;
 
 /**
  * Change Requests of a project for its owner and admins (epic-4, SD-epic-4-change-request §7): creation by the
- * owner and the read endpoints. No business logic here.
+ * owner, the read endpoints and the owner's withdrawal. No business logic here.
  *
  * @author Claude Code
  */
@@ -44,6 +45,7 @@ import java.util.UUID;
 public class ChangeRequestController {
 
     private final ChangeRequestService changeRequestService;
+    private final ChangeRequestWorkflowService workflowService;
 
     /**
      * Creates a Change Request on the caller's project (US-24). Owner only (ADMIN and other customers 403,
@@ -132,6 +134,26 @@ public class ChangeRequestController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
                 .cacheControl(CacheControl.noStore())
                 .body(file.content());
+    }
+
+    /**
+     * Withdraws a Change Request (US-25): owner only ({@code hasRole('CUSTOMER')} + access to the CR, owner
+     * re-checked under the CR lock; ADMIN and other customers 403, anonymous 401). Allowed at every step except
+     * {@code CONFIRM_CONTRACT_SIGNED}; the CR becomes CANCELLED "Withdrawn by customer". No body.
+     *
+     * @param crId           the CR ID
+     * @param authentication the current authentication (principal is the calling {@link User})
+     * @return 200 with the withdrawn CR
+     */
+    @PostMapping("/change-requests/{crId}/withdraw")
+    @PreAuthorize("hasRole('CUSTOMER') and @resourceAccess.canAccessChangeRequest(#crId, authentication)")
+    public ResponseEntity<ApiResponse<ChangeRequestDetail>> withdrawChangeRequest(@PathVariable UUID crId,
+                                                                                 Authentication authentication) {
+        log.info("withdrawChangeRequest - start: cr={}", crId);
+        workflowService.withdraw(crId, callerId(authentication));
+        ChangeRequestDetail detail = changeRequestService.getDetail(crId);
+        log.info("withdrawChangeRequest - end: cr={}", crId);
+        return ResponseEntity.ok(ApiResponse.success(detail, "Change request withdrawn"));
     }
 
     private static MediaType mediaTypeOf(String contentType) {
