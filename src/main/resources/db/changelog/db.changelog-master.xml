@@ -53,5 +53,6 @@
     <include file="migrations/050-timestamps-to-utc.xml" relativeToChangelogFile="true"/>
     <include file="migrations/052-add-notification-event-fields.xml" relativeToChangelogFile="true"/>
     <include file="migrations/053-add-notification-preference-email-language.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/054-create-email-outbox.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>
