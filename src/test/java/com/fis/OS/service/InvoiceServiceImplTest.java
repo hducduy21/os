@@ -616,7 +616,8 @@ class InvoiceServiceImplTest {
     }
 
     private void assertPaymentReceived(NotificationEvent event, UUID actor, String amount, String currency) {
-        assertThat(event.types()).containsExactly(NotificationType.PAYMENT_RECEIVED);
+        assertThat(event.types())
+                .containsExactly(NotificationType.PAYMENT_RECEIVED, NotificationType.ADMIN_PAYMENT_RECEIVED);
         assertThat(event.projectId()).isEqualTo(project.getId());
         assertThat(event.invoiceId()).isEqualTo(INVOICE_ID);
         assertThat(event.actorUserId()).isEqualTo(actor);

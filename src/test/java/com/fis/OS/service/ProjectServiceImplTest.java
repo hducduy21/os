@@ -805,7 +805,11 @@ class ProjectServiceImplTest {
         assertThat(result.getStep()).isEqualTo(ProjectStep.CONFIRM_PRICE_RE_ESTIMATE);
         verify(invoiceRepository, never()).save(any(Invoice.class));
         verify(projectActivityService).record(any(), any(), argThat((String a) -> a.startsWith("Requested a re-estimate")));
-        verifyNoInteractions(eventPublisher);
+        // US-47: only the admin re-estimate notification, no contract generation
+        verify(eventPublisher).publishEvent(argThat((Object e) -> e instanceof com.fis.OS.dto.event.NotificationEvent ne
+                && ne.types().equals(java.util.List.of(
+                        com.fis.OS.entity.enums.NotificationType.ADMIN_RE_ESTIMATE_REQUESTED))));
+        verifyNoMoreInteractions(eventPublisher);
     }
 
     @Test

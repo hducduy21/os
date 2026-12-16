@@ -42,19 +42,21 @@ public final class NotificationEvents {
     }
 
     /**
-     * C6 {@code PAYMENT_RECEIVED}: an invoice was paid (admin confirmation or PayOS webhook). Dedup per invoice.
+     * C6 {@code PAYMENT_RECEIVED} + A4 {@code ADMIN_PAYMENT_RECEIVED}: an invoice was paid (admin confirmation or
+     * PayOS webhook). The owner and every ACTIVE admin except the acting admin are notified. Dedup per invoice, so a
+     * repeated webhook never notifies twice.
      *
      * @param invoice      the paid invoice
      * @param project      the invoice's project
-     * @param actorAdminId the admin who confirmed the payment; null for the webhook
+     * @param actorAdminId the admin who confirmed the payment (excluded from admin recipients); null for the webhook
      * @return the event
      */
     public static NotificationEvent paymentReceived(Invoice invoice, Project project, UUID actorAdminId) {
         Map<String, String> params = new LinkedHashMap<>();
         params.put(P_INVOICE_NUMBER, invoice.getInvoiceNumber());
         putMoney(params, invoice.getAmount(), project);
-        return event(List.of(NotificationType.PAYMENT_RECEIVED), project.getId(), invoice.getId(), actorAdminId,
-                String.valueOf(invoice.getId()), params);
+        return event(List.of(NotificationType.PAYMENT_RECEIVED, NotificationType.ADMIN_PAYMENT_RECEIVED),
+                project.getId(), invoice.getId(), actorAdminId, String.valueOf(invoice.getId()), params);
     }
 
     /**
@@ -139,6 +141,37 @@ public final class NotificationEvents {
         params.put(P_STATUS, status.name());
         return eventScopedById(List.of(NotificationType.PROJECT_STATUS_CHANGED), project.getId(), null, actorUserId,
                 params);
+    }
+
+    /**
+     * A1 {@code ADMIN_PROJECT_CREATED}: a customer submitted a project; ACTIVE admins are notified. Project code,
+     * name and customer name come from the project columns. Dedup per project.
+     *
+     * @param project    the saved project
+     * @param customerId the submitting customer (actor)
+     * @return the event
+     */
+    public static NotificationEvent projectCreated(Project project, UUID customerId) {
+        return event(List.of(NotificationType.ADMIN_PROJECT_CREATED), project.getId(), null, customerId,
+                String.valueOf(project.getId()), new LinkedHashMap<>());
+    }
+
+    /**
+     * A2 {@code ADMIN_PRICE_CONFIRMED} / {@code ADMIN_RE_ESTIMATE_REQUESTED}: the customer answered the price
+     * estimate; ACTIVE admins are notified. Dedup per event.
+     *
+     * @param project    the project
+     * @param confirmed  true for a confirmation, false for a re-estimate request
+     * @param customerId the deciding customer (actor)
+     * @return the event
+     */
+    public static NotificationEvent priceDecision(Project project, boolean confirmed, UUID customerId) {
+        Map<String, String> params = new LinkedHashMap<>();
+        putMoney(params, project.getPrice(), project);
+        NotificationType type = confirmed
+                ? NotificationType.ADMIN_PRICE_CONFIRMED
+                : NotificationType.ADMIN_RE_ESTIMATE_REQUESTED;
+        return eventScopedById(List.of(type), project.getId(), null, customerId, params);
     }
 
     /**

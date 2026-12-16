@@ -36,7 +36,8 @@ class NotificationEventsTest {
 
         NotificationEvent event = NotificationEvents.paymentReceived(invoice, project, admin);
 
-        assertThat(event.types()).containsExactly(NotificationType.PAYMENT_RECEIVED);
+        assertThat(event.types())
+                .containsExactly(NotificationType.PAYMENT_RECEIVED, NotificationType.ADMIN_PAYMENT_RECEIVED);
         assertThat(event.projectId()).isEqualTo(project.getId());
         assertThat(event.invoiceId()).isEqualTo(invoiceId);
         assertThat(event.actorUserId()).isEqualTo(admin);

@@ -204,6 +204,8 @@ public class ProjectServiceImpl implements ProjectService {
 
         projectActivityService.record(saved, customer, "Project created");
         chatService.createProjectChannel(saved);
+        // delivered to ACTIVE admins after commit (US-47)
+        eventPublisher.publishEvent(NotificationEvents.projectCreated(saved, customer.getId()));
 
         log.info("createProject - end");
         return toSummary(saved);
@@ -295,6 +297,8 @@ public class ProjectServiceImpl implements ProjectService {
                 ? "Confirmed the price estimate of "
                 : "Requested a re-estimate of the price ")
                 + MoneyFormatter.formatWithCode(saved.getPrice(), saved.getBudgetCurrency()));
+        // delivered to ACTIVE admins after commit (US-47)
+        eventPublisher.publishEvent(NotificationEvents.priceDecision(saved, confirmed, customer.getId()));
         ProjectDetailResponse response = buildDetail(saved);
         log.info("submitPriceDecision - end");
         return response;
