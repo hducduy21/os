@@ -1,0 +1,82 @@
+package com.fis.OS.controller;
+
+import com.fis.OS.dto.request.RejectChangeRequestRequest;
+import com.fis.OS.dto.response.ApiResponse;
+import com.fis.OS.dto.response.ChangeRequestDetail;
+import com.fis.OS.entity.User;
+import com.fis.OS.exception.AppException;
+import com.fis.OS.exception.ErrorCode;
+import com.fis.OS.service.ChangeRequestService;
+import com.fis.OS.service.ChangeRequestWorkflowService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.UUID;
+
+/**
+ * Admin actions on Change Requests (epic-4, SD-epic-4-change-request §7). ADMIN only through the
+ * {@code /api/admin/**} rule of {@code SecurityConfig} (customer 403, anonymous 401). Each action is followed by a
+ * re-read of the CR detail. No business logic here.
+ *
+ * @author Claude Code
+ */
+@RestController
+@RequestMapping("/api/admin/change-requests")
+@RequiredArgsConstructor
+@Slf4j
+public class AdminChangeRequestController {
+
+    private final ChangeRequestWorkflowService workflowService;
+    private final ChangeRequestService changeRequestService;
+
+    /**
+     * Starts the analysis of a CR (US-25): {@code REQUIREMENT_ANALYSIS} -> CONFIRM / {@code CONFIRM_PRICE_ESTIMATING}.
+     *
+     * @param crId           the CR ID
+     * @param authentication the current authentication (principal is the acting admin {@link User})
+     * @return 200 with the updated CR
+     */
+    @PostMapping("/{crId}/start-analysis")
+    public ResponseEntity<ApiResponse<ChangeRequestDetail>> startAnalysis(@PathVariable UUID crId,
+                                                                         Authentication authentication) {
+        log.info("startAnalysis - start: cr={}", crId);
+        workflowService.startAnalysis(crId, callerId(authentication));
+        ChangeRequestDetail detail = changeRequestService.getDetail(crId);
+        log.info("startAnalysis - end: cr={}", crId);
+        return ResponseEntity.ok(ApiResponse.success(detail, "Change request analysis started"));
+    }
+
+    /**
+     * Rejects a CR whose first price has not been sent (US-25), with a required reason (trimmed, <= 1000).
+     *
+     * @param crId           the CR ID
+     * @param request        the rejection reason
+     * @param authentication the current authentication (principal is the acting admin {@link User})
+     * @return 200 with the rejected CR
+     */
+    @PostMapping("/{crId}/reject")
+    public ResponseEntity<ApiResponse<ChangeRequestDetail>> reject(@PathVariable UUID crId,
+                                                                  @Valid @RequestBody RejectChangeRequestRequest request,
+                                                                  Authentication authentication) {
+        log.info("reject - start: cr={}", crId);
+        workflowService.reject(crId, callerId(authentication), request.getReason());
+        ChangeRequestDetail detail = changeRequestService.getDetail(crId);
+        log.info("reject - end: cr={}", crId);
+        return ResponseEntity.ok(ApiResponse.success(detail, "Change request rejected"));
+    }
+
+    private static UUID callerId(Authentication authentication) {
+        if (authentication == null || !(authentication.getPrincipal() instanceof User caller)) {
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+        return caller.getId();
+    }
+}

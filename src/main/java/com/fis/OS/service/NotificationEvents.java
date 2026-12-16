@@ -258,6 +258,20 @@ public final class NotificationEvents {
                 String.valueOf(cr.getId()), crParams(cr));
     }
 
+    /**
+     * Epic-4 {@code CR_REJECTED} (US-25): an admin rejected a Change Request; the project owner is notified in-app
+     * only. Params {@code crCode}, {@code changeRequestId} (never the reason). Dedup per CR.
+     *
+     * @param cr           the rejected CR
+     * @param project      the CR's project
+     * @param actorAdminId the rejecting admin
+     * @return the event
+     */
+    public static NotificationEvent crRejected(ChangeRequest cr, Project project, UUID actorAdminId) {
+        return event(List.of(NotificationType.CR_REJECTED), project.getId(), null, actorAdminId,
+                String.valueOf(cr.getId()), crParams(cr));
+    }
+
     private static Map<String, String> crParams(ChangeRequest cr) {
         Map<String, String> params = new LinkedHashMap<>();
         params.put(P_CR_CODE, ChangeRequestMapper.code(cr.getSeq()));
