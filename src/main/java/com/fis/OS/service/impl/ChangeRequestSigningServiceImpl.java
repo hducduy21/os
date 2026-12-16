@@ -35,4 +35,15 @@ public class ChangeRequestSigningServiceImpl implements ChangeRequestSigningServ
         signingTx.customerSign(crId, actorId, sign.png(), sign.signPlace());
         log.info("customerSign - end: cr={}", crId);
     }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public boolean verifyIdentity(UUID crId, UUID adminId) {
+        log.info("verifyIdentity - start: cr={}", crId);
+        boolean recorded = signingTx.verifyIdentity(crId, adminId);
+        log.info("verifyIdentity - end: cr={} recorded={}", crId, recorded);
+        return recorded;
+    }
 }

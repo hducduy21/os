@@ -2,10 +2,12 @@ package com.fis.OS.service.impl;
 
 import com.fis.OS.entity.ChangeRequest;
 import com.fis.OS.entity.Project;
+import com.fis.OS.entity.User;
 import com.fis.OS.entity.enums.ProjectStep;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.ChangeRequestRepository;
+import com.fis.OS.repository.UserRepository;
 import com.fis.OS.service.AppTime;
 import com.fis.OS.service.ChangeRequestGuard;
 import com.fis.OS.service.ChangeRequestMapper;
@@ -26,7 +28,7 @@ import java.time.Clock;
 import java.util.UUID;
 
 /**
- * Default {@link ChangeRequestSigningTx} (SD-epic-4 §4.3). Only the CR row is locked; the project and its contract
+ * Default {@link ChangeRequestSigningTx} (SD-epic-4 §4.3): customer sign (US-28), identity verification (US-29). Only the CR row is locked; the project and its contract
  * are never written. Default propagation on purpose (see the interface).
  *
  * @author Claude Code
@@ -38,9 +40,12 @@ public class ChangeRequestSigningTxImpl implements ChangeRequestSigningTx {
 
     /** Activity suffix after the CR code; never the place or any signer value. */
     static final String CUSTOMER_SIGNED_ACTION = " appendix signed by customer";
+    /** Activity suffix of the identity verification (US-29); no values. */
+    static final String IDENTITY_VERIFIED_ACTION = " identity verified by FIS";
 
     private final ChangeRequestGuard guard;
     private final ChangeRequestRepository changeRequestRepository;
+    private final UserRepository userRepository;
     private final ProjectStateMachine stateMachine;
     private final SignedPdfStore signedPdfStore;
     private final ProjectActivityService projectActivityService;
@@ -72,6 +77,33 @@ public class ChangeRequestSigningTxImpl implements ChangeRequestSigningTx {
                 ChangeRequestMapper.code(cr.getSeq()) + CUSTOMER_SIGNED_ACTION);
         eventPublisher.publishEvent(NotificationEvents.crCustomerSigned(cr, project, ownerId));
         log.info("customerSign - end: cr={}", crId);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional
+    public boolean verifyIdentity(UUID crId, UUID adminId) {
+        log.info("verifyIdentity - start: cr={}", crId);
+        ChangeRequest cr = guard.lockForAdmin(crId);
+        requireStep(cr, ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION, "verifyIdentity");
+        if (cr.getIdentityVerifiedAt() != null) {
+            log.info("verifyIdentity - end: cr={} already verified", crId);
+            return false;
+        }
+        User admin = adminId == null ? null : userRepository.findById(adminId).orElse(null);
+        if (admin == null) {
+            log.warn("verifyIdentity - rejected cr={}: verifying admin not found", crId);
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+        cr.setIdentityVerifiedAt(AppTime.nowUtc(clock));
+        cr.setIdentityVerifiedBy(admin);
+        changeRequestRepository.save(cr);
+        projectActivityService.record(cr.getProject(), admin,
+                ChangeRequestMapper.code(cr.getSeq()) + IDENTITY_VERIFIED_ACTION);
+        log.info("verifyIdentity - end: cr={} verified", crId);
+        return true;
     }
 
     private static void requireStep(ChangeRequest cr, ProjectStep expected, String action) {

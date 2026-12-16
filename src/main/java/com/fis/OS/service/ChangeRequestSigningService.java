@@ -6,7 +6,7 @@ import java.util.UUID;
 
 /**
  * Signing of a Change Request appendix (SD-epic-4-change-request §4.3): customer sign (US-28). Facade without a
- * transaction: request validators run first (nothing loaded on a validation error), then
+ * transaction (customer sign, US-28; identity verification, US-29): request validators run first (nothing loaded on a validation error), then
  * {@link ChangeRequestSigningTx} (default propagation).
  *
  * @author Claude Code
@@ -27,4 +27,16 @@ public interface ChangeRequestSigningService {
      *         {@code SIGN_PLACEHOLDER_NOT_FOUND}, {@code CONTRACT_SIGNING_FAILED}
      */
     void customerSign(UUID crId, UUID actorId, CustomerSignRequest request);
+
+    /**
+     * Records that FIS verified the owner's identity outside the system (US-29, one idempotent button like the
+     * project contract, decision 2026-12-16): step unchanged, no note, no notification, no email.
+     *
+     * @param crId    the CR ID
+     * @param adminId the verifying admin
+     * @return true when recorded now, false when already verified (first time and verifier kept)
+     * @throws com.fis.OS.exception.AppException {@code CHANGE_REQUEST_NOT_FOUND}, {@code PROJECT_CANCELLED},
+     *         {@code CHANGE_REQUEST_CLOSED}, {@code INVALID_STEP}, {@code UNAUTHORIZED} (admin gone)
+     */
+    boolean verifyIdentity(UUID crId, UUID adminId);
 }

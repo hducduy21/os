@@ -25,4 +25,17 @@ public interface ChangeRequestSigningTx {
      * @param signPlace the validated place of signing
      */
     void customerSign(UUID crId, UUID ownerId, byte[] png, String signPlace);
+
+    /**
+     * Identity verification by FIS (US-29): {@link ChangeRequestGuard#lockForAdmin} -> step
+     * {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION} (else {@code INVALID_STEP}; after FIS sign the step is
+     * SIGNED) -> already verified: no write, returns false (the row lock serialises double clicks) -> admin loaded
+     * (gone -> 401 {@code UNAUTHORIZED}) -> {@code identity_verified_at}/{@code identity_verified_by} -> activity.
+     * No step change, no notification.
+     *
+     * @param crId    the CR ID
+     * @param adminId the verifying admin
+     * @return true when recorded now, false when already verified
+     */
+    boolean verifyIdentity(UUID crId, UUID adminId);
 }

@@ -10,6 +10,7 @@ import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.service.ChangeRequestAppendixService;
 import com.fis.OS.service.ChangeRequestPriceService;
 import com.fis.OS.service.ChangeRequestService;
+import com.fis.OS.service.ChangeRequestSigningService;
 import com.fis.OS.service.ChangeRequestWorkflowService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +43,7 @@ public class AdminChangeRequestController {
     private final ChangeRequestService changeRequestService;
     private final ChangeRequestPriceService priceService;
     private final ChangeRequestAppendixService appendixService;
+    private final ChangeRequestSigningService signingService;
 
     /**
      * Starts the analysis of a CR (US-25): {@code REQUIREMENT_ANALYSIS} -> CONFIRM / {@code CONFIRM_PRICE_ESTIMATING}.
@@ -118,6 +120,26 @@ public class AdminChangeRequestController {
         ChangeRequestDetail detail = changeRequestService.getDetail(crId);
         log.info("generateAppendix - end: cr={}", crId);
         return ResponseEntity.ok(ApiResponse.success(detail, "Change request appendix generated"));
+    }
+
+    /**
+     * Records that FIS verified the owner's identity for the CR appendix (US-29): one idempotent action, no body,
+     * allowed only at {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION}; step unchanged, no notification. A
+     * second call returns 200 with the first verification time kept.
+     *
+     * @param crId           the CR ID
+     * @param authentication the current authentication (principal is the verifying admin {@link User})
+     * @return 200 with the CR ({@code identityVerifiedAt} set)
+     */
+    @PostMapping("/{crId}/appendix/identity-verification")
+    public ResponseEntity<ApiResponse<ChangeRequestDetail>> verifyIdentity(@PathVariable UUID crId,
+                                                                          Authentication authentication) {
+        log.info("verifyIdentity - start: cr={}", crId);
+        boolean recorded = signingService.verifyIdentity(crId, callerId(authentication));
+        ChangeRequestDetail detail = changeRequestService.getDetail(crId);
+        log.info("verifyIdentity - end: cr={}", crId);
+        return ResponseEntity.ok(ApiResponse.success(detail,
+                recorded ? "Identity verified" : "Identity already verified"));
     }
 
     private static UUID callerId(Authentication authentication) {
