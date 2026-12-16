@@ -88,7 +88,15 @@ public class NotificationContentRenderer {
         return text;
     }
 
-    private Map<String, String> values(EmailLanguage lang, Map<String, String> params, NotificationSubject subject) {
+    /**
+     * Returns the formatted placeholder values of a notification (also used by {@link EmailTemplateRenderer}).
+     *
+     * @param lang    the language
+     * @param params  the event params
+     * @param subject the project snapshot
+     * @return placeholder name -> formatted value (never null values)
+     */
+    Map<String, String> values(EmailLanguage lang, Map<String, String> params, NotificationSubject subject) {
         Map<String, String> values = new HashMap<>();
         params.forEach((key, value) -> values.put(key, value == null ? "" : value));
         values.put("amount", NotificationFormat.money(params.get("amount"), params.get("currency"),
@@ -105,7 +113,14 @@ public class NotificationContentRenderer {
         return values;
     }
 
-    private static String fill(String template, Map<String, String> values) {
+    /**
+     * Fills named placeholders; placeholders without a value are dropped with the gaps they leave.
+     *
+     * @param template the bundle text
+     * @param values   placeholder name -> value
+     * @return the filled text
+     */
+    static String fill(String template, Map<String, String> values) {
         // 1) drop placeholders without a value from the template and close the gaps they leave (the cleanup never
         //    touches user values such as a project name containing "()")
         Matcher empties = PLACEHOLDER.matcher(template);

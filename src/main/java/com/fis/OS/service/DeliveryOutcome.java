@@ -6,10 +6,10 @@ package com.fis.OS.service;
  * @author Claude Code
  */
 public enum DeliveryOutcome {
-    /** The in-app notification was created. */
+    /** At least one channel wrote a row (in-app notification and/or queued email). */
     CREATED,
-    /** The recipient already has the notification of this event (same dedup key): nothing written. */
+    /** Nothing written and at least one wanted channel already had this event (same dedup key). */
     DUPLICATE,
-    /** The recipient's preferences switch the channel off: nothing written. */
+    /** Nothing written: channels off by preference, mail disabled or recipient not eligible for email. */
     SKIPPED_BY_PREFERENCE
 }

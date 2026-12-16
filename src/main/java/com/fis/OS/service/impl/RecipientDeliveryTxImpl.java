@@ -1,17 +1,26 @@
 package com.fis.OS.service.impl;
 
+import com.fis.OS.config.MailDeliveryGate;
+import com.fis.OS.entity.EmailOutbox;
 import com.fis.OS.entity.Notification;
+import com.fis.OS.entity.User;
+import com.fis.OS.entity.enums.EmailLanguage;
 import com.fis.OS.entity.enums.NotificationType;
+import com.fis.OS.entity.enums.UserStatus;
+import com.fis.OS.repository.EmailOutboxRepository;
 import com.fis.OS.repository.NotificationRepository;
 import com.fis.OS.repository.UserRepository;
+import com.fis.OS.service.AppTime;
 import com.fis.OS.service.DeliveryOutcome;
 import com.fis.OS.service.EffectiveNotificationPreferences;
+import com.fis.OS.service.EmailTemplateRenderer;
 import com.fis.OS.service.NotificationContentRenderer;
 import com.fis.OS.service.NotificationDelivery;
 import com.fis.OS.service.NotificationFormat;
 import com.fis.OS.service.NotificationPreferencePolicy;
 import com.fis.OS.service.NotificationSubject;
 import com.fis.OS.service.RecipientDeliveryTx;
+import com.fis.OS.service.RenderedEmail;
 import com.fis.OS.service.RenderedNotification;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,13 +29,20 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.LinkedHashMap;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Default {@link RecipientDeliveryTx}: {@code REQUIRES_NEW} per recipient; preference check (no row -> defaults),
- * dedup by {@code (user, dedup_key)}, text rendered in the recipient's language, then one {@code notifications}
- * insert flushed inside the transaction (a concurrent duplicate fails here on {@code ux_notifications_user_dedup}).
- * In-app only; the email outbox is added by US-51-BE-2 next to the in-app branch, with its own dedup check.
+ * Default {@link RecipientDeliveryTx}: {@code REQUIRES_NEW} per recipient (SD-epic-5 §4.1). Preferences (no row ->
+ * defaults), text rendered once in the recipient's language, then two independent channels, each with its own
+ * dedup check on {@code TYPE:dedupScope}:
+ * <ul>
+ *   <li>in-app: toggle on -> one {@code notifications} row;</li>
+ *   <li>email (US-51-BE-2): toggle on, {@link MailDeliveryGate} open and the recipient (re-read) ACTIVE with an
+ *       email address -> one {@code email_outbox} row (PENDING) with the rendered subject/text/HTML.</li>
+ * </ul>
+ * Rows are flushed inside the transaction, so a concurrent duplicate fails here on the unique index and the
+ * dispatcher treats it as a duplicate. Logs carry ids and types only.
  *
  * @author Claude Code
  */
@@ -39,6 +55,12 @@ public class RecipientDeliveryTxImpl implements RecipientDeliveryTx {
     private final UserRepository userRepository;
     private final NotificationPreferencePolicy preferencePolicy;
     private final NotificationContentRenderer renderer;
+    private final EmailOutboxRepository emailOutboxRepository;
+    private final EmailTemplateRenderer emailRenderer;
+    private final MailDeliveryGate mailGate;
+
+    /** Result of one channel. */
+    private enum ChannelResult { CREATED, DUPLICATE, SKIPPED }
 
     /**
      * {@inheritDoc}
@@ -50,22 +72,33 @@ public class RecipientDeliveryTxImpl implements RecipientDeliveryTx {
         UUID userId = delivery.recipient().userId();
         log.info("deliver - start: event={} type={} user={}", delivery.event().eventId(), type, userId);
         EffectiveNotificationPreferences prefs = preferencePolicy.of(userId);
-        if (!prefs.allowsInApp(type.category())) {
-            log.info("deliver - end: type={} user={} in-app off", type, userId);
+        boolean inAppWanted = prefs.allowsInApp(type.category());
+        boolean emailWanted = prefs.allowsEmail(type.category()) && mailGate.isEnabled();
+        if (!inAppWanted && !emailWanted) {
+            log.info("deliver - end: type={} user={} channels off", type, userId);
             return DeliveryOutcome.SKIPPED_BY_PREFERENCE;
         }
+        RenderedNotification text = renderer.render(type, prefs.language(), delivery.event().params(),
+                delivery.subject());
+        ChannelResult inApp = inAppWanted ? deliverInApp(delivery, text) : ChannelResult.SKIPPED;
+        ChannelResult email = emailWanted ? enqueueEmail(delivery, prefs.language(), text) : ChannelResult.SKIPPED;
+        DeliveryOutcome outcome = outcomeOf(inApp, email);
+        log.info("deliver - end: type={} user={} inApp={} email={}", type, userId, inApp, email);
+        return outcome;
+    }
+
+    private ChannelResult deliverInApp(NotificationDelivery delivery, RenderedNotification text) {
+        UUID userId = delivery.recipient().userId();
         String dedupKey = delivery.dedupKey();
         if (notificationRepository.existsByUserIdAndDedupKey(userId, dedupKey)) {
-            log.info("deliver - end: type={} user={} duplicate", type, userId);
-            return DeliveryOutcome.DUPLICATE;
+            return ChannelResult.DUPLICATE;
         }
         NotificationSubject subject = delivery.subject();
-        RenderedNotification text = renderer.render(type, prefs.language(), delivery.event().params(), subject);
         Notification notification = Notification.builder()
                 .user(userRepository.getReferenceById(userId))
                 .title(text.title())
                 .body(text.body())
-                .kind(type.kind())
+                .kind(delivery.type().kind())
                 .projectId(subject.projectId())
                 .projectName(NotificationFormat.truncate(subject.projectName(), NotificationFormat.NAME_MAX))
                 .projectCode(NotificationFormat.truncate(subject.projectCode(), NotificationFormat.CODE_MAX))
@@ -75,9 +108,55 @@ public class RecipientDeliveryTxImpl implements RecipientDeliveryTx {
                 .dedupKey(dedupKey)
                 .read(false)
                 .build();
-        notification.setType(type);
+        notification.setType(delivery.type());
         Notification saved = notificationRepository.saveAndFlush(notification);
-        log.info("deliver - end: type={} user={} notification={}", type, userId, saved.getId());
-        return DeliveryOutcome.CREATED;
+        log.info("deliverInApp - created: type={} user={} notification={}", delivery.type(), userId, saved.getId());
+        return ChannelResult.CREATED;
+    }
+
+    private ChannelResult enqueueEmail(NotificationDelivery delivery, EmailLanguage language,
+                                       RenderedNotification text) {
+        UUID userId = delivery.recipient().userId();
+        // fresh read inside this tx: the status may have changed since the recipients were resolved
+        Optional<User> user = userRepository.findById(userId);
+        if (user.isEmpty() || user.get().getStatus() != UserStatus.ACTIVE
+                || user.get().getEmail() == null || user.get().getEmail().isBlank()) {
+            log.info("enqueueEmail - skipped: type={} user={} not an active recipient", delivery.type(), userId);
+            return ChannelResult.SKIPPED;
+        }
+        String dedupKey = delivery.dedupKey();
+        if (emailOutboxRepository.existsByRecipientUserIdAndDedupKey(userId, dedupKey)) {
+            return ChannelResult.DUPLICATE;
+        }
+        NotificationSubject subject = delivery.subject();
+        String name = user.get().getFullName() != null ? user.get().getFullName() : delivery.recipient().fullName();
+        RenderedEmail email = emailRenderer.render(delivery.type(), language, delivery.event().params(), subject,
+                name, text);
+        EmailOutbox row = EmailOutbox.builder()
+                .recipientUserId(userId)
+                .toEmail(user.get().getEmail().trim())
+                .language(language.code())
+                .notificationType(delivery.type().name())
+                .dedupKey(dedupKey)
+                .invoiceId(delivery.event().invoiceId())
+                .projectId(subject.projectId())
+                .subject(email.subject())
+                .bodyText(email.bodyText())
+                .bodyHtml(email.bodyHtml())
+                .nextAttemptAt(AppTime.nowUtc())
+                .build();
+        EmailOutbox saved = emailOutboxRepository.saveAndFlush(row);
+        log.info("enqueueEmail - queued: type={} user={} outbox={}", delivery.type(), userId, saved.getId());
+        return ChannelResult.CREATED;
+    }
+
+    private static DeliveryOutcome outcomeOf(ChannelResult inApp, ChannelResult email) {
+        if (inApp == ChannelResult.CREATED || email == ChannelResult.CREATED) {
+            return DeliveryOutcome.CREATED;
+        }
+        if (inApp == ChannelResult.DUPLICATE || email == ChannelResult.DUPLICATE) {
+            return DeliveryOutcome.DUPLICATE;
+        }
+        return DeliveryOutcome.SKIPPED_BY_PREFERENCE;
     }
 }
