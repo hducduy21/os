@@ -2,6 +2,12 @@ package com.fis.OS.service.impl;
 
 import com.fis.OS.dto.event.NotificationEvent;
 import com.fis.OS.entity.ChangeRequest;
+import com.fis.OS.entity.Invoice;
+import com.fis.OS.entity.enums.InvoiceKind;
+import com.fis.OS.entity.enums.InvoiceStatus;
+import com.fis.OS.entity.enums.ProjectStage;
+import com.fis.OS.repository.InvoiceRepository;
+import com.fis.OS.service.InvoiceNumberAllocator;
 import com.fis.OS.entity.User;
 import com.fis.OS.entity.enums.NotificationType;
 import com.fis.OS.entity.enums.ProjectStatus;
@@ -19,6 +25,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -28,6 +35,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 
+import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -57,6 +65,10 @@ class ChangeRequestSigningTxImplTest {
     @Mock
     private UserRepository userRepository;
     @Mock
+    private InvoiceRepository invoiceRepository;
+    @Mock
+    private InvoiceNumberAllocator invoiceNumberAllocator;
+    @Mock
     private SignedPdfStore signedPdfStore;
     @Mock
     private ProjectActivityService activityService;
@@ -68,8 +80,8 @@ class ChangeRequestSigningTxImplTest {
 
     @BeforeEach
     void setUp() {
-        tx = new ChangeRequestSigningTxImpl(guard, changeRequestRepository, userRepository,
-                new ProjectStateMachine(), signedPdfStore, activityService, eventPublisher,
+        tx = new ChangeRequestSigningTxImpl(guard, changeRequestRepository, invoiceRepository,
+                invoiceNumberAllocator, userRepository, new ProjectStateMachine(), signedPdfStore, activityService, eventPublisher,
                 ChangeRequestActionFixture.CLOCK);
     }
 
@@ -216,6 +228,172 @@ class ChangeRequestSigningTxImplTest {
         assertError(() -> tx.verifyIdentity(id, UUID.randomUUID()), code);
 
         assertNothingWritten();
+    }
+
+    @Test
+    void fisSign_signsMovesToBuildAndIssuesOneDepositInvoice() {
+        ChangeRequest cr = verifiedCr("500.00");
+        User admin = admin();
+        ProjectStage projectStage = cr.getProject().getStage();
+        ProjectStep projectStep = cr.getProject().getStep();
+        when(invoiceNumberAllocator.next()).thenReturn("INV-2026-0007");
+
+        tx.fisSign(cr.getId(), admin.getId(), PNG);
+
+        InOrder order = inOrder(signedPdfStore, changeRequestRepository, invoiceRepository, activityService);
+        order.verify(signedPdfStore).signAt(KEY, SignOverlay.image(PNG, "fis_sign_place"));
+        order.verify(changeRequestRepository).save(cr);
+        ArgumentCaptor<Invoice> saved = ArgumentCaptor.forClass(Invoice.class);
+        order.verify(invoiceRepository).save(saved.capture());
+        order.verify(activityService).record(cr.getProject(), admin, "CR-01 appendix signed by FIS");
+        assertThat(cr.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_SIGNED);
+        assertThat(cr.getStage()).isEqualTo(ProjectStage.BUILD);
+        assertThat(cr.getFisSignedAt()).isEqualTo(ChangeRequestActionFixture.NOW);
+        assertThat(cr.getFisSignedBy()).isSameAs(admin);
+        assertThat(cr.getProject().getStage()).isEqualTo(projectStage);
+        assertThat(cr.getProject().getStep()).isEqualTo(projectStep);
+        Invoice invoice = saved.getValue();
+        assertThat(invoice.getInvoiceNumber()).isEqualTo("INV-2026-0007");
+        assertThat(invoice.getProject()).isSameAs(cr.getProject());
+        assertThat(invoice.getChangeRequest()).isSameAs(cr);
+        assertThat(invoice.getKind()).isEqualTo(InvoiceKind.DEPOSIT);
+        assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.PENDING);
+        assertThat(invoice.getAmount()).isEqualByComparingTo("500.00");
+        assertThat(invoice.getDueAt()).isEqualTo(ChangeRequestActionFixture.NOW.plusDays(15));
+        ArgumentCaptor<NotificationEvent> event = ArgumentCaptor.forClass(NotificationEvent.class);
+        verify(eventPublisher).publishEvent(event.capture());
+        assertThat(event.getValue().types()).containsExactly(NotificationType.INVOICE_CREATED);
+        assertThat(event.getValue().inAppOnly()).isTrue();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"0", "0.00"})
+    void fisSign_withoutDeposit_signsButIssuesNoInvoice(String deposit) {
+        ChangeRequest cr = verifiedCr(deposit);
+        User admin = admin();
+
+        tx.fisSign(cr.getId(), admin.getId(), PNG);
+
+        assertThat(cr.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_SIGNED);
+        verify(activityService).record(cr.getProject(), admin, "CR-01 appendix signed by FIS");
+        verifyNoInteractions(invoiceRepository, invoiceNumberAllocator, eventPublisher);
+    }
+
+    @Test
+    void fisSign_existingDepositInvoice_createsNoSecondOne() {
+        ChangeRequest cr = verifiedCr("500");
+        User admin = admin();
+        when(invoiceRepository.findFirstByChangeRequestIdAndKind(cr.getId(), InvoiceKind.DEPOSIT))
+                .thenReturn(Optional.of(Invoice.builder().build()));
+
+        tx.fisSign(cr.getId(), admin.getId(), PNG);
+
+        verify(invoiceRepository, never()).save(any());
+        verifyNoInteractions(invoiceNumberAllocator, eventPublisher);
+    }
+
+    @Test
+    void fisSign_doubleSubmit_issuesExactlyOneInvoice() {
+        ChangeRequest cr = verifiedCr("500");
+        User admin = admin();
+        when(invoiceNumberAllocator.next()).thenReturn("INV-1");
+        tx.fisSign(cr.getId(), admin.getId(), PNG);
+
+        assertError(() -> tx.fisSign(cr.getId(), admin.getId(), PNG), ErrorCode.INVALID_STEP);
+
+        verify(invoiceRepository, times(1)).save(any());
+        verify(signedPdfStore, times(1)).signAt(anyString(), any(SignOverlay.class));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class,
+            names = {"CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN", "CONFIRM_CONTRACT_SIGNED"})
+    void fisSign_wrongStep_writesNothing(ProjectStep step) {
+        ChangeRequest cr = adminCr(step);
+
+        assertError(() -> tx.fisSign(cr.getId(), UUID.randomUUID(), PNG), ErrorCode.INVALID_STEP);
+
+        assertNoFisSign();
+    }
+
+    @Test
+    void fisSign_identityNotVerified_storeNeverCalledAndNothingChanged() {
+        ChangeRequest cr = adminCr(VERIFY);
+
+        assertError(() -> tx.fisSign(cr.getId(), UUID.randomUUID(), PNG), ErrorCode.IDENTITY_NOT_VERIFIED);
+
+        assertThat(cr.getStep()).isEqualTo(VERIFY);
+        assertThat(cr.getFisSignedAt()).isNull();
+        assertNoFisSign();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {" "})
+    void fisSign_noAppendix_notFound(String key) {
+        ChangeRequest cr = verifiedCr("500");
+        cr.setAppendixFileKey(key);
+
+        assertError(() -> tx.fisSign(cr.getId(), UUID.randomUUID(), PNG), ErrorCode.APPENDIX_NOT_FOUND);
+
+        assertNoFisSign();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"00000000-0000-0000-0000-000000000001"})
+    void fisSign_adminGone_unauthorized(UUID adminId) {
+        ChangeRequest cr = verifiedCr("500");
+
+        assertError(() -> tx.fisSign(cr.getId(), adminId, PNG), ErrorCode.UNAUTHORIZED);
+
+        assertNoFisSign();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ErrorCode.class, names = {"PROJECT_CANCELLED", "CHANGE_REQUEST_CLOSED"})
+    void fisSign_frozenOrWithdrawn_rejected(ErrorCode code) {
+        UUID id = UUID.randomUUID();
+        when(guard.lockForAdmin(id)).thenThrow(new AppException(code));
+
+        assertError(() -> tx.fisSign(id, UUID.randomUUID(), PNG), code);
+
+        assertNoFisSign();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"SIGN_PLACEHOLDER_NOT_FOUND, SIGN_PLACEHOLDER_NOT_FOUND",
+            "STORAGE_OBJECT_NOT_FOUND, APPENDIX_NOT_FOUND"})
+    void fisSign_signingFailure_writesNothing(ErrorCode thrown, ErrorCode expected) {
+        ChangeRequest cr = verifiedCr("500");
+        User admin = admin();
+        doThrow(new AppException(thrown)).when(signedPdfStore).signAt(anyString(), any(SignOverlay.class));
+
+        assertError(() -> tx.fisSign(cr.getId(), admin.getId(), PNG), expected);
+
+        assertThat(cr.getStep()).isEqualTo(VERIFY);
+        assertThat(cr.getFisSignedAt()).isNull();
+        assertNothingWritten();
+        verifyNoInteractions(invoiceRepository, invoiceNumberAllocator);
+    }
+
+    private ChangeRequest verifiedCr(String deposit) {
+        ChangeRequest cr = adminCr(VERIFY);
+        cr.setIdentityVerifiedAt(ChangeRequestActionFixture.NOW.minusHours(1));
+        cr.setDeposit(deposit == null ? null : new BigDecimal(deposit));
+        return cr;
+    }
+
+    private User admin() {
+        User admin = ChangeRequestActionFixture.user();
+        when(userRepository.findById(admin.getId())).thenReturn(Optional.of(admin));
+        return admin;
+    }
+
+    private void assertNoFisSign() {
+        assertNothingWritten();
+        verifyNoInteractions(signedPdfStore, invoiceRepository, invoiceNumberAllocator);
     }
 
     private void assertSigningFailure(RuntimeException failure, ErrorCode expected) {

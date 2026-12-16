@@ -3,6 +3,9 @@ package com.fis.OS.service.impl;
 import com.fis.OS.dto.response.ChangeRequestDetail;
 import com.fis.OS.entity.ChangeRequest;
 import com.fis.OS.entity.ChangeRequestAttachment;
+import com.fis.OS.entity.Invoice;
+import com.fis.OS.entity.enums.InvoiceKind;
+import com.fis.OS.repository.InvoiceRepository;
 import com.fis.OS.entity.Project;
 import com.fis.OS.entity.User;
 import com.fis.OS.entity.enums.ProjectStage;
@@ -63,6 +66,8 @@ class ChangeRequestServiceImplTest {
     private ChangeRequestRepository changeRequestRepository;
     @Mock
     private ChangeRequestAttachmentRepository attachmentRepository;
+    @Mock
+    private InvoiceRepository invoiceRepository;
 
     private ChangeRequestServiceImpl service;
 
@@ -73,7 +78,8 @@ class ChangeRequestServiceImplTest {
     @BeforeEach
     void setUp() {
         service = new ChangeRequestServiceImpl(projectRepository, storageService, creationTx,
-                changeRequestRepository, attachmentRepository, new ChangeRequestMapper());
+                changeRequestRepository, attachmentRepository, new ChangeRequestMapper(),
+                invoiceRepository);
     }
 
     @Test
@@ -209,6 +215,16 @@ class ChangeRequestServiceImplTest {
 
         assertThat(detail.getAttachments()).extracting("name").containsExactly("a.pdf");
         assertThat(detail.getDepositInvoice()).isNull();
+    }
+
+    @Test
+    void getDetail_returnsTheDepositInvoiceOfTheCr() {
+        when(changeRequestRepository.findById(crId))
+                .thenReturn(Optional.of(ChangeRequest.builder().id(crId).seq(1).build()));
+        when(invoiceRepository.findFirstByChangeRequestIdAndKind(crId, InvoiceKind.DEPOSIT))
+                .thenReturn(Optional.of(Invoice.builder().invoiceNumber("INV-9").build()));
+
+        assertThat(service.getDetail(crId).getDepositInvoice()).extracting("invoiceNumber").isEqualTo("INV-9");
     }
 
     @Test

@@ -219,4 +219,23 @@ class NotificationEventsTest {
                 .isEqualTo("ADMIN_CR_CUSTOMER_SIGNED:" + cr.getId());
         assertThat(event.params()).containsEntry("crCode", "CR-04");
     }
+
+    @Test
+    void invoiceEvents_areInAppOnlyOnlyForChangeRequestInvoices() {
+        Invoice own = Invoice.builder().id(UUID.randomUUID()).dueAt(LocalDateTime.of(2026, 12, 30, 0, 0)).build();
+        Invoice cr = Invoice.builder().id(UUID.randomUUID()).dueAt(own.getDueAt())
+                .changeRequest(ChangeRequest.builder().id(UUID.randomUUID()).seq(1).build()).build();
+
+        for (Invoice invoice : List.of(own, cr)) {
+            boolean inAppOnly = invoice == cr;
+            assertThat(NotificationEvents.isChangeRequestInvoice(invoice)).isEqualTo(inAppOnly);
+            assertThat(NotificationEvents.invoiceCreated(invoice, project).inAppOnly()).isEqualTo(inAppOnly);
+            assertThat(NotificationEvents.paymentReceived(invoice, project, null).inAppOnly()).isEqualTo(inAppOnly);
+            assertThat(NotificationEvents.invoiceReminder(invoice, project, ReminderStage.DUE_SOON, 3).inAppOnly())
+                    .isEqualTo(inAppOnly);
+            assertThat(NotificationEvents.invoiceReminder(invoice, project, ReminderStage.OVERDUE_1, -1)
+                    .inAppOnly()).isEqualTo(inAppOnly);
+        }
+        assertThat(NotificationEvents.isChangeRequestInvoice(null)).isFalse();
+    }
 }

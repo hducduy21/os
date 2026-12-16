@@ -8,6 +8,8 @@ import com.fis.OS.dto.response.ProjectSummaryResponse;
 import com.fis.OS.entity.Project;
 import com.fis.OS.entity.User;
 import com.fis.OS.entity.enums.BudgetCurrency;
+import com.fis.OS.entity.enums.InvoiceKind;
+import com.fis.OS.repository.InvoiceRepository;
 import com.fis.OS.entity.enums.ProjectStage;
 import com.fis.OS.entity.enums.ProjectStatus;
 import com.fis.OS.entity.enums.ProjectStep;
@@ -21,6 +23,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -46,6 +49,8 @@ class AdminServiceImplTest {
     private ProjectRepository projectRepository;
     @Mock
     private UserRepository userRepository;
+    @Mock
+    private InvoiceRepository invoiceRepository;
 
     @InjectMocks
     private AdminServiceImpl adminService;
@@ -90,6 +95,27 @@ class AdminServiceImplTest {
         assertThat(dashboard.getTotalValue()).isEqualByComparingTo("1500");
         assertThat(dashboard.getOutstandingAmount()).isEqualByComparingTo("1000");
         assertThat(dashboard.getTotalProjectCount()).isEqualTo(5);
+    }
+
+    @Test
+    void getDashboard_addsCrDepositInvoicesToTotalValuePerCurrency() {
+        ProjectSummaryResponse vnd = summary(BudgetCurrency.VND, "1000", "700");
+        ReflectionTestUtils.setField(vnd, "id", UUID.randomUUID());
+        ProjectSummaryResponse usd = summary(BudgetCurrency.USD, "20", "5");
+        ReflectionTestUtils.setField(usd, "id", UUID.randomUUID());
+        ProjectSummaryResponse noCr = summary(BudgetCurrency.VND, "100", "0");
+        ReflectionTestUtils.setField(noCr, "id", UUID.randomUUID());
+        when(projectService.getAllProjects()).thenReturn(List.of(vnd, usd, noCr));
+        when(invoiceRepository.sumChangeRequestInvoicesByProject(InvoiceKind.DEPOSIT)).thenReturn(List.of(
+                new ProjectAmount(vnd.getId(), new BigDecimal("300")),
+                new ProjectAmount(usd.getId(), new BigDecimal("2.50")),
+                new ProjectAmount(UUID.randomUUID(), new BigDecimal("999"))));
+
+        AdminDashboardResponse dashboard = adminService.getDashboard();
+
+        assertTotals(dashboard.getByCurrency().get(BudgetCurrency.VND), "700", "1400", "700");
+        assertTotals(dashboard.getByCurrency().get(BudgetCurrency.USD), "5", "22.50", "17.50");
+        assertThat(dashboard.getTotalValue()).isEqualByComparingTo("1400");
     }
 
     @Test

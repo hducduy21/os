@@ -1138,4 +1138,85 @@ class InvoiceServiceImplTest {
             assertThat(status.actorUserId()).isEqualTo(actor);
         }
     }
+
+    // -------------------------------------------------------------------------
+    // Change Request deposit invoices (US-30)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void confirmPayment_crDeposit_addsToPaidAndCrPaidOnceAndNeverCompletes() {
+        Invoice invoice = crInvoice(InvoiceStatus.PENDING);
+        project.setPaid(new BigDecimal("1000"));
+        project.setCrPaid(new BigDecimal("100"));
+        User admin = buildUser(EMAIL, Role.ADMIN);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(admin));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+        when(projectRepository.save(project)).thenReturn(project);
+
+        invoiceService.confirmPayment(INVOICE_ID);
+        assertAlreadyProcessed(() -> invoiceService.confirmPayment(INVOICE_ID));
+
+        assertCrDepositApplied("1495", "595");
+        verify(projectActivityService).record(project, admin,
+                "Payment confirmed for invoice INV-2025-0001 (CR-03)");
+    }
+
+    @Test
+    void handlePayosWebhook_crDeposit_addsToPaidAndCrPaidOnceAndNeverCompletes() {
+        Invoice invoice = crInvoice(InvoiceStatus.PENDING);
+        project.setCrPaid(null);
+        Map<String, Object> payload = stubWebhookFor(invoice);
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+        when(projectRepository.save(project)).thenReturn(project);
+
+        invoiceService.handlePayosWebhook(payload);
+        invoiceService.handlePayosWebhook(payload);
+
+        assertCrDepositApplied("495", "495");
+        verify(projectActivityService).record(project, customer,
+                "Invoice INV-2025-0001 (CR-03) paid via PayOS QR");
+    }
+
+    @Test
+    void confirmPayment_projectInvoice_leavesCrPaidAndStillEmails() {
+        Invoice invoice = pendingInvoice();
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+        when(projectRepository.save(project)).thenReturn(project);
+
+        invoiceService.confirmPayment(INVOICE_ID);
+
+        assertThat(project.getCrPaid()).isEqualByComparingTo("0");
+        assertThat(publishedEvent().inAppOnly()).isFalse();
+    }
+
+    @Test
+    void getMyInvoices_exposesChangeRequestIdAndCodeOnlyForCrInvoices() {
+        Invoice cr = crInvoice(InvoiceStatus.PENDING);
+        Invoice own = buildInvoice(INVOICE_ID_2, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, BigDecimal.TEN);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(invoiceRepository.findByProjectCustomerOrderByCreatedAtDesc(customer)).thenReturn(List.of(cr, own));
+
+        List<InvoiceResponse> result = invoiceService.getMyInvoices();
+
+        assertThat(result.get(0).getChangeRequestId()).isEqualTo(cr.getChangeRequest().getId());
+        assertThat(result.get(0).getChangeRequestCode()).isEqualTo("CR-03");
+        assertThat(result.get(1).getChangeRequestId()).isNull();
+        assertThat(result.get(1).getChangeRequestCode()).isNull();
+    }
+
+    private Invoice crInvoice(InvoiceStatus status) {
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, status, new BigDecimal("495"));
+        invoice.setChangeRequest(ChangeRequest.builder().id(UUID.randomUUID()).seq(3).build());
+        return invoice;
+    }
+
+    private void assertCrDepositApplied(String paid, String crPaid) {
+        assertThat(project.getPaid()).isEqualByComparingTo(paid);
+        assertThat(project.getCrPaid()).isEqualByComparingTo(crPaid);
+        assertThat(project.getStatus()).isEqualTo(ProjectStatus.ACTIVE);
+        assertThat(publishedEvent().inAppOnly()).isTrue();
+    }
 }
