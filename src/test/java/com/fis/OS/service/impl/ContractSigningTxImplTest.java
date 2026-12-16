@@ -3,17 +3,16 @@ package com.fis.OS.service.impl;
 import com.fis.OS.entity.Contract;
 import com.fis.OS.entity.Project;
 import com.fis.OS.entity.User;
-import com.fis.OS.entity.enums.NotificationKind;
+import com.fis.OS.dto.event.NotificationEvent;
+import com.fis.OS.entity.enums.NotificationType;
 import com.fis.OS.entity.enums.ProjectStatus;
 import com.fis.OS.entity.enums.ProjectStep;
-import com.fis.OS.entity.enums.Role;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.repository.ContractRepository;
 import com.fis.OS.repository.ProjectRepository;
 import com.fis.OS.repository.UserRepository;
 import com.fis.OS.service.AppTime;
-import com.fis.OS.service.NotificationService;
 import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.ProjectStateMachine;
 import com.fis.OS.service.SignOverlay;
@@ -27,15 +26,18 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -67,7 +69,7 @@ class ContractSigningTxImplTest {
     @Mock
     private SignedPdfStore signedPdfStore;
     @Mock
-    private NotificationService notificationService;
+    private ApplicationEventPublisher eventPublisher;
     @Mock
     private ProjectActivityService projectActivityService;
     @Mock
@@ -80,62 +82,54 @@ class ContractSigningTxImplTest {
     void setUp() {
         Clock clock = Clock.fixed(Instant.parse("2026-12-31T17:30:00Z"), ZoneOffset.UTC);
         tx = new ContractSigningTxImpl(projectRepository, contractRepository, userRepository,
-                new ProjectStateMachine(), signedPdfStore, notificationService, projectActivityService,
+                new ProjectStateMachine(), signedPdfStore, eventPublisher, projectActivityService,
                 entityManager, clock);
     }
 
     @Test
-    void customerSign_success_signsThenUpdatesRecordStepActivityAndNotifiesEachAdminOnce() {
+    void customerSign_success_signsThenUpdatesRecordStepActivityAndPublishesCustomerSigned() {
         Project project = project(ProjectStatus.ACTIVE, AWAITING);
         Contract contract = record(KEY, LocalDateTime.now());
-        User first = user();
-        User second = user();
-        when(userRepository.findByRole(Role.ADMIN)).thenReturn(List.of(first, second, first));
+        contract.setContractNumber("FP-2026-0001");
 
         tx.customerSign(ID, owner.getId(), PNG, PLACE);
 
         assertThat(contract.getSignPlace()).isEqualTo(PLACE);
         assertThat(project.getCustomerSignedAt()).isEqualTo(LocalDateTime.of(2026, 12, 31, 17, 30));
         assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
-        InOrder order = inOrder(entityManager, contractRepository, signedPdfStore, projectRepository);
+        InOrder order = inOrder(entityManager, contractRepository, signedPdfStore, projectRepository,
+                eventPublisher);
         order.verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
         order.verify(entityManager).refresh(contract);
         order.verify(signedPdfStore).signAt(KEY, new SignOverlay(PNG, "cus_sign_place",
                 new SignOverlay.TextOverlay("sign_place", PLACE)));
         order.verify(contractRepository).save(contract);
         order.verify(projectRepository).save(project);
+        ArgumentCaptor<NotificationEvent> captor = ArgumentCaptor.forClass(NotificationEvent.class);
+        order.verify(eventPublisher).publishEvent(captor.capture());
+        NotificationEvent event = captor.getValue();
+        assertThat(event.types()).containsExactly(NotificationType.ADMIN_CUSTOMER_SIGNED);
+        assertThat(event.projectId()).isEqualTo(ID);
+        assertThat(event.invoiceId()).isNull();
+        assertThat(event.actorUserId()).isEqualTo(owner.getId());
+        assertThat(event.params()).isEqualTo(Map.of("contractNumber", "FP-2026-0001"));
+        assertThat(event.dedupKey(NotificationType.ADMIN_CUSTOMER_SIGNED)).isEqualTo("ADMIN_CUSTOMER_SIGNED:" + ID);
         verify(projectActivityService).record(project, owner, "Customer signed the contract");
-        for (User admin : List.of(first, second)) {
-            verify(notificationService).createNotification(admin, "Customer signed",
-                    "The customer signed the contract for project \"Shop\". Please verify their identity.",
-                    NotificationKind.GENERAL, "Shop", ID);
-        }
-        verifyNoMoreInteractions(notificationService);
+        verifyNoMoreInteractions(eventPublisher);
+        // admin recipients are resolved after commit by the dispatcher, not here
+        verifyNoInteractions(userRepository);
     }
 
     @Test
-    void customerSign_noAdmins_stillSigns() {
-        Project project = project(ProjectStatus.ACTIVE, AWAITING);
-        record(KEY, LocalDateTime.now());
-        when(userRepository.findByRole(Role.ADMIN)).thenReturn(List.of());
-
-        tx.customerSign(ID, owner.getId(), PNG, PLACE);
-
-        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
-        verifyNoInteractions(notificationService);
-    }
-
-    @Test
-    void customerSign_doubleSubmit_secondRejectedWithoutSecondOverlay() {
+    void customerSign_doubleSubmit_secondRejectedWithoutSecondOverlayOrEvent() {
         project(ProjectStatus.ACTIVE, AWAITING);
         record(KEY, LocalDateTime.now());
-        when(userRepository.findByRole(Role.ADMIN)).thenReturn(List.of(user()));
 
         tx.customerSign(ID, owner.getId(), PNG, PLACE);
         assertError(owner.getId(), ErrorCode.INVALID_STEP);
 
         verify(signedPdfStore).signAt(any(), any());
-        verify(notificationService).createNotification(any(), any(), any(), any(), any(), any());
+        verify(eventPublisher).publishEvent(any(NotificationEvent.class));
     }
 
     @Test
@@ -250,7 +244,7 @@ class ContractSigningTxImplTest {
         verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
         verify(projectRepository).save(project);
         verify(projectActivityService).record(project, admin, "Identity verified by FIS");
-        verifyNoInteractions(notificationService, signedPdfStore, contractRepository);
+        verifyNoInteractions(eventPublisher, signedPdfStore, contractRepository);
     }
 
     @Test
@@ -258,7 +252,7 @@ class ContractSigningTxImplTest {
         // BUG-083: the first response must carry the same microsecond value Postgres stores
         Clock nanoClock = Clock.fixed(Instant.parse("2026-12-16T02:34:46.368336680Z"), ZoneOffset.UTC);
         tx = new ContractSigningTxImpl(projectRepository, contractRepository, userRepository,
-                new ProjectStateMachine(), signedPdfStore, notificationService, projectActivityService,
+                new ProjectStateMachine(), signedPdfStore, eventPublisher, projectActivityService,
                 entityManager, nanoClock);
         Project project = project(ProjectStatus.ACTIVE, VERIFYING);
         when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.of(user()));
@@ -284,7 +278,7 @@ class ContractSigningTxImplTest {
         assertThat(project.getIdentityVerifiedAt()).isEqualTo(first);
         assertThat(project.getIdentityVerifiedBy()).isSameAs(firstAdmin);
         verify(projectRepository, never()).save(any());
-        verifyNoInteractions(projectActivityService, notificationService, userRepository);
+        verifyNoInteractions(projectActivityService, eventPublisher, userRepository);
     }
 
     @Test
@@ -394,7 +388,7 @@ class ContractSigningTxImplTest {
         order.verify(projectRepository).save(project);
         order.verify(projectActivityService).record(project, admin, "FIS signed the contract");
         verify(contractRepository, never()).save(any());
-        verifyNoInteractions(notificationService);
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test
@@ -541,7 +535,7 @@ class ContractSigningTxImplTest {
         assertThat(project.getStep()).isEqualTo(step);
         assertThat(project.getFisSignedAt()).isNull();
         verify(projectRepository, never()).save(any());
-        verifyNoInteractions(signedPdfStore, projectActivityService, notificationService);
+        verifyNoInteractions(signedPdfStore, projectActivityService, eventPublisher);
     }
 
     private void assertFisError(UUID adminId, ErrorCode code) {
@@ -566,7 +560,7 @@ class ContractSigningTxImplTest {
         assertThat(contract.getSignPlace()).isNull();
         verify(contractRepository, never()).save(any());
         verify(projectRepository, never()).save(any());
-        verifyNoInteractions(userRepository, notificationService, projectActivityService);
+        verifyNoInteractions(userRepository, eventPublisher, projectActivityService);
     }
 
     private void assertUnchanged(Project project, ProjectStep step) {
@@ -578,7 +572,7 @@ class ContractSigningTxImplTest {
     private void verifyNothingWritten() {
         verify(contractRepository, never()).save(any());
         verify(projectRepository, never()).save(any());
-        verifyNoInteractions(signedPdfStore, userRepository, notificationService, projectActivityService);
+        verifyNoInteractions(signedPdfStore, userRepository, eventPublisher, projectActivityService);
     }
 
     private void assertError(UUID actor, ErrorCode code) {

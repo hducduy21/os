@@ -1,0 +1,173 @@
+package com.fis.OS.service.impl;
+
+import com.fis.OS.dto.event.NotificationEvent;
+import com.fis.OS.entity.Notification;
+import com.fis.OS.entity.NotificationPreference;
+import com.fis.OS.entity.User;
+import com.fis.OS.entity.enums.BudgetCurrency;
+import com.fis.OS.entity.enums.EmailLanguage;
+import com.fis.OS.entity.enums.NotificationKind;
+import com.fis.OS.entity.enums.NotificationType;
+import com.fis.OS.entity.enums.UserStatus;
+import com.fis.OS.repository.NotificationPreferenceRepository;
+import com.fis.OS.repository.NotificationRepository;
+import com.fis.OS.repository.UserRepository;
+import com.fis.OS.service.DeliveryOutcome;
+import com.fis.OS.service.NotificationContentRenderer;
+import com.fis.OS.service.NotificationDelivery;
+import com.fis.OS.service.NotificationMessages;
+import com.fis.OS.service.NotificationPreferencePolicy;
+import com.fis.OS.service.NotificationRecipient;
+import com.fis.OS.service.NotificationSubject;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+/**
+ * Unit tests of {@link RecipientDeliveryTxImpl} with the real preference policy and renderer.
+ *
+ * @author Claude Code
+ */
+@ExtendWith(MockitoExtension.class)
+class RecipientDeliveryTxImplTest {
+
+    @Mock
+    private NotificationRepository notificationRepository;
+    @Mock
+    private UserRepository userRepository;
+    @Mock
+    private NotificationPreferenceRepository preferenceRepository;
+
+    private final UUID userId = UUID.randomUUID();
+    private final UUID projectId = UUID.randomUUID();
+    private final UUID invoiceId = UUID.randomUUID();
+    private RecipientDeliveryTxImpl tx;
+
+    @BeforeEach
+    void setUp() {
+        tx = new RecipientDeliveryTxImpl(notificationRepository, userRepository,
+                new NotificationPreferencePolicy(preferenceRepository),
+                new NotificationContentRenderer(new NotificationMessages()));
+    }
+
+    @Test
+    void deliver_noPreferenceRow_writesVietnameseRowWithAllFields() {
+        User user = User.builder().email("c@example.com").build();
+        when(preferenceRepository.findByUserId(userId)).thenReturn(Optional.empty());
+        when(userRepository.getReferenceById(userId)).thenReturn(user);
+        when(notificationRepository.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
+
+        assertThat(tx.deliver(delivery(NotificationType.PAYMENT_RECEIVED))).isEqualTo(DeliveryOutcome.CREATED);
+
+        Notification saved = saved();
+        assertThat(saved.getUser()).isSameAs(user);
+        assertThat(saved.getTitle()).isEqualTo("Đã nhận thanh toán");
+        assertThat(saved.getBody()).contains("2.000,00 USD", "INV-1", "Shop");
+        assertThat(saved.getKind()).isEqualTo(NotificationKind.PAYMENT);
+        assertThat(saved.type()).isEqualTo(NotificationType.PAYMENT_RECEIVED);
+        assertThat(saved.getProjectId()).isEqualTo(projectId);
+        assertThat(saved.getProjectName()).isEqualTo("Shop");
+        assertThat(saved.getProjectCode()).isEqualTo("FIS-2026-0001");
+        assertThat(saved.getCustomerName()).isEqualTo("An");
+        assertThat(saved.getInvoiceId()).isEqualTo(invoiceId);
+        assertThat(saved.getParams()).containsEntry("invoiceNumber", "INV-1");
+        assertThat(saved.getDedupKey()).isEqualTo("PAYMENT_RECEIVED:key");
+        assertThat(saved.isRead()).isFalse();
+    }
+
+    @Test
+    void deliver_englishPreference_rendersEnglish() {
+        when(preferenceRepository.findByUserId(userId)).thenReturn(Optional.of(
+                NotificationPreference.builder().emailLanguage(EmailLanguage.EN).build()));
+        when(notificationRepository.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
+
+        tx.deliver(delivery(NotificationType.PAYMENT_RECEIVED));
+
+        assertThat(saved().getTitle()).isEqualTo("Payment received");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = NotificationType.class, names = {"PAYMENT_RECEIVED", "CONTRACT_READY"})
+    void deliver_categoryInAppOff_writesNothingEvenWithEmailOn(NotificationType type) {
+        boolean payment = type == NotificationType.PAYMENT_RECEIVED;
+        when(preferenceRepository.findByUserId(userId)).thenReturn(Optional.of(NotificationPreference.builder()
+                .stageChanges(payment).paymentReceipts(!payment).build()));
+
+        assertThat(tx.deliver(delivery(type))).isEqualTo(DeliveryOutcome.SKIPPED_BY_PREFERENCE);
+
+        verifyNoInteractions(notificationRepository, userRepository);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = NotificationType.class, names = {"PAYMENT_RECEIVED", "CONTRACT_READY"})
+    void deliver_otherCategoryOff_stillDelivers(NotificationType type) {
+        boolean payment = type == NotificationType.PAYMENT_RECEIVED;
+        when(preferenceRepository.findByUserId(userId)).thenReturn(Optional.of(NotificationPreference.builder()
+                .stageChanges(!payment).paymentReceipts(payment).build()));
+        when(notificationRepository.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
+
+        assertThat(tx.deliver(delivery(type))).isEqualTo(DeliveryOutcome.CREATED);
+    }
+
+    @Test
+    void deliver_existingDedupKey_isDuplicateWithoutSecondRow() {
+        when(preferenceRepository.findByUserId(userId)).thenReturn(Optional.empty());
+        when(notificationRepository.existsByUserIdAndDedupKey(userId, "PAYMENT_RECEIVED:key")).thenReturn(true);
+
+        assertThat(tx.deliver(delivery(NotificationType.PAYMENT_RECEIVED))).isEqualTo(DeliveryOutcome.DUPLICATE);
+
+        verify(notificationRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void deliver_concurrentDuplicate_propagatesTheViolationToRollBack() {
+        when(preferenceRepository.findByUserId(userId)).thenReturn(Optional.empty());
+        when(notificationRepository.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("dup"));
+
+        assertThatThrownBy(() -> tx.deliver(delivery(NotificationType.PAYMENT_RECEIVED)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void deliver_runsInItsOwnTransaction() throws Exception {
+        Transactional transactional = RecipientDeliveryTxImpl.class
+                .getMethod("deliver", NotificationDelivery.class).getAnnotation(Transactional.class);
+
+        assertThat(transactional.propagation()).isEqualTo(Propagation.REQUIRES_NEW);
+    }
+
+    private Notification saved() {
+        ArgumentCaptor<Notification> captor = ArgumentCaptor.forClass(Notification.class);
+        verify(notificationRepository).saveAndFlush(captor.capture());
+        return captor.getValue();
+    }
+
+    private NotificationDelivery delivery(NotificationType type) {
+        NotificationRecipient owner = new NotificationRecipient(userId, "An", UserStatus.ACTIVE);
+        NotificationEvent event = new NotificationEvent(UUID.randomUUID(), List.of(type), projectId, invoiceId, null,
+                "key", Map.of("invoiceNumber", "INV-1", "amount", "2000.00", "currency", "USD"), null);
+        return new NotificationDelivery(event, type, owner,
+                new NotificationSubject(projectId, "FIS-2026-0001", "Shop", BudgetCurrency.USD, owner));
+    }
+}

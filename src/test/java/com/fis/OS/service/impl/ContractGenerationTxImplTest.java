@@ -4,7 +4,8 @@ import com.fis.OS.entity.Contract;
 import com.fis.OS.entity.Project;
 import com.fis.OS.entity.SignerInfo;
 import com.fis.OS.entity.User;
-import com.fis.OS.entity.enums.NotificationKind;
+import com.fis.OS.dto.event.NotificationEvent;
+import com.fis.OS.entity.enums.NotificationType;
 import com.fis.OS.entity.enums.ProjectStatus;
 import com.fis.OS.entity.enums.ProjectStep;
 import com.fis.OS.entity.enums.SignerIdType;
@@ -14,7 +15,6 @@ import com.fis.OS.repository.ContractRepository;
 import com.fis.OS.repository.ProjectRepository;
 import com.fis.OS.service.ContractPdfService;
 import com.fis.OS.service.ContractTemplateDataBuilder;
-import com.fis.OS.service.NotificationService;
 import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.ProjectStateMachine;
 import com.fis.OS.service.StorageService;
@@ -28,9 +28,11 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,6 +41,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -72,7 +75,7 @@ class ContractGenerationTxImplTest {
     @Mock
     private StorageService storageService;
     @Mock
-    private NotificationService notificationService;
+    private ApplicationEventPublisher eventPublisher;
     @Mock
     private EntityManager entityManager;
     @Mock
@@ -86,7 +89,7 @@ class ContractGenerationTxImplTest {
         // 17:30 UTC on 31/12 is already 00:30 on 01/01 in Vietnam
         Clock clock = Clock.fixed(Instant.parse("2026-12-31T17:30:00Z"), ZoneOffset.UTC);
         tx = new ContractGenerationTxImpl(projectRepository, contractRepository, new ProjectStateMachine(),
-                contractPdfService, templateDataBuilder, storageService, notificationService, entityManager, clock,
+                contractPdfService, templateDataBuilder, storageService, eventPublisher, entityManager, clock,
                 projectActivityService);
     }
 
@@ -106,7 +109,7 @@ class ContractGenerationTxImplTest {
         assertThat(contract.getSignDate()).isEqualTo(LocalDate.of(2027, 1, 1));
         assertThat(contract.getGeneratedAt()).isEqualTo(LocalDateTime.of(2026, 12, 31, 17, 30));
         InOrder order = inOrder(projectRepository, entityManager, contractRepository, contractPdfService,
-                storageService, notificationService);
+                storageService, eventPublisher);
         order.verify(projectRepository).findById(ID);
         order.verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
         order.verify(contractRepository).findByProjectId(ID);
@@ -115,9 +118,16 @@ class ContractGenerationTxImplTest {
         order.verify(storageService).putBytes(KEY, PDF, "application/pdf");
         order.verify(contractRepository).save(contract);
         order.verify(projectRepository).save(project);
-        order.verify(notificationService).createNotification(customer, "Contract ready",
-                "The contract for project \"Shop\" is ready. Please review and sign it.",
-                NotificationKind.GENERAL, "Shop", ID);
+        ArgumentCaptor<NotificationEvent> captor = ArgumentCaptor.forClass(NotificationEvent.class);
+        order.verify(eventPublisher).publishEvent(captor.capture());
+        NotificationEvent event = captor.getValue();
+        assertThat(event.types()).containsExactly(NotificationType.CONTRACT_READY);
+        assertThat(event.projectId()).isEqualTo(ID);
+        assertThat(event.invoiceId()).isNull();
+        assertThat(event.actorUserId()).isNull();
+        assertThat(event.params()).isEqualTo(Map.of("contractNumber", NUMBER));
+        assertThat(event.dedupKey(NotificationType.CONTRACT_READY)).isEqualTo("CONTRACT_READY:" + ID);
+        verifyNoMoreInteractions(eventPublisher);
     }
 
     @ParameterizedTest
@@ -125,7 +135,7 @@ class ContractGenerationTxImplTest {
     void generateLocked_signDateFollowsVietnamTimeAtYearBoundary(String instant, LocalDate expected) {
         Clock boundary = Clock.fixed(Instant.parse(instant), ZoneOffset.UTC);
         tx = new ContractGenerationTxImpl(projectRepository, contractRepository, new ProjectStateMachine(),
-                contractPdfService, templateDataBuilder, storageService, notificationService, entityManager,
+                contractPdfService, templateDataBuilder, storageService, eventPublisher, entityManager,
                 boundary, projectActivityService);
         project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_PRICE_CONFIRMED);
         Contract contract = record(null);
@@ -149,7 +159,7 @@ class ContractGenerationTxImplTest {
         assertThat(contract.getContractNumber()).isEqualTo(NUMBER);
         verify(contractPdfService).render(any());
         verify(storageService).putBytes(KEY, PDF, "application/pdf");
-        verify(notificationService).createNotification(any(), any(), any(), any(), any(), any());
+        verify(eventPublisher).publishEvent(any(NotificationEvent.class));
     }
 
     @ParameterizedTest
@@ -169,7 +179,7 @@ class ContractGenerationTxImplTest {
         assertThat(contract.getSignDate()).isEqualTo(LocalDate.of(2027, 1, 1));
         verify(contractRepository).save(contract);
         verify(projectRepository, never()).save(any());
-        verifyNoInteractions(notificationService);
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test
@@ -179,7 +189,7 @@ class ContractGenerationTxImplTest {
 
         assertError(ErrorCode.INVALID_STEP);
 
-        verifyNoInteractions(contractPdfService, storageService, notificationService);
+        verifyNoInteractions(contractPdfService, storageService, eventPublisher);
     }
 
     @ParameterizedTest
@@ -192,7 +202,7 @@ class ContractGenerationTxImplTest {
 
         assertError(ErrorCode.INVALID_STEP);
 
-        verifyNoInteractions(contractPdfService, storageService, notificationService);
+        verifyNoInteractions(contractPdfService, storageService, eventPublisher);
     }
 
     @ParameterizedTest
@@ -202,7 +212,7 @@ class ContractGenerationTxImplTest {
 
         assertError(ErrorCode.PROJECT_NOT_ACTIVE);
 
-        verifyNoInteractions(contractRepository, contractPdfService, storageService, notificationService);
+        verifyNoInteractions(contractRepository, contractPdfService, storageService, eventPublisher);
     }
 
     @Test
@@ -210,7 +220,7 @@ class ContractGenerationTxImplTest {
         assertError(ErrorCode.PROJECT_NOT_FOUND);
 
         verifyNoInteractions(entityManager, contractRepository, contractPdfService, storageService,
-                notificationService);
+                eventPublisher);
     }
 
     @Test
@@ -219,7 +229,7 @@ class ContractGenerationTxImplTest {
 
         assertError(ErrorCode.CONTRACT_GENERATION_FAILED);
 
-        verifyNoInteractions(contractPdfService, storageService, notificationService);
+        verifyNoInteractions(contractPdfService, storageService, eventPublisher);
     }
 
     @Test
@@ -231,7 +241,7 @@ class ContractGenerationTxImplTest {
         assertError(ErrorCode.CONTRACT_TEMPLATE_MISSING);
 
         assertUnchanged(project, contract);
-        verifyNoInteractions(storageService, notificationService);
+        verifyNoInteractions(storageService, eventPublisher);
     }
 
     @Test
@@ -249,13 +259,13 @@ class ContractGenerationTxImplTest {
                 .isEqualTo(ErrorCode.CONTRACT_GENERATION_FAILED);
 
         assertUnchanged(project, contract);
-        verifyNoInteractions(notificationService);
+        verifyNoInteractions(eventPublisher);
 
         tx.generateLocked(ID);
 
         assertThat(contract.getContractNumber()).isEqualTo(NUMBER);
         assertThat(contract.getFileKey()).isEqualTo(KEY);
-        verify(notificationService).createNotification(any(), any(), any(), any(), any(), any());
+        verify(eventPublisher).publishEvent(any(NotificationEvent.class));
     }
 
     @Test
@@ -300,7 +310,7 @@ class ContractGenerationTxImplTest {
         // exact action text: no submitted value (ID number) may appear in the activity
         order.verify(projectActivityService).record(project, customer, "Signer information submitted");
         verify(projectRepository, never()).save(any());
-        verifyNoInteractions(notificationService);
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test
@@ -442,7 +452,7 @@ class ContractGenerationTxImplTest {
         assertThat(customer.getSignerInfo()).isNull();
         verify(contractRepository, never()).save(any());
         verify(entityManager, never()).merge(any());
-        verifyNoInteractions(projectActivityService, notificationService);
+        verifyNoInteractions(projectActivityService, eventPublisher);
     }
 
     private void assertUnchanged(Project project, Contract contract) {

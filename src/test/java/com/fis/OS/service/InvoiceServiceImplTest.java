@@ -1,5 +1,14 @@
 package com.fis.OS.service;
 
+import com.fis.OS.entity.enums.EmailLanguage;
+import com.fis.OS.service.NotificationContentRenderer;
+import com.fis.OS.service.NotificationMessages;
+import com.fis.OS.service.NotificationSubject;
+import com.fis.OS.service.RenderedNotification;
+import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
+import com.fis.OS.dto.event.NotificationEvent;
+import com.fis.OS.entity.enums.NotificationType;
 import com.fis.OS.config.PayOsProperties;
 import com.fis.OS.dto.response.InvoiceResponse;
 import com.fis.OS.dto.response.InvoiceStatsResponse;
@@ -67,7 +76,7 @@ class InvoiceServiceImplTest {
     @Mock
     private UserRepository userRepository;
     @Mock
-    private NotificationService notificationService;
+    private ApplicationEventPublisher eventPublisher;
     @Mock
     private PayOS payOsClient;
     @Mock
@@ -399,10 +408,11 @@ class InvoiceServiceImplTest {
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode())
                 .isEqualTo(ErrorCode.PAYMENT_ALREADY_PROCESSED);
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test
-    void confirmPayment_sendsNotificationToCustomer() {
+    void confirmPayment_publishesPaymentReceivedWithAdminAsActor() {
         Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
         User admin = buildUser("admin@example.com", Role.ADMIN);
         var auth = new UsernamePasswordAuthenticationToken("admin@example.com", null, Collections.emptyList());
@@ -417,8 +427,7 @@ class InvoiceServiceImplTest {
 
         invoiceService.confirmPayment(INVOICE_ID);
 
-        verify(notificationService).createNotification(
-                eq(customer), any(), any(), eq(NotificationKind.PAYMENT), any());
+        assertPaymentReceived(publishedEvent(), admin.getId(), "495", "VND");
     }
 
     // -------------------------------------------------------------------------
@@ -498,8 +507,7 @@ class InvoiceServiceImplTest {
         assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.PAID);
         assertThat(invoice.getPaymentMethod()).isEqualTo("PAYOS_QR");
         assertThat(project.getPaid()).isEqualByComparingTo("495");
-        verify(notificationService).createNotification(
-                eq(customer), any(), any(), eq(NotificationKind.PAYMENT), any());
+        assertPaymentReceived(publishedEvent(), null, "495", "VND");
     }
 
     @Test
@@ -525,7 +533,7 @@ class InvoiceServiceImplTest {
 
         invoiceService.handlePayosWebhook(payload);
 
-        verifyNoInteractions(notificationService);
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test
@@ -542,7 +550,7 @@ class InvoiceServiceImplTest {
         invoiceService.handlePayosWebhook(payload);
 
         verify(invoiceRepository, never()).save(any());
-        verifyNoInteractions(notificationService);
+        verifyNoInteractions(eventPublisher);
     }
 
     // -------------------------------------------------------------------------
@@ -577,8 +585,9 @@ class InvoiceServiceImplTest {
 
         invoiceService.confirmPayment(INVOICE_ID);
 
-        assertNotificationText("Payment confirmed",
-                "Your payment of 50.000.000,00 USD for Test Project has been confirmed.");
+        NotificationEvent event = publishedEvent();
+        assertPaymentReceived(event, customer.getId(), "50000000.00", "USD");
+        assertNotificationText(event, BudgetCurrency.USD, "50,000,000.00 USD");
     }
 
     @Test
@@ -595,8 +604,35 @@ class InvoiceServiceImplTest {
 
         invoiceService.handlePayosWebhook(payload);
 
-        assertNotificationText("Payment received",
-                "Your payment of 50.000.000 VND for Test Project has been received.");
+        NotificationEvent event = publishedEvent();
+        assertPaymentReceived(event, null, "50000000.00", "VND");
+        assertNotificationText(event, BudgetCurrency.VND, "50,000,000 VND");
+    }
+
+    private NotificationEvent publishedEvent() {
+        ArgumentCaptor<NotificationEvent> captor = ArgumentCaptor.forClass(NotificationEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        return captor.getValue();
+    }
+
+    private void assertPaymentReceived(NotificationEvent event, UUID actor, String amount, String currency) {
+        assertThat(event.types()).containsExactly(NotificationType.PAYMENT_RECEIVED);
+        assertThat(event.projectId()).isEqualTo(project.getId());
+        assertThat(event.invoiceId()).isEqualTo(INVOICE_ID);
+        assertThat(event.actorUserId()).isEqualTo(actor);
+        assertThat(event.params()).containsOnlyKeys("invoiceNumber", "amount", "currency")
+                .containsEntry("amount", amount).containsEntry("currency", currency);
+        assertThat(event.dedupKey(NotificationType.PAYMENT_RECEIVED)).isEqualTo("PAYMENT_RECEIVED:" + INVOICE_ID);
+    }
+
+    /** The text the customer gets for the event, rendered with the real bundle. */
+    private void assertNotificationText(NotificationEvent event, BudgetCurrency currency, String money) {
+        RenderedNotification text = new NotificationContentRenderer(new NotificationMessages()).render(
+                NotificationType.PAYMENT_RECEIVED, EmailLanguage.EN, event.params(),
+                new NotificationSubject(project.getId(), "FIS-2026-0001", "Test Project", currency, null));
+        assertThat(text.title()).isEqualTo("Payment received");
+        assertThat(text.body()).isEqualTo("Your payment of " + money + " for invoice "
+                + event.params().get("invoiceNumber") + " (project \"Test Project\") has been received.");
     }
 
     private Invoice pendingInvoiceIn(BudgetCurrency currency) {
@@ -607,11 +643,6 @@ class InvoiceServiceImplTest {
         when(invoiceRepository.save(invoice)).thenReturn(invoice);
         when(projectRepository.save(project)).thenReturn(project);
         return invoice;
-    }
-
-    private void assertNotificationText(String title, String text) {
-        verify(notificationService).createNotification(
-                customer, title, text, NotificationKind.PAYMENT, "Test Project");
     }
 
     // -------------------------------------------------------------------------
@@ -788,7 +819,7 @@ class InvoiceServiceImplTest {
     private void assertNothingWritten() {
         assertThat(project.getPaid()).isEqualByComparingTo("0");
         verify(invoiceRepository, never()).save(any());
-        verifyNoInteractions(projectRepository, notificationService, projectActivityService);
+        verifyNoInteractions(projectRepository, eventPublisher, projectActivityService);
     }
 
     // -------------------------------------------------------------------------
@@ -809,7 +840,7 @@ class InvoiceServiceImplTest {
         assertThatCode(() -> invoiceService.handlePayosWebhook(payload)).doesNotThrowAnyException();
 
         assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.PENDING);
-        verifyNoInteractions(invoiceRepository, projectRepository, notificationService,
+        verifyNoInteractions(invoiceRepository, projectRepository, eventPublisher,
                 projectActivityService, entityManager);
     }
 
@@ -821,7 +852,7 @@ class InvoiceServiceImplTest {
 
         invoiceService.handlePayosWebhook(payload);
 
-        verifyNoInteractions(invoiceRepository, projectRepository, notificationService, entityManager);
+        verifyNoInteractions(invoiceRepository, projectRepository, eventPublisher, entityManager);
     }
 
     @Test
@@ -834,7 +865,7 @@ class InvoiceServiceImplTest {
         invoiceService.handlePayosWebhook(payload);
 
         verify(invoiceRepository, never()).save(any());
-        verifyNoInteractions(projectRepository, notificationService, projectActivityService, entityManager);
+        verifyNoInteractions(projectRepository, eventPublisher, projectActivityService, entityManager);
     }
 
     @Test
@@ -891,8 +922,7 @@ class InvoiceServiceImplTest {
 
         assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.PAID);
         verify(invoiceRepository, times(1)).save(invoice);
-        verify(notificationService, times(1)).createNotification(
-                eq(customer), any(), any(), eq(NotificationKind.PAYMENT), any());
+        assertPaymentReceived(publishedEvent(), null, invoice.getAmount().toPlainString(), "VND");
     }
 
     @Test
@@ -924,7 +954,7 @@ class InvoiceServiceImplTest {
 
         assertThat(project.getPaid()).isEqualByComparingTo("495");
         verify(invoiceRepository, times(1)).save(invoice);
-        verify(notificationService, times(1)).createNotification(any(), any(), any(), any(), any());
+        verify(eventPublisher, times(1)).publishEvent(any(NotificationEvent.class));
     }
 
     @Test
@@ -934,7 +964,7 @@ class InvoiceServiceImplTest {
         assertInvalidWebhook(payload);
 
         verifyNoInteractions(payOsClient, webhooksService, invoiceRepository, projectRepository,
-                notificationService, projectActivityService, entityManager);
+                eventPublisher, projectActivityService, entityManager);
     }
 
     @Test
@@ -942,7 +972,7 @@ class InvoiceServiceImplTest {
         assertInvalidWebhook(Map.of());
 
         verifyNoInteractions(payOsClient, webhooksService, invoiceRepository, projectRepository,
-                notificationService, projectActivityService, entityManager);
+                eventPublisher, projectActivityService, entityManager);
     }
 
     @Test
@@ -953,7 +983,7 @@ class InvoiceServiceImplTest {
 
         assertInvalidWebhook(payload);
 
-        verifyNoInteractions(invoiceRepository, projectRepository, notificationService, entityManager);
+        verifyNoInteractions(invoiceRepository, projectRepository, eventPublisher, entityManager);
     }
 
     @Test
@@ -964,7 +994,7 @@ class InvoiceServiceImplTest {
 
         assertInvalidWebhook(payload);
 
-        verifyNoInteractions(invoiceRepository, projectRepository, notificationService, entityManager);
+        verifyNoInteractions(invoiceRepository, projectRepository, eventPublisher, entityManager);
     }
 
     private void assertInvalidWebhook(Map<String, Object> payload) {

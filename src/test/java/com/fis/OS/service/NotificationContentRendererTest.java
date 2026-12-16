@@ -1,0 +1,95 @@
+package com.fis.OS.service;
+
+import com.fis.OS.entity.enums.BudgetCurrency;
+import com.fis.OS.entity.enums.EmailLanguage;
+import com.fis.OS.entity.enums.NotificationType;
+import com.fis.OS.entity.enums.UserStatus;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Unit tests of {@link NotificationContentRenderer} against the real vi/en bundles.
+ *
+ * @author Claude Code
+ */
+class NotificationContentRendererTest {
+
+    private static final Map<String, String> ALL_PARAMS = Map.ofEntries(
+            Map.entry("amount", "50000000.00"), Map.entry("currency", "VND"), Map.entry("developmentDays", "30"),
+            Map.entry("contractNumber", "FP-2026-0001"), Map.entry("stage", "BUILD"),
+            Map.entry("status", "COMPLETED"), Map.entry("invoiceNumber", "INV-1"),
+            Map.entry("invoiceKind", "DEPOSIT"), Map.entry("dueDate", "2026-12-31"), Map.entry("daysLeft", "3"),
+            Map.entry("daysOverdue", "2"));
+
+    private final NotificationContentRenderer renderer =
+            new NotificationContentRenderer(new NotificationMessages());
+    private final NotificationSubject subject = new NotificationSubject(UUID.randomUUID(), "FIS-2026-0001", "Shop",
+            BudgetCurrency.VND, new NotificationRecipient(UUID.randomUUID(), "An", UserStatus.ACTIVE));
+
+    @ParameterizedTest
+    @EnumSource(NotificationType.class)
+    void everyType_hasOwnTextWithoutRawKeyOrPlaceholderInBothLanguages(NotificationType type) {
+        for (EmailLanguage language : EmailLanguage.values()) {
+            for (Map<String, String> params : new Map[]{ALL_PARAMS, Map.of()}) {
+                for (NotificationSubject s : new NotificationSubject[]{subject, NotificationSubject.EMPTY}) {
+                    RenderedNotification text = renderer.render(type, language, params, s);
+
+                    assertThat(text.title()).isNotBlank().doesNotContain("{", "}", "notification.")
+                            .isNotIn("Notification", "Thông báo");
+                    assertThat(text.body()).isNotBlank().doesNotContain("{", "}", "notification.", "null");
+                }
+            }
+        }
+    }
+
+    @Test
+    void languages_formatMoneyDatesAndLabels() {
+        RenderedNotification en = renderer.render(NotificationType.INVOICE_CREATED, EmailLanguage.EN, ALL_PARAMS,
+                subject);
+        RenderedNotification vi = renderer.render(NotificationType.INVOICE_CREATED, null, ALL_PARAMS, subject);
+
+        assertThat(en.body()).contains("50,000,000 VND", "31 Dec 2026", "deposit", "INV-1", "Shop")
+                .doesNotContain("$");
+        assertThat(vi.title()).isEqualTo("Hóa đơn mới INV-1");
+        assertThat(vi.body()).contains("50.000.000 VND", "31/12/2026", "đặt cọc");
+    }
+
+    @Test
+    void revisedPrice_usesRevisionVariant() {
+        Map<String, String> params = new HashMap<>(ALL_PARAMS);
+        params.put("revision", "true");
+
+        assertThat(renderer.render(NotificationType.PRICE_ESTIMATED, EmailLanguage.VI, params, subject).title())
+                .isEqualTo("Báo giá đã được cập nhật");
+        assertThat(renderer.render(NotificationType.PRICE_ESTIMATED, EmailLanguage.VI, ALL_PARAMS, subject).title())
+                .isEqualTo("Đã có báo giá");
+        // a type without a revised variant falls back to its base text
+        assertThat(renderer.render(NotificationType.CONTRACT_READY, EmailLanguage.EN, params, subject).title())
+                .isEqualTo("Contract ready");
+    }
+
+    @Test
+    void userValues_areNotScannedOrCleaned_andLongTextIsCut() {
+        String name = "A() {amount} $1 " + "x".repeat(1200);
+        NotificationSubject odd = new NotificationSubject(UUID.randomUUID(), "C", name, BudgetCurrency.VND, null);
+
+        RenderedNotification text = renderer.render(NotificationType.PAYMENT_RECEIVED, EmailLanguage.EN, ALL_PARAMS,
+                odd);
+
+        assertThat(text.body()).contains("A() {amount} $1").endsWith("…");
+        assertThat(text.body().codePointCount(0, text.body().length())).isEqualTo(NotificationFormat.BODY_MAX);
+    }
+
+    @Test
+    void label_unknownValueOrNull() {
+        assertThat(renderer.label("stage", "NOPE", EmailLanguage.EN)).isEqualTo("NOPE");
+        assertThat(renderer.label("stage", null, EmailLanguage.EN)).isEmpty();
+    }
+}

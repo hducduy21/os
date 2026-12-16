@@ -1,5 +1,9 @@
 package com.fis.OS.controller;
 
+import com.fis.OS.dto.event.NotificationEvent;
+import com.fis.OS.entity.enums.NotificationType;
+import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fis.OS.dto.request.AssignLeadRequest;
 import com.fis.OS.dto.response.InvoiceResponse;
@@ -21,7 +25,6 @@ import com.fis.OS.service.ContractService;
 import com.fis.OS.service.ContractSigningTx;
 import com.fis.OS.service.CustomerSignValidator;
 import com.fis.OS.service.ProjectActivityService;
-import com.fis.OS.service.NotificationService;
 import com.fis.OS.service.ProjectStateMachine;
 import com.fis.OS.service.StorageService;
 import com.fis.OS.service.impl.ContractGenerationTxImpl;
@@ -50,6 +53,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -296,11 +300,11 @@ class AdminControllerTest {
         ContractRecordService contractRecordService = mock(ContractRecordService.class);
         ContractPdfService contractPdfService = mock(ContractPdfService.class);
         StorageService storageService = mock(StorageService.class);
-        NotificationService notificationService = mock(NotificationService.class);
+        ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
         ContractService realContractService = new ContractServiceImpl(projectRepository, contractRepository,
                 contractRecordService, new ContractGenerationTxImpl(projectRepository, contractRepository,
                 new ProjectStateMachine(), contractPdfService, mock(ContractTemplateDataBuilder.class),
-                storageService, notificationService,
+                storageService, eventPublisher,
                 mock(EntityManager.class), Clock.systemUTC(), mock(ProjectActivityService.class)),
                 storageService, mock(CustomerSignValidator.class), mock(ContractSigningTx.class));
         Project project = Project.builder().id(PROJECT_ID).name("Shop")
@@ -326,7 +330,10 @@ class AdminControllerTest {
         verify(contractRecordService).ensureFor(PROJECT_ID);
         verify(contractPdfService).render(any());
         verify(storageService).putBytes(eq(ContractService.contractKey(PROJECT_ID)), any(), eq("application/pdf"));
-        verify(notificationService).createNotification(any(), any(), any(), any(), any(), eq(PROJECT_ID));
+        ArgumentCaptor<NotificationEvent> event = ArgumentCaptor.forClass(NotificationEvent.class);
+        verify(eventPublisher).publishEvent(event.capture());
+        assertThat(event.getValue().types()).containsExactly(NotificationType.CONTRACT_READY);
+        assertThat(event.getValue().projectId()).isEqualTo(PROJECT_ID);
         verify(projectService).getProjectById(PROJECT_ID);
     }
 
