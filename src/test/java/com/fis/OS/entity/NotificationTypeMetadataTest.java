@@ -38,7 +38,9 @@ class NotificationTypeMetadataTest {
             "ADMIN_RE_ESTIMATE_REQUESTED;ADMINS;STAGE_CHANGES;GENERAL;ADMIN_PROJECT;amount,currency",
             "ADMIN_CUSTOMER_SIGNED;ADMINS;STAGE_CHANGES;GENERAL;ADMIN_PROJECT;contractNumber",
             "ADMIN_PAYMENT_RECEIVED;ADMINS;PAYMENT_RECEIPTS;PAYMENT;ADMIN_PAYMENTS;invoiceNumber,amount,currency",
-            "ADMIN_CR_CREATED;ADMINS;STAGE_CHANGES;GENERAL;ADMIN_CHANGE_REQUEST;crCode,changeRequestId"
+            "ADMIN_CR_CREATED;ADMINS;STAGE_CHANGES;GENERAL;ADMIN_CHANGE_REQUEST;crCode,changeRequestId",
+            "CR_REJECTED;OWNER;STAGE_CHANGES;GENERAL;CUSTOMER_CHANGE_REQUEST;crCode,changeRequestId",
+            "CR_PRICE_ESTIMATED;OWNER;STAGE_CHANGES;GENERAL;CUSTOMER_CHANGE_REQUEST;crCode,changeRequestId,amount,deposit,currency,revision"
     })
     void metadataMatchesCatalogue(NotificationType type, NotificationAudience audience,
                                   NotificationCategory category, NotificationKind kind,
@@ -55,14 +57,15 @@ class NotificationTypeMetadataTest {
 
     @Test
     void catalogueHasNoExtraTypesAndNamesFitTheColumn() {
-        assertThat(NotificationType.values()).hasSize(15);
+        assertThat(NotificationType.values()).hasSize(17);
         assertThat(NotificationType.values()).allSatisfy(t -> assertThat(t.name().length()).isLessThanOrEqualTo(60));
     }
 
     @Test
     void onlyChangeRequestTypesAreInAppOnly() {
         assertThat(Arrays.stream(NotificationType.values()).filter(t -> !t.emailEnabled()))
-                .containsExactly(NotificationType.ADMIN_CR_CREATED);
+                .containsExactly(NotificationType.ADMIN_CR_CREATED, NotificationType.CR_REJECTED,
+                        NotificationType.CR_PRICE_ESTIMATED);
     }
 
     @Test

@@ -309,14 +309,15 @@ class RecipientDeliveryTxImplTest {
         verify(notificationRepository, never()).saveAndFlush(any());
     }
 
-    @Test
-    void deliver_changeRequestType_writesInAppButNeverEmails() {
+    @ParameterizedTest
+    @EnumSource(value = NotificationType.class, names = {"ADMIN_CR_CREATED", "CR_REJECTED", "CR_PRICE_ESTIMATED"})
+    void deliver_changeRequestType_writesInAppButNeverEmails(NotificationType type) {
         when(mailGate.isEnabled()).thenReturn(true);
         when(notificationRepository.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
 
-        assertThat(tx.deliver(delivery(NotificationType.ADMIN_CR_CREATED))).isEqualTo(DeliveryOutcome.CREATED);
+        assertThat(tx.deliver(delivery(type))).isEqualTo(DeliveryOutcome.CREATED);
 
-        assertThat(saved().type()).isEqualTo(NotificationType.ADMIN_CR_CREATED);
+        assertThat(saved().type()).isEqualTo(type);
         verifyNoInteractions(emailOutboxRepository);
     }
 

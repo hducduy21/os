@@ -1,6 +1,12 @@
 package com.fis.OS.config;
 
+import com.fis.OS.controller.AdminChangeRequestController;
 import com.fis.OS.controller.ChangeRequestController;
+import com.fis.OS.dto.response.ChangeRequestPriceChangedData;
+import com.fis.OS.entity.enums.BudgetCurrency;
+import com.fis.OS.exception.PriceChangedException;
+import com.fis.OS.service.ChangeRequestPriceService;
+import com.fis.OS.service.ChangeRequestWorkflowService;
 import com.fis.OS.dto.response.ChangeRequestDetail;
 import com.fis.OS.entity.ChangeRequest;
 import com.fis.OS.entity.Project;
@@ -34,18 +40,22 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.junit.jupiter.SpringExtension;
 import org.springframework.test.context.web.WebAppConfiguration;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import tools.jackson.databind.ObjectMapper;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
@@ -57,11 +67,14 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
  * Access control and HTTP mapping of the Change Request endpoints (US-24): real {@link SecurityConfig},
- * {@link ResourceAccess} and {@link ChangeRequestController}, mocked service and repositories, no DB.
+ * {@link ResourceAccess} and {@link ChangeRequestController} and
+ * {@link AdminChangeRequestController}, mocked service and repositories, no DB.
  *
  * @author Claude Code
  */
@@ -78,6 +91,9 @@ class ChangeRequestSecurityTest {
     private static final String DETAIL = "/api/change-requests/" + CR_ID;
     private static final String ATTACHMENT = DETAIL + "/attachments/" + ATTACHMENT_ID;
 
+    private static final String ADMIN_CR = "/api/admin/change-requests/" + CR_ID;
+    private static final String DECISION = "{\"status\":\"CONFIRMED\",\"price\":100,\"deposit\":0}";
+
     private final User owner = user(Role.CUSTOMER);
     private final User other = user(Role.CUSTOMER);
     private final User admin = user(Role.ADMIN);
@@ -91,11 +107,16 @@ class ChangeRequestSecurityTest {
     @Autowired
     private ChangeRequestRepository changeRequestRepository;
 
+    @Autowired
+    private ChangeRequestWorkflowService workflowService;
+    @Autowired
+    private ChangeRequestPriceService priceService;
+
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
-        reset(service, projectRepository, changeRequestRepository);
+        reset(service, workflowService, priceService, projectRepository, changeRequestRepository);
         Project project = Project.builder().id(PROJECT_ID).customer(owner).build();
         when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
         when(changeRequestRepository.findById(CR_ID))
@@ -194,6 +215,100 @@ class ChangeRequestSecurityTest {
                 .andExpect(content().contentType(MediaType.APPLICATION_OCTET_STREAM));
     }
 
+    @Test
+    void withdraw_ownerAllowed_adminAndOther403_anonymous401() throws Exception {
+        for (User caller : new User[]{admin, other}) {
+            mockMvc.perform(post(DETAIL + "/withdraw").with(as(caller))).andExpect(status().isForbidden());
+        }
+        mockMvc.perform(post(DETAIL + "/withdraw")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(workflowService);
+
+        mockMvc.perform(post(DETAIL + "/withdraw").with(as(owner))).andExpect(status().isOk());
+
+        verify(workflowService).withdraw(CR_ID, owner.getId());
+    }
+
+    @Test
+    void priceConfirmation_ownerAllowed_adminAndOther403_anonymous401() throws Exception {
+        for (User caller : new User[]{admin, other}) {
+            mockMvc.perform(json(post(DETAIL + "/price-confirmation"), DECISION).with(as(caller)))
+                    .andExpect(status().isForbidden());
+        }
+        mockMvc.perform(json(post(DETAIL + "/price-confirmation"), DECISION)).andExpect(status().isUnauthorized());
+        verifyNoInteractions(priceService);
+
+        mockMvc.perform(json(post(DETAIL + "/price-confirmation"), DECISION).with(as(owner)))
+                .andExpect(status().isOk());
+
+        verify(priceService).decide(eq(CR_ID), eq(owner.getId()),
+                argThat(r -> r.getPrice().intValue() == 100 && r.getDeposit().signum() == 0));
+    }
+
+    @Test
+    void priceConfirmation_missingFields400_unknownStatusReachesService() throws Exception {
+        mockMvc.perform(json(post(DETAIL + "/price-confirmation"), "{}").with(as(owner)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+        verifyNoInteractions(priceService);
+
+        mockMvc.perform(json(post(DETAIL + "/price-confirmation"),
+                        "{\"status\":\"\",\"price\":1,\"deposit\":0}").with(as(owner)))
+                .andExpect(status().isOk());
+
+        verify(priceService).decide(eq(CR_ID), eq(owner.getId()), argThat(r -> r.getStatus() == null));
+    }
+
+    @Test
+    void priceConfirmation_stalePrice_returns409WithCurrentTerms() throws Exception {
+        doThrow(new PriceChangedException(new ChangeRequestPriceChangedData(new BigDecimal("200.00"),
+                new BigDecimal("50.00"), BudgetCurrency.USD)))
+                .when(priceService).decide(eq(CR_ID), eq(owner.getId()), any());
+
+        mockMvc.perform(json(post(DETAIL + "/price-confirmation"), DECISION).with(as(owner)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PRICE_CHANGED"))
+                .andExpect(jsonPath("$.data.price").value(200.0))
+                .andExpect(jsonPath("$.data.deposit").value(50.0))
+                .andExpect(jsonPath("$.data.currency").value("USD"));
+    }
+
+    @Test
+    void adminActions_customer403_anonymous401_adminAllowed() throws Exception {
+        String reason = "{\"reason\":\"no\"}";
+        String price = "{\"price\":100}";
+        for (User caller : new User[]{owner, other}) {
+            mockMvc.perform(post(ADMIN_CR + "/start-analysis").with(as(caller))).andExpect(status().isForbidden());
+            mockMvc.perform(json(post(ADMIN_CR + "/reject"), reason).with(as(caller)))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(json(patch(ADMIN_CR + "/price"), price).with(as(caller)))
+                    .andExpect(status().isForbidden());
+        }
+        mockMvc.perform(post(ADMIN_CR + "/start-analysis")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(workflowService, priceService);
+
+        mockMvc.perform(post(ADMIN_CR + "/start-analysis").with(as(admin))).andExpect(status().isOk());
+        mockMvc.perform(json(post(ADMIN_CR + "/reject"), reason).with(as(admin))).andExpect(status().isOk());
+        mockMvc.perform(json(patch(ADMIN_CR + "/price"), price).with(as(admin))).andExpect(status().isOk());
+
+        verify(workflowService).startAnalysis(CR_ID, admin.getId());
+        verify(workflowService).reject(CR_ID, admin.getId(), "no");
+        verify(priceService).setPrice(eq(CR_ID), eq(admin.getId()),
+                argThat(r -> r.getPrice().intValue() == 100 && r.getDeposit() == null));
+    }
+
+    @Test
+    void reject_blankReason_400() throws Exception {
+        mockMvc.perform(json(post(ADMIN_CR + "/reject"), "{\"reason\":\"  \"}").with(as(admin)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        verifyNoInteractions(workflowService);
+    }
+
+    private static MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request, String body) {
+        return request.contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
     private static RequestPostProcessor as(User user) {
         return authentication(new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities()));
     }
@@ -206,11 +321,22 @@ class ChangeRequestSecurityTest {
 
     @Configuration
     @EnableWebMvc
-    @Import({SecurityConfig.class, ChangeRequestController.class, GlobalExceptionHandler.class, ResourceAccess.class})
+    @Import({SecurityConfig.class, ChangeRequestController.class, AdminChangeRequestController.class,
+            GlobalExceptionHandler.class, ResourceAccess.class})
     static class TestConfig {
         @Bean
         ChangeRequestService changeRequestService() {
             return mock(ChangeRequestService.class);
+        }
+
+        @Bean
+        ChangeRequestWorkflowService changeRequestWorkflowService() {
+            return mock(ChangeRequestWorkflowService.class);
+        }
+
+        @Bean
+        ChangeRequestPriceService changeRequestPriceService() {
+            return mock(ChangeRequestPriceService.class);
         }
 
         @Bean

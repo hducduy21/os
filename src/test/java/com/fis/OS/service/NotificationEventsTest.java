@@ -161,4 +161,35 @@ class NotificationEventsTest {
         assertThat(event.params()).isEqualTo(Map.of("crCode", "CR-02", "changeRequestId", cr.getId().toString()));
         assertThat(event.inAppOnly()).isFalse();
     }
+
+    @Test
+    void crRejected_targetsTheOwnerOncePerChangeRequestWithoutTheReason() {
+        UUID admin = UUID.randomUUID();
+        ChangeRequest cr = ChangeRequest.builder().id(UUID.randomUUID()).seq(3).rejectionReason("secret").build();
+
+        NotificationEvent event = NotificationEvents.crRejected(cr, project, admin);
+
+        assertThat(event.types()).containsExactly(NotificationType.CR_REJECTED);
+        assertThat(event.projectId()).isEqualTo(project.getId());
+        assertThat(event.actorUserId()).isEqualTo(admin);
+        assertThat(event.dedupKey(NotificationType.CR_REJECTED)).isEqualTo("CR_REJECTED:" + cr.getId());
+        assertThat(event.params()).isEqualTo(Map.of("crCode", "CR-03", "changeRequestId", cr.getId().toString()));
+    }
+
+    @Test
+    void crPriceEstimated_carriesCrCurrencyAndTermsAndDedupsPerEvent() {
+        ChangeRequest cr = ChangeRequest.builder().id(UUID.randomUUID()).seq(1).currency(BudgetCurrency.VND)
+                .price(new BigDecimal("2000.00")).deposit(new BigDecimal("500.00")).build();
+
+        NotificationEvent first = NotificationEvents.crPriceEstimated(cr, project, false, UUID.randomUUID());
+        NotificationEvent second = NotificationEvents.crPriceEstimated(cr, project, true, UUID.randomUUID());
+
+        assertThat(first.types()).containsExactly(NotificationType.CR_PRICE_ESTIMATED);
+        // the CR currency wins over the project currency (USD)
+        assertThat(first.params()).isEqualTo(Map.of("crCode", "CR-01", "changeRequestId", cr.getId().toString(),
+                "amount", "2000.00", "deposit", "500.00", "currency", "VND", "revision", "false"));
+        assertThat(second.params()).containsEntry("revision", "true");
+        assertThat(first.dedupKey(NotificationType.CR_PRICE_ESTIMATED))
+                .isNotEqualTo(second.dedupKey(NotificationType.CR_PRICE_ESTIMATED));
+    }
 }
