@@ -1,12 +1,19 @@
 package com.fis.OS.service.impl;
 
+import com.fis.OS.dto.event.AppendixGenerationRequestedEvent;
+import com.fis.OS.dto.request.ChangeRequestPriceDecisionRequest;
 import com.fis.OS.dto.request.SetChangeRequestPriceRequest;
+import com.fis.OS.dto.request.ValidationRules;
+import com.fis.OS.dto.response.ChangeRequestPriceChangedData;
 import com.fis.OS.entity.ChangeRequest;
 import com.fis.OS.entity.Project;
 import com.fis.OS.entity.User;
+import com.fis.OS.entity.enums.PriceDecision;
 import com.fis.OS.entity.enums.ProjectStep;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
+import com.fis.OS.exception.FieldValidationException;
+import com.fis.OS.exception.PriceChangedException;
 import com.fis.OS.repository.ChangeRequestRepository;
 import com.fis.OS.repository.UserRepository;
 import com.fis.OS.service.AppTime;
@@ -16,6 +23,7 @@ import com.fis.OS.service.ChangeRequestPriceRules;
 import com.fis.OS.service.ChangeRequestPriceService;
 import com.fis.OS.service.NotificationEvents;
 import com.fis.OS.service.ProjectActivityService;
+import com.fis.OS.service.ProjectMoney;
 import com.fis.OS.service.ProjectStateMachine;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,6 +34,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -96,6 +106,67 @@ public class ChangeRequestPriceServiceImpl implements ChangeRequestPriceService 
         // delivered to the owner after commit, in-app only (CR_PRICE_ESTIMATED has no email)
         eventPublisher.publishEvent(NotificationEvents.crPriceEstimated(cr, project, revision, admin.getId()));
         log.info("setPrice - end: cr={} revision={}", crId, revision);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional
+    public void decide(UUID crId, UUID ownerId, ChangeRequestPriceDecisionRequest request) {
+        log.info("decide - start: cr={}", crId);
+        PriceDecision decision = request == null ? null : request.getStatus();
+        if (decision == null) {
+            throw new AppException(ErrorCode.INVALID_PRICE_CONFIRMATION_STATUS);
+        }
+        requireViewedTerms(request);
+        ChangeRequest cr = guard.lockForOwner(crId, ownerId);
+        if (cr.getStep() != ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION) {
+            log.warn("decide - rejected cr={}: step {}", crId, cr.getStep());
+            throw new AppException(ErrorCode.PRICE_NOT_AWAITING_CONFIRMATION);
+        }
+        if (!ChangeRequestPriceRules.sameAmount(cr.getPrice(), request.getPrice())
+                || !ChangeRequestPriceRules.sameAmount(cr.getDeposit(), request.getDeposit())) {
+            // SD §3.2: the admin re-sent the terms after the owner loaded them; nothing is written
+            log.warn("decide - rejected cr={}: price changed since viewed", crId);
+            throw new PriceChangedException(new ChangeRequestPriceChangedData(cr.getPrice(), cr.getDeposit(),
+                    ProjectMoney.orDefault(cr.getCurrency())));
+        }
+        Project project = cr.getProject();
+        String code = ChangeRequestMapper.code(cr.getSeq());
+        boolean confirmed = decision == PriceDecision.CONFIRMED;
+        if (confirmed) {
+            stateMachine.transition(cr, ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION,
+                    ProjectStep.CONFIRM_PRICE_CONFIRMED);
+            cr.setPriceConfirmedAt(AppTime.nowUtc(clock));
+            // CONFIRM_PRICE_CONFIRMED is transient, as for the project (SD §3): straight to CONTRACT_GENERATING
+            stateMachine.transition(cr, ProjectStep.CONFIRM_PRICE_CONFIRMED, ProjectStep.CONFIRM_CONTRACT_GENERATING);
+        } else {
+            stateMachine.transition(cr, ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION,
+                    ProjectStep.CONFIRM_PRICE_RE_ESTIMATE);
+        }
+        changeRequestRepository.save(cr);
+        // the guard checked that the caller is the project owner
+        projectActivityService.record(project, project.getCustomer(),
+                code + (confirmed ? " price confirmed" : " re-estimate requested"));
+        if (confirmed) {
+            // the appendix is generated after commit (US-27); a failure never rolls back this confirmation
+            eventPublisher.publishEvent(new AppendixGenerationRequestedEvent(cr.getId(), ownerId));
+        }
+        log.info("decide - end: cr={} decision={}", crId, decision);
+    }
+
+    private static void requireViewedTerms(ChangeRequestPriceDecisionRequest request) {
+        Map<String, String> errors = new LinkedHashMap<>();
+        if (request.getPrice() == null) {
+            errors.put("price", ValidationRules.REQUIRED);
+        }
+        if (request.getDeposit() == null) {
+            errors.put("deposit", ValidationRules.REQUIRED);
+        }
+        if (!errors.isEmpty()) {
+            throw new FieldValidationException(errors);
+        }
     }
 
     private User loadActor(UUID userId) {

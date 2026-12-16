@@ -1,6 +1,7 @@
 package com.fis.OS.exception;
 
 import com.fis.OS.dto.response.ApiResponse;
+import com.fis.OS.dto.response.ChangeRequestPriceChangedData;
 import com.fis.OS.dto.response.ValidationErrorResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.exception.ConstraintViolationException;
@@ -56,6 +57,22 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(ex.getErrorCode().getStatus())
                 .body(ApiResponse.error(ex.getErrorCode(), ex.getMessage(), null));
+    }
+
+    /**
+     * Maps the stale-price guard of a CR decision (US-26) to 409 {@code PRICE_CHANGED} with the current terms as
+     * {@code data {price, deposit, currency}}. More specific than {@link #handleAppException}.
+     *
+     * @param ex the price-changed exception
+     * @return a 409 error response carrying the current terms
+     * @author Claude Code
+     */
+    @ExceptionHandler(PriceChangedException.class)
+    public ResponseEntity<ApiResponse<ChangeRequestPriceChangedData>> handlePriceChanged(PriceChangedException ex) {
+        log.warn("handlePriceChanged - {}", ex.getErrorCode());
+        return ResponseEntity
+                .status(ex.getErrorCode().getStatus())
+                .body(ApiResponse.error(ex.getErrorCode(), ex.getMessage(), ex.getCurrent()));
     }
 
     /**

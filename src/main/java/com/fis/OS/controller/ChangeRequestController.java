@@ -1,14 +1,17 @@
 package com.fis.OS.controller;
 
+import com.fis.OS.dto.request.ChangeRequestPriceDecisionRequest;
 import com.fis.OS.dto.response.ApiResponse;
 import com.fis.OS.dto.response.ChangeRequestDetail;
 import com.fis.OS.dto.response.ChangeRequestSummary;
 import com.fis.OS.entity.User;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
+import com.fis.OS.service.ChangeRequestPriceService;
 import com.fis.OS.service.ChangeRequestService;
 import com.fis.OS.service.ChangeRequestService.AttachmentFile;
 import com.fis.OS.service.ChangeRequestWorkflowService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.CacheControl;
@@ -22,6 +25,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -34,7 +38,7 @@ import java.util.UUID;
 
 /**
  * Change Requests of a project for its owner and admins (epic-4, SD-epic-4-change-request §7): creation by the
- * owner, the read endpoints and the owner's withdrawal. No business logic here.
+ * owner, the read endpoints, the owner's withdrawal and price decision. No business logic here.
  *
  * @author Claude Code
  */
@@ -46,6 +50,7 @@ public class ChangeRequestController {
 
     private final ChangeRequestService changeRequestService;
     private final ChangeRequestWorkflowService workflowService;
+    private final ChangeRequestPriceService priceService;
 
     /**
      * Creates a Change Request on the caller's project (US-24). Owner only (ADMIN and other customers 403,
@@ -154,6 +159,29 @@ public class ChangeRequestController {
         ChangeRequestDetail detail = changeRequestService.getDetail(crId);
         log.info("withdrawChangeRequest - end: cr={}", crId);
         return ResponseEntity.ok(ApiResponse.success(detail, "Change request withdrawn"));
+    }
+
+    /**
+     * Records the owner's decision on the CR price (US-26): {@code CONFIRMED} or {@code RE_ESTIMATE}, with the
+     * price and deposit being viewed (stale-price guard: different stored terms -> 409 {@code PRICE_CHANGED} with
+     * the current terms). Owner only (ADMIN and other customers 403, anonymous 401).
+     *
+     * @param crId           the CR ID
+     * @param request        the decision and the viewed terms
+     * @param authentication the current authentication (principal is the calling {@link User})
+     * @return 200 with the updated CR
+     */
+    @PostMapping("/change-requests/{crId}/price-confirmation")
+    @PreAuthorize("hasRole('CUSTOMER') and @resourceAccess.canAccessChangeRequest(#crId, authentication)")
+    public ResponseEntity<ApiResponse<ChangeRequestDetail>> decideChangeRequestPrice(
+            @PathVariable UUID crId,
+            @Valid @RequestBody ChangeRequestPriceDecisionRequest request,
+            Authentication authentication) {
+        log.info("decideChangeRequestPrice - start: cr={}", crId);
+        priceService.decide(crId, callerId(authentication), request);
+        ChangeRequestDetail detail = changeRequestService.getDetail(crId);
+        log.info("decideChangeRequestPrice - end: cr={}", crId);
+        return ResponseEntity.ok(ApiResponse.success(detail, "Change request price decision recorded"));
     }
 
     private static MediaType mediaTypeOf(String contentType) {
