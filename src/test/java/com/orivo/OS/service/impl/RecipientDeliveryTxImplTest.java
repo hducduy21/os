@@ -111,6 +111,28 @@ class RecipientDeliveryTxImplTest {
         assertThat(saved.isRead()).isFalse();
     }
 
+    @ParameterizedTest
+    @EnumSource(value = NotificationType.class, names = {"CR_HANDOVER", "CR_COMPLETED", "CR_CANCELLED"})
+    void deliver_crLifecycleTypes_writeInAppRowAndNeverAnOutboxRow(NotificationType type) {
+        when(preferenceRepository.findByUserId(userId)).thenReturn(Optional.empty());
+        when(notificationRepository.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
+
+        assertThat(tx.deliver(delivery(type))).isEqualTo(DeliveryOutcome.CREATED);
+
+        verifyNoInteractions(emailOutboxRepository);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = NotificationType.class, names = {"CR_HANDOVER", "CR_COMPLETED", "CR_CANCELLED"})
+    void deliver_crLifecycleTypes_stageChangesOff_writesNothing(NotificationType type) {
+        when(preferenceRepository.findByUserId(userId)).thenReturn(Optional.of(
+                NotificationPreference.builder().stageChanges(false).build()));
+
+        tx.deliver(delivery(type));
+
+        verifyNoInteractions(notificationRepository, emailOutboxRepository);
+    }
+
     @Test
     void deliver_englishPreference_rendersEnglish() {
         when(preferenceRepository.findByUserId(userId)).thenReturn(Optional.of(

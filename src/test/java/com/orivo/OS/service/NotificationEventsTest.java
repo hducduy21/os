@@ -238,4 +238,34 @@ class NotificationEventsTest {
         }
         assertThat(NotificationEvents.isChangeRequestInvoice(null)).isFalse();
     }
+
+    @Test
+    void crLifecycleEvents_carryCodeAndIdOnlyAndDedupPerCr() {
+        UUID crId = UUID.randomUUID();
+        UUID admin = UUID.randomUUID();
+        ChangeRequest cr = ChangeRequest.builder().id(crId).seq(2).cancelReason("secret reason").build();
+        Map<NotificationType, NotificationEvent> events = Map.of(
+                NotificationType.CR_HANDOVER, NotificationEvents.crHandover(cr, project, admin),
+                NotificationType.CR_COMPLETED, NotificationEvents.crCompleted(cr, project, admin),
+                NotificationType.CR_CANCELLED, NotificationEvents.crCancelled(cr, project, admin));
+
+        events.forEach((type, event) -> {
+            assertThat(event.types()).containsExactly(type);
+            assertThat(event.projectId()).isEqualTo(project.getId());
+            assertThat(event.invoiceId()).isNull();
+            assertThat(event.actorUserId()).isEqualTo(admin);
+            assertThat(event.params()).isEqualTo(Map.of("crCode", "CR-02", "changeRequestId", crId.toString()));
+            assertThat(event.dedupKey(type)).isEqualTo(type.name() + ":" + crId);
+        });
+    }
+
+    @Test
+    void invoiceCreated_isInAppOnlyOnlyForCrInvoices() {
+        Invoice crBalance = Invoice.builder().id(UUID.randomUUID()).invoiceNumber("INV-2")
+                .changeRequest(ChangeRequest.builder().id(UUID.randomUUID()).seq(1).build()).build();
+        Invoice own = Invoice.builder().id(UUID.randomUUID()).invoiceNumber("INV-3").build();
+
+        assertThat(NotificationEvents.invoiceCreated(crBalance, project).inAppOnly()).isTrue();
+        assertThat(NotificationEvents.invoiceCreated(own, project).inAppOnly()).isFalse();
+    }
 }

@@ -84,15 +84,44 @@ class ContractSecurityTest {
     private ProjectRepository projectRepository;
     @Autowired
     private ContractSigningTx contractSigningTx;
+    @Autowired
+    private com.orivo.OS.service.ContractDocumentService documentService;
 
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
-        reset(contractService, projectService, projectRepository, contractSigningTx);
+        reset(contractService, projectService, projectRepository, contractSigningTx, documentService);
         when(projectRepository.findById(ID))
                 .thenReturn(Optional.of(Project.builder().id(ID).customer(owner).build()));
         mockMvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+    }
+
+    @Test
+    void documents_ownerAndAdminAllowed_otherCustomer403_anonymous401() throws Exception {
+        String url = "/api/projects/" + ID + "/contract-documents";
+        mockMvc.perform(get(url).with(as(other))).andExpect(status().isForbidden());
+        mockMvc.perform(get(url)).andExpect(status().isUnauthorized());
+        verifyNoInteractions(documentService);
+        when(documentService.list(ID)).thenReturn(java.util.List.of());
+
+        for (User caller : new User[]{owner, admin}) {
+            mockMvc.perform(get(url).with(as(caller)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data").isEmpty());
+        }
+    }
+
+    @Test
+    void documents_unknownProject_admin404_customer403() throws Exception {
+        UUID unknown = UUID.randomUUID();
+        String url = "/api/projects/" + unknown + "/contract-documents";
+        when(documentService.list(unknown)).thenThrow(new AppException(ErrorCode.PROJECT_NOT_FOUND));
+
+        mockMvc.perform(get(url).with(as(owner))).andExpect(status().isForbidden());
+        mockMvc.perform(get(url).with(as(admin)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PROJECT_NOT_FOUND"));
     }
 
     @Test
@@ -364,11 +393,16 @@ class ContractSecurityTest {
 
     @Configuration
     @EnableWebMvc
-    @Import({SecurityConfig.class, ContractController.class, AdminController.class, GlobalExceptionHandler.class, ResourceAccess.class})
+    @Import({SecurityConfig.class, ContractController.class, AdminController.class, com.orivo.OS.controller.ContractDocumentController.class, GlobalExceptionHandler.class, ResourceAccess.class})
     static class TestConfig {
         @Bean
         ContractService contractService() {
             return mock(ContractService.class);
+        }
+
+        @Bean
+        com.orivo.OS.service.ContractDocumentService contractDocumentService() {
+            return mock(com.orivo.OS.service.ContractDocumentService.class);
         }
 
         @Bean

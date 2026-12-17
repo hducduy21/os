@@ -30,6 +30,8 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -225,6 +227,24 @@ class ChangeRequestServiceImplTest {
                 .thenReturn(Optional.of(Invoice.builder().invoiceNumber("INV-9").build()));
 
         assertThat(service.getDetail(crId).getDepositInvoice()).extracting("invoiceNumber").isEqualTo("INV-9");
+    }
+
+    @Test
+    void getDetail_returnsCompletionTimeAndBalanceInvoiceWithPaymentMethod() {
+        LocalDateTime completedAt = LocalDateTime.of(2026, 12, 16, 3, 0);
+        when(changeRequestRepository.findById(crId)).thenReturn(Optional.of(
+                ChangeRequest.builder().id(crId).seq(1).completedAt(completedAt).build()));
+        when(invoiceRepository.findFirstByChangeRequestIdAndKind(crId, InvoiceKind.DEPOSIT))
+                .thenReturn(Optional.empty());
+        when(invoiceRepository.findFirstByChangeRequestIdAndKind(crId, InvoiceKind.FINAL_BALANCE))
+                .thenReturn(Optional.of(Invoice.builder().invoiceNumber("INV-10").paymentMethod("MANUAL").build()));
+
+        ChangeRequestDetail detail = service.getDetail(crId);
+
+        assertThat(detail.getCompletedAt()).isEqualTo(completedAt.toInstant(ZoneOffset.UTC));
+        assertThat(detail.getDepositInvoice()).isNull();
+        assertThat(detail.getBalanceInvoice().getInvoiceNumber()).isEqualTo("INV-10");
+        assertThat(detail.getBalanceInvoice().getPaymentMethod()).isEqualTo("MANUAL");
     }
 
     @Test

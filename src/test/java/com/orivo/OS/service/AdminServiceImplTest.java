@@ -8,7 +8,6 @@ import com.orivo.OS.dto.response.ProjectSummaryResponse;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.User;
 import com.orivo.OS.entity.enums.BudgetCurrency;
-import com.orivo.OS.entity.enums.InvoiceKind;
 import com.orivo.OS.repository.InvoiceRepository;
 import com.orivo.OS.entity.enums.ProjectStage;
 import com.orivo.OS.entity.enums.ProjectStatus;
@@ -100,7 +99,7 @@ class AdminServiceImplTest {
     }
 
     @Test
-    void getDashboard_addsCrDepositInvoicesToTotalValuePerCurrency() {
+    void getDashboard_addsAllCrInvoicesToTotalValuePerCurrency() {
         ProjectSummaryResponse vnd = summary(BudgetCurrency.VND, "1000", "700");
         ReflectionTestUtils.setField(vnd, "id", UUID.randomUUID());
         ProjectSummaryResponse usd = summary(BudgetCurrency.USD, "20", "5");
@@ -108,7 +107,7 @@ class AdminServiceImplTest {
         ProjectSummaryResponse noCr = summary(BudgetCurrency.VND, "100", "0");
         ReflectionTestUtils.setField(noCr, "id", UUID.randomUUID());
         when(projectService.getAllProjects()).thenReturn(List.of(vnd, usd, noCr));
-        when(invoiceRepository.sumChangeRequestInvoicesByProject(InvoiceKind.DEPOSIT)).thenReturn(List.of(
+        when(invoiceRepository.sumChangeRequestInvoicesByProject()).thenReturn(List.of(
                 new ProjectAmount(vnd.getId(), new BigDecimal("300")),
                 new ProjectAmount(usd.getId(), new BigDecimal("2.50")),
                 new ProjectAmount(UUID.randomUUID(), new BigDecimal("999"))));

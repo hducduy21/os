@@ -6,6 +6,7 @@ import com.orivo.OS.dto.response.ChangeRequestPriceChangedData;
 import com.orivo.OS.entity.enums.BudgetCurrency;
 import com.orivo.OS.exception.PriceChangedException;
 import com.orivo.OS.service.ChangeRequestAppendixService;
+import com.orivo.OS.service.ChangeRequestLifecycleService;
 import com.orivo.OS.service.ChangeRequestPriceService;
 import com.orivo.OS.service.ChangeRequestSigningService;
 import com.orivo.OS.service.ChangeRequestWorkflowService;
@@ -118,13 +119,15 @@ class ChangeRequestSecurityTest {
     private ChangeRequestAppendixService appendixService;
     @Autowired
     private ChangeRequestSigningService signingService;
+    @Autowired
+    private ChangeRequestLifecycleService lifecycleService;
 
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
-        reset(service, workflowService, priceService, appendixService, signingService, projectRepository,
-                changeRequestRepository);
+        reset(service, workflowService, priceService, appendixService, signingService, lifecycleService,
+                projectRepository, changeRequestRepository);
         Project project = Project.builder().id(PROJECT_ID).customer(owner).build();
         when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
         when(changeRequestRepository.findById(CR_ID))
@@ -405,6 +408,43 @@ class ChangeRequestSecurityTest {
                 .andExpect(jsonPath("$.code").value("APPENDIX_TEMPLATE_MISSING"));
     }
 
+    @Test
+    void lifecycleActions_adminOnly() throws Exception {
+        String reason = "{\"reason\":\"scope dropped\"}";
+        for (User caller : new User[]{owner, other}) {
+            mockMvc.perform(post(ADMIN_CR + "/advance").with(as(caller))).andExpect(status().isForbidden());
+            mockMvc.perform(post(ADMIN_CR + "/complete").with(as(caller))).andExpect(status().isForbidden());
+            mockMvc.perform(json(post(ADMIN_CR + "/cancel"), reason).with(as(caller)))
+                    .andExpect(status().isForbidden());
+        }
+        mockMvc.perform(post(ADMIN_CR + "/advance")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post(ADMIN_CR + "/complete")).andExpect(status().isUnauthorized());
+        mockMvc.perform(json(post(ADMIN_CR + "/cancel"), reason)).andExpect(status().isUnauthorized());
+        verifyNoInteractions(lifecycleService);
+
+        mockMvc.perform(post(ADMIN_CR + "/advance").with(as(admin))).andExpect(status().isOk());
+        mockMvc.perform(post(ADMIN_CR + "/complete").with(as(admin))).andExpect(status().isOk());
+        mockMvc.perform(json(post(ADMIN_CR + "/cancel"), reason).with(as(admin))).andExpect(status().isOk());
+
+        verify(lifecycleService).advance(CR_ID, admin.getId());
+        verify(lifecycleService).complete(CR_ID, admin.getId());
+        verify(lifecycleService).cancel(CR_ID, admin.getId(), "scope dropped");
+    }
+
+    @Test
+    void cancel_blankReason_400_andServiceErrorsPassThrough() throws Exception {
+        mockMvc.perform(json(post(ADMIN_CR + "/cancel"), "{\"reason\":\"  \"}").with(as(admin)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+        verifyNoInteractions(lifecycleService);
+
+        doThrow(new AppException(ErrorCode.INVALID_STEP)).when(lifecycleService).complete(CR_ID, admin.getId());
+
+        mockMvc.perform(post(ADMIN_CR + "/complete").with(as(admin)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_STEP"));
+    }
+
     private static MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request, String body) {
         return request.contentType(MediaType.APPLICATION_JSON).content(body);
     }
@@ -447,6 +487,11 @@ class ChangeRequestSecurityTest {
         @Bean
         ChangeRequestSigningService changeRequestSigningService() {
             return mock(ChangeRequestSigningService.class);
+        }
+
+        @Bean
+        ChangeRequestLifecycleService changeRequestLifecycleService() {
+            return mock(ChangeRequestLifecycleService.class);
         }
 
         @Bean

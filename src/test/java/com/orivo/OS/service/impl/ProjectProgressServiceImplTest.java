@@ -1,7 +1,12 @@
 package com.orivo.OS.service.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.orivo.OS.dto.response.ProgressChangeRequestRef;
 import com.orivo.OS.dto.response.ProjectProgressResponse;
+import com.orivo.OS.entity.ChangeRequest;
+import com.orivo.OS.entity.enums.ChangeRequestStatus;
+import com.orivo.OS.entity.enums.ProjectStep;
+import com.orivo.OS.repository.ChangeRequestRepository;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.ProjectProgress;
 import com.orivo.OS.entity.User;
@@ -68,6 +73,8 @@ class ProjectProgressServiceImplTest {
     private UserRepository userRepository;
     @Mock
     private ProjectActivityService activityService;
+    @Mock
+    private ChangeRequestRepository changeRequestRepository;
 
     private ProjectProgressServiceImpl service;
 
@@ -79,7 +86,7 @@ class ProjectProgressServiceImplTest {
     void setUp() {
         service = new ProjectProgressServiceImpl(projectRepository, progressRepository, userRepository,
                 activityService, new ProgressJsonReader(), new ProgressDocumentValidator(),
-                new ProgressDocumentNormalizer());
+                new ProgressDocumentNormalizer(), changeRequestRepository);
         project = Project.builder().id(projectId).code("ORV-2026-0007").status(ProjectStatus.ACTIVE).build();
     }
 
@@ -113,6 +120,69 @@ class ProjectProgressServiceImplTest {
         assertThat(response.changeRequests()).isEmpty();
         assertThat(response.uploadedAt())
                 .isEqualTo(saved.getValue().getUploadedAt().toInstant(ZoneOffset.UTC));
+    }
+
+    @ParameterizedTest
+    @EnumSource(ChangeRequestStatus.class)
+    void upload_crCodeOfAnyStatus_isAcceptedAndReturnsOnlyReferencedCrsLive(ChangeRequestStatus status) {
+        ChangeRequest referenced = cr(2, status);
+        when(changeRequestRepository.findByProjectIdOrderBySeqAsc(projectId))
+                .thenReturn(List.of(cr(1, ChangeRequestStatus.ACTIVE), referenced));
+        when(projectRepository.findByIdForUpdate(projectId)).thenReturn(Optional.of(project));
+        when(progressRepository.findById(projectId)).thenReturn(Optional.empty());
+        when(progressRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        ProjectProgressResponse response = service.upload(projectId, file(withCrCode("CR-02")), adminId);
+
+        assertThat(response.changeRequests()).containsExactly(new ProgressChangeRequestRef(
+                "CR-02", referenced.getId(), "Title 2", status, ProjectStep.BUILD));
+    }
+
+    @Test
+    void upload_unknownOrForeignCrCode_isRejectedOnTheTaskPathAndWritesNothing() {
+        // only the CRs of this project are looked up, so a CR of another project is unknown here
+        when(changeRequestRepository.findByProjectIdOrderBySeqAsc(projectId))
+                .thenReturn(List.of(cr(1, ChangeRequestStatus.ACTIVE)));
+
+        assertThatThrownBy(() -> service.upload(projectId, file(withCrCode("CR-09")), adminId))
+                .isInstanceOfSatisfying(ProgressValidationException.class,
+                        e -> assertThat(e.getErrors()).singleElement()
+                                .satisfies(err -> assertThat(err.path()).isEqualTo("backlog[0].crCode")));
+
+        verifyNothingWritten();
+    }
+
+    @Test
+    void get_returnsTheCurrentStatusAndStepOfReferencedCrs() {
+        when(projectRepository.existsById(projectId)).thenReturn(true);
+        ChangeRequest cr = cr(1, ChangeRequestStatus.ACTIVE);
+        when(changeRequestRepository.findByProjectIdOrderBySeqAsc(projectId)).thenReturn(List.of(cr));
+        ProjectProgress progress = stored(LocalDateTime.of(2026, 1, 1, 0, 0));
+        progress.setData(document(withCrCode("CR-01")));
+        when(progressRepository.findById(projectId)).thenReturn(Optional.of(progress));
+        cr.setStatus(ChangeRequestStatus.CANCELLED);
+        cr.setStep(ProjectStep.HANDOVER);
+
+        assertThat(service.get(projectId).changeRequests())
+                .extracting(ProgressChangeRequestRef::status, ProgressChangeRequestRef::step)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(ChangeRequestStatus.CANCELLED,
+                        ProjectStep.HANDOVER));
+    }
+
+    private static ChangeRequest cr(int seq, ChangeRequestStatus status) {
+        return ChangeRequest.builder().id(UUID.randomUUID()).seq(seq).title("Title " + seq).status(status)
+                .step(ProjectStep.BUILD).build();
+    }
+
+    private static String withCrCode(String code) {
+        return VALID.replace("\"status\":\"TODO\"", "\"status\":\"TODO\",\"crCode\":\"" + code + "\"");
+    }
+
+    private static ProgressDocument document(String json) {
+        ProgressDocumentValidator validator = new ProgressDocumentValidator();
+        var root = new ProgressJsonReader().read(json.getBytes(StandardCharsets.UTF_8));
+        assertThat(validator.validate(root)).isEmpty();
+        return new ProgressDocumentNormalizer().normalize(root);
     }
 
     @Test

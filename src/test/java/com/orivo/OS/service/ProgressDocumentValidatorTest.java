@@ -196,6 +196,22 @@ class ProgressDocumentValidatorTest {
         assertThat(errors).allSatisfy(e -> assertThat(e.message()).contains("NUL"));
     }
 
+    @Test
+    void crCodeMustBeOneOfTheProjectCodes_errorsOnEachTaskPath() {
+        JsonNode root = read("{'schemaVersion':1,'sprint':{'name':'S','tasks':["
+                + "{'id':'A','title':'t','status':'TODO','crCode':'CR-01'},"
+                + "{'id':'B','title':'t','status':'TODO','crCode':'cr-01'}]},"
+                + "'backlog':[{'id':'C','title':'t','status':'TODO','crCode':'CR-02'},"
+                + "{'id':'D','title':'t','status':'TODO','crCode':'  '},"
+                + task("E") + "]}");
+
+        assertThat(paths(validator.validate(root, java.util.Set.of("CR-01"))))
+                .containsExactlyInAnyOrder("sprint.tasks[1].crCode", "backlog[0].crCode");
+        assertThat(paths(validator.validate(root, java.util.Set.of()))).hasSize(3);
+        // null = no project check
+        assertThat(validator.validate(root, null)).isEmpty();
+    }
+
     private List<ProgressError> validate(String json) {
         return validator.validate(read(json));
     }
