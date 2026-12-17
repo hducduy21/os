@@ -60,5 +60,7 @@
     <include file="migrations/058-add-invoice-change-request-id.xml" relativeToChangelogFile="true"/>
     <include file="migrations/059-add-project-cr-paid.xml" relativeToChangelogFile="true"/>
     <include file="migrations/060-rebrand-orivo.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/061-project-step-replaces-stage-data.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/062-drop-project-stage-columns.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

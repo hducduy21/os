@@ -46,7 +46,7 @@ public interface ChangeRequestSigningTx {
      * {@code IDENTITY_NOT_VERIFIED}, nothing changed) -> {@code appendix_file_key} (else 404
      * {@code APPENDIX_NOT_FOUND}) -> admin loaded (gone -> 401 {@code UNAUTHORIZED}) -> {@link SignedPdfStore#signAt}
      * (PNG at {@code orivo_sign_place}; nothing written before) -> {@code orivo_signed_by}/{@code orivo_signed_at} ->
-     * {@link ProjectStateMachine#completeContractSigning} (CR step {@code CONFIRM_CONTRACT_SIGNED}, CR stage BUILD;
+     * {@link ProjectStateMachine#completeContractSigning} (CR step {@code BUILD}, US-67;
      * the project is untouched) -> deposit > 0: one PENDING DEPOSIT invoice of the deposit amount linked to the CR,
      * due in {@link InvoiceTerms#DEPOSIT_DUE_DAYS} days, {@code INVOICE_CREATED} in-app only -> activity.
      *

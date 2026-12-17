@@ -46,8 +46,9 @@ public interface ChangeRequestWorkflowService {
     void reject(UUID crId, UUID adminId, String rawReason);
 
     /**
-     * Withdraws a CR (owner): allowed at every step except {@code CONFIRM_CONTRACT_SIGNED} ({@code INVALID_STEP});
-     * status CANCELLED, {@code cancel_reason} {@value #WITHDRAWN_BY_CUSTOMER}, {@code cancelled_at}; step and stage
+     * Withdraws a CR (owner): allowed at every step before signing (not {@code BUILD}/{@code HANDOVER}/deprecated
+     * {@code CONFIRM_CONTRACT_SIGNED}, else {@code INVALID_STEP}, US-67);
+     * status CANCELLED, {@code cancel_reason} {@value #WITHDRAWN_BY_CUSTOMER}, {@code cancelled_at}; step
      * unchanged; activity "CR-0n withdrawn by customer"; no notification. Attachments and appendix are kept.
      *
      * @param crId    the CR id

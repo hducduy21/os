@@ -85,7 +85,8 @@ public class AdminServiceImpl implements AdminService {
             pipelineCounts.put(stage, 0L);
         }
         for (ProjectSummaryResponse p : projects) {
-            pipelineCounts.merge(p.getStage(), 1L, Long::sum);
+            // stage derived from the step (US-67); keys unchanged
+            pipelineCounts.merge(p.getStep().getStage(), 1L, Long::sum);
         }
 
         List<User> customers = userRepository.findByRole(Role.CUSTOMER);
@@ -153,7 +154,6 @@ public class AdminServiceImpl implements AdminService {
                 .map(p -> ClientProjectResponse.builder()
                         .id(p.getId())
                         .name(p.getName())
-                        .stage(p.getStage())
                         .step(p.getStep())
                         .build())
                 .toList();

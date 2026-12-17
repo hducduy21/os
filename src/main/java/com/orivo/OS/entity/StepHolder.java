@@ -21,23 +21,19 @@ public interface StepHolder {
     UUID getId();
 
     /**
-     * Returns the current stage.
+     * Returns the stage derived from the step (US-67: the stage is never stored).
      *
-     * @return the stage
+     * @return the derived stage, null only if the step is null (never for persisted rows)
      */
-    ProjectStage getStage();
+    default ProjectStage getStage() {
+        ProjectStep step = getStep();
+        return step == null ? null : step.getStage();
+    }
 
     /**
-     * Sets the stage.
+     * Returns the current step (the only stored lifecycle field).
      *
-     * @param stage the new stage
-     */
-    void setStage(ProjectStage stage);
-
-    /**
-     * Returns the current step within the stage.
-     *
-     * @return the step, may be null
+     * @return the step, never null for persisted rows
      */
     ProjectStep getStep();
 

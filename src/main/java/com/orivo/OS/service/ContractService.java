@@ -81,7 +81,7 @@ public interface ContractService {
      * Applies the Orivo (admin) signature and completes contract signing (US-23, SD-epic-3 §22.3). The image is
      * validated first ({@link SignatureImageValidator}, nothing loaded or changed on error), then
      * {@link ContractSigningTx#orivoSign(UUID, UUID, byte[])} runs the locked transaction (step
-     * {@code CONFIRM_CONTRACT_SIGNED} + stage BUILD).
+     * {@code BUILD}, US-67).
      *
      * @param projectId the project ID
      * @param adminId   the ID of the signing admin

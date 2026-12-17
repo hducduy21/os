@@ -1,6 +1,6 @@
 package com.orivo.OS.repository;
 
-import com.orivo.OS.entity.enums.ProjectStage;
+import com.orivo.OS.entity.enums.ProjectStep;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.User;
 import org.springframework.data.domain.Page;
@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import jakarta.persistence.LockModeType;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -48,12 +49,13 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
     List<Project> findByLeadOrderByCreatedAtDesc(User lead);
 
     /**
-     * Finds all projects currently in the given stage (admin list filter, US-31).
+     * Finds all projects at one of the given steps (admin list stage filter, US-31; the stage is derived from the
+     * step, US-67: callers pass {@code ProjectStage.steps()}).
      *
-     * @param stage the project stage
-     * @return list of projects in that stage
+     * @param steps the steps to match
+     * @return list of projects at any of those steps
      */
-    List<Project> findAllByStage(ProjectStage stage);
+    List<Project> findAllByStepIn(Collection<ProjectStep> steps);
 
     /**
      * Loads a project and takes a row lock ({@code SELECT ... FOR UPDATE}) until the surrounding

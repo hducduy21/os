@@ -5,7 +5,6 @@ import com.orivo.OS.entity.ChangeRequest;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.User;
 import com.orivo.OS.entity.enums.ChangeRequestStatus;
-import com.orivo.OS.entity.enums.ProjectStage;
 import com.orivo.OS.entity.enums.ProjectStep;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
@@ -67,7 +66,6 @@ public class ChangeRequestWorkflowServiceImpl implements ChangeRequestWorkflowSe
         log.info("startAnalysis - start: cr={}", crId);
         ChangeRequest cr = guard.lockForAdmin(crId);
         stateMachine.transition(cr, ProjectStep.REQUIREMENT_ANALYSIS, ProjectStep.CONFIRM_PRICE_ESTIMATING);
-        cr.setStage(ProjectStage.CONFIRM);
         User admin = loadActor(adminId);
         changeRequestRepository.save(cr);
         projectActivityService.record(cr.getProject(), admin,
@@ -109,7 +107,8 @@ public class ChangeRequestWorkflowServiceImpl implements ChangeRequestWorkflowSe
     public void withdraw(UUID crId, UUID ownerId) {
         log.info("withdraw - start: cr={}", crId);
         ChangeRequest cr = guard.lockForOwner(crId, ownerId);
-        if (cr.getStep() == ProjectStep.CONFIRM_CONTRACT_SIGNED) {
+        // no withdraw after signing (US-67: BUILD/HANDOVER, plus the deprecated CONFIRM_CONTRACT_SIGNED)
+        if (cr.getStep().isSigned()) {
             log.warn("withdraw - rejected cr={}: appendix already signed", crId);
             throw new AppException(ErrorCode.INVALID_STEP);
         }

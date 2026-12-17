@@ -29,10 +29,9 @@ public class ProjectDetailResponse {
     private String code;
     private String name;
     private ProjectType type;
-    private ProjectStage stage;
     private ProjectStatus status;
 
-    /** Overall progress percentage derived from the current stage. */
+    /** Overall progress percentage derived from the step's stage. */
     private int progress;
 
     /** Customer's stated budget. */
@@ -97,7 +96,7 @@ public class ProjectDetailResponse {
     /** Effective project currency (US-32): {@code budgetCurrency}, null -> VND. */
     private BudgetCurrency currency;
 
-    /** Detailed step within the stage (replaces the former priceConfirmationStatus); null for BUILD/HANDOVER. */
+    /** Lifecycle step, never null; the stage is its prefix (US-67). */
     private ProjectStep step;
 
     /** True once the contract record has a generated PDF ({@code contracts.file_key}; the key is never exposed). */
@@ -106,7 +105,7 @@ public class ProjectDetailResponse {
     private ContractInfoResponse contract;
     /**
      * True once the contract data is frozen (US-40): step {@code CONFIRM_PRICE_CONFIRMED} or any
-     * {@code CONFIRM_CONTRACT_*} step, or stage BUILD/HANDOVER. Contract fields are then read-only.
+     * {@code CONFIRM_CONTRACT_*} step, BUILD or HANDOVER. Contract fields are then read-only.
      */
     private boolean contractDataLocked;
     /**

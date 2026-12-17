@@ -121,15 +121,17 @@ public final class NotificationEvents {
     }
 
     /**
-     * C4 {@code STAGE_ADVANCED}: an admin advanced the project stage. Producers publish it only for
-     * {@link ProjectStage#HANDOVER}. Dedup per project and stage.
+     * C4 {@code STAGE_ADVANCED}: an admin advanced the project. Producers publish it only for step
+     * {@link ProjectStep#HANDOVER}. Param {@code stage} is the step's derived stage name (US-67: same value as
+     * before, stored rows untouched). Dedup per project and stage.
      *
      * @param project      the project
-     * @param stage        the new stage
-     * @param actorAdminId the admin who advanced the stage
+     * @param step         the new step
+     * @param actorAdminId the admin who advanced the project
      * @return the event
      */
-    public static NotificationEvent stageAdvanced(Project project, ProjectStage stage, UUID actorAdminId) {
+    public static NotificationEvent stageAdvanced(Project project, ProjectStep step, UUID actorAdminId) {
+        ProjectStage stage = step.getStage();
         Map<String, String> params = new LinkedHashMap<>();
         params.put(P_STAGE, stage.name());
         return event(List.of(NotificationType.STAGE_ADVANCED), project.getId(), null, actorAdminId,

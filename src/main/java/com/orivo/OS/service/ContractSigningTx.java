@@ -57,12 +57,12 @@ public interface ContractSigningTx {
     /**
      * Applies the Orivo (admin) signature and completes contract signing in one transaction (US-23, SD-epic-3 §22.3;
      * default propagation like {@link #customerSign}). Order: lock the project row, ACTIVE, step
-     * {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION} (a second submit finds {@code CONFIRM_CONTRACT_SIGNED}
+     * {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION} (a second submit finds {@code BUILD}
      * -> {@code INVALID_STEP}), the customer's identity verified by an admin ({@code identity_verified_at}, else
      * {@code IDENTITY_NOT_VERIFIED}), record with file,
      * then {@link SignedPdfStore#signAt(String, SignOverlay)} (PNG at {@value #ORIVO_SIGN_TOKEN}, no text, one overwrite
-     * of the same key), then {@code projects.orivo_signed_by/_at} (UTC), step {@code CONFIRM_CONTRACT_SIGNED} + stage
-     * BUILD via {@link ProjectStateMachine#completeContractSigning} and an activity entry. No regeneration,
+     * of the same key), then {@code projects.orivo_signed_by/_at} (UTC), step {@code BUILD}
+     * (US-67) via {@link ProjectStateMachine#completeContractSigning} and an activity entry. No regeneration,
      * {@code contracts.sign_place} untouched, no notification. Any failure before the overwrite leaves PDF and DB
      * unchanged.
      *

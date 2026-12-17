@@ -111,7 +111,6 @@ public class ChangeRequestMapper {
                 .projectId(cr.getProject() != null ? cr.getProject().getId() : null)
                 .code(code(cr.getSeq()))
                 .title(cr.getTitle())
-                .stage(cr.getStage())
                 .step(cr.getStep())
                 .status(cr.getStatus())
                 .currency(cr.getCurrency())

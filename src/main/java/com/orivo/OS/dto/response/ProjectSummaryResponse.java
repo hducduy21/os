@@ -2,7 +2,6 @@ package com.orivo.OS.dto.response;
 
 import com.orivo.OS.entity.enums.BudgetCurrency;
 import com.orivo.OS.entity.enums.ProjectFlag;
-import com.orivo.OS.entity.enums.ProjectStage;
 import com.orivo.OS.entity.enums.ProjectStep;
 import com.orivo.OS.entity.enums.ProjectStatus;
 import com.orivo.OS.entity.enums.ProjectType;
@@ -30,13 +29,12 @@ public class ProjectSummaryResponse {
     private String code;
     private String name;
     private ProjectType type;
-    private ProjectStage stage;
     private ProjectStatus status;
 
-    /** Detailed step within the stage; null for BUILD/HANDOVER (except CONFIRM_CONTRACT_SIGNED). */
+    /** Lifecycle step, never null; the stage is its prefix (US-67). */
     private ProjectStep step;
 
-    /** Overall progress percentage derived from the current stage. */
+    /** Overall progress percentage derived from the step's stage. */
     private int progress;
 
     /** Customer's stated budget. */

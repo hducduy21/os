@@ -2,7 +2,6 @@ package com.orivo.OS.dto.response;
 
 import com.orivo.OS.entity.enums.BudgetCurrency;
 import com.orivo.OS.entity.enums.ChangeRequestStatus;
-import com.orivo.OS.entity.enums.ProjectStage;
 import com.orivo.OS.entity.enums.ProjectStep;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -27,7 +26,6 @@ public class ChangeRequestSummary {
     /** {@code CR-01}, {@code CR-02}, ... ({@code CR-100} after {@code CR-99}). */
     private String code;
     private String title;
-    private ProjectStage stage;
     private ProjectStep step;
     private ChangeRequestStatus status;
     private BudgetCurrency currency;

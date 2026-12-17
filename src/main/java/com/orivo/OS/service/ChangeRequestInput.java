@@ -2,7 +2,7 @@ package com.orivo.OS.service;
 
 import com.orivo.OS.dto.request.ValidationRules;
 import com.orivo.OS.entity.Project;
-import com.orivo.OS.entity.enums.ProjectStage;
+import com.orivo.OS.entity.enums.ProjectStep;
 import com.orivo.OS.entity.enums.ProjectStatus;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
@@ -38,7 +38,8 @@ public final class ChangeRequestInput {
 
     private static final Set<FileTypeSniffer.DetectedType> ALLOWED_TYPES = EnumSet.of(
             FileTypeSniffer.DetectedType.PNG, FileTypeSniffer.DetectedType.JPEG, FileTypeSniffer.DetectedType.PDF);
-    private static final Set<ProjectStage> CREATABLE_STAGES = EnumSet.of(ProjectStage.BUILD, ProjectStage.HANDOVER);
+    /** Project steps at which a CR may be created (US-67: was stage BUILD/HANDOVER). */
+    private static final Set<ProjectStep> CREATABLE_STEPS = EnumSet.of(ProjectStep.BUILD, ProjectStep.HANDOVER);
     private static final Set<ProjectStatus> CREATABLE_STATUSES =
             EnumSet.of(ProjectStatus.ACTIVE, ProjectStatus.COMPLETED);
 
@@ -113,8 +114,8 @@ public final class ChangeRequestInput {
     }
 
     /**
-     * Checks that a CR may be created on the project: {@code CANCELLED} -> {@code PROJECT_CANCELLED}; stage not
-     * BUILD/HANDOVER or status not ACTIVE/COMPLETED -> {@code CHANGE_REQUEST_NOT_ALLOWED}. No contract file is
+     * Checks that a CR may be created on the project: {@code CANCELLED} -> {@code PROJECT_CANCELLED}; project step not
+     * BUILD/HANDOVER (US-67) or status not ACTIVE/COMPLETED -> {@code CHANGE_REQUEST_NOT_ALLOWED}. No contract file is
      * required (migrated projects).
      *
      * @param project the project
@@ -124,7 +125,7 @@ public final class ChangeRequestInput {
         if (project.getStatus() == ProjectStatus.CANCELLED) {
             throw new AppException(ErrorCode.PROJECT_CANCELLED);
         }
-        if (!CREATABLE_STAGES.contains(project.getStage()) || !CREATABLE_STATUSES.contains(project.getStatus())) {
+        if (!CREATABLE_STEPS.contains(project.getStep()) || !CREATABLE_STATUSES.contains(project.getStatus())) {
             throw new AppException(ErrorCode.CHANGE_REQUEST_NOT_ALLOWED);
         }
     }

@@ -146,7 +146,7 @@ public class AdminChangeRequestController {
     /**
      * Signs the CR appendix for Orivo (US-30): allowed at {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION} once
      * the identity is verified (else 400 {@code IDENTITY_NOT_VERIFIED}); the CR moves to
-     * {@code CONFIRM_CONTRACT_SIGNED} / stage BUILD (project unchanged) and, when the deposit is > 0, one deposit
+     * step {@code BUILD} (US-67; project unchanged) and, when the deposit is > 0, one deposit
      * invoice is issued ({@code depositInvoice} in the response).
      *
      * @param crId           the CR ID
