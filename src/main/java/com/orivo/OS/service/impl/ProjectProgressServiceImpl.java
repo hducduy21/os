@@ -1,6 +1,10 @@
 package com.orivo.OS.service.impl;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import com.orivo.OS.dto.response.ProgressError;
 import com.orivo.OS.dto.response.ProjectProgressResponse;
 import com.orivo.OS.entity.Project;
@@ -12,6 +16,8 @@ import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.exception.ProgressValidationException;
 import com.orivo.OS.repository.ProjectProgressRepository;
 import com.orivo.OS.repository.ProjectRepository;
+import com.orivo.OS.repository.UserRepository;
+import com.orivo.OS.service.ProjectActivityService;
 import com.orivo.OS.service.AppTime;
 import com.orivo.OS.service.ProgressDocumentNormalizer;
 import com.orivo.OS.service.ProgressDocumentValidator;
@@ -19,11 +25,13 @@ import com.orivo.OS.service.ProgressJsonReader;
 import com.orivo.OS.service.ProjectProgressService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -42,9 +50,22 @@ public class ProjectProgressServiceImpl implements ProjectProgressService {
 
     /** Maximum progress file size: 2 MB. */
     static final long MAX_FILE_BYTES = 2L * 1024 * 1024;
+    /** Classpath location of the sample file. */
+    static final String SAMPLE_RESOURCE = "progress/progress-sample.json";
+    /** Attachment name of the sample file. */
+    static final String SAMPLE_FILE_NAME = "progress-sample.json";
+    /** Activity text of a successful upload. */
+    static final String ACTIVITY_UPLOADED = "Progress data uploaded";
+
+    /** Export writer: pretty printed, null fields omitted (the export re-passes validation). */
+    private static final ObjectMapper EXPORT_MAPPER = new ObjectMapper()
+            .enable(SerializationFeature.INDENT_OUTPUT)
+            .setSerializationInclusion(JsonInclude.Include.NON_NULL);
 
     private final ProjectRepository projectRepository;
     private final ProjectProgressRepository progressRepository;
+    private final UserRepository userRepository;
+    private final ProjectActivityService projectActivityService;
     private final ProgressJsonReader jsonReader;
     private final ProgressDocumentValidator validator;
     private final ProgressDocumentNormalizer normalizer;
@@ -78,6 +99,7 @@ public class ProjectProgressServiceImpl implements ProjectProgressService {
         progress.setUploadedBy(adminId);
         progress.setUploadedAt(now);
         ProjectProgress saved = progressRepository.save(progress);
+        projectActivityService.record(project, userRepository.getReferenceById(adminId), ACTIVITY_UPLOADED);
 
         log.info("upload - end: project={} tasks={} epics={} bytes={}", projectId, taskCount(document),
                 document.epics().size(), bytes.length);
@@ -97,6 +119,39 @@ public class ProjectProgressServiceImpl implements ProjectProgressService {
                 .orElse(null);
         log.info("get - end: project={} hasData={}", projectId, response != null);
         return response;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    @Transactional(readOnly = true)
+    public ProgressFile export(UUID projectId) {
+        log.info("export - start: project={}", projectId);
+        Project project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new AppException(ErrorCode.PROJECT_NOT_FOUND));
+        ProjectProgress progress = progressRepository.findById(projectId)
+                .orElseThrow(() -> new AppException(ErrorCode.PROGRESS_NOT_FOUND));
+        byte[] content;
+        try {
+            content = EXPORT_MAPPER.writeValueAsBytes(progress.getData());
+        } catch (JsonProcessingException e) {
+            throw new AppException(ErrorCode.INTERNAL_ERROR, e);
+        }
+        String code = project.getCode() != null ? project.getCode() : project.getId().toString();
+        log.info("export - end: project={} bytes={}", projectId, content.length);
+        return new ProgressFile(code + "-progress.json", content);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public ProgressFile sample() {
+        log.info("sample - start");
+        try (InputStream in = new ClassPathResource(SAMPLE_RESOURCE).getInputStream()) {
+            byte[] content = in.readAllBytes();
+            log.info("sample - end: bytes={}", content.length);
+            return new ProgressFile(SAMPLE_FILE_NAME, content);
+        } catch (IOException e) {
+            throw new AppException(ErrorCode.INTERNAL_ERROR, e);
+        }
     }
 
     // -------------------------------------------------------------------------

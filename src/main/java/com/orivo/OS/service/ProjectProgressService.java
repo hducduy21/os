@@ -29,4 +29,28 @@ public interface ProjectProgressService {
      * @return the progress data, or null when nothing was uploaded yet
      */
     ProjectProgressResponse get(UUID projectId);
+
+    /**
+     * Exports the stored (normalized) progress document as a JSON file named {@code {projectCode}-progress.json}.
+     *
+     * @param projectId the project
+     * @return the file
+     */
+    ProgressFile export(UUID projectId);
+
+    /**
+     * Returns the sample progress file {@code progress-sample.json} (valid v1, no {@code crCode}).
+     *
+     * @return the file
+     */
+    ProgressFile sample();
+
+    /**
+     * A downloadable progress JSON file.
+     *
+     * @param fileName the attachment file name
+     * @param content  the UTF-8 JSON bytes
+     */
+    record ProgressFile(String fileName, byte[] content) {
+    }
 }
