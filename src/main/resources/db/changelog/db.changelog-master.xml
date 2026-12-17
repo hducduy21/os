@@ -59,5 +59,6 @@
     <include file="migrations/057-create-change-request-attachments.xml" relativeToChangelogFile="true"/>
     <include file="migrations/058-add-invoice-change-request-id.xml" relativeToChangelogFile="true"/>
     <include file="migrations/059-add-project-cr-paid.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/060-rebrand-orivo.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

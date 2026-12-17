@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: FIS Ordering System — Admin Console Endpoints
+  title: Orivo Ordering System — Admin Console Endpoints
   description: |
     Documents the new endpoints and schema additions added to support the Admin Console
     (dashboard overview, projects pipeline, clients roster, and payments screens).

@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        Rebrand to Orivo (brand/rename-spec.md, approved 2026-12-17). Applied changesets (028, 036, 048, 050, 056,
+        058) are never edited; this file renames what they created and rewrites stored enum names.
+        - projects / change_requests: provider signature columns -> orivo_signed_by / orivo_signed_at (data kept)
+        - FKs fk_projects_fis_signer / fk_change_requests_fis_signer -> *_orivo_signer
+        - projects.timeline 'FIS_ESTIMATE' -> 'ORIVO_ESTIMATE' (ProjectTimeline)
+        - projects.step / change_requests.step 'CONFIRM_CONTRACT_AWAITING_FIS_SIGN' -> '..._ORIVO_SIGN'
+          (deprecated, unreachable step; no rows expected)
+        Not touched (history): existing project codes 'FIS-yyyy-nnnn', activity / notification / email text,
+        generated or signed PDFs. Note: rolling back 050 now needs this changeSet rolled back first.
+    -->
+    <changeSet id="060-rename-provider-signer-columns" author="Claude Code" dbms="postgresql">
+        <preConditions onFail="MARK_RAN">
+            <columnExists tableName="projects" columnName="fis_signed_at"/>
+        </preConditions>
+        <renameColumn tableName="projects" oldColumnName="fis_signed_by" newColumnName="orivo_signed_by"/>
+        <renameColumn tableName="projects" oldColumnName="fis_signed_at" newColumnName="orivo_signed_at"/>
+        <renameColumn tableName="change_requests" oldColumnName="fis_signed_by" newColumnName="orivo_signed_by"/>
+        <renameColumn tableName="change_requests" oldColumnName="fis_signed_at" newColumnName="orivo_signed_at"/>
+        <sql>
+            ALTER TABLE projects RENAME CONSTRAINT fk_projects_fis_signer TO fk_projects_orivo_signer;
+            ALTER TABLE change_requests RENAME CONSTRAINT fk_change_requests_fis_signer TO fk_change_requests_orivo_signer;
+        </sql>
+        <rollback>
+            <sql>
+                ALTER TABLE change_requests RENAME CONSTRAINT fk_change_requests_orivo_signer TO fk_change_requests_fis_signer;
+                ALTER TABLE projects RENAME CONSTRAINT fk_projects_orivo_signer TO fk_projects_fis_signer;
+            </sql>
+            <renameColumn tableName="change_requests" oldColumnName="orivo_signed_at" newColumnName="fis_signed_at"/>
+            <renameColumn tableName="change_requests" oldColumnName="orivo_signed_by" newColumnName="fis_signed_by"/>
+            <renameColumn tableName="projects" oldColumnName="orivo_signed_at" newColumnName="fis_signed_at"/>
+            <renameColumn tableName="projects" oldColumnName="orivo_signed_by" newColumnName="fis_signed_by"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="060-rename-stored-enum-values" author="Claude Code">
+        <update tableName="projects">
+            <column name="timeline" value="ORIVO_ESTIMATE"/>
+            <where>timeline = 'FIS_ESTIMATE'</where>
+        </update>
+        <update tableName="projects">
+            <column name="step" value="CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN"/>
+            <where>step = 'CONFIRM_CONTRACT_AWAITING_FIS_SIGN'</where>
+        </update>
+        <update tableName="change_requests">
+            <column name="step" value="CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN"/>
+            <where>step = 'CONFIRM_CONTRACT_AWAITING_FIS_SIGN'</where>
+        </update>
+        <rollback>
+            <update tableName="change_requests">
+                <column name="step" value="CONFIRM_CONTRACT_AWAITING_FIS_SIGN"/>
+                <where>step = 'CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN'</where>
+            </update>
+            <update tableName="projects">
+                <column name="step" value="CONFIRM_CONTRACT_AWAITING_FIS_SIGN"/>
+                <where>step = 'CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN'</where>
+            </update>
+            <update tableName="projects">
+                <column name="timeline" value="FIS_ESTIMATE"/>
+                <where>timeline = 'ORIVO_ESTIMATE'</where>
+            </update>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

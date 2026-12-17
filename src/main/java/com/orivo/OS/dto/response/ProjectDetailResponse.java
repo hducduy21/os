@@ -1,0 +1,132 @@
+package com.orivo.OS.dto.response;
+
+import com.orivo.OS.entity.FeatureSpec;
+import com.orivo.OS.entity.NonFunctionalRequirement;
+import com.orivo.OS.entity.ProjectLinks;
+import com.orivo.OS.entity.enums.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.Instant;
+import java.util.List;
+
+/**
+ * Full project detail response including entity/legal info, collab fields, references, and activity.
+ *
+ * @author Claude Code
+ */
+@Getter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class ProjectDetailResponse {
+
+    private java.util.UUID id;
+    private String code;
+    private String name;
+    private ProjectType type;
+    private ProjectStage stage;
+    private ProjectStatus status;
+
+    /** Overall progress percentage derived from the current stage. */
+    private int progress;
+
+    /** Customer's stated budget. */
+    private BigDecimal budget;
+
+    /** Admin-quoted price; null until admin reviews and sets it. */
+    private BigDecimal price;
+    /** Development time in days set with the price (US-40); null until set (old rows stay null). */
+    private Integer developmentDays;
+    private BigDecimal paid;
+
+    /**
+     * Share of {@code paid} from paid Change Request deposit invoices (US-30); the project's own paid amount is
+     * {@code paid - crPaid}. Never null.
+     */
+    private BigDecimal crPaid;
+    private LocalDate dueDate;
+    private Instant createdAt;
+
+    /** Full name of the assigned lead, or null if unassigned. */
+    private String leadName;
+
+    /** Full name of the project's customer. */
+    private String customerName;
+
+    /** HSL hue (0-359) for the customer's avatar colour. */
+    private int customerAvatarHue;
+
+    /** Computed attention flag (e.g. overdue, unpaid, pending review), or null if none applies. */
+    private ProjectFlag flag;
+
+    // ── Extended: project description & features ──────────────────────────────
+
+    private String description;
+    private List<String> features;
+    /** Feature specifications (US-34); always an array, empty when none. */
+    private List<FeatureSpec> featureSpecs;
+    /** Non-functional requirements (US-34); always an array, empty when none. */
+    private List<NonFunctionalRequirement> nonFunctional;
+    private String currentWebsiteUrl;
+    private List<ProjectReferenceResponse> references;
+    private List<ProjectActivityResponse> recentActivity;
+
+    // ── Extended: entity / legal info ─────────────────────────────────────────
+
+    private EntityType entityType;
+    private String entityName;
+    private String entityPhone;
+    private String entityEmail;
+    private String entityAddress;
+    private String entityTaxId;
+    private String entityTimezone;
+    /** Position of the person representing the entity; null when not provided (US-33). */
+    private String entityUserPosition;
+
+    // ── Extended: timeline & budget ───────────────────────────────────────────
+
+    private ProjectTimeline timeline;
+    /** Stored currency as is (legacy rows may hold EUR/SGD/AUD or null). */
+    private BudgetCurrency budgetCurrency;
+
+    /** Effective project currency (US-32): {@code budgetCurrency}, null -> VND. */
+    private BudgetCurrency currency;
+
+    /** Detailed step within the stage (replaces the former priceConfirmationStatus); null for BUILD/HANDOVER. */
+    private ProjectStep step;
+
+    /** True once the contract record has a generated PDF ({@code contracts.file_key}; the key is never exposed). */
+    private boolean contractAvailable;
+    /** Contract record (number, type, dates); null until a record exists (US-36). */
+    private ContractInfoResponse contract;
+    /**
+     * True once the contract data is frozen (US-40): step {@code CONFIRM_PRICE_CONFIRMED} or any
+     * {@code CONFIRM_CONTRACT_*} step, or stage BUILD/HANDOVER. Contract fields are then read-only.
+     */
+    private boolean contractDataLocked;
+    /**
+     * When an admin verified the customer's identity (US-22, SD-epic-3 §22.6, UTC instant); null when not verified.
+     * Gates Orivo signing (US-23). The verifying admin is not exposed.
+     */
+    private Instant identityVerifiedAt;
+
+    // ── Extended: style & detail ──────────────────────────────────────────────
+
+    private String styleDescription;
+    private String styleReferenceUrl;
+    private String expectedUsers;
+
+    // ── Extended: collab ──────────────────────────────────────────────────────
+
+    private ProjectContractType contractType;
+    private Boolean nda;
+
+    // ── Design & docs links ───────────────────────────────────────────────────
+
+    private ProjectLinks links;
+}

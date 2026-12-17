@@ -11,7 +11,7 @@ Adds `POST /api/projects/{id}/references` so the customer or an admin can attach
 reference files to a project after it's created — previously, references could only be
 attached at project-creation time (`POST /api/projects` with the `files` part).
 
-Storage path in R2 is unchanged: `fis/{projectId}/reference/{uuid}.{ext}`.
+Storage path in R2 is unchanged: `orivo/{projectId}/reference/{uuid}.{ext}`.
 
 ---
 

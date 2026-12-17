@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: FIS Ordering System — Remove Design & Proposal Stage + Add Project Links
+  title: Orivo Ordering System — Remove Design & Proposal Stage + Add Project Links
   description: |
     Documents the breaking changes introduced when the **Design & Proposal** step was
     removed from the project lifecycle and merged into a unified **Design & Development &

@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: FIS Ordering System — PayOS QR Payment Endpoints
+  title: Orivo Ordering System — PayOS QR Payment Endpoints
   description: |
     Documents the new PayOS QR payment integration, added as the supported online payment
     method for invoices (a real Visa/credit-card integration wasn't feasible in the

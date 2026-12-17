@@ -1,0 +1,35 @@
+package com.orivo.OS.repository;
+
+import com.orivo.OS.entity.ChangeRequest;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Spring Data repository for {@link ChangeRequest} (SD-epic-4-change-request §8).
+ *
+ * @author Claude Code
+ */
+public interface ChangeRequestRepository extends JpaRepository<ChangeRequest, UUID> {
+
+    /**
+     * Lists the CRs of a project, newest (highest number) first.
+     *
+     * @param projectId the project id
+     * @return the CRs, possibly empty
+     */
+    List<ChangeRequest> findByProjectIdOrderBySeqDesc(UUID projectId);
+
+    /**
+     * Returns the highest CR number of a project, or 0 when it has none. Callers hold the project row lock so
+     * {@code max + 1} is unique ({@code uk_change_requests_project_seq} is the safety net).
+     *
+     * @param projectId the project id
+     * @return the highest seq, 0 if none
+     */
+    @Query("select coalesce(max(cr.seq), 0) from ChangeRequest cr where cr.project.id = :projectId")
+    int findMaxSeqByProjectId(@Param("projectId") UUID projectId);
+}

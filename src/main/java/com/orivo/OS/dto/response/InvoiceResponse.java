@@ -1,0 +1,51 @@
+package com.orivo.OS.dto.response;
+
+import com.orivo.OS.entity.enums.BudgetCurrency;
+import com.orivo.OS.entity.enums.InvoiceKind;
+import com.orivo.OS.entity.enums.InvoiceStatus;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+
+/**
+ * Response payload for a single invoice.
+ *
+ * @author Claude Code
+ */
+@Getter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class InvoiceResponse {
+
+    private java.util.UUID id;
+    private String invoiceNumber;
+    private String projectName;
+    private String projectCode;
+
+    /** Full name of the project's customer. */
+    private String customerName;
+    private InvoiceKind kind;
+    private BigDecimal amount;
+
+    /** Currency of the amount = the project currency (US-32); a null stored value is returned as VND. */
+    private BudgetCurrency currency;
+    private InvoiceStatus status;
+    private String paymentMethod;
+    private Instant paidAt;
+    private Instant dueAt;
+    private Instant createdAt;
+
+    /** Current PayOS order code (US-42); null if no payment link was ever created. */
+    private Long orderCode;
+
+    /** Change Request of a CR deposit invoice (US-30); null for project invoices. */
+    private java.util.UUID changeRequestId;
+
+    /** Display code of that Change Request ({@code CR-01}); null for project invoices. */
+    private String changeRequestCode;
+}

@@ -1,2 +1,2 @@
-org.springframework.boot.EnvironmentPostProcessor=com.fis.OS.config.RequiredDatasourceEnvPostProcessor,\
-  com.fis.OS.config.TimestampMigrationEnvPostProcessor
+org.springframework.boot.EnvironmentPostProcessor=com.orivo.OS.config.RequiredDatasourceEnvPostProcessor,\
+  com.orivo.OS.config.TimestampMigrationEnvPostProcessor

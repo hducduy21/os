@@ -1,0 +1,237 @@
+package com.orivo.OS.entity;
+
+import com.orivo.OS.service.AppTime;
+import com.orivo.OS.entity.enums.*;
+import jakarta.persistence.*;
+import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+import java.util.UUID;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Represents a website development project ordered by a customer.
+ *
+ * @author Claude Code
+ */
+@Entity
+@Table(name = "projects")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class Project implements StepHolder {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
+    /** Human-readable unique identifier, e.g. "ORV-2025-0001". */
+    @Column(unique = true)
+    private String code;
+
+    @Column(nullable = false)
+    private String name;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private ProjectType type;
+
+    @Column(columnDefinition = "TEXT")
+    private String description;
+
+    /** Free-text features requested by the customer, stored as one JSON array column. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "features", nullable = false)
+    @Builder.Default
+    private List<String> features = new ArrayList<>();
+
+    /** Agreed feature specifications (US-34), admin-entered on project detail; never null (empty list). */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "feature_specs", nullable = false)
+    @Builder.Default
+    private List<FeatureSpec> featureSpecs = new ArrayList<>();
+
+    /** Agreed non-functional requirements (US-34), admin-entered on project detail; never null (empty list). */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "non_functional", nullable = false)
+    @Builder.Default
+    private List<NonFunctionalRequirement> nonFunctional = new ArrayList<>();
+
+    /** URL of the customer's current live website, if this is a redesign project. */
+    @Column(name = "current_website_url", length = 2048)
+    private String currentWebsiteUrl;
+
+    // ── Entity / legal info ───────────────────────────────────────────────────
+
+    /** Owner's entity / legal info (type, name, phone, email, address, tax id, timezone), stored as one JSON column. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "entity")
+    private ProjectEntityInfo entity;
+
+    // ── Timeline & budget ─────────────────────────────────────────────────────
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "timeline", length = 20)
+    private ProjectTimeline timeline;
+
+    /** Customer's stated budget at project submission. */
+    @Column(precision = 12, scale = 2)
+    private BigDecimal budget;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "budget_currency", length = 10)
+    @Builder.Default
+    private BudgetCurrency budgetCurrency = BudgetCurrency.VND;
+
+    // ── Style & detail ────────────────────────────────────────────────────────
+
+    @Column(name = "style_description", columnDefinition = "TEXT")
+    private String styleDescription;
+
+    @Column(name = "style_reference_url", length = 2048)
+    private String styleReferenceUrl;
+
+    @Column(name = "expected_users", length = 500)
+    private String expectedUsers;
+
+    // ── Collab ────────────────────────────────────────────────────────────────
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "contract_type", length = 30)
+    private ProjectContractType contractType;
+
+    @Column(name = "nda")
+    @Builder.Default
+    private Boolean nda = false;
+
+    // ── Design & docs links ───────────────────────────────────────────────────
+
+    /** Design, docs, repo, meeting, and board links, stored as one JSON column. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "links")
+    private ProjectLinks links;
+
+    // ── Lifecycle ─────────────────────────────────────────────────────────────
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    @Builder.Default
+    private ProjectStage stage = ProjectStage.REQUIREMENTS;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    @Builder.Default
+    private ProjectStatus status = ProjectStatus.ACTIVE;
+
+    /** Final price quoted by admin after reviewing the project. */
+    @Column(precision = 12, scale = 2)
+    private BigDecimal price;
+
+    /** Development time in days, entered by the admin with the price (US-40); null until then. */
+    @Column(name = "development_days")
+    private Integer developmentDays;
+
+    /** Detailed step within {@link #stage}; null where no steps are defined (BUILD/HANDOVER). */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "step", length = 60)
+    private ProjectStep step;
+
+    /** Why the project was cancelled, e.g. "Identity verification failed". */
+    @Column(name = "cancel_reason")
+    private String cancelReason;
+
+    // ── Contract signing (epic-3) ─────────────────────────────────────────────
+
+    /**
+     * Deprecated (US-36): legacy contract PDF key written by US-20 only. No longer written or read for
+     * {@code contractAvailable}; the key lives on {@link Contract#getFileKey()}. Column kept (no destructive change).
+     */
+    @Column(name = "contract_file_key", length = 512)
+    private String contractFileKey;
+
+    @Column(name = "customer_signed_at")
+    private LocalDateTime customerSignedAt;
+
+    /** Admin who clicked "Verify identity" (US-22, SD-epic-3 §22.6); stored, not exposed. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "identity_verified_by")
+    private User identityVerifiedBy;
+
+    /** When the admin verified the customer's identity (US-22, UTC wall time); first time kept; gates Orivo sign. */
+    @Column(name = "identity_verified_at")
+    private LocalDateTime identityVerifiedAt;
+
+    @Column(name = "identity_verification_note", length = 1000)
+    private String identityVerificationNote;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "identity_verification_result", length = 20)
+    private IdentityVerificationResult identityVerificationResult;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "orivo_signed_by")
+    private User orivoSignedBy;
+
+    @Column(name = "orivo_signed_at")
+    private LocalDateTime orivoSignedAt;
+
+    @Column(precision = 12, scale = 2)
+    @Builder.Default
+    private BigDecimal paid = BigDecimal.ZERO;
+
+    /**
+     * Share of {@link #paid} that comes from paid Change Request deposit invoices (US-30, SD-epic-4 §2.1); the
+     * project's own paid amount is {@code paid - crPaid}. Never null.
+     */
+    @Column(name = "cr_paid", nullable = false, precision = 12, scale = 2)
+    @Builder.Default
+    private BigDecimal crPaid = BigDecimal.ZERO;
+
+    @Column(name = "due_date")
+    private LocalDate dueDate;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "customer_id", nullable = false)
+    private User customer;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "lead_id")
+    private User lead;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
+
+    /**
+     * Tells whether the contract data of this project is frozen (US-40, SD-epic-3 §3): stage BUILD or HANDOVER,
+     * or a step for which {@link ProjectStep#locksContractData()} is true.
+     *
+     * @return true when contract fields must not change any more
+     */
+    public boolean isContractDataLocked() {
+        if (stage == ProjectStage.BUILD || stage == ProjectStage.HANDOVER) {
+            return true;
+        }
+        return step != null && step.locksContractData();
+    }
+
+    @PrePersist
+    protected void onCreate() {
+        createdAt = AppTime.nowUtc();
+        updatedAt = AppTime.nowUtc();
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = AppTime.nowUtc();
+    }
+}

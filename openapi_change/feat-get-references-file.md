@@ -10,7 +10,7 @@
 Adds two endpoints for frontend to retrieve reference files attached to a project.
 Files are served via **presigned R2 URLs** — frontend never accesses R2 directly.
 
-Storage path in R2: `fis/{projectId}/reference/{uuid}.{ext}`
+Storage path in R2: `orivo/{projectId}/reference/{uuid}.{ext}`
 
 ---
 
@@ -31,14 +31,14 @@ Returns metadata + presigned download URL for **all** reference files of a proje
       "name": "brand-guide.pdf",
       "kind": "pdf",
       "fileSize": "2.4 MB",
-      "url": "https://<r2-domain>/fis/42/reference/3f8a1b2c.pdf?X-Amz-Signature=..."
+      "url": "https://<r2-domain>/orivo/42/reference/3f8a1b2c.pdf?X-Amz-Signature=..."
     },
     {
       "id": 8,
       "name": "logo.png",
       "kind": "image",
       "fileSize": "340.0 KB",
-      "url": "https://<r2-domain>/fis/42/reference/9a0b1c2d.png?X-Amz-Signature=..."
+      "url": "https://<r2-domain>/orivo/42/reference/9a0b1c2d.png?X-Amz-Signature=..."
     }
   ]
 }
@@ -67,7 +67,7 @@ Returns metadata + presigned download URL for **one specific** reference file.
     "name": "brand-guide.pdf",
     "kind": "pdf",
     "fileSize": "2.4 MB",
-    "url": "https://<r2-domain>/fis/42/reference/3f8a1b2c.pdf?X-Amz-Signature=..."
+    "url": "https://<r2-domain>/orivo/42/reference/3f8a1b2c.pdf?X-Amz-Signature=..."
   }
 }
 ```

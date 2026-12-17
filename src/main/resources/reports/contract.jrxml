@@ -660,7 +660,7 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="94c9e38d-26b7-4da3-9295-30e12a8bd67a" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["1.1. <b>\"Hệ thống FIS\"</b>: nền tảng quản lý dự án trực tuyến do Bên B vận hành, nơi Hai Bên chốt yêu cầu, ký Hợp đồng, theo dõi tiến độ, thanh toán, báo lỗi, nghiệm thu, bàn giao và trao đổi thông tin về dự án."]]></expression>
+				<expression><![CDATA["1.1. <b>\"Hệ thống Orivo\"</b>: nền tảng quản lý dự án trực tuyến do Bên B vận hành, nơi Hai Bên chốt yêu cầu, ký Hợp đồng, theo dõi tiến độ, thanh toán, báo lỗi, nghiệm thu, bàn giao và trao đổi thông tin về dự án."]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
@@ -672,7 +672,7 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="3f1d4d88-fcb8-426e-8ee1-2d237934ec5e" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["1.3. <b>\"Tài liệu Yêu cầu\" (SRS)</b>: tài liệu mô tả các yêu cầu chức năng và phi chức năng của Sản phẩm mà Bên A đã chốt tại bước Requirements trên Hệ thống FIS. Tài liệu Yêu cầu được tóm lược tại Phụ lục 01 và là bộ phận không tách rời của Hợp đồng."]]></expression>
+				<expression><![CDATA["1.3. <b>\"Tài liệu Yêu cầu\" (SRS)</b>: tài liệu mô tả các yêu cầu chức năng và phi chức năng của Sản phẩm mà Bên A đã chốt tại bước Requirements trên Hệ thống Orivo. Tài liệu Yêu cầu được tóm lược tại Phụ lục 01 và là bộ phận không tách rời của Hợp đồng."]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
@@ -690,7 +690,7 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="1f1a5a1e-d677-46ac-93ca-57faa235eebd" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["1.6. <b>\"Nghiệm thu\"</b>: việc Bên A xác nhận Sản phẩm đạt tiêu chí nghiệm thu tại Phụ lục 01 bằng xác nhận trên Hệ thống FIS hoặc được coi là đã nghiệm thu theo Khoản 7.6."]]></expression>
+				<expression><![CDATA["1.6. <b>\"Nghiệm thu\"</b>: việc Bên A xác nhận Sản phẩm đạt tiêu chí nghiệm thu tại Phụ lục 01 bằng xác nhận trên Hệ thống Orivo hoặc được coi là đã nghiệm thu theo Khoản 7.6."]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
@@ -708,7 +708,7 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="58f13da6-2abb-4830-97f7-81774d0ae466" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["1.9. <b>\"Bàn giao\"</b>: việc Bên B chuyển cho Bên A các hạng mục nêu tại Điều 8, xác nhận trên Hệ thống FIS."]]></expression>
+				<expression><![CDATA["1.9. <b>\"Bàn giao\"</b>: việc Bên B chuyển cho Bên A các hạng mục nêu tại Điều 8, xác nhận trên Hệ thống Orivo."]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
@@ -948,7 +948,7 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="bd59bde4-efa3-4d60-99b1-394e2a652b25" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["b) Thanh toán qua cổng thanh toán trên Hệ thống FIS."]]></expression>
+				<expression><![CDATA["b) Thanh toán qua cổng thanh toán trên Hệ thống Orivo."]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
@@ -1044,7 +1044,7 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="7f175932-9522-457e-8cbb-f8c53ca2e66b" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["6.1. Mọi CR phải được tạo trên Hệ thống FIS."]]></expression>
+				<expression><![CDATA["6.1. Mọi CR phải được tạo trên Hệ thống Orivo."]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
@@ -1086,13 +1086,13 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="ce548b29-183c-47e1-9160-e424f3493fd5" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["7.1. Khi hoàn thành phát triển, Bên B triển khai Sản phẩm lên Môi trường staging và gửi thông báo sẵn sàng UAT trên Hệ thống FIS, kèm đường dẫn truy cập, tài khoản dùng thử."]]></expression>
+				<expression><![CDATA["7.1. Khi hoàn thành phát triển, Bên B triển khai Sản phẩm lên Môi trường staging và gửi thông báo sẵn sàng UAT trên Hệ thống Orivo, kèm đường dẫn truy cập, tài khoản dùng thử."]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="8fbf02a2-60aa-432c-a368-9c3fe9e531a8" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["7.2. Bên A thực hiện UAT kể từ ngày nhận thông báo. Bên A ghi nhận Lỗi trên Hệ thống FIS, gồm mô tả, các bước tái hiện, ảnh chụp màn hình (nếu có) và mức độ đề xuất."]]></expression>
+				<expression><![CDATA["7.2. Bên A thực hiện UAT kể từ ngày nhận thông báo. Bên A ghi nhận Lỗi trên Hệ thống Orivo, gồm mô tả, các bước tái hiện, ảnh chụp màn hình (nếu có) và mức độ đề xuất."]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
@@ -1215,7 +1215,7 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="64f7c389-1f78-4bd5-b10e-964f4639f798" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["7.5. Khi Sản phẩm đạt tiêu chí nghiệm thu, Bên A xác nhận nghiệm thu trên Hệ thống FIS."]]></expression>
+				<expression><![CDATA["7.5. Khi Sản phẩm đạt tiêu chí nghiệm thu, Bên A xác nhận nghiệm thu trên Hệ thống Orivo."]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
@@ -1239,7 +1239,7 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="77442990-afde-492b-8a79-a66e4663b593" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["Ngày nghiệm thu mặc nhiên được ghi nhận trên Hệ thống FIS và là căn cứ tính thời hạn thanh toán Đợt 2 và thời hạn bảo hành."]]></expression>
+				<expression><![CDATA["Ngày nghiệm thu mặc nhiên được ghi nhận trên Hệ thống Orivo và là căn cứ tính thời hạn thanh toán Đợt 2 và thời hạn bảo hành."]]></expression>
 			</element>
 		</band>
 		<band height="17" splitType="Stretch">
@@ -1317,7 +1317,7 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="5484dd2a-51f2-4f73-84b1-45dfa7af0dab" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["8.4. Việc bàn giao được ghi nhận bằng xác nhận trên Hệ thống FIS. Bên A kiểm tra trong vòng 3 ngày làm việc; nếu không có phản hồi trong thời hạn này, việc bàn giao được coi là đã hoàn tất đầy đủ."]]></expression>
+				<expression><![CDATA["8.4. Việc bàn giao được ghi nhận bằng xác nhận trên Hệ thống Orivo. Bên A kiểm tra trong vòng 3 ngày làm việc; nếu không có phản hồi trong thời hạn này, việc bàn giao được coi là đã hoàn tất đầy đủ."]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
@@ -1625,7 +1625,7 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="84f09739-06ba-4c56-be33-ac58fe10dd94" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["d) Cử Đại diện liên hệ có thẩm quyền quyết định về nội dung, thiết kế và nghiệm thu. Ý kiến, phê duyệt của Đại diện liên hệ trên Hệ thống FIS hoặc email được coi là ý kiến của Bên A. Việc thay đổi Đầu mối liên hệ phải được thông báo cho Bên B;"]]></expression>
+				<expression><![CDATA["d) Cử Đại diện liên hệ có thẩm quyền quyết định về nội dung, thiết kế và nghiệm thu. Ý kiến, phê duyệt của Đại diện liên hệ trên Hệ thống Orivo hoặc email được coi là ý kiến của Bên A. Việc thay đổi Đầu mối liên hệ phải được thông báo cho Bên B;"]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
@@ -1661,7 +1661,7 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="5d06a758-d2fe-4b9f-a665-71138082c54b" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["b) Theo dõi tiến độ, trao đổi với Project Lead và nhận báo cáo trên Hệ thống FIS;"]]></expression>
+				<expression><![CDATA["b) Theo dõi tiến độ, trao đổi với Project Lead và nhận báo cáo trên Hệ thống Orivo;"]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
@@ -1703,7 +1703,7 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="bad8d2f6-6160-43b2-a715-a4e21e46fd40" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["b) Báo cáo tiến độ trên Hệ thống FIS;"]]></expression>
+				<expression><![CDATA["b) Báo cáo tiến độ trên Hệ thống Orivo;"]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
@@ -1974,13 +1974,13 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="28ed3895-504a-42a5-8c19-8e836eb07d2c" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["14.6. <b>Thủ tục chấm dứt:</b> Bên đơn phương chấm dứt phải thông báo cho Bên kia bằng văn bản hoặc trên Hệ thống FIS, nêu rõ lý do và thời điểm chấm dứt. Bên không thông báo mà gây thiệt hại cho Bên kia phải bồi thường theo quy định của Bộ luật Dân sự."]]></expression>
+				<expression><![CDATA["14.6. <b>Thủ tục chấm dứt:</b> Bên đơn phương chấm dứt phải thông báo cho Bên kia bằng văn bản hoặc trên Hệ thống Orivo, nêu rõ lý do và thời điểm chấm dứt. Bên không thông báo mà gây thiệt hại cho Bên kia phải bồi thường theo quy định của Bộ luật Dân sự."]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="7c1891ca-b15d-4662-909b-c0301c327c73" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["14.7. <b>Xác định giá trị công việc đã thực hiện:</b> Giá trị công việc đã thực hiện được tính bằng tổng tỷ trọng giá trị của các mốc đã hoàn thành, cộng với tỷ lệ hoàn thành của mốc đang thực hiện (do Hai Bên xác nhận trên cơ sở báo cáo tiến độ trên Hệ thống FIS), nhân với Giá trị Hợp đồng."]]></expression>
+				<expression><![CDATA["14.7. <b>Xác định giá trị công việc đã thực hiện:</b> Giá trị công việc đã thực hiện được tính bằng tổng tỷ trọng giá trị của các mốc đã hoàn thành, cộng với tỷ lệ hoàn thành của mốc đang thực hiện (do Hai Bên xác nhận trên cơ sở báo cáo tiến độ trên Hệ thống Orivo), nhân với Giá trị Hợp đồng."]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
@@ -2024,7 +2024,7 @@
 				<expression><![CDATA["cus_sign_place"]]></expression>
 			</element>
 			<element kind="textField" uuid="645f40cc-338c-4dc9-938b-e0e88020a171" x="293" y="94" width="174" height="28" forecolor="#FFFFFF" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
-				<expression><![CDATA["fis_sign_place"]]></expression>
+				<expression><![CDATA["orivo_sign_place"]]></expression>
 			</element>
 			<element kind="textField" uuid="379fc7e3-afc9-4c83-9b49-11e3b307ea9c" x="0" y="122" width="293" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
 				<expression><![CDATA["<b>" + ($F{user_name} != null ? $F{user_name} : "…………") + "</b>"]]></expression>
@@ -2045,7 +2045,7 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="1b7d65ad-c291-4754-8fcd-f761e791ea18" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["<i>Trường hợp ký điện tử hoặc xác nhận trên Hệ thống FIS: Hệ thống tự động ghi nhận họ tên người ký, thời điểm ký và mã xác thực giao dịch tại vị trí này.</i>"]]></expression>
+				<expression><![CDATA["<i>Trường hợp ký điện tử hoặc xác nhận trên Hệ thống Orivo: Hệ thống tự động ghi nhận họ tên người ký, thời điểm ký và mã xác thực giao dịch tại vị trí này.</i>"]]></expression>
 			</element>
 		</band>
 		<band height="1">

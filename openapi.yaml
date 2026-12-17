@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
-  title: FIS Ordering System API
+  title: Orivo Ordering System API
   description: |
-    REST API for the FIS website development ordering platform.
+    REST API for the Orivo website development ordering platform.
 
     ## Authentication
     Protected endpoints require a **Bearer JWT token** in the `Authorization` header:
@@ -489,7 +489,7 @@ paths:
       description: |
         Places a new project order for the currently authenticated customer.
         Automatically creates:
-        - A unique project code (`FIS-YYYY-NNNN`)
+        - A unique project code (`ORV-YYYY-NNNN`)
         - An initial activity log entry
 
         No invoice is generated at this point — admin reviews the submission and sets
@@ -1610,11 +1610,11 @@ components:
 
     ProjectTimeline:
       type: string
-      enum: [URGENT, FIS_ESTIMATE, LONG_TERM]
+      enum: [URGENT, ORIVO_ESTIMATE, LONG_TERM]
       description: |
         Customer's expected delivery urgency:
         - `URGENT` — Must be completed in less than 10 days
-        - `FIS_ESTIMATE` — No fixed deadline — the FIS team estimates the delivery timeline
+        - `ORIVO_ESTIMATE` — No fixed deadline — the Orivo team estimates the delivery timeline
         - `LONG_TERM` — Ongoing or continuous development
 
     ProjectContractType:
@@ -1774,7 +1774,7 @@ components:
           description: In-app notification for messages from the project lead
         productUpdates:
           type: boolean
-          description: In-app notification for FIS product news
+          description: In-app notification for Orivo product news
         productUpdatesEmail:
           type: boolean
 
@@ -2184,7 +2184,7 @@ components:
           example: 1
         code:
           type: string
-          example: FIS-2025-0001
+          example: ORV-2025-0001
         name:
           type: string
           example: Yume Studio · Marketing site
@@ -2440,7 +2440,7 @@ components:
           example: Yume Studio · Marketing site
         projectCode:
           type: string
-          example: FIS-2025-0001
+          example: ORV-2025-0001
         customerName:
           type: string
           example: John Doe
