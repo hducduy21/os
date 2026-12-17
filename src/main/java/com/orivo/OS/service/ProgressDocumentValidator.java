@@ -17,8 +17,9 @@ import java.util.Set;
 /**
  * Pure, strict validator of a progress document, schema v1 (US-62, SD-epic-6 §5.1). Collects every error (at most
  * {@value #MAX_ERRORS}) with its JSON path, e.g. {@code sprint.tasks[3].status}; messages never echo values.
- * Unknown properties are rejected. String rules apply to the trimmed value. {@code crCode} is accepted as an optional
- * string here (its project check comes with US-66). No I/O, no Spring dependencies at runtime.
+ * Unknown properties are rejected. String rules apply to the trimmed value. {@code crCode} (US-66) must be the code
+ * ({@code CR-NN}) of a Change Request of the project when the caller passes the project's codes
+ * ({@link #validate(JsonNode, Set)}). No I/O, no Spring dependencies at runtime.
  *
  * @author Claude Code
  */
@@ -53,6 +54,19 @@ public class ProgressDocumentValidator {
      * @return the errors in document order (empty when valid), at most {@value #MAX_ERRORS}
      */
     public List<ProgressError> validate(JsonNode root) {
+        return validate(root, null);
+    }
+
+    /**
+     * Validates a parsed progress document, including the task {@code crCode} references (US-66): every non-blank
+     * {@code crCode} must be one of {@code projectCrCodes} (codes of the project's CRs, any status), else an error
+     * on the task path ({@code sprint.tasks[2].crCode}).
+     *
+     * @param root           the parsed JSON root (may be null)
+     * @param projectCrCodes the codes of the project's Change Requests; null skips the check
+     * @return the errors in document order (empty when valid), at most {@value #MAX_ERRORS}
+     */
+    public List<ProgressError> validate(JsonNode root, Set<String> projectCrCodes) {
         Context ctx = new Context();
         if (root == null || !root.isObject()) {
             ctx.add("$", "The document must be a JSON object");
@@ -74,6 +88,13 @@ public class ProgressDocumentValidator {
         for (String[] ref : ctx.epicsInvalid ? List.<String[]>of() : ctx.epicRefs) {
             if (!ctx.epicIds.contains(ref[1])) {
                 ctx.add(ref[0], "must be the id of an epic in this document");
+            }
+        }
+        if (projectCrCodes != null) {
+            for (String[] ref : ctx.crRefs) {
+                if (!projectCrCodes.contains(ref[1])) {
+                    ctx.add(ref[0], "must be the code of a change request of this project");
+                }
             }
         }
         return ctx.errors;
@@ -137,7 +158,10 @@ public class ProgressDocumentValidator {
         }
         optionalString(ctx, task, path, "assignee", 255);
         optionalString(ctx, task, path, "blockedReason", 1000);
-        optionalString(ctx, task, path, "crCode", 64);
+        String crCode = optionalString(ctx, task, path, "crCode", 64);
+        if (crCode != null) {
+            ctx.crRefs.add(new String[]{path + ".crCode", crCode});
+        }
     }
 
     private void validateEpics(Context ctx, JsonNode epics) {
@@ -289,6 +313,8 @@ public class ProgressDocumentValidator {
         private final Set<String> taskIds = new HashSet<>();
         private final Set<String> epicIds = new HashSet<>();
         private final List<String[]> epicRefs = new ArrayList<>();
+        /** {@code [path, crCode]} of every task with a non-blank crCode (US-66). */
+        private final List<String[]> crRefs = new ArrayList<>();
         private int taskCount;
         /** epics is not an array: epicId references are not checked (no noise). */
         private boolean epicsInvalid;
