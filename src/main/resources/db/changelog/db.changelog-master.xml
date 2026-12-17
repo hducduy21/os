@@ -62,5 +62,6 @@
     <include file="migrations/060-rebrand-orivo.xml" relativeToChangelogFile="true"/>
     <include file="migrations/061-project-step-replaces-stage-data.xml" relativeToChangelogFile="true"/>
     <include file="migrations/062-drop-project-stage-columns.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/065-create-project-progress.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

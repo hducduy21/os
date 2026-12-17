@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-62-BE-1 (SD-epic-6-project-detail-tabs §5.2): admin-uploaded progress data, one row per project, replaced
+        as a whole (normalized document v1 as JSONB). No history. Additive only.
+        Number 065 is reserved by the sprint-7 plan (063/064 come with US-57/US-58).
+    -->
+    <changeSet id="065-create-project-progress" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="project_progress"/>
+            </not>
+        </preConditions>
+        <createTable tableName="project_progress">
+            <column name="project_id" type="UUID">
+                <constraints primaryKey="true" primaryKeyName="pk_project_progress" nullable="false"
+                             foreignKeyName="fk_project_progress_project" references="projects(id)"/>
+            </column>
+            <column name="schema_version" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="data" type="JSONB">
+                <constraints nullable="false"/>
+            </column>
+            <column name="size_bytes" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="uploaded_by" type="UUID">
+                <constraints nullable="false"
+                             foreignKeyName="fk_project_progress_uploader" references="users(id)"/>
+            </column>
+            <column name="uploaded_at" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <rollback>
+            <dropTable tableName="project_progress"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

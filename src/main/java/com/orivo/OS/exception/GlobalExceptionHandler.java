@@ -2,6 +2,7 @@ package com.orivo.OS.exception;
 
 import com.orivo.OS.dto.response.ApiResponse;
 import com.orivo.OS.dto.response.ChangeRequestPriceChangedData;
+import com.orivo.OS.dto.response.ProgressValidationErrorResponse;
 import com.orivo.OS.dto.response.ValidationErrorResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.exception.ConstraintViolationException;
@@ -104,6 +105,22 @@ public class GlobalExceptionHandler {
         log.warn("handleFieldValidation - {}", ex.getFieldErrors().keySet());
         ApiResponse<ValidationErrorResponse> body = ApiResponse.error(
                 ex.getErrorCode(), ex.getMessage(), new ValidationErrorResponse(ex.getFieldErrors()));
+        return ResponseEntity.status(ex.getErrorCode().getStatus()).body(body);
+    }
+
+    /**
+     * Maps an invalid progress upload (US-62) to 400 {@code INVALID_PROGRESS_DATA} with {@code data.errors
+     * [{path, message}]}. More specific than {@link #handleAppException}. Only the error count is logged.
+     *
+     * @param ex the progress validation exception
+     * @return a 400 error response carrying the errors
+     */
+    @ExceptionHandler(ProgressValidationException.class)
+    public ResponseEntity<ApiResponse<ProgressValidationErrorResponse>> handleProgressValidation(
+            ProgressValidationException ex) {
+        log.warn("handleProgressValidation - {} error(s)", ex.getErrors().size());
+        ApiResponse<ProgressValidationErrorResponse> body = ApiResponse.error(
+                ex.getErrorCode(), ex.getMessage(), new ProgressValidationErrorResponse(ex.getErrors()));
         return ResponseEntity.status(ex.getErrorCode().getStatus()).body(body);
     }
 
