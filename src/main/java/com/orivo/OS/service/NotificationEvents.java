@@ -280,6 +280,49 @@ public final class NotificationEvents {
     }
 
     /**
+     * Epic-4 {@code CR_HANDOVER} (US-65): an admin moved the owner's Change Request from BUILD to HANDOVER; the
+     * project owner is notified in-app only. Params {@code crCode}, {@code changeRequestId}. Dedup per CR.
+     *
+     * @param cr           the CR, already at step HANDOVER
+     * @param project      the CR's project
+     * @param actorAdminId the acting admin
+     * @return the event
+     */
+    public static NotificationEvent crHandover(ChangeRequest cr, Project project, UUID actorAdminId) {
+        return event(List.of(NotificationType.CR_HANDOVER), project.getId(), null, actorAdminId,
+                String.valueOf(cr.getId()), crParams(cr));
+    }
+
+    /**
+     * Epic-4 {@code CR_COMPLETED} (US-65): an admin marked the owner's Change Request completed; the project owner
+     * is notified in-app only. Params {@code crCode}, {@code changeRequestId}. Dedup per CR.
+     *
+     * @param cr           the completed CR
+     * @param project      the CR's project
+     * @param actorAdminId the acting admin
+     * @return the event
+     */
+    public static NotificationEvent crCompleted(ChangeRequest cr, Project project, UUID actorAdminId) {
+        return event(List.of(NotificationType.CR_COMPLETED), project.getId(), null, actorAdminId,
+                String.valueOf(cr.getId()), crParams(cr));
+    }
+
+    /**
+     * Epic-4 {@code CR_CANCELLED} (US-65): an admin cancelled the owner's Change Request at BUILD/HANDOVER; the
+     * project owner is notified in-app only. Params {@code crCode}, {@code changeRequestId} (never the reason).
+     * Dedup per CR.
+     *
+     * @param cr           the cancelled CR
+     * @param project      the CR's project
+     * @param actorAdminId the acting admin
+     * @return the event
+     */
+    public static NotificationEvent crCancelled(ChangeRequest cr, Project project, UUID actorAdminId) {
+        return event(List.of(NotificationType.CR_CANCELLED), project.getId(), null, actorAdminId,
+                String.valueOf(cr.getId()), crParams(cr));
+    }
+
+    /**
      * Epic-4 {@code CR_PRICE_ESTIMATED} (US-26, SD-epic-4 §3.1): an admin sent or re-sent the CR price; the project
      * owner is notified in-app only. Params {@code crCode}, {@code changeRequestId}, {@code amount},
      * {@code deposit}, {@code currency} (the CR currency), {@code revision}. Dedup per event (every send is a new

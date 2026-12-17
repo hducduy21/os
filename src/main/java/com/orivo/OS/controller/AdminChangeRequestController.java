@@ -1,5 +1,6 @@
 package com.orivo.OS.controller;
 
+import com.orivo.OS.dto.request.CancelChangeRequestRequest;
 import com.orivo.OS.dto.request.OrivoSignRequest;
 import com.orivo.OS.dto.request.RejectChangeRequestRequest;
 import com.orivo.OS.dto.request.SetChangeRequestPriceRequest;
@@ -9,6 +10,7 @@ import com.orivo.OS.entity.User;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.service.ChangeRequestAppendixService;
+import com.orivo.OS.service.ChangeRequestLifecycleService;
 import com.orivo.OS.service.ChangeRequestPriceService;
 import com.orivo.OS.service.ChangeRequestService;
 import com.orivo.OS.service.ChangeRequestSigningService;
@@ -45,6 +47,7 @@ public class AdminChangeRequestController {
     private final ChangeRequestPriceService priceService;
     private final ChangeRequestAppendixService appendixService;
     private final ChangeRequestSigningService signingService;
+    private final ChangeRequestLifecycleService lifecycleService;
 
     /**
      * Starts the analysis of a CR (US-25): {@code REQUIREMENT_ANALYSIS} -> CONFIRM / {@code CONFIRM_PRICE_ESTIMATING}.
@@ -163,6 +166,61 @@ public class AdminChangeRequestController {
         ChangeRequestDetail detail = changeRequestService.getDetail(crId);
         log.info("orivoSign - end: cr={}", crId);
         return ResponseEntity.ok(ApiResponse.success(detail, "Change request appendix signed by Orivo"));
+    }
+
+    /**
+     * Moves a CR from step {@code BUILD} to {@code HANDOVER} (US-65); the owner is notified in-app.
+     *
+     * @param crId           the CR ID
+     * @param authentication the current authentication (principal is the acting admin {@link User})
+     * @return 200 with the updated CR
+     */
+    @PostMapping("/{crId}/advance")
+    public ResponseEntity<ApiResponse<ChangeRequestDetail>> advance(@PathVariable UUID crId,
+                                                                   Authentication authentication) {
+        log.info("advance - start: cr={}", crId);
+        lifecycleService.advance(crId, callerId(authentication));
+        ChangeRequestDetail detail = changeRequestService.getDetail(crId);
+        log.info("advance - end: cr={}", crId);
+        return ResponseEntity.ok(ApiResponse.success(detail, "Change request moved to handover"));
+    }
+
+    /**
+     * Marks a CR at step {@code HANDOVER} completed (US-65): status {@code COMPLETED}; when price - deposit > 0 one
+     * balance invoice is issued ({@code balanceInvoice} in the response).
+     *
+     * @param crId           the CR ID
+     * @param authentication the current authentication (principal is the acting admin {@link User})
+     * @return 200 with the completed CR
+     */
+    @PostMapping("/{crId}/complete")
+    public ResponseEntity<ApiResponse<ChangeRequestDetail>> complete(@PathVariable UUID crId,
+                                                                    Authentication authentication) {
+        log.info("complete - start: cr={}", crId);
+        lifecycleService.complete(crId, callerId(authentication));
+        ChangeRequestDetail detail = changeRequestService.getDetail(crId);
+        log.info("complete - end: cr={}", crId);
+        return ResponseEntity.ok(ApiResponse.success(detail, "Change request completed"));
+    }
+
+    /**
+     * Cancels a CR at step {@code BUILD} or {@code HANDOVER} (US-65) with a required reason (trimmed, <= 1000);
+     * existing invoices are kept.
+     *
+     * @param crId           the CR ID
+     * @param request        the cancel reason
+     * @param authentication the current authentication (principal is the acting admin {@link User})
+     * @return 200 with the cancelled CR
+     */
+    @PostMapping("/{crId}/cancel")
+    public ResponseEntity<ApiResponse<ChangeRequestDetail>> cancel(@PathVariable UUID crId,
+                                                                  @Valid @RequestBody CancelChangeRequestRequest request,
+                                                                  Authentication authentication) {
+        log.info("cancel - start: cr={}", crId);
+        lifecycleService.cancel(crId, callerId(authentication), request.getReason());
+        ChangeRequestDetail detail = changeRequestService.getDetail(crId);
+        log.info("cancel - end: cr={}", crId);
+        return ResponseEntity.ok(ApiResponse.success(detail, "Change request cancelled"));
     }
 
     private static UUID callerId(Authentication authentication) {

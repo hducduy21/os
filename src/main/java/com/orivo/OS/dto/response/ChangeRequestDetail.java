@@ -38,6 +38,10 @@ public class ChangeRequestDetail extends ChangeRequestSummary {
     private Instant orivoSignedAt;
     /** CR deposit invoice; null until Orivo sign and when the deposit is 0 (US-30). */
     private ChangeRequestDepositInvoiceResponse depositInvoice;
+    /** When an admin marked the CR completed (US-65); null otherwise. */
+    private Instant completedAt;
+    /** CR balance invoice (price - deposit); null until completion and when the balance is 0 (US-65). */
+    private ChangeRequestDepositInvoiceResponse balanceInvoice;
     /** True when the project is cancelled: the CR is frozen (viewable, every action refused). */
     private boolean projectCancelled;
     private Instant updatedAt;

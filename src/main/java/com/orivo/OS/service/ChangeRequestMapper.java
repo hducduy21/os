@@ -57,6 +57,20 @@ public class ChangeRequestMapper {
      */
     public ChangeRequestDetail toDetail(ChangeRequest cr, List<ChangeRequestAttachment> attachments,
                                         Invoice depositInvoice) {
+        return toDetail(cr, attachments, depositInvoice, null);
+    }
+
+    /**
+     * Maps a CR with its attachments, deposit invoice and balance invoice (US-65) to the detail view.
+     *
+     * @param cr             the CR, may be null
+     * @param attachments    the CR's attachments, may be null (mapped as an empty list)
+     * @param depositInvoice the CR deposit invoice, or null when none exists
+     * @param balanceInvoice the CR balance invoice, or null when none exists
+     * @return the detail, or null when {@code cr} is null
+     */
+    public ChangeRequestDetail toDetail(ChangeRequest cr, List<ChangeRequestAttachment> attachments,
+                                        Invoice depositInvoice, Invoice balanceInvoice) {
         if (cr == null) {
             return null;
         }
@@ -80,7 +94,9 @@ public class ChangeRequestMapper {
                 .customerSignedAt(AppTime.toInstant(cr.getCustomerSignedAt()))
                 .identityVerifiedAt(AppTime.toInstant(cr.getIdentityVerifiedAt()))
                 .orivoSignedAt(AppTime.toInstant(cr.getOrivoSignedAt()))
-                .depositInvoice(toDepositInvoice(depositInvoice))
+                .depositInvoice(toInvoice(depositInvoice))
+                .completedAt(AppTime.toInstant(cr.getCompletedAt()))
+                .balanceInvoice(toInvoice(balanceInvoice))
                 .projectCancelled(project != null && project.getStatus() == ProjectStatus.CANCELLED)
                 .updatedAt(AppTime.toInstant(cr.getUpdatedAt()))
                 .build();
@@ -127,7 +143,7 @@ public class ChangeRequestMapper {
         return attachments.stream().map(this::toAttachment).toList();
     }
 
-    private static ChangeRequestDepositInvoiceResponse toDepositInvoice(Invoice invoice) {
+    private static ChangeRequestDepositInvoiceResponse toInvoice(Invoice invoice) {
         if (invoice == null) {
             return null;
         }
@@ -137,6 +153,7 @@ public class ChangeRequestMapper {
                 .amount(invoice.getAmount())
                 .status(invoice.getStatus())
                 .dueAt(AppTime.toInstant(invoice.getDueAt()))
+                .paymentMethod(invoice.getPaymentMethod())
                 .build();
     }
 }

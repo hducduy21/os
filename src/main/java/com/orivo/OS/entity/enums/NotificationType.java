@@ -73,7 +73,16 @@ public enum NotificationType {
     /** Epic-4 (US-28): the owner signed the CR appendix; ACTIVE admins verify identity next. In-app only (no email). */
     ADMIN_CR_CUSTOMER_SIGNED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES,
             NotificationKind.GENERAL, NotificationLinkTarget.ADMIN_CHANGE_REQUEST,
-            List.of("crCode", "changeRequestId"), false);
+            List.of("crCode", "changeRequestId"), false),
+    /** Epic-4 (US-65): an admin moved the owner's Change Request to handover. In-app only (no email). */
+    CR_HANDOVER(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.CUSTOMER_CHANGE_REQUEST, List.of("crCode", "changeRequestId"), false),
+    /** Epic-4 (US-65): an admin marked the owner's Change Request completed. In-app only (no email). */
+    CR_COMPLETED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.CUSTOMER_CHANGE_REQUEST, List.of("crCode", "changeRequestId"), false),
+    /** Epic-4 (US-65): an admin cancelled the owner's Change Request after signing. In-app only (no email). */
+    CR_CANCELLED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.CUSTOMER_CHANGE_REQUEST, List.of("crCode", "changeRequestId"), false);
 
     private final NotificationAudience audience;
     private final NotificationCategory category;

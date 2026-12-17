@@ -104,11 +104,21 @@ public class ChangeRequest implements StepHolder, Persistable<UUID> {
     @Column(name = "rejected_at")
     private LocalDateTime rejectedAt;
 
-    @Column(name = "cancel_reason", length = 255)
+    /** Customer withdrawal text or the admin cancel reason (US-65, <= 1000 code points). */
+    @Column(name = "cancel_reason", length = 1000)
     private String cancelReason;
 
     @Column(name = "cancelled_at")
     private LocalDateTime cancelledAt;
+
+    /** Admin who cancelled the CR (US-65); null for customer withdrawals; stored, never exposed. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "cancelled_by")
+    private User cancelledBy;
+
+    /** When an admin marked the CR completed (status COMPLETED, US-65). */
+    @Column(name = "completed_at")
+    private LocalDateTime completedAt;
 
     /** Private R2 key of the appendix PDF; never exposed. */
     @Column(name = "appendix_file_key", length = 512)
