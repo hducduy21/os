@@ -1,6 +1,7 @@
 package com.fis.OS.service;
 
 import com.fis.OS.dto.event.NotificationEvent;
+import com.fis.OS.entity.ChangeRequest;
 import com.fis.OS.entity.Contract;
 import com.fis.OS.entity.Invoice;
 import com.fis.OS.entity.Project;
@@ -40,6 +41,9 @@ public final class NotificationEvents {
     static final String P_DUE_DATE = "dueDate";
     static final String P_DAYS_LEFT = "daysLeft";
     static final String P_DAYS_OVERDUE = "daysOverdue";
+    static final String P_CR_CODE = "crCode";
+    static final String P_CHANGE_REQUEST_ID = "changeRequestId";
+    static final String P_DEPOSIT = "deposit";
 
     private NotificationEvents() {
     }
@@ -47,7 +51,7 @@ public final class NotificationEvents {
     /**
      * C6 {@code PAYMENT_RECEIVED} + A4 {@code ADMIN_PAYMENT_RECEIVED}: an invoice was paid (admin confirmation or
      * PayOS webhook). The owner and every ACTIVE admin except the acting admin are notified. Dedup per invoice, so a
-     * repeated webhook never notifies twice.
+     * repeated webhook never notifies twice. In-app only for a Change Request invoice (US-30).
      *
      * @param invoice      the paid invoice
      * @param project      the invoice's project
@@ -59,7 +63,8 @@ public final class NotificationEvents {
         params.put(P_INVOICE_NUMBER, invoice.getInvoiceNumber());
         putMoney(params, invoice.getAmount(), project);
         return event(List.of(NotificationType.PAYMENT_RECEIVED, NotificationType.ADMIN_PAYMENT_RECEIVED),
-                project.getId(), invoice.getId(), actorAdminId, String.valueOf(invoice.getId()), params);
+                project.getId(), invoice.getId(), actorAdminId, String.valueOf(invoice.getId()), params,
+                isChangeRequestInvoice(invoice));
     }
 
     /**
@@ -84,7 +89,8 @@ public final class NotificationEvents {
     }
 
     /**
-     * C5 {@code INVOICE_CREATED}: a new invoice was issued. Dedup per invoice.
+     * C5 {@code INVOICE_CREATED}: a new invoice was issued. Dedup per invoice. A Change Request invoice (US-30)
+     * produces an in-app-only event (SD-epic-4 §8: no CR email).
      *
      * @param invoice the created (saved) invoice
      * @param project the invoice's project
@@ -97,7 +103,7 @@ public final class NotificationEvents {
         putMoney(params, invoice.getAmount(), project);
         params.put(P_DUE_DATE, businessDate(invoice.getDueAt()));
         return event(List.of(NotificationType.INVOICE_CREATED), project.getId(), invoice.getId(), null,
-                String.valueOf(invoice.getId()), params);
+                String.valueOf(invoice.getId()), params, isChangeRequestInvoice(invoice));
     }
 
     /**
@@ -180,7 +186,7 @@ public final class NotificationEvents {
     /**
      * C7 {@code INVOICE_DUE_SOON} / {@code INVOICE_OVERDUE}: a reminder stage of a PENDING invoice was reached
      * (US-54). Owner only. Dedup per invoice ({@code INVOICE_DUE_SOON:{invoiceId}}) or per invoice and overdue stage
-     * ({@code INVOICE_OVERDUE:{invoiceId}:{1|3|7}}).
+     * ({@code INVOICE_OVERDUE:{invoiceId}:{1|3|7}}). In-app only for a Change Request invoice (US-30).
      *
      * @param invoice      the invoice
      * @param project      the invoice's project
@@ -201,7 +207,8 @@ public final class NotificationEvents {
         }
         String scope = stage.dedupSuffix() == null ? String.valueOf(invoice.getId())
                 : invoice.getId() + ":" + stage.dedupSuffix();
-        return event(List.of(stage.notificationType()), project.getId(), invoice.getId(), null, scope, params);
+        return event(List.of(stage.notificationType()), project.getId(), invoice.getId(), null, scope, params,
+                isChangeRequestInvoice(invoice));
     }
 
     /**
@@ -241,6 +248,91 @@ public final class NotificationEvents {
                 String.valueOf(project.getId()), contractParams(contract));
     }
 
+    /**
+     * Epic-4 {@code ADMIN_CR_CREATED} (US-24): the owner created a Change Request; ACTIVE admins (minus the actor)
+     * are notified in-app only (the type has no email). Params {@code crCode}, {@code changeRequestId}. Dedup per CR.
+     *
+     * @param cr         the saved CR (id and seq set)
+     * @param project    the CR's project
+     * @param customerId the creating customer (actor)
+     * @return the event
+     */
+    public static NotificationEvent crCreated(ChangeRequest cr, Project project, UUID customerId) {
+        return event(List.of(NotificationType.ADMIN_CR_CREATED), project.getId(), null, customerId,
+                String.valueOf(cr.getId()), crParams(cr));
+    }
+
+    /**
+     * Epic-4 {@code CR_REJECTED} (US-25): an admin rejected a Change Request; the project owner is notified in-app
+     * only. Params {@code crCode}, {@code changeRequestId} (never the reason). Dedup per CR.
+     *
+     * @param cr           the rejected CR
+     * @param project      the CR's project
+     * @param actorAdminId the rejecting admin
+     * @return the event
+     */
+    public static NotificationEvent crRejected(ChangeRequest cr, Project project, UUID actorAdminId) {
+        return event(List.of(NotificationType.CR_REJECTED), project.getId(), null, actorAdminId,
+                String.valueOf(cr.getId()), crParams(cr));
+    }
+
+    /**
+     * Epic-4 {@code CR_PRICE_ESTIMATED} (US-26, SD-epic-4 §3.1): an admin sent or re-sent the CR price; the project
+     * owner is notified in-app only. Params {@code crCode}, {@code changeRequestId}, {@code amount},
+     * {@code deposit}, {@code currency} (the CR currency), {@code revision}. Dedup per event (every send is a new
+     * fact); the producer skips an unchanged re-send while waiting for confirmation.
+     *
+     * @param cr           the CR, already carrying the new price and deposit
+     * @param project      the CR's project
+     * @param revision     true when a price had already been sent before
+     * @param actorAdminId the admin who sent the price
+     * @return the event
+     */
+    public static NotificationEvent crPriceEstimated(ChangeRequest cr, Project project, boolean revision,
+                                                     UUID actorAdminId) {
+        Map<String, String> params = crParams(cr);
+        params.put(P_AMOUNT, cr.getPrice() == null ? null : cr.getPrice().toPlainString());
+        params.put(P_DEPOSIT, cr.getDeposit() == null ? null : cr.getDeposit().toPlainString());
+        params.put(P_CURRENCY, ProjectMoney.orDefault(cr.getCurrency()).name());
+        params.put(P_REVISION, String.valueOf(revision));
+        return eventScopedById(List.of(NotificationType.CR_PRICE_ESTIMATED), project.getId(), null, actorAdminId,
+                params);
+    }
+
+    /**
+     * Epic-4 {@code CR_APPENDIX_READY} (US-27): the CR appendix was generated; the project owner is notified in-app
+     * only. Params {@code crCode}, {@code changeRequestId}. Dedup per CR, so a retried generation never notifies twice.
+     *
+     * @param cr      the CR whose appendix is ready
+     * @param project the CR's project
+     * @return the event (no actor: system generation, the owner is always notified)
+     */
+    public static NotificationEvent crAppendixReady(ChangeRequest cr, Project project) {
+        return event(List.of(NotificationType.CR_APPENDIX_READY), project.getId(), null, null,
+                String.valueOf(cr.getId()), crParams(cr));
+    }
+
+    /**
+     * Epic-4 {@code ADMIN_CR_CUSTOMER_SIGNED} (US-28): the owner signed the CR appendix; ACTIVE admins (minus the
+     * actor) are notified in-app only. Params {@code crCode}, {@code changeRequestId}. Dedup per CR.
+     *
+     * @param cr         the signed CR
+     * @param project    the CR's project
+     * @param customerId the signing owner (actor)
+     * @return the event
+     */
+    public static NotificationEvent crCustomerSigned(ChangeRequest cr, Project project, UUID customerId) {
+        return event(List.of(NotificationType.ADMIN_CR_CUSTOMER_SIGNED), project.getId(), null, customerId,
+                String.valueOf(cr.getId()), crParams(cr));
+    }
+
+    private static Map<String, String> crParams(ChangeRequest cr) {
+        Map<String, String> params = new LinkedHashMap<>();
+        params.put(P_CR_CODE, ChangeRequestMapper.code(cr.getSeq()));
+        params.put(P_CHANGE_REQUEST_ID, cr.getId() == null ? null : cr.getId().toString());
+        return params;
+    }
+
     private static Map<String, String> contractParams(Contract contract) {
         Map<String, String> params = new LinkedHashMap<>();
         if (contract != null && contract.getContractNumber() != null) {
@@ -266,8 +358,25 @@ public final class NotificationEvents {
 
     private static NotificationEvent event(List<NotificationType> types, UUID projectId, UUID invoiceId,
                                            UUID actorUserId, String dedupScope, Map<String, String> params) {
+        return event(types, projectId, invoiceId, actorUserId, dedupScope, params, false);
+    }
+
+    private static NotificationEvent event(List<NotificationType> types, UUID projectId, UUID invoiceId,
+                                           UUID actorUserId, String dedupScope, Map<String, String> params,
+                                           boolean inAppOnly) {
         params.values().removeIf(v -> v == null);
         return new NotificationEvent(UUID.randomUUID(), types, projectId, invoiceId, actorUserId, dedupScope,
-                params, Instant.now());
+                params, Instant.now(), inAppOnly);
+    }
+
+    /**
+     * Tells whether an invoice belongs to a Change Request (US-30). Its events are in-app only (SD-epic-4 §8). Only
+     * the association is checked, the lazy CR is never initialised.
+     *
+     * @param invoice the invoice
+     * @return true for a CR invoice
+     */
+    public static boolean isChangeRequestInvoice(Invoice invoice) {
+        return invoice != null && invoice.getChangeRequest() != null;
     }
 }

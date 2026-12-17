@@ -1,5 +1,6 @@
 package com.fis.OS.service;
 
+import com.fis.OS.entity.ChangeRequest;
 import com.fis.OS.entity.Project;
 import com.fis.OS.entity.enums.ProjectStage;
 import com.fis.OS.entity.enums.ProjectStep;
@@ -164,6 +165,39 @@ class ProjectStateMachineTest {
         assertError(() -> stateMachine.advanceStage(project), ErrorCode.INVALID_STAGE_TRANSITION);
 
         assertThat(project.getStage()).isEqualTo(ProjectStage.CONFIRM);
+    }
+
+    @Test
+    void transition_changeRequestHolder_usesTheSameTableAndKeepsProjectUntouched() {
+        Project project = project(ProjectStage.BUILD, null);
+        ChangeRequest cr = ChangeRequest.builder().project(project).build();
+
+        stateMachine.transition(cr, ProjectStep.REQUIREMENT_ANALYSIS, ProjectStep.CONFIRM_PRICE_ESTIMATING);
+
+        assertThat(cr.getStep()).isEqualTo(ProjectStep.CONFIRM_PRICE_ESTIMATING);
+        assertThat(project.getStage()).isEqualTo(ProjectStage.BUILD);
+        assertThat(project.getStep()).isNull();
+    }
+
+    @Test
+    void transition_changeRequestMoveNotInTable_throwsInvalidStepAndUnchanged() {
+        ChangeRequest cr = ChangeRequest.builder().build();
+
+        assertError(() -> stateMachine.transition(cr, ProjectStep.REQUIREMENT_ANALYSIS,
+                ProjectStep.CONFIRM_CONTRACT_SIGNED), ErrorCode.INVALID_STEP);
+
+        assertThat(cr.getStep()).isEqualTo(ProjectStep.REQUIREMENT_ANALYSIS);
+    }
+
+    @Test
+    void completeContractSigning_changeRequest_movesToSignedAndBuild() {
+        ChangeRequest cr = ChangeRequest.builder().stage(ProjectStage.CONFIRM)
+                .step(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION).build();
+
+        stateMachine.completeContractSigning(cr);
+
+        assertThat(cr.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_SIGNED);
+        assertThat(cr.getStage()).isEqualTo(ProjectStage.BUILD);
     }
 
     private static Project project(ProjectStage stage, ProjectStep step) {

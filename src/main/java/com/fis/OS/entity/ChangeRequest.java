@@ -1,0 +1,186 @@
+package com.fis.OS.entity;
+
+import com.fis.OS.entity.enums.BudgetCurrency;
+import com.fis.OS.entity.enums.ChangeRequestStatus;
+import com.fis.OS.entity.enums.ProjectStage;
+import com.fis.OS.entity.enums.ProjectStep;
+import com.fis.OS.service.AppTime;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PostLoad;
+import jakarta.persistence.PostPersist;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
+import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import org.springframework.data.domain.Persistable;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+/**
+ * A Change Request of a project (SD-epic-4-change-request §3, §5): work outside the contract scope with its
+ * own stage/step (same values and transition table as the project), status, price, deposit and appendix PDF.
+ * CR actions never change the project. The id is assigned in code before the attachment upload so the R2 keys
+ * and the row share it ({@link Persistable}: {@link #isNew()} is true until the first persist/load, so
+ * {@code save} inserts without a select).
+ *
+ * @author Claude Code
+ */
+@Entity
+@Table(name = "change_requests")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class ChangeRequest implements StepHolder, Persistable<UUID> {
+
+    @Id
+    private UUID id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "project_id", nullable = false, updatable = false)
+    private Project project;
+
+    /** Per-project number (1, 2, ...); the code {@code CR-%02d} is derived, never stored. */
+    @Column(name = "seq", nullable = false, updatable = false)
+    private Integer seq;
+
+    @Column(name = "title", nullable = false, length = 255)
+    private String title;
+
+    @Column(name = "description", nullable = false, columnDefinition = "TEXT")
+    private String description;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "stage", nullable = false, length = 50)
+    @Builder.Default
+    private ProjectStage stage = ProjectStage.REQUIREMENTS;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "step", nullable = false, length = 60)
+    @Builder.Default
+    private ProjectStep step = ProjectStep.REQUIREMENT_ANALYSIS;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 20)
+    @Builder.Default
+    private ChangeRequestStatus status = ChangeRequestStatus.ACTIVE;
+
+    /** Snapshot of the project currency at creation (null project currency -> VND); never converted. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "currency", nullable = false, length = 10)
+    @Builder.Default
+    private BudgetCurrency currency = BudgetCurrency.VND;
+
+    @Column(name = "price", precision = 12, scale = 2)
+    private BigDecimal price;
+
+    @Column(name = "deposit", nullable = false, precision = 12, scale = 2)
+    @Builder.Default
+    private BigDecimal deposit = BigDecimal.ZERO;
+
+    @Column(name = "price_sent_at")
+    private LocalDateTime priceSentAt;
+
+    @Column(name = "price_confirmed_at")
+    private LocalDateTime priceConfirmedAt;
+
+    @Column(name = "rejection_reason", length = 1000)
+    private String rejectionReason;
+
+    /** Admin who rejected the CR; stored, never exposed. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "rejected_by")
+    private User rejectedBy;
+
+    @Column(name = "rejected_at")
+    private LocalDateTime rejectedAt;
+
+    @Column(name = "cancel_reason", length = 255)
+    private String cancelReason;
+
+    @Column(name = "cancelled_at")
+    private LocalDateTime cancelledAt;
+
+    /** Private R2 key of the appendix PDF; never exposed. */
+    @Column(name = "appendix_file_key", length = 512)
+    private String appendixFileKey;
+
+    @Column(name = "appendix_generated_at")
+    private LocalDateTime appendixGeneratedAt;
+
+    /** Place of signing entered by the customer at appendix sign. */
+    @Column(name = "sign_place", length = 100)
+    private String signPlace;
+
+    @Column(name = "customer_signed_at")
+    private LocalDateTime customerSignedAt;
+
+    /** Admin who clicked "Verify identity"; stored, never exposed. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "identity_verified_by")
+    private User identityVerifiedBy;
+
+    @Column(name = "identity_verified_at")
+    private LocalDateTime identityVerifiedAt;
+
+    /** Admin who signed the appendix for FIS; stored, never exposed. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "fis_signed_by")
+    private User fisSignedBy;
+
+    @Column(name = "fis_signed_at")
+    private LocalDateTime fisSignedAt;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
+
+    /** True until the entity has been persisted or loaded (drives {@link #isNew()}). */
+    @Transient
+    @Builder.Default
+    private boolean newEntity = true;
+
+    /**
+     * Tells Spring Data whether {@code save} must insert (assigned id, no generator).
+     *
+     * @return true before the first persist/load
+     */
+    @Override
+    public boolean isNew() {
+        return newEntity;
+    }
+
+    @PrePersist
+    protected void onCreate() {
+        createdAt = AppTime.nowUtc();
+        updatedAt = createdAt;
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = AppTime.nowUtc();
+    }
+
+    @PostPersist
+    @PostLoad
+    protected void markNotNew() {
+        newEntity = false;
+    }
+}

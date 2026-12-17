@@ -1,0 +1,755 @@
+<!-- DRAFT drafted by the d3d team from contract.jrxml (US-27-BE-1, SD-epic-4 §6); legal wording to be reviewed by the user before real use. JasperReports 7 format, JSON data source (AppendixTemplateDataBuilder), Groovy. Hidden tokens cus_sign_place, fis_sign_place, sign_place must stay unique whole tokens. No reference to the original contract. -->
+<jasperReport name="PhuLucHopDongChangeRequest" language="groovy" pageWidth="595" pageHeight="842" columnWidth="467" leftMargin="71" rightMargin="57" topMargin="57" bottomMargin="50" whenResourceMissingType="Empty" uuid="1e0a02c1-a14c-48d6-9479-a0ebb556790f">
+	<property name="net.sf.jasperreports.export.pdf.tagged" value="false"/>
+	<style name="Base" default="true" fontName="DejaVu Serif" fontSize="10.5" pdfEncoding="Identity-H" pdfEmbedded="true">
+		<paragraph lineSpacing="Proportional" lineSpacingSize="1.15"/>
+	</style>
+	<style name="Body" style="Base"/>
+	<style name="H1" style="Base" fontSize="14.0"/>
+	<style name="H2" style="Base" fontSize="11.5"/>
+	<style name="Table" style="Base" fontSize="9.0">
+		<paragraph lineSpacing="Single"/>
+	</style>
+	<style name="Footer" style="Base" forecolor="#555555" fontSize="8.0"/>
+	<query language="json"><![CDATA[]]></query>
+	<field name="appendix_code" class="java.lang.String">
+		<description><![CDATA[CR code, e.g. CR-01]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="appendix.code"/>
+	</field>
+	<field name="appendix_signDate" class="java.lang.String">
+		<description><![CDATA[dd/MM/yyyy]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="appendix.signDate"/>
+	</field>
+	<field name="project_code" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="project.code"/>
+	</field>
+	<field name="project_name" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="project.name"/>
+	</field>
+	<field name="cr_title" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="changeRequest.title"/>
+	</field>
+	<field name="cr_description" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="changeRequest.description"/>
+	</field>
+	<field name="cr_price" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="changeRequest.price"/>
+	</field>
+	<field name="cr_deposit" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="changeRequest.deposit"/>
+	</field>
+	<field name="cr_balance" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="changeRequest.balance"/>
+	</field>
+	<field name="cr_currency" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="changeRequest.currency"/>
+	</field>
+	<field name="entity_type" class="java.lang.String">
+		<description><![CDATA[individual | household | shop | store | restaurant | sole | small | medium | large]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.type"/>
+	</field>
+	<field name="entity_name" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.name"/>
+	</field>
+	<field name="entity_address" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.address"/>
+	</field>
+	<field name="entity_taxId" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.taxId"/>
+	</field>
+	<field name="entity_phone" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.phone"/>
+	</field>
+	<field name="entity_email" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.email"/>
+	</field>
+	<field name="entity_userPosition" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.userPosition"/>
+	</field>
+	<field name="user_name" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="user.name"/>
+	</field>
+	<field name="user_idNumber" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="user.idNumber"/>
+	</field>
+	<field name="user_idTitle" class="java.lang.String">
+		<description><![CDATA[SignerIdType.title(); null when the project contract has no signer snapshot]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="user.idTitle"/>
+	</field>
+	<field name="user_address" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="user.address"/>
+	</field>
+	<field name="user_phone" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="user.phone"/>
+	</field>
+	<field name="user_email" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="user.email"/>
+	</field>
+	<field name="cr_hasDeposit" class="java.lang.Boolean">
+		<description><![CDATA[true when the CR deposit is greater than 0]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="changeRequest.hasDeposit"/>
+	</field>
+	<variable name="customerKind" class="java.lang.String">
+		<description><![CDATA[Groups the stored entity type: company = sole, small, medium, large; household = household, shop, store, restaurant; anything else (individual, null, unknown) = individual]]></description>
+		<expression><![CDATA[java.util.Arrays.asList("sole", "small", "medium", "large").contains($F{entity_type}) ? "company" : (java.util.Arrays.asList("household", "shop", "store", "restaurant").contains($F{entity_type}) ? "household" : "individual")]]></expression>
+	</variable>
+	<variable name="idTitle" class="java.lang.String">
+		<expression><![CDATA[$F{user_idTitle} != null ? $F{user_idTitle} : "ID number"]]></expression>
+	</variable>
+	<detail>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="9d9ede0f-8493-43a4-b379-0d4df11292a4" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["<b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br/><b>Độc lập – Tự do – Hạnh phúc</b><br/>───────────────"]]></expression>
+			</element>
+		</band>
+		<band height="20" splitType="Stretch">
+			<element kind="textField" uuid="bd1e0c1e-0bba-4a7b-869a-c78e805774d2" x="0" y="0" width="467" height="20" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="H1">
+				<box topPadding="8" leftPadding="0" bottomPadding="6" style="H1"/>
+				<expression><![CDATA["<b>PHỤ LỤC HỢP ĐỒNG</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="4abb4e0a-2ffb-43cf-b160-ae8f80dd1003" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["<i>(Bổ sung phạm vi công việc theo Yêu cầu thay đổi)</i>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="6636f970-b94d-4737-9ab3-7d32df14f25e" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["Số: " + ($F{appendix_code} != null ? $F{appendix_code} : "…………")]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="34d3660f-75fa-40af-8204-818c56432971" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["Dự án: " + ($F{project_name} != null ? $F{project_name} : "…………") + " – Mã dự án: " + ($F{project_code} != null ? $F{project_code} : "…………")]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="590aa7cd-6dd6-4d07-ba12-78b9ccafe364" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["<b>Căn cứ:</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="93a20a97-0812-4531-8de5-443588ef4945" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["•  Bộ luật Dân sự số 91/2015/QH13;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="c5636e02-409c-4486-923e-8e3e0f675254" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["•  Luật Thương mại số 36/2005/QH11;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="03aaf5f6-5bdf-4313-826f-6946a8d84ec1" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["•  Luật Giao dịch điện tử số 20/2023/QH15;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="4161d771-cf0b-4726-8225-73bef9151df8" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["•  Yêu cầu thay đổi " + ($F{appendix_code} != null ? $F{appendix_code} : "…………") + " do Bên A gửi trên Hệ thống FIS và báo giá đã được Bên A xác nhận;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="2774a4b0-f6ab-4a97-98e9-236d153edf06" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["•  Nhu cầu của Bên A và khả năng cung cấp dịch vụ của Bên B."]]></expression>
+			</element>
+		</band>
+		<band height="17" splitType="Stretch">
+			<element kind="textField" uuid="4244b0df-6cdb-4eb3-9c9a-5d5cf4099e8d" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>BÊN THUÊ DỊCH VỤ (BÊN A)</b>"]]></expression>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="1c11a4bb-d2a5-4ded-9abf-e6d5ef255d92" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Họ và tên"]]></expression>
+				</element>
+				<element kind="textField" uuid="db30bbfe-97e3-4fb9-b3f3-bd5e58214005" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{user_name} != null ? $F{user_name} : "…………")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="6ca46d7e-61aa-40cd-9325-287ad2e63792" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[$V{idTitle}]]></expression>
+				</element>
+				<element kind="textField" uuid="31bff8d4-0cf7-474c-b88c-7bedacd8eff8" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{user_idNumber} != null ? $F{user_idNumber} : "…………")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="ece38d1b-75e0-49e1-9fe0-00c5e6f1544f" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Địa chỉ liên hệ"]]></expression>
+				</element>
+				<element kind="textField" uuid="3aa62405-22c9-4be5-94d5-69f501701ad2" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{user_address} != null ? $F{user_address} : "…………")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="41d0e57c-2730-49c3-a375-ddb2557fe8e8" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Điện thoại"]]></expression>
+				</element>
+				<element kind="textField" uuid="8484e16a-08a1-41a1-8570-5e10bb8e9b94" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{user_phone} != null ? $F{user_phone} : "…………")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="c87032b7-27bc-4147-bacf-141d81b41cf6" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Email"]]></expression>
+				</element>
+				<element kind="textField" uuid="d06d5e85-4d55-4c5d-a850-54a9833b3a27" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{user_email} != null ? $F{user_email} : "…………")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="27">
+			<printWhenExpression><![CDATA[!"individual".equals($V{customerKind})]]></printWhenExpression>
+			<element kind="textField" uuid="c0b87a90-3fc2-4d06-b6f4-d40e3268d848" x="0" y="5" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<property name="com.jaspersoft.studio.unit.y" value="px"/>
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["Đại diện cho:"]]></expression>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["company".equals($V{customerKind})]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="44437f15-8a5e-417e-b217-baf8c76bea65" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Tên doanh nghiệp/tổ chức"]]></expression>
+				</element>
+				<element kind="textField" uuid="fad31aa0-57f7-46e6-8e4b-346dce07d52f" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_name} != null ? $F{entity_name} : "…………")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["company".equals($V{customerKind})]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="d5674264-3db5-47fc-bc36-009d0503d5f9" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Địa chỉ trụ sở chính"]]></expression>
+				</element>
+				<element kind="textField" uuid="dae768a9-8f53-40f5-9ff2-aa372527a1d6" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_address} != null ? $F{entity_address} : "…………")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["company".equals($V{customerKind})]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="e6b3ebdc-f2c9-40e5-a245-29492c74bf2a" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Mã số thuế"]]></expression>
+				</element>
+				<element kind="textField" uuid="93cf43c2-c776-497e-aa99-efdc0dd6d4be" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_taxId} != null ? $F{entity_taxId} : "…………")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["company".equals($V{customerKind})]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="104acf71-cff1-4385-b6f3-0c101203f1f2" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Điện thoại"]]></expression>
+				</element>
+				<element kind="textField" uuid="23c36b7c-d12c-496a-8d04-9246a3d32a41" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_phone} != null ? $F{entity_phone} : "…………")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["company".equals($V{customerKind})]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="08dcc259-b40b-49cd-bd93-43f95f4b54ff" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Email"]]></expression>
+				</element>
+				<element kind="textField" uuid="6626feac-d110-4932-b360-edaa323743bd" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_email} != null ? $F{entity_email} : "…………")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["company".equals($V{customerKind})]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="a42dd49b-d84a-434f-aca4-81fcb8505a1c" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Chức vụ của người đại diện"]]></expression>
+				</element>
+				<element kind="textField" uuid="33ab021a-75d0-4ddb-a5aa-a3b2024dd546" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_userPosition} != null ? $F{entity_userPosition} : "…………")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="20">
+			<printWhenExpression><![CDATA["company".equals($V{customerKind})]]></printWhenExpression>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["household".equals($V{customerKind})]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="b1a45499-59ac-4e88-a2e0-f47a640c042b" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Tên hộ kinh doanh"]]></expression>
+				</element>
+				<element kind="textField" uuid="4f979431-1c1d-49b4-b997-abbabdeb6549" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_name} != null ? $F{entity_name} : "…………")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["household".equals($V{customerKind})]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="667fe7c2-099c-4ac6-a878-fa34a0bdd5e7" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Địa chỉ kinh doanh"]]></expression>
+				</element>
+				<element kind="textField" uuid="883ccde4-6716-4442-a7f7-d3641c92c18a" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_address} != null ? $F{entity_address} : "…………")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["household".equals($V{customerKind})]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="4de91a58-626d-4f66-91cf-c264d70c099f" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Mã số thuế (nếu có)"]]></expression>
+				</element>
+				<element kind="textField" uuid="3fbe48e9-930a-4d00-a175-ed51570b24f9" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_taxId} != null ? $F{entity_taxId} : "…………")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["household".equals($V{customerKind})]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="cd99d489-637c-4545-9179-cc52db4ff870" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Chủ hộ kinh doanh"]]></expression>
+				</element>
+				<element kind="textField" uuid="3800a809-a3e5-4746-98ab-3aa88d0f75f5" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{user_name} != null ? $F{user_name} : "…………")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["household".equals($V{customerKind})]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="43fe7861-dc47-44d7-85ee-d8718cb4ff05" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[$V{idTitle}]]></expression>
+				</element>
+				<element kind="textField" uuid="62c140d7-6dec-4b4d-9bbc-bd60d0fa3d8b" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{user_idNumber} != null ? $F{user_idNumber} : "…………")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["household".equals($V{customerKind})]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="8f4c0178-43a5-4576-8ff8-775d8284fdc0" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Điện thoại"]]></expression>
+				</element>
+				<element kind="textField" uuid="d10684bd-e5e0-4557-bb49-01640ba76b09" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_phone} != null ? $F{entity_phone} : "…………")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["household".equals($V{customerKind})]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="52e58ca6-df9c-4969-a0cf-7880f1226eb4" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Email"]]></expression>
+				</element>
+				<element kind="textField" uuid="1cfbe6ac-c755-4389-968e-a47d3dd3cf40" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_email} != null ? $F{entity_email} : "…………")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="8">
+			<printWhenExpression><![CDATA["household".equals($V{customerKind})]]></printWhenExpression>
+		</band>
+		<band height="8">
+			<printWhenExpression><![CDATA["individual".equals($V{customerKind})]]></printWhenExpression>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="1438436b-d0b6-4732-9673-70c5885f8190" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["(Sau đây gọi là <b>\"Bên A\"</b>)"]]></expression>
+			</element>
+		</band>
+		<band height="17" splitType="Stretch">
+			<element kind="textField" uuid="72bdd12f-a3e1-4215-9ebd-5aafb0e20254" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>BÊN CUNG CẤP DỊCH VỤ (BÊN B)</b>"]]></expression>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="0455a5ad-05e7-4d75-829b-6bb8e45f7041" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Họ và tên"]]></expression>
+				</element>
+				<element kind="textField" uuid="ad7ba74a-b874-4ee4-8582-b0c3fd8996a1" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Hoàng Đức Duy"]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="a8d02815-1aa1-4543-9d56-7d6c4d0890a2" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["CCCD"]]></expression>
+				</element>
+				<element kind="textField" uuid="4ded1589-1536-4c82-ad2d-3e4a02fc1df4" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["066202013843"]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="daa446d8-6e6f-4e08-82bd-be2b7162ef0b" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Email"]]></expression>
+				</element>
+				<element kind="textField" uuid="a427d1f0-396d-497b-8f06-bdb2c10c0587" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["hducduy2102@gmail.com"]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="acdf123b-cf2a-41e6-85c6-b10f8a7d5aad" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Điện thoại"]]></expression>
+				</element>
+				<element kind="textField" uuid="e04a5137-35ef-4e9c-bdd8-a8d9aa3fd980" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["0898386550"]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="7abbd3d9-80ad-48f0-a4e5-7c8f257648a8" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Tài khoản ngân hàng"]]></expression>
+				</element>
+				<element kind="textField" uuid="ff36e06e-b1e2-4e93-90b1-108dff316384" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["6687721022002 - MB"]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="8"/>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="d3de769c-cdef-4500-8624-c3cafa7750a6" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["(Sau đây gọi là <b>\"Bên B\"</b>; Bên A và Bên B gọi riêng là <b>\"Bên\"</b>, gọi chung là <b>\"Hai Bên\"</b>)"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="558cb5ba-ef3f-4eb2-93db-26269b8c7ef6" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["Hai Bên thống nhất ký kết Phụ lục hợp đồng này (sau đây gọi là <b>\"Phụ lục\"</b>) để bổ sung phạm vi công việc của Dự án nêu trên theo Yêu cầu thay đổi " + ($F{appendix_code} != null ? $F{appendix_code} : "…………") + ", với các điều khoản sau:"]]></expression>
+			</element>
+		</band>
+		<band height="17" splitType="Stretch">
+			<element kind="textField" uuid="bb154cdf-2b07-4521-b286-71961cb00554" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Điều 1. NỘI DUNG THAY ĐỔI</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="0bf7684d-fe30-4db3-969f-6ccb8552da81" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.1. Tên yêu cầu thay đổi: <b>" + ($F{cr_title} != null ? $F{cr_title} : "…………") + "</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="a5600828-55e9-4a5e-8c2a-e97e5756d703" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.2. Mô tả chi tiết:"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="d0043bbc-5a83-4342-a197-4863ae8123bd" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA[($F{cr_description} != null ? $F{cr_description} : "…………")]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="f24a74eb-ee3c-4616-8558-8133a80d296d" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.3. Bên B thực hiện các công việc nêu tại Khoản 1.1 và 1.2 theo cùng tiêu chuẩn chất lượng, quy trình nghiệm thu và bàn giao mà Hai Bên đang áp dụng cho Dự án. Công việc nằm ngoài nội dung trên không thuộc phạm vi Phụ lục này."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="6e2d2fce-83ce-45ba-8947-3930d62e6231" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.4. Thời gian thực hiện các công việc thay đổi do Hai Bên thống nhất và cập nhật trên Hệ thống FIS."]]></expression>
+			</element>
+		</band>
+		<band height="17" splitType="Stretch">
+			<element kind="textField" uuid="8fcdbf52-ba72-4fc0-a6ca-983e1de61c68" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Điều 2. GIÁ TRỊ VÀ THANH TOÁN</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="2ae6c8cf-547c-456e-b1f8-b17c7ee8d70a" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["2.1. Giá trị trọn gói của Phụ lục là: <b>" + ($F{cr_price} != null ? $F{cr_price} : "…………") + " " + ($F{cr_currency} != null ? $F{cr_currency} : "…………") + "</b>. Đây là giá cố định cho toàn bộ nội dung thay đổi tại Điều 1."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{cr_hasDeposit})]]></printWhenExpression>
+			<element kind="textField" uuid="c0330834-378f-499c-a9dc-a8c8b0ce2577" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["2.2. <b>Đặt cọc: " + ($F{cr_deposit} != null ? $F{cr_deposit} : "…………") + " " + ($F{cr_currency} != null ? $F{cr_currency} : "…………") + "</b>, thanh toán trong vòng 15 ngày kể từ ngày Hai Bên ký Phụ lục này. Khoản đặt cọc được trừ vào giá trị Phụ lục khi Phụ lục được thực hiện."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[!Boolean.TRUE.equals($F{cr_hasDeposit})]]></printWhenExpression>
+			<element kind="textField" uuid="b94849ea-decc-40f1-9e99-cac1988788b6" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["2.2. Phụ lục này không áp dụng khoản đặt cọc."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="30b42c45-e8df-4f11-bb40-3203cc5ab006" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["2.3. Số tiền còn lại: <b>" + ($F{cr_balance} != null ? $F{cr_balance} : "…………") + " " + ($F{cr_currency} != null ? $F{cr_currency} : "…………") + "</b>, thanh toán theo thời hạn do Hai Bên thỏa thuận thống nhất."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="cc85f67c-08db-4534-b569-76771841cf78" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["2.4. Hình thức thanh toán: chuyển khoản vào tài khoản số <b>6687721022002</b> tại <b>MB Bank</b>, chủ tài khoản: <b>Hoàng Đức Duy</b>; hoặc thanh toán qua cổng thanh toán trên Hệ thống FIS."]]></expression>
+			</element>
+		</band>
+		<band height="17" splitType="Stretch">
+			<element kind="textField" uuid="641335aa-135d-474b-8188-e1292f6df942" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Điều 3. HIỆU LỰC</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="75e38f45-ce2e-4627-be42-b77358252fc8" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["3.1. Phụ lục có hiệu lực kể từ ngày Hai Bên hoàn tất việc ký trên Hệ thống FIS."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="7a1b5805-20a2-4668-8091-e7a00bbde793" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["3.2. Các nội dung không được nêu trong Phụ lục này được thực hiện theo các thỏa thuận hiện hành giữa Hai Bên đối với Dự án."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="520e0acd-9301-40fd-8644-62de8563c0c6" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["3.3. Phụ lục được lập và ký bằng phương thức điện tử trên Hệ thống FIS; bản điện tử có giá trị pháp lý theo Luật Giao dịch điện tử."]]></expression>
+			</element>
+		</band>
+		<band height="148" splitType="Prevent">
+			<element kind="textField" uuid="f4426594-96ff-4001-8cbb-967eac5303de" x="0" y="0" width="467" height="17" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<expression><![CDATA["<b>CHỮ KÝ CỦA HAI BÊN</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="8ffc39ae-a18f-429b-ae70-f2972c5758c9" x="277" y="20" width="190" height="15" textAdjust="StretchHeight" hTextAlign="Right" style="Body">
+				<expression><![CDATA["ngày " + ($F{appendix_signDate} ==~ /\d{1,2}\/\d{1,2}\/\d{4}/ ? $F{appendix_signDate}.split("/") : ["……", "……", "……"])[0] + " tháng " + ($F{appendix_signDate} ==~ /\d{1,2}\/\d{1,2}\/\d{4}/ ? $F{appendix_signDate}.split("/") : ["……", "……", "……"])[1] + " năm " + ($F{appendix_signDate} ==~ /\d{1,2}\/\d{1,2}\/\d{4}/ ? $F{appendix_signDate}.split("/") : ["……", "……", "……"])[2]]]></expression>
+			</element>
+			<element kind="textField" uuid="ad6b6d8b-ba5c-4f25-b754-852c494105ca" x="0" y="40" width="293" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA["<b>ĐẠI DIỆN BÊN A</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="5fdbb7a3-537d-48dc-b7c2-b27465eb6612" x="293" y="40" width="174" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA["<b>ĐẠI DIỆN BÊN B</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="7b3d8d39-9403-460c-a6c7-5b643a9d9fb1" x="0" y="53" width="293" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA[("company".equals($V{customerKind}) ? "<i>(Ký, ghi rõ họ tên, chức vụ và đóng dấu)</i>" : "") + " " + ("household".equals($V{customerKind}) ? "<i>(Chủ hộ kinh doanh ký, ghi rõ họ tên)</i>" : "") + " " + ("individual".equals($V{customerKind}) ? "<i>(Ký, ghi rõ họ tên)</i>" : "")]]></expression>
+			</element>
+			<element kind="textField" uuid="4c840dea-50d0-41af-8aa7-59ec8f5c04e4" x="293" y="53" width="174" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA["<i>(Ký, ghi rõ họ tên)</i>"]]></expression>
+			</element>
+			<element kind="textField" uuid="deafa9ba-7b65-4d47-9111-694e70f9e659" x="0" y="66" width="293" height="28" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA[""]]></expression>
+			</element>
+			<element kind="textField" uuid="156c2d97-7509-4b61-9188-90a91778b550" x="293" y="66" width="174" height="28" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA[""]]></expression>
+			</element>
+			<element kind="textField" uuid="6ccf1913-7996-42fe-acd8-ed05542241db" x="0" y="94" width="293" height="28" forecolor="#FFFFFF" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA["cus_sign_place"]]></expression>
+			</element>
+			<element kind="textField" uuid="645f40cc-338c-4dc9-938b-e0e88020a171" x="293" y="94" width="174" height="28" forecolor="#FFFFFF" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA["fis_sign_place"]]></expression>
+			</element>
+			<element kind="textField" uuid="379fc7e3-afc9-4c83-9b49-11e3b307ea9c" x="0" y="122" width="293" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA["<b>" + ($F{user_name} != null ? $F{user_name} : "…………") + "</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="c807ec08-9e58-4a40-bc27-62627dbd77f1" x="293" y="122" width="174" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA["<b>Hoàng Đức Duy</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="ab3bef09-950a-4ee5-88e4-1683b8c02bb2" x="0" y="135" width="293" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA[("company".equals($V{customerKind}) ? ($F{entity_userPosition} != null ? $F{entity_userPosition} : "…………") : "")]]></expression>
+			</element>
+			<element kind="textField" uuid="f097ffdf-27ac-4f3a-b9ac-b58e87d8cfbd" x="293" y="135" width="174" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA[""]]></expression>
+			</element>
+			<element kind="textField" uuid="27538cad-2080-4202-8357-257890732d17" x="0" y="20" width="312" height="15" forecolor="#FFFFFF" textAdjust="StretchHeight" hTextAlign="Right" style="Body">
+				<expression><![CDATA["sign_place"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="1b7d65ad-c291-4754-8fcd-f761e791ea18" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["<i>Trường hợp ký điện tử hoặc xác nhận trên Hệ thống FIS: Hệ thống tự động ghi nhận họ tên người ký, thời điểm ký và mã xác thực giao dịch tại vị trí này.</i>"]]></expression>
+			</element>
+		</band>
+	</detail>
+	<pageFooter height="18">
+		<element kind="textField" uuid="1bba1b55-4479-43c6-89c5-1a8a570212fd" x="0" y="4" width="437" height="12" hTextAlign="Right" style="Footer">
+			<expression><![CDATA["Phụ lục " + ($F{appendix_code} != null ? $F{appendix_code} : "…………") + " – Dự án " + ($F{project_code} != null ? $F{project_code} : "…………") + "  –  Trang " + $V{PAGE_NUMBER} + "/"]]></expression>
+		</element>
+		<element kind="textField" uuid="fb0edf5c-333f-426c-95d0-11f13085e6c5" x="437" y="4" width="30" height="12" evaluationTime="Report" hTextAlign="Left" style="Footer">
+			<expression><![CDATA[$V{PAGE_NUMBER}]]></expression>
+		</element>
+	</pageFooter>
+</jasperReport>

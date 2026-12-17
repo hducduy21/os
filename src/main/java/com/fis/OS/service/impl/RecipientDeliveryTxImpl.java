@@ -73,7 +73,9 @@ public class RecipientDeliveryTxImpl implements RecipientDeliveryTx {
         log.info("deliver - start: event={} type={} user={}", delivery.event().eventId(), type, userId);
         EffectiveNotificationPreferences prefs = preferencePolicy.of(userId);
         boolean inAppWanted = prefs.allowsInApp(type.category());
-        boolean emailWanted = prefs.allowsEmail(type.category()) && mailGate.isEnabled();
+        // CR types and in-app-only events never email (SD-epic-4 §8), whatever the preferences say
+        boolean emailWanted = prefs.allowsEmail(type.category()) && mailGate.isEnabled()
+                && type.emailEnabled() && !delivery.event().inAppOnly();
         if (!inAppWanted && !emailWanted) {
             log.info("deliver - end: type={} user={} channels off", type, userId);
             return DeliveryOutcome.SKIPPED_BY_PREFERENCE;

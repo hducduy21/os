@@ -1,0 +1,175 @@
+package com.fis.OS.service.impl;
+
+import com.fis.OS.dto.event.NotificationEvent;
+import com.fis.OS.dto.report.AppendixTemplateData;
+import com.fis.OS.entity.ChangeRequest;
+import com.fis.OS.entity.Contract;
+import com.fis.OS.entity.SignerInfo;
+import com.fis.OS.entity.User;
+import com.fis.OS.entity.enums.NotificationType;
+import com.fis.OS.entity.enums.ProjectStep;
+import com.fis.OS.exception.AppException;
+import com.fis.OS.exception.ErrorCode;
+import com.fis.OS.repository.ChangeRequestRepository;
+import com.fis.OS.repository.ContractRepository;
+import com.fis.OS.repository.UserRepository;
+import com.fis.OS.service.AppendixPdfService;
+import com.fis.OS.service.AppendixTemplateDataBuilder;
+import com.fis.OS.service.ChangeRequestGuard;
+import com.fis.OS.service.ProjectActivityService;
+import com.fis.OS.service.ProjectStateMachine;
+import com.fis.OS.service.StorageKeys;
+import com.fis.OS.service.StorageService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
+
+import java.util.Optional;
+import java.util.UUID;
+
+import static com.fis.OS.service.impl.ChangeRequestActionFixture.assertError;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.*;
+
+/**
+ * Unit tests of {@link ChangeRequestAppendixTxImpl}.
+ *
+ * @author Claude Code
+ */
+@ExtendWith(MockitoExtension.class)
+class ChangeRequestAppendixTxImplTest {
+
+    private static final byte[] PDF = {1, 2};
+
+    @Mock
+    private ChangeRequestGuard guard;
+    @Mock
+    private ChangeRequestRepository changeRequestRepository;
+    @Mock
+    private ContractRepository contractRepository;
+    @Mock
+    private UserRepository userRepository;
+    @Mock
+    private AppendixTemplateDataBuilder builder;
+    @Mock
+    private AppendixPdfService pdfService;
+    @Mock
+    private StorageService storageService;
+    @Mock
+    private ProjectActivityService activityService;
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
+    private final User owner = ChangeRequestActionFixture.user();
+    private ChangeRequestAppendixTxImpl tx;
+
+    @BeforeEach
+    void setUp() {
+        tx = new ChangeRequestAppendixTxImpl(guard, changeRequestRepository, contractRepository, userRepository,
+                new ProjectStateMachine(), builder, pdfService, storageService, activityService, eventPublisher,
+                ChangeRequestActionFixture.CLOCK);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class, names = {"CONFIRM_PRICE_CONFIRMED", "CONFIRM_CONTRACT_GENERATING"})
+    void generate_uploadsUpdatesStepRecordsActivityAndPublishes(ProjectStep step) {
+        ChangeRequest cr = locked(step);
+        SignerInfo signer = SignerInfo.builder().name("An").build();
+        User admin = ChangeRequestActionFixture.user();
+        when(contractRepository.findByProjectId(cr.getProject().getId()))
+                .thenReturn(Optional.of(Contract.builder().signerInfo(signer).build()));
+        when(userRepository.findById(admin.getId())).thenReturn(Optional.of(admin));
+        when(pdfService.render(any())).thenReturn(PDF);
+
+        tx.generateLocked(cr.getId(), admin.getId());
+
+        String key = StorageKeys.changeRequestAppendix(cr.getProject().getId(), cr.getId());
+        verify(builder).build(eq(cr), eq(cr.getProject()), eq(signer), any());
+        verify(storageService).putBytes(key, PDF, "application/pdf");
+        assertThat(cr.getAppendixFileKey()).isEqualTo(key);
+        assertThat(cr.getAppendixGeneratedAt()).isEqualTo(ChangeRequestActionFixture.NOW);
+        assertThat(cr.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
+        verify(changeRequestRepository).save(cr);
+        verify(activityService).record(cr.getProject(), admin, "CR-01 appendix generated");
+        ArgumentCaptor<NotificationEvent> event = ArgumentCaptor.forClass(NotificationEvent.class);
+        verify(eventPublisher).publishEvent(event.capture());
+        assertThat(event.getValue().types()).containsExactly(NotificationType.CR_APPENDIX_READY);
+    }
+
+    @Test
+    void generate_noContractAndUnknownActor_usesNullSignerAndOwner() {
+        ChangeRequest cr = locked(ProjectStep.CONFIRM_CONTRACT_GENERATING);
+        when(contractRepository.findByProjectId(cr.getProject().getId())).thenReturn(Optional.empty());
+        when(pdfService.render(any())).thenReturn(PDF);
+
+        tx.generateLocked(cr.getId(), null);
+
+        verify(builder).build(eq(cr), eq(cr.getProject()), isNull(), any());
+        verify(activityService).record(cr.getProject(), owner, "CR-01 appendix generated");
+    }
+
+    @Test
+    void generate_wrongStep_rejectsSecondCallWithoutSideEffects() {
+        ChangeRequest cr = locked(ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
+
+        assertError(() -> tx.generateLocked(cr.getId(), null), ErrorCode.INVALID_STEP);
+
+        verifyNoInteractions(pdfService, storageService, eventPublisher, activityService);
+    }
+
+    @Test
+    void generate_withdrawnCr_isNotGenerated() {
+        UUID id = UUID.randomUUID();
+        when(guard.lockForAdmin(id)).thenThrow(new AppException(ErrorCode.CHANGE_REQUEST_CLOSED));
+
+        assertError(() -> tx.generateLocked(id, null), ErrorCode.CHANGE_REQUEST_CLOSED);
+
+        verifyNoInteractions(pdfService, storageService, eventPublisher);
+    }
+
+    @Test
+    void generate_renderFailure_writesNothing() {
+        ChangeRequest cr = locked(ProjectStep.CONFIRM_CONTRACT_GENERATING);
+        when(pdfService.render(any())).thenThrow(new AppException(ErrorCode.APPENDIX_TEMPLATE_MISSING));
+
+        assertError(() -> tx.generateLocked(cr.getId(), null), ErrorCode.APPENDIX_TEMPLATE_MISSING);
+
+        assertNothingWritten(cr);
+        verifyNoInteractions(storageService);
+    }
+
+    @Test
+    void generate_uploadFailure_mapsToGenerationFailedAndWritesNothing() {
+        ChangeRequest cr = locked(ProjectStep.CONFIRM_CONTRACT_GENERATING);
+        when(pdfService.render(any())).thenReturn(PDF);
+        doThrow(new IllegalStateException("r2")).when(storageService).putBytes(anyString(), any(), anyString());
+
+        assertError(() -> tx.generateLocked(cr.getId(), null), ErrorCode.CONTRACT_GENERATION_FAILED);
+
+        assertNothingWritten(cr);
+    }
+
+    private void assertNothingWritten(ChangeRequest cr) {
+        assertThat(cr.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_GENERATING);
+        assertThat(cr.getAppendixFileKey()).isNull();
+        verifyNoInteractions(changeRequestRepository, activityService, eventPublisher);
+    }
+
+    private ChangeRequest locked(ProjectStep step) {
+        ChangeRequest cr = ChangeRequestActionFixture.changeRequest(owner, step);
+        when(guard.lockForAdmin(cr.getId())).thenReturn(cr);
+        lenient().when(builder.build(any(), any(), any(), any()))
+                .thenReturn(new AppendixTemplateData(null, null, null, null, null));
+        return cr;
+    }
+}

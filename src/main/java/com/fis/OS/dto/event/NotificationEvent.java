@@ -22,6 +22,8 @@ import java.util.UUID;
  *                    (natural key such as the invoice or project id, or the {@code eventId})
  * @param params      the type parameters as plain strings (SD §3); immutable, never null
  * @param occurredAt  when the event happened
+ * @param inAppOnly   true when the event must never produce an email, whatever the type and preferences say
+ *                    (SD-epic-4 §8: CR deposit invoice events/reminders)
  * @author Claude Code
  */
 public record NotificationEvent(
@@ -32,7 +34,8 @@ public record NotificationEvent(
         UUID actorUserId,
         String dedupScope,
         Map<String, String> params,
-        Instant occurredAt) {
+        Instant occurredAt,
+        boolean inAppOnly) {
 
     /**
      * Normalises the collections to immutable copies.
@@ -40,6 +43,23 @@ public record NotificationEvent(
     public NotificationEvent {
         types = types == null ? List.of() : List.copyOf(types);
         params = params == null ? Map.of() : Map.copyOf(params);
+    }
+
+    /**
+     * Creates an event that may also be emailed ({@code inAppOnly = false}); the constructor used before epic-4.
+     *
+     * @param eventId     unique id of this event
+     * @param types       the notification types
+     * @param projectId   the project, may be null
+     * @param invoiceId   the invoice, may be null
+     * @param actorUserId the actor, may be null
+     * @param dedupScope  the per-event part of the dedup key
+     * @param params      the type parameters
+     * @param occurredAt  when the event happened
+     */
+    public NotificationEvent(UUID eventId, List<NotificationType> types, UUID projectId, UUID invoiceId,
+                             UUID actorUserId, String dedupScope, Map<String, String> params, Instant occurredAt) {
+        this(eventId, types, projectId, invoiceId, actorUserId, dedupScope, params, occurredAt, false);
     }
 
     /**

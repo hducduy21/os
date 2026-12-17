@@ -5,6 +5,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.ParameterizedTest;
 import com.fis.OS.entity.enums.ProjectStatus;
 import com.fis.OS.dto.event.NotificationEvent;
+import com.fis.OS.entity.ChangeRequest;
 import com.fis.OS.entity.Contract;
 import com.fis.OS.entity.Invoice;
 import com.fis.OS.entity.Project;
@@ -143,5 +144,98 @@ class NotificationEventsTest {
         assertThat(event.actorUserId()).isNull();
         assertThat(event.dedupKey(type))
                 .isEqualTo(type + ":" + invoiceId + (dedupSuffix == null ? "" : ":" + dedupSuffix));
+    }
+
+    @Test
+    void crCreated_targetsAdminsOncePerChangeRequestWithCodeAndId() {
+        UUID customer = UUID.randomUUID();
+        ChangeRequest cr = ChangeRequest.builder().id(UUID.randomUUID()).seq(2).build();
+
+        NotificationEvent event = NotificationEvents.crCreated(cr, project, customer);
+
+        assertThat(event.types()).containsExactly(NotificationType.ADMIN_CR_CREATED);
+        assertThat(event.projectId()).isEqualTo(project.getId());
+        assertThat(event.invoiceId()).isNull();
+        assertThat(event.actorUserId()).isEqualTo(customer);
+        assertThat(event.dedupKey(NotificationType.ADMIN_CR_CREATED)).isEqualTo("ADMIN_CR_CREATED:" + cr.getId());
+        assertThat(event.params()).isEqualTo(Map.of("crCode", "CR-02", "changeRequestId", cr.getId().toString()));
+        assertThat(event.inAppOnly()).isFalse();
+    }
+
+    @Test
+    void crRejected_targetsTheOwnerOncePerChangeRequestWithoutTheReason() {
+        UUID admin = UUID.randomUUID();
+        ChangeRequest cr = ChangeRequest.builder().id(UUID.randomUUID()).seq(3).rejectionReason("secret").build();
+
+        NotificationEvent event = NotificationEvents.crRejected(cr, project, admin);
+
+        assertThat(event.types()).containsExactly(NotificationType.CR_REJECTED);
+        assertThat(event.projectId()).isEqualTo(project.getId());
+        assertThat(event.actorUserId()).isEqualTo(admin);
+        assertThat(event.dedupKey(NotificationType.CR_REJECTED)).isEqualTo("CR_REJECTED:" + cr.getId());
+        assertThat(event.params()).isEqualTo(Map.of("crCode", "CR-03", "changeRequestId", cr.getId().toString()));
+    }
+
+    @Test
+    void crPriceEstimated_carriesCrCurrencyAndTermsAndDedupsPerEvent() {
+        ChangeRequest cr = ChangeRequest.builder().id(UUID.randomUUID()).seq(1).currency(BudgetCurrency.VND)
+                .price(new BigDecimal("2000.00")).deposit(new BigDecimal("500.00")).build();
+
+        NotificationEvent first = NotificationEvents.crPriceEstimated(cr, project, false, UUID.randomUUID());
+        NotificationEvent second = NotificationEvents.crPriceEstimated(cr, project, true, UUID.randomUUID());
+
+        assertThat(first.types()).containsExactly(NotificationType.CR_PRICE_ESTIMATED);
+        // the CR currency wins over the project currency (USD)
+        assertThat(first.params()).isEqualTo(Map.of("crCode", "CR-01", "changeRequestId", cr.getId().toString(),
+                "amount", "2000.00", "deposit", "500.00", "currency", "VND", "revision", "false"));
+        assertThat(second.params()).containsEntry("revision", "true");
+        assertThat(first.dedupKey(NotificationType.CR_PRICE_ESTIMATED))
+                .isNotEqualTo(second.dedupKey(NotificationType.CR_PRICE_ESTIMATED));
+    }
+
+    @Test
+    void crAppendixReady_hasNoActorAndDedupsPerChangeRequest() {
+        ChangeRequest cr = ChangeRequest.builder().id(UUID.randomUUID()).seq(2).build();
+
+        NotificationEvent event = NotificationEvents.crAppendixReady(cr, project);
+
+        assertThat(event.types()).containsExactly(NotificationType.CR_APPENDIX_READY);
+        assertThat(event.projectId()).isEqualTo(project.getId());
+        assertThat(event.actorUserId()).isNull();
+        assertThat(event.dedupKey(NotificationType.CR_APPENDIX_READY)).isEqualTo("CR_APPENDIX_READY:" + cr.getId());
+        assertThat(event.params()).isEqualTo(Map.of("crCode", "CR-02", "changeRequestId", cr.getId().toString()));
+    }
+
+    @Test
+    void crCustomerSigned_targetsAdminsOncePerChangeRequest() {
+        UUID customer = UUID.randomUUID();
+        ChangeRequest cr = ChangeRequest.builder().id(UUID.randomUUID()).seq(4).build();
+
+        NotificationEvent event = NotificationEvents.crCustomerSigned(cr, project, customer);
+
+        assertThat(event.types()).containsExactly(NotificationType.ADMIN_CR_CUSTOMER_SIGNED);
+        assertThat(event.actorUserId()).isEqualTo(customer);
+        assertThat(event.dedupKey(NotificationType.ADMIN_CR_CUSTOMER_SIGNED))
+                .isEqualTo("ADMIN_CR_CUSTOMER_SIGNED:" + cr.getId());
+        assertThat(event.params()).containsEntry("crCode", "CR-04");
+    }
+
+    @Test
+    void invoiceEvents_areInAppOnlyOnlyForChangeRequestInvoices() {
+        Invoice own = Invoice.builder().id(UUID.randomUUID()).dueAt(LocalDateTime.of(2026, 12, 30, 0, 0)).build();
+        Invoice cr = Invoice.builder().id(UUID.randomUUID()).dueAt(own.getDueAt())
+                .changeRequest(ChangeRequest.builder().id(UUID.randomUUID()).seq(1).build()).build();
+
+        for (Invoice invoice : List.of(own, cr)) {
+            boolean inAppOnly = invoice == cr;
+            assertThat(NotificationEvents.isChangeRequestInvoice(invoice)).isEqualTo(inAppOnly);
+            assertThat(NotificationEvents.invoiceCreated(invoice, project).inAppOnly()).isEqualTo(inAppOnly);
+            assertThat(NotificationEvents.paymentReceived(invoice, project, null).inAppOnly()).isEqualTo(inAppOnly);
+            assertThat(NotificationEvents.invoiceReminder(invoice, project, ReminderStage.DUE_SOON, 3).inAppOnly())
+                    .isEqualTo(inAppOnly);
+            assertThat(NotificationEvents.invoiceReminder(invoice, project, ReminderStage.OVERDUE_1, -1)
+                    .inAppOnly()).isEqualTo(inAppOnly);
+        }
+        assertThat(NotificationEvents.isChangeRequestInvoice(null)).isFalse();
     }
 }

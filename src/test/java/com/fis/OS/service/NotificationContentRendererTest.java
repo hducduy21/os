@@ -27,7 +27,8 @@ class NotificationContentRendererTest {
             Map.entry("contractNumber", "FP-2026-0001"), Map.entry("stage", "BUILD"),
             Map.entry("status", "COMPLETED"), Map.entry("invoiceNumber", "INV-1"),
             Map.entry("invoiceKind", "DEPOSIT"), Map.entry("dueDate", "2026-12-31"), Map.entry("daysLeft", "3"),
-            Map.entry("daysOverdue", "2"));
+            Map.entry("daysOverdue", "2"), Map.entry("deposit", "10000000.00"), Map.entry("crCode", "CR-01"),
+            Map.entry("changeRequestId", "id"));
 
     private final NotificationContentRenderer renderer =
             new NotificationContentRenderer(new NotificationMessages());
@@ -74,6 +75,22 @@ class NotificationContentRendererTest {
         // a type without a revised variant falls back to its base text
         assertThat(renderer.render(NotificationType.CONTRACT_READY, EmailLanguage.EN, params, subject).title())
                 .isEqualTo("Contract ready");
+    }
+
+    @Test
+    void crPrice_formatsAmountAndDepositAndHasARevisedVariant() {
+        Map<String, String> revised = new HashMap<>(ALL_PARAMS);
+        revised.put("revision", "true");
+
+        RenderedNotification first = renderer.render(NotificationType.CR_PRICE_ESTIMATED, EmailLanguage.EN,
+                ALL_PARAMS, subject);
+        RenderedNotification again = renderer.render(NotificationType.CR_PRICE_ESTIMATED, EmailLanguage.EN,
+                revised, subject);
+
+        assertThat(first.title()).isEqualTo("Change request CR-01 priced");
+        assertThat(first.body()).contains("50,000,000 VND", "10,000,000 VND");
+        assertThat(again.title()).isEqualTo("Change request CR-01 re-priced");
+        assertThat(again.body()).contains("new price of 50,000,000 VND");
     }
 
     @Test

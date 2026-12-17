@@ -1,0 +1,174 @@
+package com.fis.OS.controller;
+
+import com.fis.OS.dto.request.FisSignRequest;
+import com.fis.OS.dto.request.RejectChangeRequestRequest;
+import com.fis.OS.dto.request.SetChangeRequestPriceRequest;
+import com.fis.OS.dto.response.ApiResponse;
+import com.fis.OS.dto.response.ChangeRequestDetail;
+import com.fis.OS.entity.User;
+import com.fis.OS.exception.AppException;
+import com.fis.OS.exception.ErrorCode;
+import com.fis.OS.service.ChangeRequestAppendixService;
+import com.fis.OS.service.ChangeRequestPriceService;
+import com.fis.OS.service.ChangeRequestService;
+import com.fis.OS.service.ChangeRequestSigningService;
+import com.fis.OS.service.ChangeRequestWorkflowService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.UUID;
+
+/**
+ * Admin actions on Change Requests (epic-4, SD-epic-4-change-request §7). ADMIN only through the
+ * {@code /api/admin/**} rule of {@code SecurityConfig} (customer 403, anonymous 401). Each action is followed by a
+ * re-read of the CR detail. No business logic here.
+ *
+ * @author Claude Code
+ */
+@RestController
+@RequestMapping("/api/admin/change-requests")
+@RequiredArgsConstructor
+@Slf4j
+public class AdminChangeRequestController {
+
+    private final ChangeRequestWorkflowService workflowService;
+    private final ChangeRequestService changeRequestService;
+    private final ChangeRequestPriceService priceService;
+    private final ChangeRequestAppendixService appendixService;
+    private final ChangeRequestSigningService signingService;
+
+    /**
+     * Starts the analysis of a CR (US-25): {@code REQUIREMENT_ANALYSIS} -> CONFIRM / {@code CONFIRM_PRICE_ESTIMATING}.
+     *
+     * @param crId           the CR ID
+     * @param authentication the current authentication (principal is the acting admin {@link User})
+     * @return 200 with the updated CR
+     */
+    @PostMapping("/{crId}/start-analysis")
+    public ResponseEntity<ApiResponse<ChangeRequestDetail>> startAnalysis(@PathVariable UUID crId,
+                                                                         Authentication authentication) {
+        log.info("startAnalysis - start: cr={}", crId);
+        workflowService.startAnalysis(crId, callerId(authentication));
+        ChangeRequestDetail detail = changeRequestService.getDetail(crId);
+        log.info("startAnalysis - end: cr={}", crId);
+        return ResponseEntity.ok(ApiResponse.success(detail, "Change request analysis started"));
+    }
+
+    /**
+     * Rejects a CR whose first price has not been sent (US-25), with a required reason (trimmed, <= 1000).
+     *
+     * @param crId           the CR ID
+     * @param request        the rejection reason
+     * @param authentication the current authentication (principal is the acting admin {@link User})
+     * @return 200 with the rejected CR
+     */
+    @PostMapping("/{crId}/reject")
+    public ResponseEntity<ApiResponse<ChangeRequestDetail>> reject(@PathVariable UUID crId,
+                                                                  @Valid @RequestBody RejectChangeRequestRequest request,
+                                                                  Authentication authentication) {
+        log.info("reject - start: cr={}", crId);
+        workflowService.reject(crId, callerId(authentication), request.getReason());
+        ChangeRequestDetail detail = changeRequestService.getDetail(crId);
+        log.info("reject - end: cr={}", crId);
+        return ResponseEntity.ok(ApiResponse.success(detail, "Change request rejected"));
+    }
+
+    /**
+     * Sends or re-sends the CR price and deposit (US-26): allowed at {@code CONFIRM_PRICE_ESTIMATING},
+     * {@code CONFIRM_PRICE_WAITING_CONFIRMATION} and {@code CONFIRM_PRICE_RE_ESTIMATE}; the CR then waits for the
+     * owner's decision.
+     *
+     * @param crId           the CR ID
+     * @param request        the price and deposit (deposit null = 0)
+     * @param authentication the current authentication (principal is the acting admin {@link User})
+     * @return 200 with the updated CR
+     */
+    @PatchMapping("/{crId}/price")
+    public ResponseEntity<ApiResponse<ChangeRequestDetail>> setPrice(@PathVariable UUID crId,
+                                                                    @RequestBody SetChangeRequestPriceRequest request,
+                                                                    Authentication authentication) {
+        log.info("setPrice - start: cr={}", crId);
+        priceService.setPrice(crId, callerId(authentication), request);
+        ChangeRequestDetail detail = changeRequestService.getDetail(crId);
+        log.info("setPrice - end: cr={}", crId);
+        return ResponseEntity.ok(ApiResponse.success(detail, "Change request price sent"));
+    }
+
+    /**
+     * Retries the appendix generation of a CR (US-27): allowed at {@code CONFIRM_PRICE_CONFIRMED} /
+     * {@code CONFIRM_CONTRACT_GENERATING} (e.g. after a failed automatic generation); idempotent through the step
+     * guard (a second call -> 400 {@code INVALID_STEP}, no second notification). Errors of the generation pass
+     * through ({@code APPENDIX_TEMPLATE_MISSING}, {@code CONTRACT_GENERATION_FAILED}).
+     *
+     * @param crId           the CR ID
+     * @param authentication the current authentication (principal is the acting admin {@link User})
+     * @return 200 with the updated CR
+     */
+    @PostMapping("/{crId}/appendix/generate")
+    public ResponseEntity<ApiResponse<ChangeRequestDetail>> generateAppendix(@PathVariable UUID crId,
+                                                                            Authentication authentication) {
+        log.info("generateAppendix - start: cr={}", crId);
+        appendixService.generate(crId, callerId(authentication));
+        ChangeRequestDetail detail = changeRequestService.getDetail(crId);
+        log.info("generateAppendix - end: cr={}", crId);
+        return ResponseEntity.ok(ApiResponse.success(detail, "Change request appendix generated"));
+    }
+
+    /**
+     * Records that FIS verified the owner's identity for the CR appendix (US-29): one idempotent action, no body,
+     * allowed only at {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION}; step unchanged, no notification. A
+     * second call returns 200 with the first verification time kept.
+     *
+     * @param crId           the CR ID
+     * @param authentication the current authentication (principal is the verifying admin {@link User})
+     * @return 200 with the CR ({@code identityVerifiedAt} set)
+     */
+    @PostMapping("/{crId}/appendix/identity-verification")
+    public ResponseEntity<ApiResponse<ChangeRequestDetail>> verifyIdentity(@PathVariable UUID crId,
+                                                                          Authentication authentication) {
+        log.info("verifyIdentity - start: cr={}", crId);
+        boolean recorded = signingService.verifyIdentity(crId, callerId(authentication));
+        ChangeRequestDetail detail = changeRequestService.getDetail(crId);
+        log.info("verifyIdentity - end: cr={}", crId);
+        return ResponseEntity.ok(ApiResponse.success(detail,
+                recorded ? "Identity verified" : "Identity already verified"));
+    }
+
+    /**
+     * Signs the CR appendix for FIS (US-30): allowed at {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION} once
+     * the identity is verified (else 400 {@code IDENTITY_NOT_VERIFIED}); the CR moves to
+     * {@code CONFIRM_CONTRACT_SIGNED} / stage BUILD (project unchanged) and, when the deposit is > 0, one deposit
+     * invoice is issued ({@code depositInvoice} in the response).
+     *
+     * @param crId           the CR ID
+     * @param request        the FIS signature image (base64 PNG)
+     * @param authentication the current authentication (principal is the signing admin {@link User})
+     * @return 200 with the signed CR
+     */
+    @PostMapping("/{crId}/appendix/fis-sign")
+    public ResponseEntity<ApiResponse<ChangeRequestDetail>> fisSign(@PathVariable UUID crId,
+                                                                   @RequestBody(required = false) FisSignRequest request,
+                                                                   Authentication authentication) {
+        log.info("fisSign - start: cr={}", crId);
+        signingService.fisSign(crId, callerId(authentication), request);
+        ChangeRequestDetail detail = changeRequestService.getDetail(crId);
+        log.info("fisSign - end: cr={}", crId);
+        return ResponseEntity.ok(ApiResponse.success(detail, "Change request appendix signed by FIS"));
+    }
+
+    private static UUID callerId(Authentication authentication) {
+        if (authentication == null || !(authentication.getPrincipal() instanceof User caller)) {
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+        return caller.getId();
+    }
+}

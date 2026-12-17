@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-30-BE-1 (SD-epic-4-change-request §2.1, §5): share of projects.paid that comes from paid Change Request
+        deposit invoices. The project's own paid amount is paid - cr_paid. No backfill: no CR invoice exists before
+        this release. Additive only.
+    -->
+    <changeSet id="059-add-project-cr-paid" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="projects" columnName="cr_paid"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="projects">
+            <column name="cr_paid" type="DECIMAL(12,2)" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="projects" columnName="cr_paid"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

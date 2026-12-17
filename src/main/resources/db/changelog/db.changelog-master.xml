@@ -55,5 +55,9 @@
     <include file="migrations/053-add-notification-preference-email-language.xml" relativeToChangelogFile="true"/>
     <include file="migrations/054-create-email-outbox.xml" relativeToChangelogFile="true"/>
     <include file="migrations/055-create-invoice-reminders.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/056-create-change-requests.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/057-create-change-request-attachments.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/058-add-invoice-change-request-id.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/059-add-project-cr-paid.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

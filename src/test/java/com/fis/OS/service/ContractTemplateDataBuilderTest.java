@@ -1,5 +1,6 @@
 package com.fis.OS.service;
 
+import com.fis.OS.entity.ChangeRequest;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fis.OS.dto.report.ContractTemplateData;
@@ -216,6 +217,19 @@ class ContractTemplateDataBuilderTest {
         assertThat(data.project().price()).isEqualTo(formatted);
         assertThat(data.invoice()).isEqualTo(new ContractTemplateData.Invoice(deposit, balance));
         verify(invoiceRepository).findByProject(project);
+    }
+
+    @Test
+    void buildIgnoresChangeRequestDepositInvoices() {
+        Project project = project(BudgetCurrency.VND, "100000000");
+        Invoice crDeposit = invoice(InvoiceKind.DEPOSIT, "1000000");
+        crDeposit.setChangeRequest(ChangeRequest.builder().build());
+        when(invoiceRepository.findByProject(project))
+                .thenReturn(List.of(crDeposit, invoice(InvoiceKind.DEPOSIT, "30000000")));
+
+        ContractTemplateData data = builder.build(project, contract, null, SIGN_DATE);
+
+        assertThat(data.invoice()).isEqualTo(new ContractTemplateData.Invoice("30.000.000", "70.000.000"));
     }
 
     @Test

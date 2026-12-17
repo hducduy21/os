@@ -9,6 +9,7 @@ import com.fis.OS.entity.enums.Role;
 import com.fis.OS.exception.AppException;
 import com.fis.OS.exception.ErrorCode;
 import com.fis.OS.exception.GlobalExceptionHandler;
+import com.fis.OS.repository.ChangeRequestRepository;
 import com.fis.OS.repository.ChatChannelMemberRepository;
 import com.fis.OS.repository.InvoiceRepository;
 import com.fis.OS.repository.NotificationRepository;
@@ -403,6 +404,11 @@ class ContractSecurityTest {
         @Bean
         ChatChannelMemberRepository chatChannelMemberRepository() {
             return mock(ChatChannelMemberRepository.class);
+        }
+
+        @Bean
+        ChangeRequestRepository changeRequestRepository() {
+            return mock(ChangeRequestRepository.class);
         }
 
         @Bean

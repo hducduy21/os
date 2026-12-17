@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-30-BE-1 (SD-epic-4-change-request §5): invoices of a Change Request (the CR deposit invoice created at
+        the FIS signature of the appendix). Nullable column, existing rows keep NULL (project invoices). Additive only.
+        - fk_invoices_change_request / idx_invoices_change_request: link + lookup by CR
+        - uk_invoices_cr_deposit: at most one DEPOSIT invoice per CR (safety net behind the CR row lock + step guard)
+    -->
+    <changeSet id="058-add-invoice-change-request-id" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="invoices" columnName="change_request_id"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="invoices">
+            <column name="change_request_id" type="UUID"/>
+        </addColumn>
+        <addForeignKeyConstraint baseTableName="invoices" baseColumnNames="change_request_id"
+                                 constraintName="fk_invoices_change_request"
+                                 referencedTableName="change_requests" referencedColumnNames="id"/>
+        <createIndex tableName="invoices" indexName="idx_invoices_change_request">
+            <column name="change_request_id"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="invoices" indexName="idx_invoices_change_request"/>
+            <dropForeignKeyConstraint baseTableName="invoices" constraintName="fk_invoices_change_request"/>
+            <dropColumn tableName="invoices" columnName="change_request_id"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="058-add-invoice-cr-deposit-unique" author="Claude Code" dbms="postgresql">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <indexExists tableName="invoices" indexName="uk_invoices_cr_deposit"/>
+            </not>
+        </preConditions>
+        <sql dbms="postgresql">
+            CREATE UNIQUE INDEX uk_invoices_cr_deposit ON invoices (change_request_id)
+                WHERE kind = 'DEPOSIT'
+        </sql>
+        <rollback>
+            <sql>DROP INDEX IF EXISTS uk_invoices_cr_deposit</sql>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

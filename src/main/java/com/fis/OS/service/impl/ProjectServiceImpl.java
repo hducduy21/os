@@ -30,6 +30,7 @@ import com.fis.OS.service.ProjectActivityService;
 import com.fis.OS.service.ProjectEntityFields;
 import com.fis.OS.service.ProjectMoney;
 import com.fis.OS.service.InvoiceNumberAllocator;
+import com.fis.OS.service.InvoiceTerms;
 import com.fis.OS.service.ProjectCodeAllocator;
 import com.fis.OS.service.ProjectService;
 import com.fis.OS.service.ProjectSpecs;
@@ -76,8 +77,8 @@ public class ProjectServiceImpl implements ProjectService {
 
     /** Largest value of {@code projects.price DECIMAL(12,2)}. */
     private static final BigDecimal MAX_PRICE = new BigDecimal("9999999999.99");
-    /** Days until the deposit invoice is due; matches the contract template (decision 2026-12-13: 15 days). */
-    static final int DEPOSIT_DUE_DAYS = 15;
+    /** Days until the deposit invoice is due; shared with the CR deposit ({@link InvoiceTerms}, US-30). */
+    static final int DEPOSIT_DUE_DAYS = InvoiceTerms.DEPOSIT_DUE_DAYS;
 
     /** Steps at which the admin may set or revise the price. */
     private static final Set<ProjectStep> PRICE_EDITABLE_STEPS = EnumSet.of(
@@ -803,8 +804,8 @@ public class ProjectServiceImpl implements ProjectService {
      */
     private void createDepositInvoice(Project project, BigDecimal price) {
         // at most one deposit per project (BUG-025); the caller holds the project row lock, so this check
-        // cannot race with another confirmation of the same project
-        if (invoiceRepository.existsByProjectIdAndKind(project.getId(), InvoiceKind.DEPOSIT)) {
+        // cannot race with another confirmation of the same project. CR deposit invoices (US-30) do not count.
+        if (invoiceRepository.existsByProjectIdAndKindAndChangeRequestIsNull(project.getId(), InvoiceKind.DEPOSIT)) {
             log.warn("createDepositInvoice - project {} already has a DEPOSIT invoice, none created", project.getId());
             return;
         }
@@ -882,6 +883,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .currency(ProjectMoney.currencyOf(project))
                 .price(project.getPrice())
                 .paid(project.getPaid())
+                .crPaid(crPaidOf(project))
                 .dueDate(project.getDueDate())
                 .createdAt(AppTime.toInstant(project.getCreatedAt()))
                 .leadName(project.getLead() != null ? project.getLead().getFullName() : null)
@@ -903,13 +905,29 @@ public class ProjectServiceImpl implements ProjectService {
         if (project.getDueDate() != null && project.getDueDate().isBefore(AppTime.businessToday(clock))) {
             return ProjectFlag.OVERDUE;
         }
-        if (isPriceConfirmed(project) && project.getPaid().compareTo(BigDecimal.ZERO) == 0) {
+        // the project's own payments only: a paid CR deposit (US-30) never clears UNPAID
+        if (isPriceConfirmed(project) && ownPaidOf(project).signum() == 0) {
             return ProjectFlag.UNPAID;
         }
         if (project.getStage() == ProjectStage.CONFIRM) {
             return ProjectFlag.REVIEW;
         }
         return null;
+    }
+
+    /**
+     * CR share of {@code paid} (US-30), null read as 0.
+     */
+    private static BigDecimal crPaidOf(Project project) {
+        return project.getCrPaid() != null ? project.getCrPaid() : BigDecimal.ZERO;
+    }
+
+    /**
+     * The project's own paid amount = {@code paid - crPaid} (US-30, SD-epic-4 §2.1), null {@code paid} read as 0.
+     */
+    private static BigDecimal ownPaidOf(Project project) {
+        BigDecimal paid = project.getPaid() != null ? project.getPaid() : BigDecimal.ZERO;
+        return paid.subtract(crPaidOf(project));
     }
 
     /**
@@ -958,6 +976,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .price(project.getPrice())
                 .developmentDays(project.getDevelopmentDays())
                 .paid(project.getPaid())
+                .crPaid(crPaidOf(project))
                 .dueDate(project.getDueDate())
                 .createdAt(AppTime.toInstant(project.getCreatedAt()))
                 .leadName(project.getLead() != null ? project.getLead().getFullName() : null)

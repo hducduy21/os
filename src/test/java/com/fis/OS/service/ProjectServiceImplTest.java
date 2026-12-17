@@ -1065,6 +1065,35 @@ class ProjectServiceImplTest {
         assertThat(flagOf(project)).isEqualTo(expected);
     }
 
+    @ParameterizedTest
+    @CsvSource(nullValues = "null", value = {
+            "500, 500, UNPAID",
+            "600, 500, null",
+            "500, null, null",
+            "null, null, UNPAID"
+    })
+    void resolveFlag_unpaidIgnoresPaidChangeRequestDeposits(BigDecimal paid, BigDecimal crPaid,
+                                                            ProjectFlag expected) {
+        Project project = buildProjectAt(ProjectStage.BUILD, ProjectStep.CONFIRM_CONTRACT_SIGNED);
+        project.setPaid(paid);
+        project.setCrPaid(crPaid);
+
+        assertThat(flagOf(project)).isEqualTo(expected);
+    }
+
+    @Test
+    void getAllProjectsAndDetail_exposeCrPaidNeverNull() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        project.setCrPaid(null);
+        when(projectRepository.findAll()).thenReturn(List.of(project));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+
+        assertThat(projectService.getAllProjects().get(0).getCrPaid()).isEqualByComparingTo("0");
+        project.setCrPaid(new BigDecimal("75"));
+        assertThat(projectService.getAllProjects().get(0).getCrPaid()).isEqualByComparingTo("75");
+        assertThat(projectService.getProjectById(PROJECT_ID).getCrPaid()).isEqualByComparingTo("75");
+    }
+
     @Test
     void resolveFlag_pastDueDate_isOverdueBeforeAnyOtherFlag() {
         Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_CONFIRMED);
@@ -1949,7 +1978,7 @@ class ProjectServiceImplTest {
     void submitPriceDecision_depositAlreadyExists_createsNoSecondInvoice() {
         Project project = buildPricedProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
         stubPriceDecision(project);
-        when(invoiceRepository.existsByProjectIdAndKind(PROJECT_ID, InvoiceKind.DEPOSIT)).thenReturn(true);
+        when(invoiceRepository.existsByProjectIdAndKindAndChangeRequestIsNull(PROJECT_ID, InvoiceKind.DEPOSIT)).thenReturn(true);
 
         ProjectDetailResponse result =
                 projectService.submitPriceDecision(PROJECT_ID, buildDecision(PriceDecision.CONFIRMED));
@@ -1959,7 +1988,7 @@ class ProjectServiceImplTest {
         verifyNoInteractions(invoiceNumberAllocator);
         InOrder order = inOrder(entityManager, invoiceRepository);
         order.verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
-        order.verify(invoiceRepository).existsByProjectIdAndKind(PROJECT_ID, InvoiceKind.DEPOSIT);
+        order.verify(invoiceRepository).existsByProjectIdAndKindAndChangeRequestIsNull(PROJECT_ID, InvoiceKind.DEPOSIT);
     }
 
     @Test
@@ -2283,7 +2312,7 @@ class ProjectServiceImplTest {
     void submitPriceDecision_depositAlreadyExists_publishesNoInvoiceCreated() {
         Project project = buildPricedProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
         stubPriceDecision(project);
-        when(invoiceRepository.existsByProjectIdAndKind(PROJECT_ID, InvoiceKind.DEPOSIT)).thenReturn(true);
+        when(invoiceRepository.existsByProjectIdAndKindAndChangeRequestIsNull(PROJECT_ID, InvoiceKind.DEPOSIT)).thenReturn(true);
 
         projectService.submitPriceDecision(PROJECT_ID, buildDecision(PriceDecision.CONFIRMED));
 

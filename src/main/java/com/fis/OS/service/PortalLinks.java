@@ -50,6 +50,9 @@ public class PortalLinks {
             case CUSTOMER_PAYMENTS -> baseUrl + CUSTOMER_PAYMENTS;
             case ADMIN_PROJECT -> projectId == null ? root() : baseUrl + ADMIN_PROJECT + projectId;
             case ADMIN_PAYMENTS -> baseUrl + ADMIN_PAYMENTS;
+            // CR types are in-app only (never emailed); fall back to the project page if ever rendered
+            case CUSTOMER_CHANGE_REQUEST -> projectId == null ? root() : baseUrl + CUSTOMER_PROJECT + projectId;
+            case ADMIN_CHANGE_REQUEST -> projectId == null ? root() : baseUrl + ADMIN_PROJECT + projectId;
         };
     }
 

@@ -3,6 +3,7 @@ package com.fis.OS.config;
 import com.fis.OS.entity.*;
 import com.fis.OS.entity.enums.Role;
 import com.fis.OS.entity.enums.UserStatus;
+import com.fis.OS.repository.ChangeRequestRepository;
 import com.fis.OS.repository.ChatChannelMemberRepository;
 import com.fis.OS.repository.InvoiceRepository;
 import com.fis.OS.repository.NotificationRepository;
@@ -20,6 +21,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -38,6 +40,8 @@ class ResourceAccessTest {
     private ChatChannelMemberRepository channelMemberRepository;
     @Mock
     private NotificationRepository notificationRepository;
+    @Mock
+    private ChangeRequestRepository changeRequestRepository;
 
     @InjectMocks
     private ResourceAccess resourceAccess;
@@ -46,6 +50,8 @@ class ResourceAccessTest {
     private static final UUID INVOICE_ID = UUID.randomUUID();
     private static final UUID CHANNEL_ID = UUID.randomUUID();
     private static final UUID NOTIFICATION_ID = UUID.randomUUID();
+
+    private static final UUID CR_ID = UUID.randomUUID();
 
     private User customer;
     private User admin;
@@ -164,6 +170,48 @@ class ResourceAccessTest {
         when(notificationRepository.findById(NOTIFICATION_ID)).thenReturn(Optional.of(notification));
 
         assertThat(resourceAccess.isNotificationOwner(NOTIFICATION_ID, authFor(customer))).isFalse();
+    }
+
+    // -------------------------------------------------------------------------
+    // canAccessChangeRequest
+    // -------------------------------------------------------------------------
+
+    @Test
+    void canAccessChangeRequest_admin_returnsTrueWithoutLookup() {
+        assertThat(resourceAccess.canAccessChangeRequest(CR_ID, authFor(admin))).isTrue();
+
+        verifyNoInteractions(changeRequestRepository);
+    }
+
+    @Test
+    void canAccessChangeRequest_projectOwner_returnsTrue() {
+        when(changeRequestRepository.findById(CR_ID))
+                .thenReturn(Optional.of(ChangeRequest.builder().project(buildProject(customer)).build()));
+
+        assertThat(resourceAccess.canAccessChangeRequest(CR_ID, authFor(customer))).isTrue();
+    }
+
+    @Test
+    void canAccessChangeRequest_otherCustomer_returnsFalse() {
+        when(changeRequestRepository.findById(CR_ID))
+                .thenReturn(Optional.of(ChangeRequest.builder().project(buildProject(customer)).build()));
+
+        assertThat(resourceAccess.canAccessChangeRequest(CR_ID, authFor(otherCustomer))).isFalse();
+    }
+
+    @Test
+    void canAccessChangeRequest_unknownCr_returnsFalseForCustomer() {
+        when(changeRequestRepository.findById(CR_ID)).thenReturn(Optional.empty());
+
+        assertThat(resourceAccess.canAccessChangeRequest(CR_ID, authFor(customer))).isFalse();
+    }
+
+    @Test
+    void canAccessChangeRequest_nullIdOrAnonymous_returnsFalse() {
+        assertThat(resourceAccess.canAccessChangeRequest(null, authFor(customer))).isFalse();
+        assertThat(resourceAccess.canAccessChangeRequest(CR_ID, null)).isFalse();
+
+        verifyNoInteractions(changeRequestRepository);
     }
 
     // -------------------------------------------------------------------------
