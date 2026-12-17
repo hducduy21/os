@@ -4,7 +4,6 @@ import com.orivo.OS.entity.ChangeRequest;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.User;
 import com.orivo.OS.entity.enums.BudgetCurrency;
-import com.orivo.OS.entity.enums.ProjectStage;
 import com.orivo.OS.entity.enums.ProjectStatus;
 import com.orivo.OS.entity.enums.ProjectStep;
 import com.orivo.OS.exception.AppException;
@@ -39,9 +38,9 @@ final class ChangeRequestActionFixture {
     }
 
     static ChangeRequest changeRequest(User owner, ProjectStep step) {
-        Project project = Project.builder().id(UUID.randomUUID()).customer(owner).stage(ProjectStage.BUILD)
+        Project project = Project.builder().id(UUID.randomUUID()).customer(owner).step(ProjectStep.BUILD)
                 .status(ProjectStatus.ACTIVE).build();
-        return ChangeRequest.builder().id(UUID.randomUUID()).seq(1).project(project).stage(ProjectStage.CONFIRM)
+        return ChangeRequest.builder().id(UUID.randomUUID()).seq(1).project(project)
                 .step(step).currency(BudgetCurrency.VND).build();
     }
 

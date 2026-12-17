@@ -56,7 +56,6 @@ class ChangeRequestMapperTest {
         assertThat(summary.getProjectId()).isEqualTo(project.getId());
         assertThat(summary.getCode()).isEqualTo("CR-03");
         assertThat(summary.getTitle()).isEqualTo("T");
-        assertThat(summary.getStage()).isEqualTo(cr.getStage());
         assertThat(summary.getStep()).isEqualTo(cr.getStep());
         assertThat(summary.getStatus()).isEqualTo(cr.getStatus());
         assertThat(summary.getCurrency()).isEqualTo(BudgetCurrency.USD);

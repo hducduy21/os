@@ -286,7 +286,7 @@ class ChangeRequestServiceImplTest {
         User owner = User.builder().build();
         owner.setId(ownerId);
         when(projectRepository.findById(projectId)).thenReturn(Optional.of(
-                Project.builder().id(projectId).customer(owner).stage(stage).status(status).build()));
+                Project.builder().id(projectId).customer(owner).step(stage.steps().iterator().next()).status(status).build()));
     }
 
     private static MultipartFile png() {

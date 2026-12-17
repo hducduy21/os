@@ -365,9 +365,8 @@ class ContractSigningTxImplTest {
     private static final UUID ADMIN_ID = UUID.randomUUID();
 
     @Test
-    void orivoSign_success_signsThenCompletesStepStageFieldsAndActivity() {
+    void orivoSign_success_signsThenCompletesStepFieldsAndActivity() {
         Project project = project(ProjectStatus.ACTIVE, VERIFYING);
-        project.setStage(com.orivo.OS.entity.enums.ProjectStage.CONFIRM);
         project.setIdentityVerifiedAt(LocalDateTime.of(2026, 12, 1, 8, 0));
         Contract contract = record(KEY, LocalDateTime.now());
         contract.setContractNumber("FP-2026-0001");
@@ -376,8 +375,7 @@ class ContractSigningTxImplTest {
 
         tx.orivoSign(ID, ADMIN_ID, PNG);
 
-        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_SIGNED);
-        assertThat(project.getStage()).isEqualTo(com.orivo.OS.entity.enums.ProjectStage.BUILD);
+        assertThat(project.getStep()).isEqualTo(ProjectStep.BUILD);
         assertThat(project.getOrivoSignedBy()).isSameAs(admin);
         assertThat(project.getOrivoSignedAt()).isEqualTo(LocalDateTime.of(2026, 12, 31, 17, 30));
         assertThat(contract.getSignPlace()).isNull();
@@ -444,7 +442,6 @@ class ContractSigningTxImplTest {
     @Test
     void orivoSign_doubleSubmit_secondRejectedWithoutSecondOverlay() {
         Project project = project(ProjectStatus.ACTIVE, VERIFYING);
-        project.setStage(com.orivo.OS.entity.enums.ProjectStage.CONFIRM);
         project.setIdentityVerifiedAt(LocalDateTime.now());
         record(KEY, LocalDateTime.now());
         when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.of(user()));
@@ -523,7 +520,6 @@ class ContractSigningTxImplTest {
 
     private void assertOrivoSigningFailure(RuntimeException failure, ErrorCode expected) {
         Project project = project(ProjectStatus.ACTIVE, VERIFYING);
-        project.setStage(com.orivo.OS.entity.enums.ProjectStage.CONFIRM);
         project.setIdentityVerifiedAt(LocalDateTime.now());
         record(KEY, LocalDateTime.now());
         when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.of(user()));
@@ -532,7 +528,6 @@ class ContractSigningTxImplTest {
         assertOrivoError(ADMIN_ID, expected);
 
         assertThat(project.getStep()).isEqualTo(VERIFYING);
-        assertThat(project.getStage()).isEqualTo(com.orivo.OS.entity.enums.ProjectStage.CONFIRM);
         assertThat(project.getOrivoSignedAt()).isNull();
         assertThat(project.getOrivoSignedBy()).isNull();
         verify(projectRepository, never()).save(any());

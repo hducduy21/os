@@ -8,6 +8,7 @@ import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.enums.NotificationType;
 import com.orivo.OS.entity.enums.ProjectStage;
 import com.orivo.OS.entity.enums.ProjectStatus;
+import com.orivo.OS.entity.enums.ProjectStep;
 import com.orivo.OS.entity.enums.ReminderStage;
 
 import java.math.BigDecimal;

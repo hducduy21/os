@@ -85,7 +85,7 @@ class ChangeRequestCreationTxImplTest {
                 userRepository, activityService, eventPublisher, new ChangeRequestMapper(), entityManager);
         owner = User.builder().build();
         owner.setId(ownerId);
-        project = Project.builder().id(projectId).customer(owner).stage(ProjectStage.BUILD)
+        project = Project.builder().id(projectId).customer(owner).step(ProjectStep.BUILD)
                 .status(ProjectStatus.ACTIVE).budgetCurrency(BudgetCurrency.USD).build();
     }
 
@@ -134,8 +134,7 @@ class ChangeRequestCreationTxImplTest {
 
         tx.insert(projectId, ownerId, crId, text, List.of());
 
-        assertThat(project.getStage()).isEqualTo(ProjectStage.BUILD);
-        assertThat(project.getStep()).isNull();
+        assertThat(project.getStep()).isEqualTo(ProjectStep.BUILD);
         assertThat(project.getStatus()).isEqualTo(ProjectStatus.ACTIVE);
         assertThat(project.getBudgetCurrency()).isEqualTo(BudgetCurrency.USD);
         verifyNoInteractions(attachmentRepository);

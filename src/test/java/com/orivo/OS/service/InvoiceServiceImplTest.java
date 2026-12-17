@@ -1030,7 +1030,7 @@ class InvoiceServiceImplTest {
                 .code("ORV-2025-0001")
                 .name("Test Project")
                 .type(ProjectType.WEBSITE)
-                .stage(ProjectStage.BUILD)
+                .step(ProjectStep.BUILD)
                 .status(ProjectStatus.ACTIVE)
                 .price(new BigDecimal("1490"))
                 .paid(BigDecimal.ZERO)

@@ -28,9 +28,11 @@ class ProjectStepTest {
             "CONFIRM_PRICE_RE_ESTIMATE, CONFIRM, CONFIRM_PRICE_WAITING_CONFIRMATION",
             "CONFIRM_CONTRACT_GENERATING, CONFIRM, CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN",
             "CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN, CONFIRM, CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION",
-            "CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION, CONFIRM, CONFIRM_CONTRACT_SIGNED",
-            "CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN, CONFIRM, CONFIRM_CONTRACT_SIGNED",
-            "CONFIRM_CONTRACT_SIGNED, CONFIRM, ''"
+            "CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION, CONFIRM, BUILD",
+            "CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN, CONFIRM, BUILD",
+            "CONFIRM_CONTRACT_SIGNED, CONFIRM, ''",
+            "BUILD, BUILD, HANDOVER",
+            "HANDOVER, HANDOVER, ''"
     })
     void transitionTable_matchesDesign(ProjectStep step, ProjectStage stage, String next) {
         List<ProjectStep> expected = Arrays.stream(next.split("\\|"))
@@ -56,7 +58,8 @@ class ProjectStepTest {
     @EnumSource(ProjectStep.class)
     void isPriceLocked_fromPriceConfirmedOnwards(ProjectStep step) {
         boolean expected = step == ProjectStep.CONFIRM_PRICE_CONFIRMED
-                || step.name().startsWith("CONFIRM_CONTRACT_");
+                || step.name().startsWith("CONFIRM_CONTRACT_")
+                || step == ProjectStep.BUILD || step == ProjectStep.HANDOVER;
 
         assertThat(step.isPriceLocked()).isEqualTo(expected);
     }
@@ -66,7 +69,7 @@ class ProjectStepTest {
     void locksContractData_fromPriceConfirmedOnwards(ProjectStep step) {
         boolean expected = List.of("CONFIRM_PRICE_CONFIRMED", "CONFIRM_CONTRACT_GENERATING",
                 "CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN", "CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION",
-                "CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN", "CONFIRM_CONTRACT_SIGNED").contains(step.name());
+                "CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN", "CONFIRM_CONTRACT_SIGNED", "BUILD", "HANDOVER").contains(step.name());
 
         assertThat(step.locksContractData()).isEqualTo(expected);
     }
@@ -76,6 +79,24 @@ class ProjectStepTest {
         assertThat(ProjectStage.values()).extracting(Enum::name)
                 .containsExactly("REQUIREMENTS", "CONFIRM", "BUILD", "HANDOVER");
         assertThat(ProjectStage.values()).extracting(ProjectStage::getProgress).containsExactly(10, 30, 75, 100);
+    }
+
+    @ParameterizedTest
+    @EnumSource(ProjectStep.class)
+    void isSigned_onlyAfterBothSignatures(ProjectStep step) {
+        assertThat(step.isSigned())
+                .isEqualTo(List.of("CONFIRM_CONTRACT_SIGNED", "BUILD", "HANDOVER").contains(step.name()));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"REQUIREMENTS", "CONFIRM", "BUILD", "HANDOVER"})
+    void stageSteps_areExactlyTheStepsWithThePrefix(ProjectStage stage) {
+        List<ProjectStep> expected = Arrays.stream(ProjectStep.values())
+                .filter(step -> stage == ProjectStage.REQUIREMENTS
+                        ? step == ProjectStep.REQUIREMENT_ANALYSIS : step.name().startsWith(stage.name()))
+                .toList();
+
+        assertThat(stage.steps()).isNotEmpty().containsExactlyInAnyOrderElementsOf(expected);
     }
 
     @Test

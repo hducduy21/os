@@ -11,7 +11,6 @@ import com.orivo.OS.entity.enums.BudgetCurrency;
 import com.orivo.OS.entity.enums.ChangeRequestStatus;
 import com.orivo.OS.entity.enums.NotificationType;
 import com.orivo.OS.entity.enums.PriceDecision;
-import com.orivo.OS.entity.enums.ProjectStage;
 import com.orivo.OS.entity.enums.ProjectStatus;
 import com.orivo.OS.entity.enums.ProjectStep;
 import com.orivo.OS.exception.ErrorCode;
@@ -92,8 +91,7 @@ class ChangeRequestPriceServiceImplTest {
         assertThat(cr.getPriceSentAt()).isEqualTo(NOW);
         assertThat(cr.getStep()).isEqualTo(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
         Project project = cr.getProject();
-        assertThat(project.getStage()).isEqualTo(ProjectStage.BUILD);
-        assertThat(project.getStep()).isNull();
+        assertThat(project.getStep()).isEqualTo(ProjectStep.BUILD);
         assertThat(project.getPrice()).isNull();
         verify(changeRequestRepository).save(cr);
         verify(activityService).record(project, admin, "CR-01 price sent");
@@ -181,7 +179,7 @@ class ChangeRequestPriceServiceImplTest {
 
         assertThat(cr.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_GENERATING);
         assertThat(cr.getPriceConfirmedAt()).isEqualTo(NOW);
-        assertThat(cr.getProject().getStage()).isEqualTo(ProjectStage.BUILD);
+        assertThat(cr.getProject().getStep()).isEqualTo(ProjectStep.BUILD);
         assertThat(cr.getProject().getPrice()).isNull();
         verify(changeRequestRepository).save(cr);
         verify(activityService).record(cr.getProject(), owner, "CR-01 price confirmed");
