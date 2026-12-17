@@ -1,0 +1,417 @@
+package com.orivo.OS.service.impl;
+
+import com.orivo.OS.service.AppTime;
+import com.orivo.OS.config.PayOsProperties;
+import com.orivo.OS.dto.response.InvoiceCurrencyTotalsResponse;
+import com.orivo.OS.dto.response.InvoiceResponse;
+import com.orivo.OS.dto.response.InvoiceStatsResponse;
+import com.orivo.OS.dto.response.PayOsPaymentResponse;
+import com.orivo.OS.entity.*;
+import com.orivo.OS.entity.enums.BudgetCurrency;
+import com.orivo.OS.entity.enums.InvoiceKind;
+import com.orivo.OS.entity.enums.InvoiceStatus;
+import com.orivo.OS.entity.enums.ProjectStatus;
+import com.orivo.OS.exception.AppException;
+import com.orivo.OS.exception.ErrorCode;
+import com.orivo.OS.repository.*;
+import com.orivo.OS.service.ChangeRequestMapper;
+import com.orivo.OS.service.CurrencyTotals;
+import com.orivo.OS.service.InvoiceService;
+import com.orivo.OS.service.NotificationEvents;
+import com.orivo.OS.service.PayosWebhookGuard;
+import com.orivo.OS.service.ProjectActivityService;
+import com.orivo.OS.service.ProjectMoney;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import vn.payos.PayOS;
+import vn.payos.exception.PayOSException;
+import vn.payos.model.v2.paymentRequests.CreatePaymentLinkRequest;
+import vn.payos.model.v2.paymentRequests.CreatePaymentLinkResponse;
+import vn.payos.model.webhooks.WebhookData;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Implementation of {@link InvoiceService} for invoice management and payment processing.
+ *
+ * @author Claude Code
+ */
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class InvoiceServiceImpl implements InvoiceService {
+
+    private final InvoiceRepository invoiceRepository;
+    private final ProjectRepository projectRepository;
+    private final ProjectActivityService projectActivityService;
+    private final UserRepository userRepository;
+    private final ApplicationEventPublisher eventPublisher;
+    private final PayOS payOsClient;
+    private final PayOsProperties payOsProperties;
+    private final EntityManager entityManager;
+
+    /**
+     * Returns all invoices belonging to the currently authenticated customer.
+     *
+     * @return list of invoice responses
+     */
+    @Override
+    public List<InvoiceResponse> getMyInvoices() {
+        log.info("getMyInvoices - start");
+        User user = getCurrentUser();
+        List<InvoiceResponse> result = invoiceRepository
+                .findByProjectCustomerOrderByCreatedAtDesc(user)
+                .stream()
+                .map(this::toResponse)
+                .toList();
+        log.info("getMyInvoices - end");
+        return result;
+    }
+
+    /**
+     * Returns aggregated invoice statistics for the currently authenticated customer.
+     *
+     * @return invoice statistics response
+     */
+    @Override
+    public InvoiceStatsResponse getMyInvoiceStats() {
+        log.info("getMyInvoiceStats - start");
+        User user = getCurrentUser();
+        List<Invoice> invoices = invoiceRepository.findByProjectCustomer(user);
+        Map<BudgetCurrency, InvoiceCurrencyTotalsResponse> byCurrency = CurrencyTotals.mapGroups(
+                CurrencyTotals.groupByCurrency(invoices, i -> i.getProject().getBudgetCurrency()),
+                group -> InvoiceCurrencyTotalsResponse.builder()
+                        .totalPaid(CurrencyTotals.sum(group, i -> i.getStatus() == InvoiceStatus.PAID, Invoice::getAmount))
+                        .upcomingAmount(CurrencyTotals.sum(group, i -> i.getStatus() != InvoiceStatus.PAID, Invoice::getAmount))
+                        .build());
+        InvoiceCurrencyTotalsResponse vnd = byCurrency.get(BudgetCurrency.VND);
+        int upcomingCount = (int) invoices.stream()
+                .filter(i -> i.getStatus() != InvoiceStatus.PAID)
+                .count();
+        InvoiceStatsResponse response = InvoiceStatsResponse.builder()
+                .totalPaid(vnd != null ? vnd.getTotalPaid() : BigDecimal.ZERO)
+                .upcomingAmount(vnd != null ? vnd.getUpcomingAmount() : BigDecimal.ZERO)
+                .byCurrency(byCurrency)
+                .totalInvoices(invoices.size())
+                .upcomingCount(upcomingCount)
+                .build();
+        log.info("getMyInvoiceStats - end");
+        return response;
+    }
+
+    /**
+     * Returns all invoices across all customers (admin only).
+     *
+     * @return list of all invoice responses
+     */
+    @Override
+    public List<InvoiceResponse> getAllInvoices() {
+        log.info("getAllInvoices - start");
+        List<InvoiceResponse> result = invoiceRepository.findAll()
+                .stream()
+                .map(this::toResponse)
+                .toList();
+        log.info("getAllInvoices - end");
+        return result;
+    }
+
+    /**
+     * Admin confirms receipt of payment for a given invoice.
+     *
+     * @param invoiceId the invoice ID
+     * @return the updated invoice response
+     */
+    @Override
+    @Transactional
+    public InvoiceResponse confirmPayment(UUID invoiceId) {
+        log.info("confirmPayment - start");
+        User admin = getCurrentUser();
+        Invoice invoice = findInvoiceById(invoiceId);
+        Project project = lockProjectAndReload(invoice);
+        if (invoice.getStatus() == InvoiceStatus.PAID) {
+            throw new AppException(ErrorCode.PAYMENT_ALREADY_PROCESSED);
+        }
+        invoice.setStatus(InvoiceStatus.PAID);
+        invoice.setPaidAt(AppTime.nowUtc());
+        Invoice saved = invoiceRepository.save(invoice);
+
+        boolean completed = applyPayment(invoice, project);
+        projectRepository.save(project);
+
+        projectActivityService.record(project, admin, "Payment confirmed for invoice " + invoiceLabel(invoice));
+
+        // delivered after commit (preferences, dedup per invoice); the confirming admin is the actor (US-45)
+        eventPublisher.publishEvent(NotificationEvents.paymentReceived(saved, project, admin.getId()));
+        if (completed) {
+            eventPublisher.publishEvent(NotificationEvents.projectStatusChanged(project, ProjectStatus.COMPLETED,
+                    admin.getId()));
+        }
+
+        log.info("confirmPayment - end");
+        return toResponse(saved);
+    }
+
+    /**
+     * Creates (or reuses a still-valid) PayOS QR payment link for the given invoice, so the
+     * currently authenticated customer can scan it to pay.
+     *
+     * @param invoiceId the invoice ID
+     * @return the PayOS payment link details, including the QR content to render
+     */
+    @Override
+    @Transactional
+    public PayOsPaymentResponse createPayosPayment(UUID invoiceId) {
+        log.info("createPayosPayment - start");
+        Invoice invoice = findInvoiceById(invoiceId);
+        // PayOS settles VND only (US-32): reject other currencies before any PayOS call or stored link is used
+        if (ProjectMoney.currencyOf(invoice.getProject()) != BudgetCurrency.VND) {
+            throw new AppException(ErrorCode.PAYMENT_CURRENCY_NOT_SUPPORTED);
+        }
+        if (invoice.getStatus() == InvoiceStatus.PAID) {
+            throw new AppException(ErrorCode.PAYMENT_ALREADY_PROCESSED);
+        }
+
+        if (invoice.getPayosOrderCode() != null
+                && invoice.getPayosExpiredAt() != null
+                && invoice.getPayosExpiredAt().isAfter(AppTime.nowUtc())) {
+            log.info("createPayosPayment - end: reusing existing payment link");
+            return toPayosResponse(invoice);
+        }
+
+        long orderCode = System.currentTimeMillis();
+        long amount = invoice.getAmount().setScale(0, RoundingMode.HALF_UP).longValueExact();
+        User customer = invoice.getProject().getCustomer();
+
+        CreatePaymentLinkRequest request = CreatePaymentLinkRequest.builder()
+                .orderCode(orderCode)
+                .amount(amount)
+                .description(invoice.getInvoiceNumber())
+                .returnUrl(payOsProperties.getReturnUrl())
+                .cancelUrl(payOsProperties.getCancelUrl())
+                .buyerName(customer.getFullName())
+                .buyerEmail(customer.getEmail())
+                .build();
+
+        CreatePaymentLinkResponse response;
+        try {
+            response = payOsClient.paymentRequests().create(request);
+        } catch (PayOSException e) {
+            log.error("createPayosPayment - PayOS request failed: {}", e.getMessage());
+            throw new AppException(ErrorCode.PAYOS_REQUEST_FAILED);
+        }
+
+        invoice.setPayosOrderCode(response.getOrderCode());
+        invoice.setPayosPaymentLinkId(response.getPaymentLinkId());
+        invoice.setPayosCheckoutUrl(response.getCheckoutUrl());
+        invoice.setPayosQrCode(response.getQrCode());
+        invoice.setPayosExpiredAt(response.getExpiredAt() != null
+                ? AppTime.fromInstant(Instant.ofEpochSecond(response.getExpiredAt()))
+                : null);
+        Invoice saved = invoiceRepository.save(invoice);
+
+        log.info("createPayosPayment - end");
+        return toPayosResponse(saved);
+    }
+
+    /**
+     * Verifies and processes a PayOS webhook callback, marking the matching invoice as paid.
+     * Order (US-2): signature (bad -> {@code INVALID_WEBHOOK_PAYLOAD}) -> success code (else ignored) ->
+     * unknown order code (ignored) -> project lock + reload -> already PAID (ignored) -> amount match
+     * (else logged, invoice stays PENDING) -> PAID. Every ignored case returns normally (HTTP 200).
+     *
+     * @param payload the raw webhook payload as sent by PayOS
+     */
+    @Override
+    @Transactional
+    public void handlePayosWebhook(Map<String, Object> payload) {
+        log.info("handlePayosWebhook - start");
+        // BUG-038/039: missing signature or data object -> 400, never reaches the SDK (which would NPE -> 500)
+        if (!PayosWebhookGuard.hasVerifiableShape(payload)) {
+            log.warn("handlePayosWebhook - end: malformed webhook payload (missing signature or data object)");
+            throw new AppException(ErrorCode.INVALID_WEBHOOK_PAYLOAD);
+        }
+        WebhookData data;
+        try {
+            data = payOsClient.webhooks().verify(payload);
+        } catch (PayOSException e) {
+            log.warn("handlePayosWebhook - invalid webhook signature: {}", e.getMessage());
+            throw new AppException(ErrorCode.INVALID_WEBHOOK_PAYLOAD);
+        } catch (RuntimeException e) {
+            // any other SDK failure while normalizing/signing an unverifiable body is a client error, not a 500
+            log.warn("handlePayosWebhook - unverifiable webhook payload: {}", e.toString());
+            throw new AppException(ErrorCode.INVALID_WEBHOOK_PAYLOAD);
+        }
+        if (data == null) {
+            log.warn("handlePayosWebhook - end: webhook verified without data");
+            throw new AppException(ErrorCode.INVALID_WEBHOOK_PAYLOAD);
+        }
+
+        // US-2: only a successful payment (top-level and data code "00") may mark an invoice PAID
+        String topLevelCode = payload.get("code") != null ? String.valueOf(payload.get("code")) : null;
+        if (!PayosWebhookGuard.isSuccess(topLevelCode, data.getCode())) {
+            log.warn("handlePayosWebhook - end: non-success webhook ignored, orderCode={}, code={}, dataCode={}, desc={}",
+                    data.getOrderCode(), topLevelCode, data.getCode(), data.getDesc());
+            return;
+        }
+
+        Invoice invoice = invoiceRepository.findByPayosOrderCode(data.getOrderCode()).orElse(null);
+        if (invoice == null) {
+            log.info("handlePayosWebhook - end: no invoice for orderCode={}", data.getOrderCode());
+            return;
+        }
+        Project project = lockProjectAndReload(invoice);
+        if (invoice.getStatus() == InvoiceStatus.PAID) {
+            log.info("handlePayosWebhook - end: invoice {} already paid", invoice.getInvoiceNumber());
+            return;
+        }
+        // US-2: the paid amount must equal the invoice amount (whole units, HALF_UP as on link creation)
+        if (!PayosWebhookGuard.amountMatches(data.getAmount(), invoice.getAmount())) {
+            log.error("handlePayosWebhook - end: amount mismatch for invoice {}, expected={}, received={}; invoice stays {}",
+                    invoice.getInvoiceNumber(), PayosWebhookGuard.expectedAmount(invoice.getAmount()),
+                    data.getAmount(), invoice.getStatus());
+            return;
+        }
+
+        invoice.setStatus(InvoiceStatus.PAID);
+        invoice.setPaymentMethod("PAYOS_QR");
+        invoice.setPaidAt(AppTime.nowUtc());
+        invoiceRepository.save(invoice);
+
+        boolean completed = applyPayment(invoice, project);
+        projectRepository.save(project);
+
+        User customer = project.getCustomer();
+        projectActivityService.record(project, customer, "Invoice " + invoiceLabel(invoice) + " paid via PayOS QR");
+
+        // delivered after commit (preferences, dedup per invoice); no admin actor for the webhook (US-45)
+        eventPublisher.publishEvent(NotificationEvents.paymentReceived(invoice, project, null));
+        if (completed) {
+            eventPublisher.publishEvent(NotificationEvents.projectStatusChanged(project, ProjectStatus.COMPLETED,
+                    null));
+        }
+
+        log.info("handlePayosWebhook - end");
+    }
+
+    // -------------------------------------------------------------------------
+    // Private helpers
+    // -------------------------------------------------------------------------
+
+    /**
+     * Applies a payment to the (locked) project, shared by the admin confirmation and the PayOS webhook (US-30,
+     * SD-epic-4 §4.5): {@code paid += amount}; a Change Request invoice also adds to {@code crPaid}; only a project
+     * FINAL_BALANCE completes the project (a CR invoice is a DEPOSIT and never does). Callers checked PAID first, so
+     * an invoice is applied once.
+     *
+     * @return true when the project status changed to COMPLETED
+     */
+    private static boolean applyPayment(Invoice invoice, Project project) {
+        BigDecimal amount = invoice.getAmount() != null ? invoice.getAmount() : BigDecimal.ZERO;
+        project.setPaid(orZero(project.getPaid()).add(amount));
+        if (NotificationEvents.isChangeRequestInvoice(invoice)) {
+            project.setCrPaid(orZero(project.getCrPaid()).add(amount));
+        }
+        return completeOnFinalBalance(invoice, project);
+    }
+
+    private static BigDecimal orZero(BigDecimal value) {
+        return value != null ? value : BigDecimal.ZERO;
+    }
+
+    /**
+     * Invoice number for activity texts; a CR invoice also names the CR code, e.g. {@code INV-2026-0007 (CR-01)}.
+     */
+    private static String invoiceLabel(Invoice invoice) {
+        String crCode = changeRequestCodeOf(invoice);
+        return crCode == null ? invoice.getInvoiceNumber() : invoice.getInvoiceNumber() + " (" + crCode + ")";
+    }
+
+    private static String changeRequestCodeOf(Invoice invoice) {
+        ChangeRequest cr = invoice.getChangeRequest();
+        return cr == null ? null : ChangeRequestMapper.code(cr.getSeq());
+    }
+
+    /**
+     * A paid FINAL_BALANCE invoice completes the project. Returns true only when the status really changed, so
+     * {@code PROJECT_STATUS_CHANGED} is published once (US-46).
+     */
+    private static boolean completeOnFinalBalance(Invoice invoice, Project project) {
+        if (invoice.getKind() != InvoiceKind.FINAL_BALANCE) {
+            return false;
+        }
+        boolean changed = project.getStatus() != ProjectStatus.COMPLETED;
+        project.setStatus(ProjectStatus.COMPLETED);
+        return changed;
+    }
+
+    private Invoice findInvoiceById(UUID id) {
+        return invoiceRepository.findById(id)
+                .orElseThrow(() -> new AppException(ErrorCode.INVOICE_NOT_FOUND));
+    }
+
+    private InvoiceResponse toResponse(Invoice invoice) {
+        Project project = invoice.getProject();
+        return InvoiceResponse.builder()
+                .id(invoice.getId())
+                .invoiceNumber(invoice.getInvoiceNumber())
+                .projectName(project.getName())
+                .projectCode(project.getCode())
+                .customerName(project.getCustomer().getFullName())
+                .kind(invoice.getKind())
+                .amount(invoice.getAmount())
+                .currency(ProjectMoney.currencyOf(project))
+                .status(invoice.getStatus())
+                .paymentMethod(invoice.getPaymentMethod())
+                .paidAt(AppTime.toInstant(invoice.getPaidAt()))
+                .dueAt(AppTime.toInstant(invoice.getDueAt()))
+                .createdAt(AppTime.toInstant(invoice.getCreatedAt()))
+                .orderCode(invoice.getPayosOrderCode())
+                .changeRequestId(invoice.getChangeRequest() != null ? invoice.getChangeRequest().getId() : null)
+                .changeRequestCode(changeRequestCodeOf(invoice))
+                .build();
+    }
+
+    private PayOsPaymentResponse toPayosResponse(Invoice invoice) {
+        return PayOsPaymentResponse.builder()
+                .invoiceId(invoice.getId())
+                .orderCode(invoice.getPayosOrderCode())
+                .amount(invoice.getAmount())
+                .checkoutUrl(invoice.getPayosCheckoutUrl())
+                .qrCode(invoice.getPayosQrCode())
+                .expiredAt(AppTime.toInstant(invoice.getPayosExpiredAt()))
+                .build();
+    }
+
+    private User getCurrentUser() {
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        return userRepository.findByEmail(email)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+    }
+
+    /**
+     * Takes the row lock of the invoice's project and reloads both the project and the invoice. Payment
+     * writes the whole project row (incl. step/price), so a stale copy would overwrite a concurrent price
+     * confirmation or re-price (BUG-025); the reloaded invoice status also stops a double payment.
+     * Lock order is always project first.
+     *
+     * @param invoice the invoice being paid
+     * @return the locked, fresh project
+     */
+    private Project lockProjectAndReload(Invoice invoice) {
+        Project project = invoice.getProject();
+        entityManager.refresh(project, LockModeType.PESSIMISTIC_WRITE);
+        entityManager.refresh(invoice);
+        return project;
+    }
+}

@@ -1,0 +1,610 @@
+package com.orivo.OS.service.impl;
+
+import com.orivo.OS.entity.Contract;
+import com.orivo.OS.entity.Project;
+import com.orivo.OS.entity.User;
+import com.orivo.OS.dto.event.NotificationEvent;
+import com.orivo.OS.entity.enums.NotificationType;
+import com.orivo.OS.entity.enums.ProjectStatus;
+import com.orivo.OS.entity.enums.ProjectStep;
+import com.orivo.OS.exception.AppException;
+import com.orivo.OS.exception.ErrorCode;
+import com.orivo.OS.repository.ContractRepository;
+import com.orivo.OS.repository.ProjectRepository;
+import com.orivo.OS.repository.UserRepository;
+import com.orivo.OS.service.AppTime;
+import com.orivo.OS.service.ProjectActivityService;
+import com.orivo.OS.service.ProjectStateMachine;
+import com.orivo.OS.service.SignOverlay;
+import com.orivo.OS.service.SignedPdfStore;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import org.springframework.context.ApplicationEventPublisher;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+/**
+ * Unit tests of {@link ContractSigningTxImpl}.
+ *
+ * @author Claude Code
+ */
+@ExtendWith(MockitoExtension.class)
+class ContractSigningTxImplTest {
+
+    private static final UUID ID = UUID.randomUUID();
+    private static final String KEY = "project/" + ID + "/contract/contract.pdf";
+    private static final byte[] PNG = {1, 2, 3};
+    private static final String PLACE = "Da Nang";
+    private static final ProjectStep AWAITING = ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN;
+
+    @Mock
+    private ProjectRepository projectRepository;
+    @Mock
+    private ContractRepository contractRepository;
+    @Mock
+    private UserRepository userRepository;
+    @Mock
+    private SignedPdfStore signedPdfStore;
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+    @Mock
+    private ProjectActivityService projectActivityService;
+    @Mock
+    private EntityManager entityManager;
+
+    private final User owner = user();
+    private ContractSigningTxImpl tx;
+
+    @BeforeEach
+    void setUp() {
+        Clock clock = Clock.fixed(Instant.parse("2026-12-31T17:30:00Z"), ZoneOffset.UTC);
+        tx = new ContractSigningTxImpl(projectRepository, contractRepository, userRepository,
+                new ProjectStateMachine(), signedPdfStore, eventPublisher, projectActivityService,
+                entityManager, clock);
+    }
+
+    @Test
+    void customerSign_success_signsThenUpdatesRecordStepActivityAndPublishesCustomerSigned() {
+        Project project = project(ProjectStatus.ACTIVE, AWAITING);
+        Contract contract = record(KEY, LocalDateTime.now());
+        contract.setContractNumber("FP-2026-0001");
+
+        tx.customerSign(ID, owner.getId(), PNG, PLACE);
+
+        assertThat(contract.getSignPlace()).isEqualTo(PLACE);
+        assertThat(project.getCustomerSignedAt()).isEqualTo(LocalDateTime.of(2026, 12, 31, 17, 30));
+        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
+        InOrder order = inOrder(entityManager, contractRepository, signedPdfStore, projectRepository,
+                eventPublisher);
+        order.verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
+        order.verify(entityManager).refresh(contract);
+        order.verify(signedPdfStore).signAt(KEY, new SignOverlay(PNG, "cus_sign_place",
+                new SignOverlay.TextOverlay("sign_place", PLACE)));
+        order.verify(contractRepository).save(contract);
+        order.verify(projectRepository).save(project);
+        ArgumentCaptor<NotificationEvent> captor = ArgumentCaptor.forClass(NotificationEvent.class);
+        order.verify(eventPublisher).publishEvent(captor.capture());
+        NotificationEvent event = captor.getValue();
+        assertThat(event.types()).containsExactly(NotificationType.ADMIN_CUSTOMER_SIGNED);
+        assertThat(event.projectId()).isEqualTo(ID);
+        assertThat(event.invoiceId()).isNull();
+        assertThat(event.actorUserId()).isEqualTo(owner.getId());
+        assertThat(event.params()).isEqualTo(Map.of("contractNumber", "FP-2026-0001"));
+        assertThat(event.dedupKey(NotificationType.ADMIN_CUSTOMER_SIGNED)).isEqualTo("ADMIN_CUSTOMER_SIGNED:" + ID);
+        verify(projectActivityService).record(project, owner, "Customer signed the contract");
+        verifyNoMoreInteractions(eventPublisher);
+        // admin recipients are resolved after commit by the dispatcher, not here
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void customerSign_doubleSubmit_secondRejectedWithoutSecondOverlayOrEvent() {
+        project(ProjectStatus.ACTIVE, AWAITING);
+        record(KEY, LocalDateTime.now());
+
+        tx.customerSign(ID, owner.getId(), PNG, PLACE);
+        assertError(owner.getId(), ErrorCode.INVALID_STEP);
+
+        verify(signedPdfStore).signAt(any(), any());
+        verify(eventPublisher).publishEvent(any(NotificationEvent.class));
+    }
+
+    @Test
+    void customerSign_unknownProject_notFound() {
+        when(projectRepository.findById(ID)).thenReturn(Optional.empty());
+
+        assertError(owner.getId(), ErrorCode.PROJECT_NOT_FOUND);
+        verifyNothingWritten();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "00000000-0000-0000-0000-000000000001")
+    void customerSign_notOwner_forbidden(UUID actor) {
+        Project project = project(ProjectStatus.ACTIVE, AWAITING);
+
+        assertError(actor, ErrorCode.FORBIDDEN_ACCESS);
+        assertUnchanged(project, AWAITING);
+    }
+
+    @Test
+    void customerSign_projectWithoutCustomer_forbidden() {
+        Project project = project(ProjectStatus.ACTIVE, AWAITING);
+        project.setCustomer(null);
+
+        assertError(owner.getId(), ErrorCode.FORBIDDEN_ACCESS);
+        verifyNothingWritten();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "ACTIVE")
+    void customerSign_notActive_rejected(ProjectStatus status) {
+        Project project = project(status, AWAITING);
+
+        assertError(owner.getId(), ErrorCode.PROJECT_NOT_ACTIVE);
+        assertUnchanged(project, AWAITING);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class, mode = EnumSource.Mode.EXCLUDE,
+            names = "CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN")
+    void customerSign_wrongStep_rejected(ProjectStep step) {
+        Project project = project(ProjectStatus.ACTIVE, step);
+
+        assertError(owner.getId(), ErrorCode.INVALID_STEP);
+        assertUnchanged(project, step);
+    }
+
+    @Test
+    void customerSign_noRecord_contractNotFound() {
+        Project project = project(ProjectStatus.ACTIVE, AWAITING);
+        when(contractRepository.findByProjectId(ID)).thenReturn(Optional.empty());
+
+        assertError(owner.getId(), ErrorCode.CONTRACT_NOT_FOUND);
+        assertUnchanged(project, AWAITING);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  "})
+    void customerSign_recordWithoutFile_contractNotFound(String key) {
+        Project project = project(ProjectStatus.ACTIVE, AWAITING);
+        record(key, LocalDateTime.now());
+
+        assertError(owner.getId(), ErrorCode.CONTRACT_NOT_FOUND);
+        assertUnchanged(project, AWAITING);
+    }
+
+    @Test
+    void customerSign_signerInfoNotSubmitted_rejected() {
+        Project project = project(ProjectStatus.ACTIVE, AWAITING);
+        Contract contract = record(KEY, null);
+
+        assertError(owner.getId(), ErrorCode.SIGNER_INFO_REQUIRED);
+        assertThat(contract.getSignPlace()).isNull();
+        assertUnchanged(project, AWAITING);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ErrorCode.class,
+            names = {"SIGN_PLACEHOLDER_NOT_FOUND", "INVALID_SIGN_PLACE", "CONTRACT_SIGNING_FAILED"})
+    void customerSign_signingAppError_propagatedAndNothingWritten(ErrorCode code) {
+        assertSigningFailure(new AppException(code), code);
+    }
+
+    @Test
+    void customerSign_storageObjectMissing_contractNotFound() {
+        assertSigningFailure(new AppException(ErrorCode.STORAGE_OBJECT_NOT_FOUND), ErrorCode.CONTRACT_NOT_FOUND);
+    }
+
+    @Test
+    void customerSign_unexpectedSigningError_signingFailed() {
+        assertSigningFailure(new IllegalStateException("boom"), ErrorCode.CONTRACT_SIGNING_FAILED);
+    }
+
+    private static final ProjectStep VERIFYING = ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION;
+
+    @Test
+    void verifyIdentity_first_setsFieldsRecordsActivityKeepsStep() {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        User admin = user();
+        when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.of(admin));
+
+        boolean recorded = tx.verifyIdentity(ID, ADMIN_ID);
+
+        assertThat(recorded).isTrue();
+        assertThat(project.getIdentityVerifiedAt()).isEqualTo(LocalDateTime.of(2026, 12, 31, 17, 30));
+        assertThat(project.getIdentityVerifiedBy()).isSameAs(admin);
+        assertThat(project.getStep()).isEqualTo(VERIFYING);
+        assertThat(project.getIdentityVerificationNote()).isNull();
+        assertThat(project.getIdentityVerificationResult()).isNull();
+        verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
+        verify(projectRepository).save(project);
+        verify(projectActivityService).record(project, admin, "Identity verified by Orivo");
+        verifyNoInteractions(eventPublisher, signedPdfStore, contractRepository);
+    }
+
+    @Test
+    void verifyIdentity_nanosecondClock_storesMicrosecondValueReturnedAsIs() {
+        // BUG-083: the first response must carry the same microsecond value Postgres stores
+        Clock nanoClock = Clock.fixed(Instant.parse("2026-12-16T02:34:46.368336680Z"), ZoneOffset.UTC);
+        tx = new ContractSigningTxImpl(projectRepository, contractRepository, userRepository,
+                new ProjectStateMachine(), signedPdfStore, eventPublisher, projectActivityService,
+                entityManager, nanoClock);
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.of(user()));
+
+        tx.verifyIdentity(ID, ADMIN_ID);
+
+        assertThat(project.getIdentityVerifiedAt()).isEqualTo(LocalDateTime.of(2026, 12, 16, 2, 34, 46, 368_336_000));
+        assertThat(AppTime.toInstant(project.getIdentityVerifiedAt()))
+                .isEqualTo(Instant.parse("2026-12-16T02:34:46.368336Z"));
+    }
+
+    @Test
+    void verifyIdentity_second_keepsFirstTimeNoWrite() {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        LocalDateTime first = LocalDateTime.of(2026, 12, 1, 8, 0);
+        User firstAdmin = user();
+        project.setIdentityVerifiedAt(first);
+        project.setIdentityVerifiedBy(firstAdmin);
+
+        boolean recorded = tx.verifyIdentity(ID, ADMIN_ID);
+
+        assertThat(recorded).isFalse();
+        assertThat(project.getIdentityVerifiedAt()).isEqualTo(first);
+        assertThat(project.getIdentityVerifiedBy()).isSameAs(firstAdmin);
+        verify(projectRepository, never()).save(any());
+        verifyNoInteractions(projectActivityService, eventPublisher, userRepository);
+    }
+
+    @Test
+    void verifyIdentity_twiceInARow_secondKeepsFirstTime() {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.of(user()));
+
+        assertThat(tx.verifyIdentity(ID, ADMIN_ID)).isTrue();
+        LocalDateTime at = project.getIdentityVerifiedAt();
+        assertThat(tx.verifyIdentity(ID, ADMIN_ID)).isFalse();
+
+        assertThat(project.getIdentityVerifiedAt()).isEqualTo(at);
+        verify(projectRepository, times(1)).save(project);
+        verify(projectActivityService, times(1)).record(any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "ACTIVE")
+    void verifyIdentity_notActive_projectNotActive(ProjectStatus status) {
+        Project project = project(status, VERIFYING);
+
+        assertVerifyError(ADMIN_ID, ErrorCode.PROJECT_NOT_ACTIVE);
+
+        assertThat(project.getIdentityVerifiedAt()).isNull();
+        verify(projectRepository, never()).save(any());
+        verifyNoInteractions(projectActivityService);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class, names = "CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION",
+            mode = EnumSource.Mode.EXCLUDE)
+    void verifyIdentity_wrongStep_invalidStep(ProjectStep step) {
+        Project project = project(ProjectStatus.ACTIVE, step);
+
+        assertVerifyError(ADMIN_ID, ErrorCode.INVALID_STEP);
+
+        assertThat(project.getStep()).isEqualTo(step);
+        assertThat(project.getIdentityVerifiedAt()).isNull();
+        verify(projectRepository, never()).save(any());
+        verifyNoInteractions(projectActivityService);
+    }
+
+    @Test
+    void verifyIdentity_wrongStepWinsOverAlreadyVerified() {
+        Project project = project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_CONTRACT_SIGNED);
+        project.setIdentityVerifiedAt(LocalDateTime.now());
+
+        assertVerifyError(ADMIN_ID, ErrorCode.INVALID_STEP);
+    }
+
+    @Test
+    void verifyIdentity_unknownProject_notFound() {
+        when(projectRepository.findById(ID)).thenReturn(Optional.empty());
+
+        assertVerifyError(ADMIN_ID, ErrorCode.PROJECT_NOT_FOUND);
+
+        verifyNoInteractions(projectActivityService);
+        verify(projectRepository, never()).save(any());
+    }
+
+    @Test
+    void verifyIdentity_adminAccountMissing_unauthorizedNothingWritten() {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.empty());
+
+        assertVerifyError(ADMIN_ID, ErrorCode.UNAUTHORIZED);
+
+        assertThat(project.getIdentityVerifiedAt()).isNull();
+        assertThat(project.getIdentityVerifiedBy()).isNull();
+        verify(projectRepository, never()).save(any());
+        verifyNoInteractions(projectActivityService);
+    }
+
+    @Test
+    void verifyIdentity_nullAdminId_unauthorized() {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+
+        assertVerifyError(null, ErrorCode.UNAUTHORIZED);
+
+        assertThat(project.getIdentityVerifiedAt()).isNull();
+        verifyNoInteractions(userRepository, projectActivityService);
+    }
+
+    private static final UUID ADMIN_ID = UUID.randomUUID();
+
+    @Test
+    void orivoSign_success_signsThenCompletesStepStageFieldsAndActivity() {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        project.setStage(com.orivo.OS.entity.enums.ProjectStage.CONFIRM);
+        project.setIdentityVerifiedAt(LocalDateTime.of(2026, 12, 1, 8, 0));
+        Contract contract = record(KEY, LocalDateTime.now());
+        contract.setContractNumber("FP-2026-0001");
+        User admin = user();
+        when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.of(admin));
+
+        tx.orivoSign(ID, ADMIN_ID, PNG);
+
+        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_SIGNED);
+        assertThat(project.getStage()).isEqualTo(com.orivo.OS.entity.enums.ProjectStage.BUILD);
+        assertThat(project.getOrivoSignedBy()).isSameAs(admin);
+        assertThat(project.getOrivoSignedAt()).isEqualTo(LocalDateTime.of(2026, 12, 31, 17, 30));
+        assertThat(contract.getSignPlace()).isNull();
+        InOrder order = inOrder(entityManager, contractRepository, signedPdfStore, projectRepository,
+                projectActivityService);
+        order.verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
+        order.verify(entityManager).refresh(contract);
+        order.verify(signedPdfStore).signAt(KEY, new SignOverlay(PNG, "orivo_sign_place", null));
+        order.verify(projectRepository).save(project);
+        order.verify(projectActivityService).record(project, admin, "Orivo signed the contract");
+        verify(contractRepository, never()).save(any());
+        // US-46: exactly one owner event "contract signed", no separate stage event
+        org.mockito.ArgumentCaptor<NotificationEvent> captor = org.mockito.ArgumentCaptor.forClass(NotificationEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        assertThat(captor.getValue().types()).containsExactly(NotificationType.CONTRACT_SIGNED);
+        assertThat(captor.getValue().params()).isEqualTo(java.util.Map.of("contractNumber", "FP-2026-0001"));
+        assertThat(captor.getValue().actorUserId()).isEqualTo(admin.getId());
+        assertThat(captor.getValue().dedupKey(NotificationType.CONTRACT_SIGNED))
+                .isEqualTo("CONTRACT_SIGNED:" + project.getId());
+    }
+
+    @Test
+    void orivoSign_identityNotVerified_rejectedAndNothingChanged() {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+
+        assertOrivoError(ADMIN_ID, ErrorCode.IDENTITY_NOT_VERIFIED);
+
+        assertOrivoUnchanged(project, VERIFYING);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class, mode = EnumSource.Mode.EXCLUDE,
+            names = "CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION")
+    void orivoSign_wrongStep_invalidStep(ProjectStep step) {
+        Project project = project(ProjectStatus.ACTIVE, step);
+        project.setIdentityVerifiedAt(LocalDateTime.now());
+
+        assertOrivoError(ADMIN_ID, ErrorCode.INVALID_STEP);
+
+        assertOrivoUnchanged(project, step);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "ACTIVE")
+    void orivoSign_notActive_rejected(ProjectStatus status) {
+        Project project = project(status, VERIFYING);
+        project.setIdentityVerifiedAt(LocalDateTime.now());
+
+        assertOrivoError(ADMIN_ID, ErrorCode.PROJECT_NOT_ACTIVE);
+
+        assertOrivoUnchanged(project, VERIFYING);
+    }
+
+    @Test
+    void orivoSign_unknownProject_notFound() {
+        when(projectRepository.findById(ID)).thenReturn(Optional.empty());
+
+        assertOrivoError(ADMIN_ID, ErrorCode.PROJECT_NOT_FOUND);
+
+        verify(projectRepository, never()).save(any());
+        verifyNoInteractions(signedPdfStore, projectActivityService);
+    }
+
+    @Test
+    void orivoSign_doubleSubmit_secondRejectedWithoutSecondOverlay() {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        project.setStage(com.orivo.OS.entity.enums.ProjectStage.CONFIRM);
+        project.setIdentityVerifiedAt(LocalDateTime.now());
+        record(KEY, LocalDateTime.now());
+        when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.of(user()));
+
+        tx.orivoSign(ID, ADMIN_ID, PNG);
+        assertOrivoError(ADMIN_ID, ErrorCode.INVALID_STEP);
+
+        verify(signedPdfStore).signAt(any(), any());
+        verify(projectActivityService).record(any(), any(), any());
+    }
+
+    @Test
+    void orivoSign_noRecord_contractNotFound() {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        project.setIdentityVerifiedAt(LocalDateTime.now());
+        when(contractRepository.findByProjectId(ID)).thenReturn(Optional.empty());
+
+        assertOrivoError(ADMIN_ID, ErrorCode.CONTRACT_NOT_FOUND);
+
+        assertOrivoUnchanged(project, VERIFYING);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "  "})
+    void orivoSign_recordWithoutFile_contractNotFound(String key) {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        project.setIdentityVerifiedAt(LocalDateTime.now());
+        record(key, LocalDateTime.now());
+
+        assertOrivoError(ADMIN_ID, ErrorCode.CONTRACT_NOT_FOUND);
+
+        assertOrivoUnchanged(project, VERIFYING);
+    }
+
+    @Test
+    void orivoSign_adminAccountMissing_unauthorizedAndNothingWritten() {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        project.setIdentityVerifiedAt(LocalDateTime.now());
+        record(KEY, LocalDateTime.now());
+        when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.empty());
+
+        assertOrivoError(ADMIN_ID, ErrorCode.UNAUTHORIZED);
+
+        assertThat(project.getOrivoSignedBy()).isNull();
+        verify(projectRepository, never()).save(any());
+        verifyNoInteractions(signedPdfStore, projectActivityService);
+    }
+
+    @Test
+    void orivoSign_nullAdminId_unauthorized() {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        project.setIdentityVerifiedAt(LocalDateTime.now());
+        record(KEY, LocalDateTime.now());
+
+        assertOrivoError(null, ErrorCode.UNAUTHORIZED);
+
+        verifyNoInteractions(userRepository, signedPdfStore, projectActivityService);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ErrorCode.class, names = {"SIGN_PLACEHOLDER_NOT_FOUND", "CONTRACT_SIGNING_FAILED"})
+    void orivoSign_signingAppError_propagatedAndNothingWritten(ErrorCode code) {
+        assertOrivoSigningFailure(new AppException(code), code);
+    }
+
+    @Test
+    void orivoSign_storageObjectMissing_contractNotFound() {
+        assertOrivoSigningFailure(new AppException(ErrorCode.STORAGE_OBJECT_NOT_FOUND), ErrorCode.CONTRACT_NOT_FOUND);
+    }
+
+    @Test
+    void orivoSign_unexpectedSigningError_signingFailed() {
+        assertOrivoSigningFailure(new IllegalStateException("boom"), ErrorCode.CONTRACT_SIGNING_FAILED);
+    }
+
+    private void assertOrivoSigningFailure(RuntimeException failure, ErrorCode expected) {
+        Project project = project(ProjectStatus.ACTIVE, VERIFYING);
+        project.setStage(com.orivo.OS.entity.enums.ProjectStage.CONFIRM);
+        project.setIdentityVerifiedAt(LocalDateTime.now());
+        record(KEY, LocalDateTime.now());
+        when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.of(user()));
+        doThrow(failure).when(signedPdfStore).signAt(any(), any());
+
+        assertOrivoError(ADMIN_ID, expected);
+
+        assertThat(project.getStep()).isEqualTo(VERIFYING);
+        assertThat(project.getStage()).isEqualTo(com.orivo.OS.entity.enums.ProjectStage.CONFIRM);
+        assertThat(project.getOrivoSignedAt()).isNull();
+        assertThat(project.getOrivoSignedBy()).isNull();
+        verify(projectRepository, never()).save(any());
+        verifyNoInteractions(projectActivityService);
+    }
+
+    private void assertOrivoUnchanged(Project project, ProjectStep step) {
+        assertThat(project.getStep()).isEqualTo(step);
+        assertThat(project.getOrivoSignedAt()).isNull();
+        verify(projectRepository, never()).save(any());
+        verifyNoInteractions(signedPdfStore, projectActivityService, eventPublisher);
+    }
+
+    private void assertOrivoError(UUID adminId, ErrorCode code) {
+        assertThatThrownBy(() -> tx.orivoSign(ID, adminId, PNG))
+                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.getErrorCode()).isEqualTo(code));
+    }
+
+    private void assertVerifyError(UUID adminId, ErrorCode code) {
+        assertThatThrownBy(() -> tx.verifyIdentity(ID, adminId))
+                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.getErrorCode()).isEqualTo(code));
+    }
+
+    private void assertSigningFailure(RuntimeException failure, ErrorCode expected) {
+        Project project = project(ProjectStatus.ACTIVE, AWAITING);
+        Contract contract = record(KEY, LocalDateTime.now());
+        doThrow(failure).when(signedPdfStore).signAt(any(), any());
+
+        assertError(owner.getId(), expected);
+
+        assertThat(project.getStep()).isEqualTo(AWAITING);
+        assertThat(project.getCustomerSignedAt()).isNull();
+        assertThat(contract.getSignPlace()).isNull();
+        verify(contractRepository, never()).save(any());
+        verify(projectRepository, never()).save(any());
+        verifyNoInteractions(userRepository, eventPublisher, projectActivityService);
+    }
+
+    private void assertUnchanged(Project project, ProjectStep step) {
+        assertThat(project.getStep()).isEqualTo(step);
+        assertThat(project.getCustomerSignedAt()).isNull();
+        verifyNothingWritten();
+    }
+
+    private void verifyNothingWritten() {
+        verify(contractRepository, never()).save(any());
+        verify(projectRepository, never()).save(any());
+        verifyNoInteractions(signedPdfStore, userRepository, eventPublisher, projectActivityService);
+    }
+
+    private void assertError(UUID actor, ErrorCode code) {
+        assertThatThrownBy(() -> tx.customerSign(ID, actor, PNG, PLACE))
+                .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.getErrorCode()).isEqualTo(code));
+    }
+
+    private Project project(ProjectStatus status, ProjectStep step) {
+        Project project = Project.builder().id(ID).name("Shop").customer(owner).status(status).step(step).build();
+        when(projectRepository.findById(ID)).thenReturn(Optional.of(project));
+        return project;
+    }
+
+    private Contract record(String key, LocalDateTime submittedAt) {
+        Contract contract = new Contract();
+        contract.setFileKey(key);
+        contract.setSignerInfoSubmittedAt(submittedAt);
+        when(contractRepository.findByProjectId(ID)).thenReturn(Optional.of(contract));
+        return contract;
+    }
+
+    private static User user() {
+        User user = User.builder().email(UUID.randomUUID() + "@example.com").build();
+        user.setId(UUID.randomUUID());
+        return user;
+    }
+}

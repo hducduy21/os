@@ -1,6 +1,6 @@
 openapi: 3.0.3
 info:
-  title: FIS Ordering System — Google OAuth2 Endpoint
+  title: Orivo Ordering System — Google OAuth2 Endpoint
   description: |
     Documents the new `POST /api/auth/google` endpoint added for Google OAuth2 sign-in.
 

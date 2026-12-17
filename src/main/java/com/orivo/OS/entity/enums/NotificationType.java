@@ -1,0 +1,163 @@
+package com.orivo.OS.entity.enums;
+
+import java.util.List;
+
+/**
+ * Event type of a notification (SD-epic-5 §3). Stored by name in {@code notifications.event_type} and exposed as
+ * {@code NotificationResponse.type}. Each value carries its metadata (audience, preference category, kind, link
+ * target, parameter keys) so services never switch on the type.
+ *
+ * @author Claude Code
+ */
+public enum NotificationType {
+
+    /** C1: price estimated (or re-estimated) by Orivo, awaiting the customer's decision. */
+    PRICE_ESTIMATED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.CUSTOMER_PROJECT, List.of("amount", "currency", "developmentDays", "revision")),
+    /** C2: contract generated and ready for the customer to sign. */
+    CONTRACT_READY(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.CUSTOMER_PROJECT, List.of("contractNumber")),
+    /** C3: contract signed by both parties, project moved to BUILD. */
+    CONTRACT_SIGNED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.BUILD,
+            NotificationLinkTarget.CUSTOMER_PROJECT, List.of("contractNumber")),
+    /** C4: project advanced to HANDOVER. */
+    STAGE_ADVANCED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.BUILD,
+            NotificationLinkTarget.CUSTOMER_PROJECT, List.of("stage")),
+    /** C4: project status changed to COMPLETED or CANCELLED. */
+    PROJECT_STATUS_CHANGED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.CUSTOMER_PROJECT, List.of("status")),
+    /** C5: invoice issued to the customer. */
+    INVOICE_CREATED(NotificationAudience.OWNER, NotificationCategory.PAYMENT_RECEIPTS, NotificationKind.PAYMENT,
+            NotificationLinkTarget.CUSTOMER_PAYMENTS,
+            List.of("invoiceNumber", "invoiceKind", "amount", "currency", "dueDate")),
+    /** C6: payment received for an invoice. */
+    PAYMENT_RECEIVED(NotificationAudience.OWNER, NotificationCategory.PAYMENT_RECEIPTS, NotificationKind.PAYMENT,
+            NotificationLinkTarget.CUSTOMER_PAYMENTS, List.of("invoiceNumber", "amount", "currency")),
+    /** C7: invoice due within 3 days. */
+    INVOICE_DUE_SOON(NotificationAudience.OWNER, NotificationCategory.PAYMENT_RECEIPTS, NotificationKind.PAYMENT,
+            NotificationLinkTarget.CUSTOMER_PAYMENTS,
+            List.of("invoiceNumber", "amount", "currency", "dueDate", "daysLeft")),
+    /** C7: invoice overdue (1, 3 or 7 days). */
+    INVOICE_OVERDUE(NotificationAudience.OWNER, NotificationCategory.PAYMENT_RECEIPTS, NotificationKind.PAYMENT,
+            NotificationLinkTarget.CUSTOMER_PAYMENTS,
+            List.of("invoiceNumber", "amount", "currency", "dueDate", "daysOverdue")),
+    /** A1: new project submitted by a customer. */
+    ADMIN_PROJECT_CREATED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.ADMIN_PROJECT, List.of()),
+    /** A2: customer confirmed the price. */
+    ADMIN_PRICE_CONFIRMED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.ADMIN_PROJECT, List.of("amount", "currency")),
+    /** A2: customer asked for a re-estimate. */
+    ADMIN_RE_ESTIMATE_REQUESTED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES,
+            NotificationKind.GENERAL, NotificationLinkTarget.ADMIN_PROJECT, List.of("amount", "currency")),
+    /** A3: customer signed the contract. */
+    ADMIN_CUSTOMER_SIGNED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.ADMIN_PROJECT, List.of("contractNumber")),
+    /** A4: payment received (admins except the confirming admin). */
+    ADMIN_PAYMENT_RECEIVED(NotificationAudience.ADMINS, NotificationCategory.PAYMENT_RECEIPTS,
+            NotificationKind.PAYMENT, NotificationLinkTarget.ADMIN_PAYMENTS,
+            List.of("invoiceNumber", "amount", "currency")),
+    /** Epic-4 (US-24): a customer created a Change Request. In-app only (no email). */
+    ADMIN_CR_CREATED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.ADMIN_CHANGE_REQUEST, List.of("crCode", "changeRequestId"), false),
+    /** Epic-4 (US-25): an admin rejected the owner's Change Request. In-app only (no email). */
+    CR_REJECTED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.CUSTOMER_CHANGE_REQUEST, List.of("crCode", "changeRequestId"), false),
+    /** Epic-4 (US-26): an admin sent or re-sent the price of the owner's Change Request. In-app only (no email). */
+    CR_PRICE_ESTIMATED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.CUSTOMER_CHANGE_REQUEST,
+            List.of("crCode", "changeRequestId", "amount", "deposit", "currency", "revision"), false),
+    /** Epic-4 (US-27): the CR appendix was generated and is ready for the owner to sign. In-app only (no email). */
+    CR_APPENDIX_READY(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.CUSTOMER_CHANGE_REQUEST, List.of("crCode", "changeRequestId"), false),
+    /** Epic-4 (US-28): the owner signed the CR appendix; ACTIVE admins verify identity next. In-app only (no email). */
+    ADMIN_CR_CUSTOMER_SIGNED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES,
+            NotificationKind.GENERAL, NotificationLinkTarget.ADMIN_CHANGE_REQUEST,
+            List.of("crCode", "changeRequestId"), false);
+
+    private final NotificationAudience audience;
+    private final NotificationCategory category;
+    private final NotificationKind kind;
+    private final NotificationLinkTarget linkTarget;
+    private final List<String> paramKeys;
+    private final boolean emailEnabled;
+
+    NotificationType(NotificationAudience audience, NotificationCategory category, NotificationKind kind,
+                     NotificationLinkTarget linkTarget, List<String> paramKeys) {
+        this(audience, category, kind, linkTarget, paramKeys, true);
+    }
+
+    NotificationType(NotificationAudience audience, NotificationCategory category, NotificationKind kind,
+                     NotificationLinkTarget linkTarget, List<String> paramKeys, boolean emailEnabled) {
+        this.audience = audience;
+        this.category = category;
+        this.kind = kind;
+        this.linkTarget = linkTarget;
+        this.paramKeys = paramKeys;
+        this.emailEnabled = emailEnabled;
+    }
+
+    /**
+     * Whether this type may produce an email (SD-epic-4 §8). False for the Change Request types, which are in-app
+     * only whatever the recipient's email toggles say.
+     *
+     * @return true when the email channel is allowed for this type
+     */
+    public boolean emailEnabled() {
+        return emailEnabled;
+    }
+
+    /**
+     * Returns who receives this type.
+     *
+     * @return the audience
+     */
+    public NotificationAudience audience() {
+        return audience;
+    }
+
+    /**
+     * Returns the preference category (toggle pair) consulted for this type.
+     *
+     * @return the category
+     */
+    public NotificationCategory category() {
+        return category;
+    }
+
+    /**
+     * Returns the legacy {@link NotificationKind} stored with the row.
+     *
+     * @return the kind
+     */
+    public NotificationKind kind() {
+        return kind;
+    }
+
+    /**
+     * Returns where the client navigates when the notification is opened.
+     *
+     * @return the link target
+     */
+    public NotificationLinkTarget linkTarget() {
+        return linkTarget;
+    }
+
+    /**
+     * Returns the parameter keys carried in {@code params} for this type (immutable, may be empty).
+     *
+     * @return the parameter keys
+     */
+    public List<String> paramKeys() {
+        return paramKeys;
+    }
+
+    /**
+     * Whether this type is addressed to admins.
+     *
+     * @return true for the {@code ADMIN_*} types
+     */
+    public boolean isAdminType() {
+        return audience == NotificationAudience.ADMINS;
+    }
+}

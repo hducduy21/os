@@ -8,7 +8,7 @@
 
 ## Overview
 
-Each customer account now has two types of persistent chat channels for communicating with the FIS team:
+Each customer account now has two types of persistent chat channels for communicating with the Orivo team:
 
 | Trigger | Channel name | Members |
 |---|---|---|
@@ -94,7 +94,7 @@ The caller must be a member of the channel, otherwise `403` is returned.
       "id": 41,
       "channelId": 3,
       "senderId": 2,
-      "senderName": "FIS Team",
+      "senderName": "Orivo Team",
       "senderRole": "ADMIN",
       "content": "We will send it by end of day.",
       "createdAt": "2026-06-08T10:20:00"

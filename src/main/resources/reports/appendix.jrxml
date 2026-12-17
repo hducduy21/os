@@ -1,4 +1,4 @@
-<!-- DRAFT drafted by the d3d team from contract.jrxml (US-27-BE-1, SD-epic-4 §6); legal wording to be reviewed by the user before real use. JasperReports 7 format, JSON data source (AppendixTemplateDataBuilder), Groovy. Hidden tokens cus_sign_place, fis_sign_place, sign_place must stay unique whole tokens. No reference to the original contract. -->
+<!-- DRAFT drafted by the d3d team from contract.jrxml (US-27-BE-1, SD-epic-4 §6); legal wording to be reviewed by the user before real use. JasperReports 7 format, JSON data source (AppendixTemplateDataBuilder), Groovy. Hidden tokens cus_sign_place, orivo_sign_place, sign_place must stay unique whole tokens. No reference to the original contract. -->
 <jasperReport name="PhuLucHopDongChangeRequest" language="groovy" pageWidth="595" pageHeight="842" columnWidth="467" leftMargin="71" rightMargin="57" topMargin="57" bottomMargin="50" whenResourceMissingType="Empty" uuid="1e0a02c1-a14c-48d6-9479-a0ebb556790f">
 	<property name="net.sf.jasperreports.export.pdf.tagged" value="false"/>
 	<style name="Base" default="true" fontName="DejaVu Serif" fontSize="10.5" pdfEncoding="Identity-H" pdfEmbedded="true">
@@ -154,7 +154,7 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="4161d771-cf0b-4726-8225-73bef9151df8" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["•  Yêu cầu thay đổi " + ($F{appendix_code} != null ? $F{appendix_code} : "…………") + " do Bên A gửi trên Hệ thống FIS và báo giá đã được Bên A xác nhận;"]]></expression>
+				<expression><![CDATA["•  Yêu cầu thay đổi " + ($F{appendix_code} != null ? $F{appendix_code} : "…………") + " do Bên A gửi trên Hệ thống Orivo và báo giá đã được Bên A xác nhận;"]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
@@ -625,7 +625,7 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="6e2d2fce-83ce-45ba-8947-3930d62e6231" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["1.4. Thời gian thực hiện các công việc thay đổi do Hai Bên thống nhất và cập nhật trên Hệ thống FIS."]]></expression>
+				<expression><![CDATA["1.4. Thời gian thực hiện các công việc thay đổi do Hai Bên thống nhất và cập nhật trên Hệ thống Orivo."]]></expression>
 			</element>
 		</band>
 		<band height="17" splitType="Stretch">
@@ -663,7 +663,7 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="cc85f67c-08db-4534-b569-76771841cf78" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["2.4. Hình thức thanh toán: chuyển khoản vào tài khoản số <b>6687721022002</b> tại <b>MB Bank</b>, chủ tài khoản: <b>Hoàng Đức Duy</b>; hoặc thanh toán qua cổng thanh toán trên Hệ thống FIS."]]></expression>
+				<expression><![CDATA["2.4. Hình thức thanh toán: chuyển khoản vào tài khoản số <b>6687721022002</b> tại <b>MB Bank</b>, chủ tài khoản: <b>Hoàng Đức Duy</b>; hoặc thanh toán qua cổng thanh toán trên Hệ thống Orivo."]]></expression>
 			</element>
 		</band>
 		<band height="17" splitType="Stretch">
@@ -675,7 +675,7 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="75e38f45-ce2e-4627-be42-b77358252fc8" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["3.1. Phụ lục có hiệu lực kể từ ngày Hai Bên hoàn tất việc ký trên Hệ thống FIS."]]></expression>
+				<expression><![CDATA["3.1. Phụ lục có hiệu lực kể từ ngày Hai Bên hoàn tất việc ký trên Hệ thống Orivo."]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
@@ -687,7 +687,7 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="520e0acd-9301-40fd-8644-62de8563c0c6" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["3.3. Phụ lục được lập và ký bằng phương thức điện tử trên Hệ thống FIS; bản điện tử có giá trị pháp lý theo Luật Giao dịch điện tử."]]></expression>
+				<expression><![CDATA["3.3. Phụ lục được lập và ký bằng phương thức điện tử trên Hệ thống Orivo; bản điện tử có giá trị pháp lý theo Luật Giao dịch điện tử."]]></expression>
 			</element>
 		</band>
 		<band height="148" splitType="Prevent">
@@ -719,7 +719,7 @@
 				<expression><![CDATA["cus_sign_place"]]></expression>
 			</element>
 			<element kind="textField" uuid="645f40cc-338c-4dc9-938b-e0e88020a171" x="293" y="94" width="174" height="28" forecolor="#FFFFFF" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
-				<expression><![CDATA["fis_sign_place"]]></expression>
+				<expression><![CDATA["orivo_sign_place"]]></expression>
 			</element>
 			<element kind="textField" uuid="379fc7e3-afc9-4c83-9b49-11e3b307ea9c" x="0" y="122" width="293" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
 				<expression><![CDATA["<b>" + ($F{user_name} != null ? $F{user_name} : "…………") + "</b>"]]></expression>
@@ -740,7 +740,7 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="1b7d65ad-c291-4754-8fcd-f761e791ea18" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["<i>Trường hợp ký điện tử hoặc xác nhận trên Hệ thống FIS: Hệ thống tự động ghi nhận họ tên người ký, thời điểm ký và mã xác thực giao dịch tại vị trí này.</i>"]]></expression>
+				<expression><![CDATA["<i>Trường hợp ký điện tử hoặc xác nhận trên Hệ thống Orivo: Hệ thống tự động ghi nhận họ tên người ký, thời điểm ký và mã xác thực giao dịch tại vị trí này.</i>"]]></expression>
 			</element>
 		</band>
 	</detail>

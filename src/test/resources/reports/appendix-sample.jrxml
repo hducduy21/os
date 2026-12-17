@@ -3,7 +3,7 @@
   SAMPLE appendix template for tests only (JasperReports 7 format, JSON data source, Groovy expressions).
   The production template is src/main/resources/reports/appendix.jrxml (US-27-BE-1).
   Field paths follow the JSON built by AppendixTemplateDataBuilder.
-  Hidden tokens cus_sign_place / fis_sign_place / sign_place are white, unique, single-line static texts.
+  Hidden tokens cus_sign_place / orivo_sign_place / sign_place are white, unique, single-line static texts.
 -->
 <jasperReport name="appendix-sample" language="groovy" pageWidth="595" pageHeight="842" columnWidth="515"
               leftMargin="40" rightMargin="40" topMargin="40" bottomMargin="40" whenNoDataType="AllSectionsNoDetail">
@@ -76,7 +76,7 @@
 				<text><![CDATA[cus_sign_place]]></text>
 			</element>
 			<element kind="staticText" x="325" y="170" width="130" height="10" forecolor="#FFFFFF" fontName="DejaVu Sans" fontSize="6.0">
-				<text><![CDATA[fis_sign_place]]></text>
+				<text><![CDATA[orivo_sign_place]]></text>
 			</element>
 		</band>
 	</detail>
