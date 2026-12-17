@@ -371,12 +371,13 @@ public class InvoiceServiceImpl implements InvoiceService {
     }
 
     /**
-     * True when the invoice still has a PayOS payment link that can be paid (order code set, not expired).
+     * True when the invoice still has a PayOS payment link that can be paid: order code set and not expired. A null
+     * expiry counts as open (BUG fix US-68-BE-1 attempt 2: {@code createPayosPayment} sends no {@code expiredAt},
+     * so PayOS links carry no stored expiry and must still be cancelled).
      */
     static boolean hasOpenPayosLink(Invoice invoice) {
         return invoice.getPayosOrderCode() != null
-                && invoice.getPayosExpiredAt() != null
-                && invoice.getPayosExpiredAt().isAfter(AppTime.nowUtc());
+                && (invoice.getPayosExpiredAt() == null || invoice.getPayosExpiredAt().isAfter(AppTime.nowUtc()));
     }
 
     private Invoice findInvoiceById(UUID id) {

@@ -648,6 +648,21 @@ class InvoiceServiceImplTest {
     }
 
     @Test
+    void confirmPayment_payosLinkWithoutExpiry_isTreatedAsOpenAndPublishesCancelEvent() {
+        // createPayosPayment sends no expiredAt, so stored links usually have a null expiry
+        Invoice invoice = pendingInvoiceIn(BudgetCurrency.VND);
+        invoice.setPayosOrderCode(222L);
+        invoice.setPayosExpiredAt(null);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+
+        invoiceService.confirmPayment(INVOICE_ID);
+
+        verify(eventPublisher).publishEvent(new InvoiceMarkedPaidEvent(INVOICE_ID, 222L));
+        assertThat(invoice.getPayosOrderCode()).isEqualTo(222L);
+        verifyNoInteractions(payOsClient);
+    }
+
+    @Test
     void confirmPayment_expiredPayosLink_publishesNoCancelEvent() {
         Invoice invoice = pendingInvoiceIn(BudgetCurrency.VND);
         invoice.setPayosOrderCode(111L);
