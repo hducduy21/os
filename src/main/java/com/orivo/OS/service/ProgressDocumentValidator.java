@@ -219,6 +219,10 @@ public class ProgressDocumentValidator {
             ctx.add(p, "must be a string");
             return null;
         }
+        // checked on the raw text: any NUL is rejected, also one that trimming would drop
+        if (containsNul(ctx, p, node.textValue())) {
+            return null;
+        }
         String value = node.textValue().trim();
         if (value.isEmpty()) {
             ctx.add(p, "must not be blank");
@@ -240,6 +244,10 @@ public class ProgressDocumentValidator {
         String p = join(path, key);
         if (!node.isTextual()) {
             ctx.add(p, "must be a string");
+            return null;
+        }
+        // checked on the raw text: any NUL is rejected, also one that trimming would drop
+        if (containsNul(ctx, p, node.textValue())) {
             return null;
         }
         String value = node.textValue().trim();
@@ -287,6 +295,18 @@ public class ProgressDocumentValidator {
         }
         ctx.add(join(path, key), "must be a date in the format YYYY-MM-DD");
         return null;
+    }
+
+    /**
+     * Records an error when the value holds a NUL character (U+0000): Postgres JSONB rejects it, so it
+     * would otherwise fail at save time with a 500 instead of a 400 {@code INVALID_PROGRESS_DATA}.
+     */
+    private static boolean containsNul(Context ctx, String path, String value) {
+        if (value.indexOf('\0') >= 0) {
+            ctx.add(path, "must not contain the NUL character (\\u0000)");
+            return true;
+        }
+        return false;
     }
 
     static boolean isAbsent(JsonNode node) {

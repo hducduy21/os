@@ -182,6 +182,20 @@ class ProgressDocumentValidatorTest {
         }
     }
 
+    @Test
+    void nulCharacterInRequiredOrOptionalStringIsRejected() {
+        // JSON escape \u0000: valid JSON, but Postgres JSONB cannot store it (US-62 fix)
+        String json = "{\"schemaVersion\":1,\"sprint\":{\"name\":\"S\\u0000\",\"goal\":\"g\"},"
+                + "\"backlog\":[{\"id\":\"T\",\"title\":\"t\",\"status\":\"TODO\",\"description\":\"a\\u0000b\"}],"
+                + "\"epics\":[{\"id\":\"E\",\"title\":\"e\",\"content\":\"\\u0000\"}]}";
+
+        List<ProgressError> errors = validator.validate(read(json));
+
+        assertThat(paths(errors)).containsExactlyInAnyOrder("sprint.name", "backlog[0].description",
+                "epics[0].content");
+        assertThat(errors).allSatisfy(e -> assertThat(e.message()).contains("NUL"));
+    }
+
     private List<ProgressError> validate(String json) {
         return validator.validate(read(json));
     }
