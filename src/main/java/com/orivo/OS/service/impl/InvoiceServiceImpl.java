@@ -2,6 +2,7 @@ package com.orivo.OS.service.impl;
 
 import com.orivo.OS.service.AppTime;
 import com.orivo.OS.config.PayOsProperties;
+import com.orivo.OS.dto.event.InvoiceMarkedPaidEvent;
 import com.orivo.OS.dto.response.InvoiceCurrencyTotalsResponse;
 import com.orivo.OS.dto.response.InvoiceResponse;
 import com.orivo.OS.dto.response.InvoiceStatsResponse;
@@ -18,6 +19,7 @@ import com.orivo.OS.service.ChangeRequestMapper;
 import com.orivo.OS.service.CurrencyTotals;
 import com.orivo.OS.service.InvoiceService;
 import com.orivo.OS.service.NotificationEvents;
+import com.orivo.OS.service.PaymentMethods;
 import com.orivo.OS.service.PayosWebhookGuard;
 import com.orivo.OS.service.ProjectActivityService;
 import com.orivo.OS.service.ProjectMoney;
@@ -127,7 +129,9 @@ public class InvoiceServiceImpl implements InvoiceService {
     }
 
     /**
-     * Admin confirms receipt of payment for a given invoice.
+     * Admin marks an invoice as paid for a payment made outside the app (US-68, SD-epic-6 §7.2): PAID, {@code paidAt},
+     * {@code paymentMethod = MANUAL}, payment applied to the project, activity and {@code PAYMENT_RECEIVED}; when the
+     * invoice still has an open PayOS link, {@link InvoiceMarkedPaidEvent} cancels it after commit (best effort).
      *
      * @param invoiceId the invoice ID
      * @return the updated invoice response
@@ -143,19 +147,24 @@ public class InvoiceServiceImpl implements InvoiceService {
             throw new AppException(ErrorCode.PAYMENT_ALREADY_PROCESSED);
         }
         invoice.setStatus(InvoiceStatus.PAID);
+        invoice.setPaymentMethod(PaymentMethods.MANUAL);
         invoice.setPaidAt(AppTime.nowUtc());
         Invoice saved = invoiceRepository.save(invoice);
 
         boolean completed = applyPayment(invoice, project);
         projectRepository.save(project);
 
-        projectActivityService.record(project, admin, "Payment confirmed for invoice " + invoiceLabel(invoice));
+        projectActivityService.record(project, admin,
+                "Payment marked as paid outside the app for invoice " + invoiceLabel(invoice));
 
         // delivered after commit (preferences, dedup per invoice); the confirming admin is the actor (US-45)
         eventPublisher.publishEvent(NotificationEvents.paymentReceived(saved, project, admin.getId()));
         if (completed) {
             eventPublisher.publishEvent(NotificationEvents.projectStatusChanged(project, ProjectStatus.COMPLETED,
                     admin.getId()));
+        }
+        if (hasOpenPayosLink(saved)) {
+            eventPublisher.publishEvent(new InvoiceMarkedPaidEvent(saved.getId(), saved.getPayosOrderCode()));
         }
 
         log.info("confirmPayment - end");
@@ -272,6 +281,11 @@ public class InvoiceServiceImpl implements InvoiceService {
         }
         Project project = lockProjectAndReload(invoice);
         if (invoice.getStatus() == InvoiceStatus.PAID) {
+            if (PaymentMethods.MANUAL.equals(invoice.getPaymentMethod())) {
+                // US-68: money arrived at PayOS after an admin marked the invoice paid; refund is manual
+                log.warn("payos payment after manual confirmation invoice={} orderCode={}",
+                        invoice.getInvoiceNumber(), data.getOrderCode());
+            }
             log.info("handlePayosWebhook - end: invoice {} already paid", invoice.getInvoiceNumber());
             return;
         }
@@ -284,7 +298,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         }
 
         invoice.setStatus(InvoiceStatus.PAID);
-        invoice.setPaymentMethod("PAYOS_QR");
+        invoice.setPaymentMethod(PaymentMethods.PAYOS_QR);
         invoice.setPaidAt(AppTime.nowUtc());
         invoiceRepository.save(invoice);
 
@@ -311,7 +325,7 @@ public class InvoiceServiceImpl implements InvoiceService {
     /**
      * Applies a payment to the (locked) project, shared by the admin confirmation and the PayOS webhook (US-30,
      * SD-epic-4 §4.5): {@code paid += amount}; a Change Request invoice also adds to {@code crPaid}; only a project
-     * FINAL_BALANCE completes the project (a CR invoice is a DEPOSIT and never does). Callers checked PAID first, so
+     * FINAL_BALANCE completes the project (a CR invoice never does, whatever its kind). Callers checked PAID first, so
      * an invoice is applied once.
      *
      * @return true when the project status changed to COMPLETED
@@ -343,16 +357,26 @@ public class InvoiceServiceImpl implements InvoiceService {
     }
 
     /**
-     * A paid FINAL_BALANCE invoice completes the project. Returns true only when the status really changed, so
+     * A paid project FINAL_BALANCE invoice completes the project. A Change Request invoice (incl. a CR
+     * FINAL_BALANCE, US-65/US-68) never does. Returns true only when the status really changed, so
      * {@code PROJECT_STATUS_CHANGED} is published once (US-46).
      */
-    private static boolean completeOnFinalBalance(Invoice invoice, Project project) {
-        if (invoice.getKind() != InvoiceKind.FINAL_BALANCE) {
+    static boolean completeOnFinalBalance(Invoice invoice, Project project) {
+        if (invoice.getKind() != InvoiceKind.FINAL_BALANCE || invoice.getChangeRequest() != null) {
             return false;
         }
         boolean changed = project.getStatus() != ProjectStatus.COMPLETED;
         project.setStatus(ProjectStatus.COMPLETED);
         return changed;
+    }
+
+    /**
+     * True when the invoice still has a PayOS payment link that can be paid (order code set, not expired).
+     */
+    static boolean hasOpenPayosLink(Invoice invoice) {
+        return invoice.getPayosOrderCode() != null
+                && invoice.getPayosExpiredAt() != null
+                && invoice.getPayosExpiredAt().isAfter(AppTime.nowUtc());
     }
 
     private Invoice findInvoiceById(UUID id) {
