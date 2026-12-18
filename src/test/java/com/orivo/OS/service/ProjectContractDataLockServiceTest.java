@@ -162,7 +162,7 @@ class ProjectContractDataLockServiceTest {
     @ParameterizedTest
     @EnumSource(Field.class)
     void locked_sameValue_isAccepted(Field field) {
-        Project project = stubUpdate(ProjectStep.CONFIRM_CONTRACT_SIGNED);
+        Project project = stubUpdate(ProjectStep.BUILD);
         when(projectRepository.save(project)).thenReturn(project);
         UpdateProjectRequest request = new UpdateProjectRequest();
         field.same.accept(request);
@@ -190,10 +190,9 @@ class ProjectContractDataLockServiceTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ProjectStage.class, names = {"BUILD", "HANDOVER"})
-    void buildAndHandoverStages_rejectContractChange(ProjectStage stage) {
-        Project project = stubUpdate(null);
-        project.setStage(stage);
+    @EnumSource(value = ProjectStep.class, names = {"BUILD", "HANDOVER"})
+    void buildAndHandoverSteps_rejectContractChange(ProjectStep step) {
+        Project project = stubUpdate(step);
         UpdateProjectRequest request = new UpdateProjectRequest();
         request.setName("Renamed");
 
@@ -412,7 +411,6 @@ class ProjectContractDataLockServiceTest {
                 .features(new ArrayList<>(List.of("Blog")))
                 .featureSpecs(new ArrayList<>(List.of(new FeatureSpec("F", "d", "a"))))
                 .nonFunctional(new ArrayList<>(List.of(new NonFunctionalRequirement("N", "r", "t"))))
-                .stage(ProjectStage.CONFIRM)
                 .step(step)
                 .status(ProjectStatus.ACTIVE)
                 .paid(BigDecimal.ZERO)

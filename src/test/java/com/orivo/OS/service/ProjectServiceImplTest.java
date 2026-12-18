@@ -180,7 +180,7 @@ class ProjectServiceImplTest {
         ProjectDetailResponse result = projectService.getProjectById(PROJECT_ID);
 
         assertThat(result.getId()).isEqualTo(PROJECT_ID);
-        assertThat(result.getStage()).isEqualTo(ProjectStage.CONFIRM);
+        assertThat(result.getStep().getStage()).isEqualTo(ProjectStage.CONFIRM);
     }
 
     @Test
@@ -315,7 +315,7 @@ class ProjectServiceImplTest {
 
         projectService.createProject(buildCreateRequest(), null);
 
-        verify(projectRepository, atLeastOnce()).save(argThat(p -> p.getStage() == ProjectStage.REQUIREMENTS
+        verify(projectRepository, atLeastOnce()).save(argThat(p -> p.getStep() == ProjectStep.REQUIREMENT_ANALYSIS
                 && p.getStep() == ProjectStep.REQUIREMENT_ANALYSIS));
     }
 
@@ -338,36 +338,37 @@ class ProjectServiceImplTest {
 
     @Test
     void advanceStage_fromRequirements_movesToConfirmPriceEstimating() {
-        Project project = buildProjectAt(ProjectStage.REQUIREMENTS, ProjectStep.REQUIREMENT_ANALYSIS);
+        Project project = buildProjectAt(ProjectStep.REQUIREMENT_ANALYSIS);
         stubAdvance(project);
 
         ProjectSummaryResponse result = projectService.advanceStage(PROJECT_ID);
 
-        assertThat(result.getStage()).isEqualTo(ProjectStage.CONFIRM);
+        assertThat(result.getStep()).isEqualTo(ProjectStep.CONFIRM_PRICE_ESTIMATING);
         assertThat(result.getProgress()).isEqualTo(30);
         assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_PRICE_ESTIMATING);
     }
 
     @Test
-    void advanceStage_fromBuild_movesToHandoverWithoutStep() {
-        Project project = buildProjectAt(ProjectStage.BUILD, ProjectStep.CONFIRM_CONTRACT_SIGNED);
+    void advanceStage_fromBuild_movesToHandoverStep() {
+        Project project = buildProjectAt(ProjectStep.BUILD);
         stubAdvance(project);
 
         ProjectSummaryResponse result = projectService.advanceStage(PROJECT_ID);
 
-        assertThat(result.getStage()).isEqualTo(ProjectStage.HANDOVER);
-        assertThat(project.getStep()).isNull();
+        assertThat(result.getStep()).isEqualTo(ProjectStep.HANDOVER);
+        assertThat(result.getProgress()).isEqualTo(100);
+        assertThat(project.getStep()).isEqualTo(ProjectStep.HANDOVER);
     }
 
     @Test
     void advanceStage_fromConfirm_throwsInvalidStageTransitionWithoutSaving() {
-        Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_CONFIRMED);
+        Project project = buildProjectAt(ProjectStep.CONFIRM_PRICE_CONFIRMED);
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
         when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
 
         assertErrorCode(() -> projectService.advanceStage(PROJECT_ID), ErrorCode.INVALID_STAGE_TRANSITION);
 
-        assertThat(project.getStage()).isEqualTo(ProjectStage.CONFIRM);
+        assertThat(project.getStep().getStage()).isEqualTo(ProjectStage.CONFIRM);
         verify(projectRepository, never()).save(any(Project.class));
         verifyNoInteractions(projectActivityService);
     }
@@ -397,7 +398,7 @@ class ProjectServiceImplTest {
 
     @Test
     void advanceStage_logsActivity() {
-        Project project = buildProjectAt(ProjectStage.REQUIREMENTS, ProjectStep.REQUIREMENT_ANALYSIS);
+        Project project = buildProjectAt(ProjectStep.REQUIREMENT_ANALYSIS);
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
         when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
         when(projectRepository.save(project)).thenReturn(project);
@@ -558,21 +559,22 @@ class ProjectServiceImplTest {
 
     @ParameterizedTest
     @EnumSource(ProjectStage.class)
-    void getAllProjects_withStage_queriesByStageOnly(ProjectStage stage) {
+    void getAllProjects_withStage_queriesByTheStagesStepsOnly(ProjectStage stage) {
         Project p = buildProject(PROJECT_ID, stage);
-        when(projectRepository.findAllByStage(stage)).thenReturn(List.of(p));
+        when(projectRepository.findAllByStepIn(stage.steps())).thenReturn(List.of(p));
 
         List<ProjectSummaryResponse> result = projectService.getAllProjects(stage);
 
         assertThat(result).hasSize(1);
-        assertThat(result.get(0).getStage()).isEqualTo(stage);
-        verify(projectRepository).findAllByStage(stage);
+        assertThat(result.get(0).getStep().getStage()).isEqualTo(stage);
+        assertThat(result.get(0).getProgress()).isEqualTo(stage.getProgress());
+        verify(projectRepository).findAllByStepIn(stage.steps());
         verify(projectRepository, never()).findAll();
     }
 
     @Test
     void getAllProjects_withStage_noMatch_returnsEmptyList() {
-        when(projectRepository.findAllByStage(ProjectStage.HANDOVER)).thenReturn(Collections.emptyList());
+        when(projectRepository.findAllByStepIn(ProjectStage.HANDOVER.steps())).thenReturn(Collections.emptyList());
 
         assertThat(projectService.getAllProjects(ProjectStage.HANDOVER)).isEmpty();
     }
@@ -583,7 +585,7 @@ class ProjectServiceImplTest {
                 buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS), buildProject(PROJECT_ID_2, ProjectStage.BUILD)));
 
         assertThat(projectService.getAllProjects(null)).hasSize(2);
-        verify(projectRepository, never()).findAllByStage(any());
+        verify(projectRepository, never()).findAllByStepIn(any());
     }
 
     // -------------------------------------------------------------------------
@@ -592,28 +594,20 @@ class ProjectServiceImplTest {
 
     @ParameterizedTest
     @EnumSource(ProjectStep.class)
-    void getAllProjects_mapsStepAndStageToSummary(ProjectStep step) {
-        when(projectRepository.findAll()).thenReturn(List.of(buildProjectAt(step.getStage(), step)));
+    void getAllProjects_mapsStepAndProgressToSummary(ProjectStep step) {
+        when(projectRepository.findAll()).thenReturn(List.of(buildProjectAt(step)));
 
         ProjectSummaryResponse summary = projectService.getAllProjects().get(0);
 
         assertThat(summary.getStep()).isEqualTo(step);
-        assertThat(summary.getStage()).isEqualTo(step.getStage());
-    }
-
-    @ParameterizedTest
-    @EnumSource(value = ProjectStage.class, names = {"BUILD", "HANDOVER"})
-    void getAllProjects_withoutStep_mapsNullStep(ProjectStage stage) {
-        when(projectRepository.findAll()).thenReturn(List.of(buildProjectAt(stage, null)));
-
-        assertThat(projectService.getAllProjects().get(0).getStep()).isNull();
+        assertThat(summary.getProgress()).isEqualTo(step.getStage().getProgress());
     }
 
     @Test
     void getMyProjects_mapsEachProjectsOwnStep() {
-        Project estimating = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_ESTIMATING);
+        Project estimating = buildProjectAt(ProjectStep.CONFIRM_PRICE_ESTIMATING);
         Project signed = buildProject(PROJECT_ID_2, ProjectStage.BUILD);
-        signed.setStep(ProjectStep.CONFIRM_CONTRACT_SIGNED);
+        signed.setStep(ProjectStep.BUILD);
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
         when(projectRepository.findByCustomerOrderByCreatedAtDesc(customer))
                 .thenReturn(List.of(estimating, signed));
@@ -621,7 +615,7 @@ class ProjectServiceImplTest {
         List<ProjectSummaryResponse> result = projectService.getMyProjects();
 
         assertThat(result).extracting(ProjectSummaryResponse::getStep)
-                .containsExactly(ProjectStep.CONFIRM_PRICE_ESTIMATING, ProjectStep.CONFIRM_CONTRACT_SIGNED);
+                .containsExactly(ProjectStep.CONFIRM_PRICE_ESTIMATING, ProjectStep.BUILD);
     }
 
     // -------------------------------------------------------------------------
@@ -630,7 +624,7 @@ class ProjectServiceImplTest {
 
     @Test
     void setPrice_setsPriceWaitingConfirmation_withoutCreatingInvoice() {
-        Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_ESTIMATING);
+        Project project = buildProjectAt(ProjectStep.CONFIRM_PRICE_ESTIMATING);
         SetPriceRequest req = priceRequest();
         req.setPrice(new BigDecimal("3000"));
 
@@ -647,7 +641,7 @@ class ProjectServiceImplTest {
 
     @Test
     void setPrice_afterReEstimateRequest_revisesPriceAndWaitsForConfirmationAgain() {
-        Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_RE_ESTIMATE);
+        Project project = buildProjectAt(ProjectStep.CONFIRM_PRICE_RE_ESTIMATE);
         project.setPrice(new BigDecimal("3000"));
         SetPriceRequest req = priceRequest();
         req.setPrice(new BigDecimal("2500"));
@@ -665,7 +659,7 @@ class ProjectServiceImplTest {
 
     @Test
     void setPrice_alreadyConfirmed_throwsPriceAlreadyConfirmed() {
-        Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_CONFIRMED);
+        Project project = buildProjectAt(ProjectStep.CONFIRM_PRICE_CONFIRMED);
         project.setPrice(new BigDecimal("3000"));
         SetPriceRequest req = priceRequest();
         req.setPrice(new BigDecimal("2500"));
@@ -696,20 +690,15 @@ class ProjectServiceImplTest {
     @ParameterizedTest
     @EnumSource(value = ProjectStep.class, names = {"CONFIRM_PRICE_CONFIRMED", "CONFIRM_CONTRACT_GENERATING",
             "CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN", "CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION",
-            "CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN", "CONFIRM_CONTRACT_SIGNED"})
+            "CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN", "CONFIRM_CONTRACT_SIGNED", "BUILD", "HANDOVER"})
     void setPrice_priceLockedStep_throwsPriceAlreadyConfirmed(ProjectStep step) {
         assertSetPriceRejected(buildPricedProject(step), ErrorCode.PRICE_ALREADY_CONFIRMED);
     }
 
     @Test
     void setPrice_atRequirementAnalysis_throwsInvalidStep() {
-        assertSetPriceRejected(buildProjectAt(ProjectStage.REQUIREMENTS, ProjectStep.REQUIREMENT_ANALYSIS),
+        assertSetPriceRejected(buildProjectAt(ProjectStep.REQUIREMENT_ANALYSIS),
                 ErrorCode.INVALID_STEP);
-    }
-
-    @Test
-    void setPrice_withoutStep_throwsInvalidStep() {
-        assertSetPriceRejected(buildProjectAt(ProjectStage.HANDOVER, null), ErrorCode.INVALID_STEP);
     }
 
     @Test
@@ -728,7 +717,7 @@ class ProjectServiceImplTest {
 
     @Test
     void setPrice_logsActivity() {
-        Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_ESTIMATING);
+        Project project = buildProjectAt(ProjectStep.CONFIRM_PRICE_ESTIMATING);
         SetPriceRequest req = priceRequest();
         req.setPrice(new BigDecimal("1500"));
 
@@ -900,7 +889,7 @@ class ProjectServiceImplTest {
     @ParameterizedTest
     @ValueSource(strings = {"9999999999.99", "9999999999.994", "0.01", "0.005"})
     void setPrice_atColumnLimit_isAccepted(String price) {
-        Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_ESTIMATING);
+        Project project = buildProjectAt(ProjectStep.CONFIRM_PRICE_ESTIMATING);
         project.setBudgetCurrency(BudgetCurrency.USD);
         stubAdvance(project);
         SetPriceRequest req = priceRequest();
@@ -995,7 +984,7 @@ class ProjectServiceImplTest {
     @ParameterizedTest
     @ValueSource(ints = {1, 3650})
     void setPrice_boundaryDays_savesPriceAndDaysTogether(int days) {
-        Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_ESTIMATING);
+        Project project = buildProjectAt(ProjectStep.CONFIRM_PRICE_ESTIMATING);
         stubAdvance(project);
         SetPriceRequest req = priceRequest();
         req.setPrice(new BigDecimal("1000"));
@@ -1045,21 +1034,20 @@ class ProjectServiceImplTest {
 
     @ParameterizedTest
     @CsvSource(nullValues = "null", value = {
-            "REQUIREMENTS, REQUIREMENT_ANALYSIS, 0, null",
-            "CONFIRM, CONFIRM_PRICE_ESTIMATING, 0, REVIEW",
-            "CONFIRM, CONFIRM_PRICE_WAITING_CONFIRMATION, 0, REVIEW",
-            "CONFIRM, CONFIRM_PRICE_RE_ESTIMATE, 0, REVIEW",
-            "CONFIRM, null, 0, REVIEW",
-            "CONFIRM, CONFIRM_PRICE_CONFIRMED, 0, UNPAID",
-            "CONFIRM, CONFIRM_CONTRACT_GENERATING, 0, UNPAID",
-            "CONFIRM, CONFIRM_PRICE_CONFIRMED, 100, REVIEW",
-            "BUILD, CONFIRM_CONTRACT_SIGNED, 0, UNPAID",
-            "HANDOVER, null, 0, UNPAID",
-            "BUILD, CONFIRM_CONTRACT_SIGNED, 100, null"
+            "REQUIREMENT_ANALYSIS, 0, null",
+            "CONFIRM_PRICE_ESTIMATING, 0, REVIEW",
+            "CONFIRM_PRICE_WAITING_CONFIRMATION, 0, REVIEW",
+            "CONFIRM_PRICE_RE_ESTIMATE, 0, REVIEW",
+            "CONFIRM_PRICE_CONFIRMED, 0, UNPAID",
+            "CONFIRM_CONTRACT_GENERATING, 0, UNPAID",
+            "CONFIRM_PRICE_CONFIRMED, 100, REVIEW",
+            "BUILD, 0, UNPAID",
+            "HANDOVER, 0, UNPAID",
+            "HANDOVER, 100, null",
+            "BUILD, 100, null"
     })
-    void resolveFlag_dependsOnStageStepAndPayment(ProjectStage stage, ProjectStep step, BigDecimal paid,
-                                                  ProjectFlag expected) {
-        Project project = buildProjectAt(stage, step);
+    void resolveFlag_dependsOnStepAndPayment(ProjectStep step, BigDecimal paid, ProjectFlag expected) {
+        Project project = buildProjectAt(step);
         project.setPaid(paid);
 
         assertThat(flagOf(project)).isEqualTo(expected);
@@ -1074,7 +1062,7 @@ class ProjectServiceImplTest {
     })
     void resolveFlag_unpaidIgnoresPaidChangeRequestDeposits(BigDecimal paid, BigDecimal crPaid,
                                                             ProjectFlag expected) {
-        Project project = buildProjectAt(ProjectStage.BUILD, ProjectStep.CONFIRM_CONTRACT_SIGNED);
+        Project project = buildProjectAt(ProjectStep.BUILD);
         project.setPaid(paid);
         project.setCrPaid(crPaid);
 
@@ -1096,7 +1084,7 @@ class ProjectServiceImplTest {
 
     @Test
     void resolveFlag_pastDueDate_isOverdueBeforeAnyOtherFlag() {
-        Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_CONFIRMED);
+        Project project = buildProjectAt(ProjectStep.CONFIRM_PRICE_CONFIRMED);
         project.setDueDate(TODAY.minusDays(1));
 
         assertThat(flagOf(project)).isEqualTo(ProjectFlag.OVERDUE);
@@ -1104,7 +1092,7 @@ class ProjectServiceImplTest {
 
     @Test
     void resolveFlag_dueToday_isNotOverdue() {
-        Project project = buildProjectAt(ProjectStage.REQUIREMENTS, ProjectStep.REQUIREMENT_ANALYSIS);
+        Project project = buildProjectAt(ProjectStep.REQUIREMENT_ANALYSIS);
         project.setDueDate(TODAY);
 
         assertThat(flagOf(project)).isNull();
@@ -1119,7 +1107,7 @@ class ProjectServiceImplTest {
     })
     void resolveFlag_overdueUsesVietnamBusinessDate(String now, LocalDate dueDate, boolean overdue) {
         when(clock.instant()).thenReturn(Instant.parse(now));
-        Project project = buildProjectAt(ProjectStage.REQUIREMENTS, ProjectStep.REQUIREMENT_ANALYSIS);
+        Project project = buildProjectAt(ProjectStep.REQUIREMENT_ANALYSIS);
         project.setDueDate(dueDate);
 
         assertThat(flagOf(project)).isEqualTo(overdue ? ProjectFlag.OVERDUE : null);
@@ -1127,7 +1115,7 @@ class ProjectServiceImplTest {
 
     @Test
     void getAllProjects_returnsCreatedAtAsUtcInstant() {
-        Project project = buildProjectAt(ProjectStage.REQUIREMENTS, ProjectStep.REQUIREMENT_ANALYSIS);
+        Project project = buildProjectAt(ProjectStep.REQUIREMENT_ANALYSIS);
         project.setCreatedAt(LocalDateTime.of(2026, 12, 13, 5, 4, 3, 123_456_000));
         when(projectRepository.findAll()).thenReturn(List.of(project));
 
@@ -1138,7 +1126,7 @@ class ProjectServiceImplTest {
     @ParameterizedTest
     @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "ACTIVE")
     void resolveFlag_inactiveProject_hasNoFlag(ProjectStatus status) {
-        Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_CONFIRMED);
+        Project project = buildProjectAt(ProjectStep.CONFIRM_PRICE_CONFIRMED);
         project.setDueDate(TODAY.minusDays(1));
         project.setStatus(status);
 
@@ -1167,7 +1155,7 @@ class ProjectServiceImplTest {
         assertThat(project.getDueDate()).isEqualTo(LocalDate.of(2026, 12, 31));
         assertThat(project.getEntity().getName()).isEqualTo("Test Company");
         assertThat(project.getBudget()).isEqualByComparingTo("2000");
-        assertThat(project.getStage()).isEqualTo(ProjectStage.REQUIREMENTS);
+        assertThat(project.getStep().getStage()).isEqualTo(ProjectStage.REQUIREMENTS);
         verify(projectActivityService).record(eq(project), any(), eq("Project details updated"), eq(List.of(
                 new ActivityFieldChange("name", "Test Project", "Renamed"),
                 new ActivityFieldChange("features", null, "Blog, Online booking"),
@@ -1857,7 +1845,7 @@ class ProjectServiceImplTest {
     @ParameterizedTest
     @ValueSource(strings = {"100.001", "100.5", "0.01", "9999999999.99"})
     void setPrice_vndWithDecimals_isRejected(String price) {
-        Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_ESTIMATING);
+        Project project = buildProjectAt(ProjectStep.CONFIRM_PRICE_ESTIMATING);
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
         when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
         SetPriceRequest req = priceRequest();
@@ -1880,7 +1868,7 @@ class ProjectServiceImplTest {
     })
     void setPrice_allowedDecimals_storesTwoDecimalsAndFormatsActivity(
             BudgetCurrency currency, String price, String stored, String text) {
-        Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_ESTIMATING);
+        Project project = buildProjectAt(ProjectStep.CONFIRM_PRICE_ESTIMATING);
         project.setBudgetCurrency(currency);
         stubAdvance(project);
         SetPriceRequest req = priceRequest();
@@ -1934,7 +1922,7 @@ class ProjectServiceImplTest {
 
     @Test
     void setPrice_locksAndReloadsRowBeforeSaving() {
-        Project project = buildProjectAt(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_ESTIMATING);
+        Project project = buildProjectAt(ProjectStep.CONFIRM_PRICE_ESTIMATING);
         stubAdvance(project);
         SetPriceRequest req = priceRequest();
         req.setPrice(new BigDecimal("2500"));
@@ -1993,7 +1981,7 @@ class ProjectServiceImplTest {
 
     @Test
     void advanceStage_locksAndReloadsRowBeforeSaving() {
-        Project project = buildProjectAt(ProjectStage.BUILD, ProjectStep.CONFIRM_CONTRACT_SIGNED);
+        Project project = buildProjectAt(ProjectStep.BUILD);
         stubAdvance(project);
 
         projectService.advanceStage(PROJECT_ID);
@@ -2003,8 +1991,8 @@ class ProjectServiceImplTest {
 
     @Test
     void advanceStage_checksTheStageReloadedUnderTheLock() {
-        Project project = buildProjectAt(ProjectStage.BUILD, ProjectStep.CONFIRM_CONTRACT_SIGNED);
-        onLock(project, () -> project.setStage(ProjectStage.HANDOVER));
+        Project project = buildProjectAt(ProjectStep.BUILD);
+        onLock(project, () -> project.setStep(ProjectStep.HANDOVER));
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
         when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
 
@@ -2075,15 +2063,24 @@ class ProjectServiceImplTest {
     }
 
     private Project buildPricedProject(ProjectStep step) {
-        Project project = buildProjectAt(ProjectStage.CONFIRM, step);
+        Project project = buildProjectAt(step);
         project.setPrice(new BigDecimal("3000"));
         return project;
     }
 
-    private Project buildProjectAt(ProjectStage stage, ProjectStep step) {
-        Project project = buildProject(PROJECT_ID, stage);
+    private Project buildProjectAt(ProjectStep step) {
+        Project project = buildProject(PROJECT_ID, step.getStage());
         project.setStep(step);
         return project;
+    }
+
+    private static ProjectStep firstStepOf(ProjectStage stage) {
+        return switch (stage) {
+            case REQUIREMENTS -> ProjectStep.REQUIREMENT_ANALYSIS;
+            case CONFIRM -> ProjectStep.CONFIRM_PRICE_ESTIMATING;
+            case BUILD -> ProjectStep.BUILD;
+            case HANDOVER -> ProjectStep.HANDOVER;
+        };
     }
 
     private void stubAdvance(Project project) {
@@ -2159,7 +2156,7 @@ class ProjectServiceImplTest {
                         .build())
                 .timeline(ProjectTimeline.ORIVO_ESTIMATE)
                 .contractType(ProjectContractType.FIXED_PRICE)
-                .stage(stage)
+                .step(firstStepOf(stage))
                 .status(ProjectStatus.ACTIVE)
                 .budget(new BigDecimal("2000"))
                 .budgetCurrency(BudgetCurrency.VND)
@@ -2196,7 +2193,7 @@ class ProjectServiceImplTest {
             "CONFIRM_PRICE_WAITING_CONFIRMATION, 3000, true"
     })
     void setPrice_publishesPriceEstimatedWithRevisionFlag(ProjectStep step, BigDecimal oldPrice, String revision) {
-        Project project = buildProjectAt(ProjectStage.CONFIRM, step);
+        Project project = buildProjectAt(step);
         project.setPrice(oldPrice);
         stubAdvance(project);
         SetPriceRequest req = priceRequest();
@@ -2321,7 +2318,7 @@ class ProjectServiceImplTest {
 
     @Test
     void advanceStage_toHandover_publishesStageAdvanced() {
-        stubAdvance(buildProjectAt(ProjectStage.BUILD, ProjectStep.CONFIRM_CONTRACT_SIGNED));
+        stubAdvance(buildProjectAt(ProjectStep.BUILD));
 
         projectService.advanceStage(PROJECT_ID);
 
@@ -2333,7 +2330,7 @@ class ProjectServiceImplTest {
 
     @Test
     void advanceStage_toConfirm_publishesNothing() {
-        stubAdvance(buildProjectAt(ProjectStage.REQUIREMENTS, ProjectStep.REQUIREMENT_ANALYSIS));
+        stubAdvance(buildProjectAt(ProjectStep.REQUIREMENT_ANALYSIS));
 
         projectService.advanceStage(PROJECT_ID);
 

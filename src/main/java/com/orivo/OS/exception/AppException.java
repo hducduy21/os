@@ -23,6 +23,18 @@ public class AppException extends RuntimeException {
     }
 
     /**
+     * Creates a new AppException from an ErrorCode with a more specific message (e.g. a lower size limit than the
+     * code's default message names). The message is returned to the client, so it must not contain user data.
+     *
+     * @param errorCode the error code describing what went wrong
+     * @param message   the client-facing message
+     */
+    public AppException(ErrorCode errorCode, String message) {
+        super(message);
+        this.errorCode = errorCode;
+    }
+
+    /**
      * Creates a new AppException from an ErrorCode, keeping the underlying cause for logging.
      *
      * @param errorCode the error code describing what went wrong

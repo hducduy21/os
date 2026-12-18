@@ -2,7 +2,6 @@ package com.orivo.OS.entity;
 
 import com.orivo.OS.entity.enums.BudgetCurrency;
 import com.orivo.OS.entity.enums.ChangeRequestStatus;
-import com.orivo.OS.entity.enums.ProjectStage;
 import com.orivo.OS.entity.enums.ProjectStep;
 import com.orivo.OS.service.AppTime;
 import jakarta.persistence.Column;
@@ -32,7 +31,7 @@ import java.util.UUID;
 
 /**
  * A Change Request of a project (SD-epic-4-change-request §3, §5): work outside the contract scope with its
- * own stage/step (same values and transition table as the project), status, price, deposit and appendix PDF.
+ * own step (stage derived; same values and transition table as the project), status, price, deposit and appendix PDF.
  * CR actions never change the project. The id is assigned in code before the attachment upload so the R2 keys
  * and the row share it ({@link Persistable}: {@link #isNew()} is true until the first persist/load, so
  * {@code save} inserts without a select).
@@ -64,11 +63,6 @@ public class ChangeRequest implements StepHolder, Persistable<UUID> {
 
     @Column(name = "description", nullable = false, columnDefinition = "TEXT")
     private String description;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "stage", nullable = false, length = 50)
-    @Builder.Default
-    private ProjectStage stage = ProjectStage.REQUIREMENTS;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "step", nullable = false, length = 60)
@@ -110,11 +104,21 @@ public class ChangeRequest implements StepHolder, Persistable<UUID> {
     @Column(name = "rejected_at")
     private LocalDateTime rejectedAt;
 
-    @Column(name = "cancel_reason", length = 255)
+    /** Customer withdrawal text or the admin cancel reason (US-65, <= 1000 code points). */
+    @Column(name = "cancel_reason", length = 1000)
     private String cancelReason;
 
     @Column(name = "cancelled_at")
     private LocalDateTime cancelledAt;
+
+    /** Admin who cancelled the CR (US-65); null for customer withdrawals; stored, never exposed. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "cancelled_by")
+    private User cancelledBy;
+
+    /** When an admin marked the CR completed (status COMPLETED, US-65). */
+    @Column(name = "completed_at")
+    private LocalDateTime completedAt;
 
     /** Private R2 key of the appendix PDF; never exposed. */
     @Column(name = "appendix_file_key", length = 512)

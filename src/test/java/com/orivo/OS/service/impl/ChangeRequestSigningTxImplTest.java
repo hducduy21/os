@@ -5,7 +5,6 @@ import com.orivo.OS.entity.ChangeRequest;
 import com.orivo.OS.entity.Invoice;
 import com.orivo.OS.entity.enums.InvoiceKind;
 import com.orivo.OS.entity.enums.InvoiceStatus;
-import com.orivo.OS.entity.enums.ProjectStage;
 import com.orivo.OS.repository.InvoiceRepository;
 import com.orivo.OS.service.InvoiceNumberAllocator;
 import com.orivo.OS.entity.User;
@@ -107,7 +106,7 @@ class ChangeRequestSigningTxImplTest {
     @ParameterizedTest
     @EnumSource(value = ProjectStep.class,
             names = {"CONFIRM_CONTRACT_GENERATING", "CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION",
-                    "CONFIRM_CONTRACT_SIGNED"})
+                    "CONFIRM_CONTRACT_SIGNED", "BUILD", "HANDOVER"})
     void customerSign_wrongStepOrDoubleSubmit_writesNothing(ProjectStep step) {
         ChangeRequest cr = ownerCr(step);
 
@@ -199,7 +198,7 @@ class ChangeRequestSigningTxImplTest {
 
     @ParameterizedTest
     @EnumSource(value = ProjectStep.class,
-            names = {"CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN", "CONFIRM_CONTRACT_SIGNED"})
+            names = {"CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN", "CONFIRM_CONTRACT_SIGNED", "BUILD", "HANDOVER"})
     void verifyIdentity_wrongStep_rejected(ProjectStep step) {
         ChangeRequest cr = adminCr(step);
 
@@ -234,7 +233,6 @@ class ChangeRequestSigningTxImplTest {
     void orivoSign_signsMovesToBuildAndIssuesOneDepositInvoice() {
         ChangeRequest cr = verifiedCr("500.00");
         User admin = admin();
-        ProjectStage projectStage = cr.getProject().getStage();
         ProjectStep projectStep = cr.getProject().getStep();
         when(invoiceNumberAllocator.next()).thenReturn("INV-2026-0007");
 
@@ -246,11 +244,9 @@ class ChangeRequestSigningTxImplTest {
         ArgumentCaptor<Invoice> saved = ArgumentCaptor.forClass(Invoice.class);
         order.verify(invoiceRepository).save(saved.capture());
         order.verify(activityService).record(cr.getProject(), admin, "CR-01 appendix signed by Orivo");
-        assertThat(cr.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_SIGNED);
-        assertThat(cr.getStage()).isEqualTo(ProjectStage.BUILD);
+        assertThat(cr.getStep()).isEqualTo(ProjectStep.BUILD);
         assertThat(cr.getOrivoSignedAt()).isEqualTo(ChangeRequestActionFixture.NOW);
         assertThat(cr.getOrivoSignedBy()).isSameAs(admin);
-        assertThat(cr.getProject().getStage()).isEqualTo(projectStage);
         assertThat(cr.getProject().getStep()).isEqualTo(projectStep);
         Invoice invoice = saved.getValue();
         assertThat(invoice.getInvoiceNumber()).isEqualTo("INV-2026-0007");
@@ -275,7 +271,7 @@ class ChangeRequestSigningTxImplTest {
 
         tx.orivoSign(cr.getId(), admin.getId(), PNG);
 
-        assertThat(cr.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_SIGNED);
+        assertThat(cr.getStep()).isEqualTo(ProjectStep.BUILD);
         verify(activityService).record(cr.getProject(), admin, "CR-01 appendix signed by Orivo");
         verifyNoInteractions(invoiceRepository, invoiceNumberAllocator, eventPublisher);
     }
@@ -308,7 +304,7 @@ class ChangeRequestSigningTxImplTest {
 
     @ParameterizedTest
     @EnumSource(value = ProjectStep.class,
-            names = {"CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN", "CONFIRM_CONTRACT_SIGNED"})
+            names = {"CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN", "CONFIRM_CONTRACT_SIGNED", "BUILD", "HANDOVER"})
     void orivoSign_wrongStep_writesNothing(ProjectStep step) {
         ChangeRequest cr = adminCr(step);
 

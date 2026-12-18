@@ -190,7 +190,6 @@ public class ProjectServiceImpl implements ProjectService {
                 .expectedUsers(request.getExpectedUsers())
                 .contractType(request.getContractType())
                 .nda(request.isNda())
-                .stage(ProjectStage.REQUIREMENTS)
                 .status(ProjectStatus.ACTIVE)
                 .step(ProjectStep.REQUIREMENT_ANALYSIS)
                 .paid(BigDecimal.ZERO)
@@ -349,11 +348,12 @@ public class ProjectServiceImpl implements ProjectService {
         log.info("advanceStage - start");
         User admin = getCurrentUser();
         Project project = findProjectForUpdate(projectId);
-        ProjectStage next = projectStateMachine.advanceStage(project);
+        ProjectStep next = projectStateMachine.advanceStage(project);
         Project saved = projectRepository.save(project);
-        projectActivityService.record(saved, admin, "Stage advanced to " + next.name());
+        // text keeps the stage name (US-67): the feed and stored rows stay consistent
+        projectActivityService.record(saved, admin, "Stage advanced to " + next.getStage().name());
         // only HANDOVER is notified; BUILD is covered by the Orivo-signed event (US-46)
-        if (next == ProjectStage.HANDOVER) {
+        if (next == ProjectStep.HANDOVER) {
             eventPublisher.publishEvent(NotificationEvents.stageAdvanced(saved, next, admin.getId()));
         }
         log.info("advanceStage - end");
@@ -465,7 +465,7 @@ public class ProjectServiceImpl implements ProjectService {
         log.info("getAllProjects - start, stage={}", stage);
         List<Project> projects = stage == null
                 ? projectRepository.findAll()
-                : projectRepository.findAllByStage(stage);
+                : projectRepository.findAllByStepIn(stage.steps());
         List<ProjectSummaryResponse> result = projects.stream()
                 .map(this::toSummary)
                 .toList();
@@ -875,10 +875,9 @@ public class ProjectServiceImpl implements ProjectService {
                 .code(project.getCode())
                 .name(project.getName())
                 .type(project.getType())
-                .stage(project.getStage())
                 .status(project.getStatus())
                 .step(project.getStep())
-                .progress(project.getStage().getProgress())
+                .progress(project.getStep().getStage().getProgress())
                 .budget(project.getBudget())
                 .currency(ProjectMoney.currencyOf(project))
                 .price(project.getPrice())
@@ -895,7 +894,7 @@ public class ProjectServiceImpl implements ProjectService {
 
     /**
      * Computes the attention flag for a project, in priority order: overdue, then unpaid,
-     * then REVIEW while in stage CONFIRM. Returns null if no completed/cancelled exclusion applies
+     * then REVIEW while at a {@code CONFIRM_*} step. Returns null if no completed/cancelled exclusion applies
      * and none of the conditions match.
      */
     private ProjectFlag resolveFlag(Project project) {
@@ -909,7 +908,7 @@ public class ProjectServiceImpl implements ProjectService {
         if (isPriceConfirmed(project) && ownPaidOf(project).signum() == 0) {
             return ProjectFlag.UNPAID;
         }
-        if (project.getStage() == ProjectStage.CONFIRM) {
+        if (project.getStep().getStage() == ProjectStage.CONFIRM) {
             return ProjectFlag.REVIEW;
         }
         return null;
@@ -931,14 +930,10 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     /**
-     * Price counts as confirmed from {@code CONFIRM_PRICE_CONFIRMED} onwards, and in BUILD/HANDOVER.
+     * Price counts as confirmed from {@code CONFIRM_PRICE_CONFIRMED} onwards, incl. BUILD/HANDOVER (US-67).
      */
     private boolean isPriceConfirmed(Project project) {
-        if (project.getStage() == ProjectStage.BUILD || project.getStage() == ProjectStage.HANDOVER) {
-            return true;
-        }
-        return project.getStage() == ProjectStage.CONFIRM
-                && project.getStep() != null && project.getStep().isPriceLocked();
+        return project.getStep() != null && project.getStep().isPriceLocked();
     }
 
     private ProjectDetailResponse buildDetail(Project project) {
@@ -969,9 +964,8 @@ public class ProjectServiceImpl implements ProjectService {
                 .code(project.getCode())
                 .name(project.getName())
                 .type(project.getType())
-                .stage(project.getStage())
                 .status(project.getStatus())
-                .progress(project.getStage().getProgress())
+                .progress(project.getStep().getStage().getProgress())
                 .budget(project.getBudget())
                 .price(project.getPrice())
                 .developmentDays(project.getDevelopmentDays())

@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-67-BE-2 (SD-epic-3-contract-signing §23.5): step becomes the only lifecycle field of projects and change
+        requests; the stage is derived from the step prefix (REQUIREMENT_ANALYSIS -> REQUIREMENTS, CONFIRM_* -> CONFIRM,
+        BUILD, HANDOVER). Data rewrite in one transaction, projects then change_requests:
+          1. stage BUILD/HANDOVER -> step BUILD/HANDOVER (whatever the old step, incl. CONFIRM_CONTRACT_SIGNED and NULL);
+          2. stage REQUIREMENTS/CONFIRM with NULL step -> REQUIREMENT_ANALYSIS / CONFIRM_PRICE_ESTIMATING (037 default);
+          3. guard: no row may end with a NULL step, a deprecated step, or a derived stage that differs from stage
+             (RAISE EXCEPTION rolls the transaction back and stops the deploy), so per-stage counts match by construction;
+          4. projects.step DEFAULT 'REQUIREMENT_ANALYSIS' NOT NULL (change_requests.step already is).
+        Status is not touched. The stage columns are dropped afterwards by 062.
+        Rollback: BUILD -> CONFIRM_CONTRACT_SIGNED where the project was Orivo-signed (else NULL), HANDOVER -> NULL
+        (projects); CR BUILD -> CONFIRM_CONTRACT_SIGNED (CR HANDOVER only exists after US-65, mapped to
+        CONFIRM_CONTRACT_SIGNED as well because the CR step is NOT NULL); projects.step default/NOT NULL dropped.
+    -->
+    <changeSet id="061-project-step-replaces-stage-data" author="Claude Code" runInTransaction="true">
+        <preConditions onFail="MARK_RAN">
+            <columnExists tableName="projects" columnName="stage"/>
+            <columnExists tableName="change_requests" columnName="stage"/>
+        </preConditions>
+        <sql splitStatements="false">
+            UPDATE projects SET step = stage WHERE stage IN ('BUILD', 'HANDOVER');
+            UPDATE projects SET step = 'REQUIREMENT_ANALYSIS' WHERE stage = 'REQUIREMENTS' AND step IS NULL;
+            UPDATE projects SET step = 'CONFIRM_PRICE_ESTIMATING' WHERE stage = 'CONFIRM' AND step IS NULL;
+
+            UPDATE change_requests SET step = stage WHERE stage IN ('BUILD', 'HANDOVER');
+            UPDATE change_requests SET step = 'REQUIREMENT_ANALYSIS' WHERE stage = 'REQUIREMENTS' AND step IS NULL;
+            UPDATE change_requests SET step = 'CONFIRM_PRICE_ESTIMATING' WHERE stage = 'CONFIRM' AND step IS NULL;
+
+            DO $$
+            DECLARE
+                bad_projects BIGINT;
+                bad_crs BIGINT;
+            BEGIN
+                SELECT COUNT(*) INTO bad_projects FROM projects
+                WHERE step IS NULL
+                   OR step IN ('CONFIRM_CONTRACT_SIGNED', 'CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN')
+                   OR (CASE WHEN step = 'REQUIREMENT_ANALYSIS' THEN 'REQUIREMENTS'
+                            WHEN step LIKE 'CONFIRM\_%' THEN 'CONFIRM'
+                            ELSE step END) IS DISTINCT FROM stage;
+                SELECT COUNT(*) INTO bad_crs FROM change_requests
+                WHERE step IS NULL
+                   OR step IN ('CONFIRM_CONTRACT_SIGNED', 'CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN')
+                   OR (CASE WHEN step = 'REQUIREMENT_ANALYSIS' THEN 'REQUIREMENTS'
+                            WHEN step LIKE 'CONFIRM\_%' THEN 'CONFIRM'
+                            ELSE step END) IS DISTINCT FROM stage;
+                IF bad_projects > 0 OR bad_crs > 0 THEN
+                    RAISE EXCEPTION '061: % project(s) and % change request(s) have a step inconsistent with their stage; fix them manually (SD-epic-3 §23.5 pre-deploy query) and redeploy',
+                        bad_projects, bad_crs;
+                END IF;
+            END
+            $$;
+
+            ALTER TABLE projects ALTER COLUMN step SET DEFAULT 'REQUIREMENT_ANALYSIS';
+            ALTER TABLE projects ALTER COLUMN step SET NOT NULL;
+        </sql>
+        <rollback>
+            <sql splitStatements="false">
+                ALTER TABLE projects ALTER COLUMN step DROP NOT NULL;
+                ALTER TABLE projects ALTER COLUMN step DROP DEFAULT;
+                UPDATE projects SET step = CASE WHEN orivo_signed_at IS NOT NULL THEN 'CONFIRM_CONTRACT_SIGNED' END
+                    WHERE step = 'BUILD';
+                UPDATE projects SET step = NULL WHERE step = 'HANDOVER';
+                UPDATE change_requests SET step = 'CONFIRM_CONTRACT_SIGNED' WHERE step IN ('BUILD', 'HANDOVER');
+            </sql>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

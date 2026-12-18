@@ -74,7 +74,6 @@ class ChangeRequestWorkflowServiceImplTest {
     @Test
     void startAnalysis_movesToConfirmEstimatingUnderLockAndRecordsActivity() {
         ChangeRequest cr = stored(ProjectStep.REQUIREMENT_ANALYSIS);
-        cr.setStage(ProjectStage.REQUIREMENTS);
         adminExists();
 
         service.startAnalysis(cr.getId(), admin.getId());
@@ -159,8 +158,8 @@ class ChangeRequestWorkflowServiceImplTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ProjectStep.class, mode = EnumSource.Mode.EXCLUDE, names = "CONFIRM_CONTRACT_SIGNED")
-    void withdraw_anyPreSignedStep_cancelsKeepingStepAndStage(ProjectStep step) {
+    @EnumSource(value = ProjectStep.class, mode = EnumSource.Mode.EXCLUDE, names = {"CONFIRM_CONTRACT_SIGNED", "BUILD", "HANDOVER"})
+    void withdraw_anyPreSignedStep_cancelsKeepingStep(ProjectStep step) {
         ChangeRequest cr = stored(step);
 
         service.withdraw(cr.getId(), owner.getId());
@@ -169,7 +168,6 @@ class ChangeRequestWorkflowServiceImplTest {
         assertThat(cr.getCancelReason()).isEqualTo("Withdrawn by customer");
         assertThat(cr.getCancelledAt()).isEqualTo(NOW);
         assertThat(cr.getStep()).isEqualTo(step);
-        assertThat(cr.getStage()).isEqualTo(ProjectStage.CONFIRM);
         verify(changeRequestRepository).save(cr);
         verify(activityService).record(cr.getProject(), owner, "CR-01 withdrawn by customer");
         verifyNoInteractions(eventPublisher);
@@ -177,9 +175,10 @@ class ChangeRequestWorkflowServiceImplTest {
         assertError(() -> service.withdraw(cr.getId(), owner.getId()), ErrorCode.CHANGE_REQUEST_CLOSED);
     }
 
-    @Test
-    void withdraw_signed_invalidStep() {
-        ChangeRequest cr = stored(ProjectStep.CONFIRM_CONTRACT_SIGNED);
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class, names = {"CONFIRM_CONTRACT_SIGNED", "BUILD", "HANDOVER"})
+    void withdraw_signed_invalidStep(ProjectStep step) {
+        ChangeRequest cr = stored(step);
 
         assertError(() -> service.withdraw(cr.getId(), owner.getId()), ErrorCode.INVALID_STEP);
 

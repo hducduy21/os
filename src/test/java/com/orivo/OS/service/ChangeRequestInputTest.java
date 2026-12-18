@@ -3,6 +3,7 @@ package com.orivo.OS.service;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.enums.ProjectStage;
 import com.orivo.OS.entity.enums.ProjectStatus;
+import com.orivo.OS.entity.enums.ProjectStep;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.exception.FieldValidationException;
@@ -162,8 +163,20 @@ class ChangeRequestInputTest {
                 ErrorCode.PROJECT_CANCELLED);
     }
 
+    @ParameterizedTest
+    @EnumSource(ProjectStep.class)
+    void requireCreatable_onlyAtBuildOrHandoverStep(ProjectStep step) {
+        Project project = Project.builder().step(step).status(ProjectStatus.ACTIVE).build();
+
+        if (step == ProjectStep.BUILD || step == ProjectStep.HANDOVER) {
+            assertThatCode(() -> ChangeRequestInput.requireCreatable(project)).doesNotThrowAnyException();
+        } else {
+            assertError(() -> ChangeRequestInput.requireCreatable(project), ErrorCode.CHANGE_REQUEST_NOT_ALLOWED);
+        }
+    }
+
     private static Project project(ProjectStage stage, ProjectStatus status) {
-        return Project.builder().stage(stage).status(status).build();
+        return Project.builder().step(stage.steps().iterator().next()).status(status).build();
     }
 
     private static MultipartFile file(String contentType, byte[] content) {

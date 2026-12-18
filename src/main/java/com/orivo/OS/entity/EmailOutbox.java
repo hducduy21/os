@@ -71,6 +71,10 @@ public class EmailOutbox {
     @Column(name = "project_id")
     private UUID projectId;
 
+    /** Chat channel of a {@code CHAT_UNREAD_MESSAGES} email (064, US-58), used by the send-time guard; else null. */
+    @Column(name = "chat_channel_id")
+    private UUID chatChannelId;
+
     /** Subject without CR/LF, at most {@link #SUBJECT_MAX} code points. */
     @Column(nullable = false, length = SUBJECT_MAX)
     private String subject;

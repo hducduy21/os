@@ -8,6 +8,7 @@ import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.enums.NotificationType;
 import com.orivo.OS.entity.enums.ProjectStage;
 import com.orivo.OS.entity.enums.ProjectStatus;
+import com.orivo.OS.entity.enums.ProjectStep;
 import com.orivo.OS.entity.enums.ReminderStage;
 
 import java.math.BigDecimal;
@@ -121,15 +122,17 @@ public final class NotificationEvents {
     }
 
     /**
-     * C4 {@code STAGE_ADVANCED}: an admin advanced the project stage. Producers publish it only for
-     * {@link ProjectStage#HANDOVER}. Dedup per project and stage.
+     * C4 {@code STAGE_ADVANCED}: an admin advanced the project. Producers publish it only for step
+     * {@link ProjectStep#HANDOVER}. Param {@code stage} is the step's derived stage name (US-67: same value as
+     * before, stored rows untouched). Dedup per project and stage.
      *
      * @param project      the project
-     * @param stage        the new stage
-     * @param actorAdminId the admin who advanced the stage
+     * @param step         the new step
+     * @param actorAdminId the admin who advanced the project
      * @return the event
      */
-    public static NotificationEvent stageAdvanced(Project project, ProjectStage stage, UUID actorAdminId) {
+    public static NotificationEvent stageAdvanced(Project project, ProjectStep step, UUID actorAdminId) {
+        ProjectStage stage = step.getStage();
         Map<String, String> params = new LinkedHashMap<>();
         params.put(P_STAGE, stage.name());
         return event(List.of(NotificationType.STAGE_ADVANCED), project.getId(), null, actorAdminId,
@@ -273,6 +276,49 @@ public final class NotificationEvents {
      */
     public static NotificationEvent crRejected(ChangeRequest cr, Project project, UUID actorAdminId) {
         return event(List.of(NotificationType.CR_REJECTED), project.getId(), null, actorAdminId,
+                String.valueOf(cr.getId()), crParams(cr));
+    }
+
+    /**
+     * Epic-4 {@code CR_HANDOVER} (US-65): an admin moved the owner's Change Request from BUILD to HANDOVER; the
+     * project owner is notified in-app only. Params {@code crCode}, {@code changeRequestId}. Dedup per CR.
+     *
+     * @param cr           the CR, already at step HANDOVER
+     * @param project      the CR's project
+     * @param actorAdminId the acting admin
+     * @return the event
+     */
+    public static NotificationEvent crHandover(ChangeRequest cr, Project project, UUID actorAdminId) {
+        return event(List.of(NotificationType.CR_HANDOVER), project.getId(), null, actorAdminId,
+                String.valueOf(cr.getId()), crParams(cr));
+    }
+
+    /**
+     * Epic-4 {@code CR_COMPLETED} (US-65): an admin marked the owner's Change Request completed; the project owner
+     * is notified in-app only. Params {@code crCode}, {@code changeRequestId}. Dedup per CR.
+     *
+     * @param cr           the completed CR
+     * @param project      the CR's project
+     * @param actorAdminId the acting admin
+     * @return the event
+     */
+    public static NotificationEvent crCompleted(ChangeRequest cr, Project project, UUID actorAdminId) {
+        return event(List.of(NotificationType.CR_COMPLETED), project.getId(), null, actorAdminId,
+                String.valueOf(cr.getId()), crParams(cr));
+    }
+
+    /**
+     * Epic-4 {@code CR_CANCELLED} (US-65): an admin cancelled the owner's Change Request at BUILD/HANDOVER; the
+     * project owner is notified in-app only. Params {@code crCode}, {@code changeRequestId} (never the reason).
+     * Dedup per CR.
+     *
+     * @param cr           the cancelled CR
+     * @param project      the CR's project
+     * @param actorAdminId the acting admin
+     * @return the event
+     */
+    public static NotificationEvent crCancelled(ChangeRequest cr, Project project, UUID actorAdminId) {
+        return event(List.of(NotificationType.CR_CANCELLED), project.getId(), null, actorAdminId,
                 String.valueOf(cr.getId()), crParams(cr));
     }
 

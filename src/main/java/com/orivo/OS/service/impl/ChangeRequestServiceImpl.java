@@ -109,7 +109,10 @@ public class ChangeRequestServiceImpl implements ChangeRequestService {
         // the CR deposit invoice exists only after the Orivo signature and when the deposit is > 0 (US-30)
         Invoice depositInvoice = invoiceRepository.findFirstByChangeRequestIdAndKind(crId, InvoiceKind.DEPOSIT)
                 .orElse(null);
-        ChangeRequestDetail detail = changeRequestMapper.toDetail(cr, attachments, depositInvoice);
+        // the CR balance invoice exists only after completion and when price - deposit > 0 (US-65)
+        Invoice balanceInvoice = invoiceRepository.findFirstByChangeRequestIdAndKind(crId, InvoiceKind.FINAL_BALANCE)
+                .orElse(null);
+        ChangeRequestDetail detail = changeRequestMapper.toDetail(cr, attachments, depositInvoice, balanceInvoice);
         log.info("getDetail - end: cr={}", crId);
         return detail;
     }

@@ -459,14 +459,15 @@ class AdminControllerTest {
         User admin = User.builder().email("admin@example.com").role(Role.ADMIN).build();
         admin.setId(UUID.randomUUID());
         when(projectService.getProjectById(PROJECT_ID)).thenReturn(ProjectDetailResponse.builder()
-                .id(PROJECT_ID).stage(ProjectStage.BUILD).step(ProjectStep.CONFIRM_CONTRACT_SIGNED).build());
+                .id(PROJECT_ID).step(ProjectStep.BUILD).progress(75).build());
 
         mockMvc.perform(post(orivoSignUrl(PROJECT_ID)).principal(adminAuth(admin))
                         .contentType(MediaType.APPLICATION_JSON).content(ORIVO_SIGN_BODY))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.stage").value("BUILD"))
-                .andExpect(jsonPath("$.data.step").value("CONFIRM_CONTRACT_SIGNED"));
+                .andExpect(jsonPath("$.data.stage").doesNotExist())
+                .andExpect(jsonPath("$.data.progress").value(75))
+                .andExpect(jsonPath("$.data.step").value("BUILD"));
 
         InOrder order = inOrder(contractService, projectService);
         order.verify(contractService).orivoSign(eq(PROJECT_ID), eq(admin.getId()),
@@ -540,7 +541,7 @@ class AdminControllerTest {
                 .code("ORV-2025-0001")
                 .name("Test Project")
                 .type(ProjectType.WEBSITE)
-                .stage(ProjectStage.REQUIREMENTS)
+                .step(ProjectStep.REQUIREMENT_ANALYSIS)
                 .status(ProjectStatus.ACTIVE)
                 .progress(8)
                 .price(new BigDecimal("1490"))

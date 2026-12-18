@@ -12,7 +12,6 @@ import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.ProjectActivity;
 import com.orivo.OS.entity.User;
 import com.orivo.OS.entity.enums.BudgetCurrency;
-import com.orivo.OS.entity.enums.InvoiceKind;
 import com.orivo.OS.entity.enums.ProjectStage;
 import com.orivo.OS.entity.enums.ProjectStatus;
 import com.orivo.OS.entity.enums.Role;
@@ -61,8 +60,9 @@ public class AdminServiceImpl implements AdminService {
     public AdminDashboardResponse getDashboard() {
         log.info("getDashboard - start");
         List<ProjectSummaryResponse> projects = projectService.getAllProjects();
-        // issued CR deposit invoices per project (US-30, Q4): added to totalValue so outstanding stays meaningful
-        Map<UUID, BigDecimal> crInvoiced = crDepositInvoicedByProject();
+        // issued CR invoices per project (deposit + balance, US-30 Q4 / US-65): added to totalValue so outstanding
+        // includes unpaid CR invoices
+        Map<UUID, BigDecimal> crInvoiced = crInvoicedByProject();
 
         Map<BudgetCurrency, DashboardCurrencyTotalsResponse> byCurrency = CurrencyTotals.mapGroups(
                 CurrencyTotals.groupByCurrency(projects, ProjectSummaryResponse::getCurrency),
@@ -85,7 +85,8 @@ public class AdminServiceImpl implements AdminService {
             pipelineCounts.put(stage, 0L);
         }
         for (ProjectSummaryResponse p : projects) {
-            pipelineCounts.merge(p.getStage(), 1L, Long::sum);
+            // stage derived from the step (US-67); keys unchanged
+            pipelineCounts.merge(p.getStep().getStage(), 1L, Long::sum);
         }
 
         List<User> customers = userRepository.findByRole(Role.CUSTOMER);
@@ -153,7 +154,6 @@ public class AdminServiceImpl implements AdminService {
                 .map(p -> ClientProjectResponse.builder()
                         .id(p.getId())
                         .name(p.getName())
-                        .stage(p.getStage())
                         .step(p.getStep())
                         .build())
                 .toList();
@@ -193,11 +193,11 @@ public class AdminServiceImpl implements AdminService {
     }
 
     /**
-     * Issued CR deposit invoice amounts per project, from one grouped query.
+     * Issued CR invoice amounts per project (deposit + balance, any status; US-65), from one grouped query.
      */
-    private Map<UUID, BigDecimal> crDepositInvoicedByProject() {
+    private Map<UUID, BigDecimal> crInvoicedByProject() {
         Map<UUID, BigDecimal> result = new HashMap<>();
-        for (ProjectAmount row : invoiceRepository.sumChangeRequestInvoicesByProject(InvoiceKind.DEPOSIT)) {
+        for (ProjectAmount row : invoiceRepository.sumChangeRequestInvoicesByProject()) {
             if (row != null && row.projectId() != null && row.amount() != null) {
                 result.put(row.projectId(), row.amount());
             }

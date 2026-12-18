@@ -186,13 +186,13 @@ public class AdminController {
     /**
      * Signs the contract as Orivo (US-23, SD-epic-3 §22.3): allowed only at step
      * {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION} once an admin verified the customer's identity
-     * ({@code identityVerifiedAt}, else {@code IDENTITY_NOT_VERIFIED}); draws the signature at {@code orivo_sign_place}, moves the step to {@code CONFIRM_CONTRACT_SIGNED} and
-     * the stage to BUILD in one transaction.
+     * ({@code identityVerifiedAt}, else {@code IDENTITY_NOT_VERIFIED}); draws the signature at {@code orivo_sign_place}, moves the step to {@code BUILD}
+     * (US-67) in one transaction.
      *
      * @param id             the project ID
      * @param request        the signature request
      * @param authentication the current authentication (principal is the signing admin {@link User})
-     * @return the refreshed project detail (stage BUILD, step {@code CONFIRM_CONTRACT_SIGNED})
+     * @return the refreshed project detail (step {@code BUILD})
      */
     @PostMapping("/projects/{id}/contract/orivo-sign")
     public ResponseEntity<ApiResponse<ProjectDetailResponse>> orivoSign(

@@ -116,3 +116,10 @@ app:
   reminders:
     enabled: ${APP_REMINDERS_ENABLED:true}
     cron: ${APP_REMINDERS_CRON:0 0 9 * * *}
+  # Batched email of unread chat messages (US-58, SD-epic-5 §14). Runs even when mail is disabled (then it only
+  # advances the watermarks, nothing is queued). QA may shorten delay/scan-delay (e.g. PT30S / PT10S).
+  chat-email:
+    enabled: ${APP_CHAT_EMAIL_ENABLED:true}
+    delay: ${APP_CHAT_EMAIL_DELAY:PT5M}
+    scan-delay: ${APP_CHAT_EMAIL_SCAN_DELAY:PT1M}
+    batch-size: ${APP_CHAT_EMAIL_BATCH_SIZE:200}

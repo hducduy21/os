@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "sprint": {
+    "name": "Sprint 1",
+    "goal": "Home page and contact form ready for review",
+    "startDate": "2026-12-01",
+    "endDate": "2026-12-14",
+    "tasks": [
+      {
+        "id": "T-1",
+        "title": "Build the home page layout",
+        "status": "DONE",
+        "description": "Header, hero section and footer, responsive down to 390 px.",
+        "epicId": "E-1",
+        "priority": "HIGH",
+        "points": 5,
+        "assignee": "Frontend team"
+      },
+      {
+        "id": "T-2",
+        "title": "Contact form with email notification",
+        "status": "IN_PROGRESS",
+        "epicId": "E-2",
+        "priority": "MEDIUM",
+        "points": 3,
+        "assignee": "Backend team"
+      },
+      {
+        "id": "T-3",
+        "title": "Connect the custom domain",
+        "status": "BLOCKED",
+        "priority": "LOW",
+        "points": 1,
+        "blockedReason": "Waiting for DNS access from the customer."
+      }
+    ]
+  },
+  "backlog": [
+    {
+      "id": "T-4",
+      "title": "Blog list and article pages",
+      "status": "TODO",
+      "epicId": "E-1",
+      "priority": "MEDIUM",
+      "points": 8
+    }
+  ],
+  "epics": [
+    {
+      "id": "E-1",
+      "title": "Public website",
+      "summary": "Pages visitors see: home, about, blog.",
+      "content": "# Public website\n\n- Home page\n- About page\n- Blog\n\nAll pages are **responsive**.",
+      "status": "IN_PROGRESS"
+    },
+    {
+      "id": "E-2",
+      "title": "Contact and leads",
+      "summary": "Contact form and lead notifications.",
+      "content": "## Contact form\n\nSubmissions are emailed to the sales inbox.",
+      "status": "TODO"
+    }
+  ]
+}

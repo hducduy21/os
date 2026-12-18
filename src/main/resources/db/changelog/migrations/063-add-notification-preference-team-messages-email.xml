@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-57-BE-1 (SD-epic-5 §14.1): email toggle for chat (team) messages. Additive only.
+        - notification_preferences.team_messages_email BOOLEAN NOT NULL DEFAULT true (existing rows get true)
+    -->
+    <changeSet id="063-add-notification-preference-team-messages-email" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="notification_preferences" columnName="team_messages_email"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="notification_preferences">
+            <column name="team_messages_email" type="BOOLEAN" defaultValueBoolean="true">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="notification_preferences" columnName="team_messages_email"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

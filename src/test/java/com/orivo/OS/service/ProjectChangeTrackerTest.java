@@ -5,8 +5,8 @@ import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.ProjectEntityInfo;
 import com.orivo.OS.entity.ProjectLinks;
 import com.orivo.OS.entity.User;
-import com.orivo.OS.entity.enums.ProjectStage;
 import com.orivo.OS.entity.enums.ProjectStatus;
+import com.orivo.OS.entity.enums.ProjectStep;
 import com.orivo.OS.service.impl.ProjectChangeTracker;
 import org.junit.jupiter.api.Test;
 
@@ -74,7 +74,7 @@ class ProjectChangeTrackerTest {
     void changesSince_fieldsOutsideAdminUpdate_areNotTracked() {
         Project project = buildProject();
         Map<String, String> before = ProjectChangeTracker.snapshot(project);
-        project.setStage(ProjectStage.CONFIRM);
+        project.setStep(ProjectStep.CONFIRM_PRICE_ESTIMATING);
         project.setPrice(new BigDecimal("500"));
         project.setPaid(new BigDecimal("500"));
         project.setLead(User.builder().fullName("Lead Person").build());
@@ -97,7 +97,7 @@ class ProjectChangeTrackerTest {
                 .name("Project")
                 .entity(ProjectEntityInfo.builder().name("Company").build())
                 .budget(new BigDecimal("1000"))
-                .stage(ProjectStage.REQUIREMENTS)
+                .step(ProjectStep.REQUIREMENT_ANALYSIS)
                 .status(ProjectStatus.ACTIVE)
                 .paid(BigDecimal.ZERO)
                 .features(new ArrayList<>())

@@ -260,6 +260,53 @@ class UserRequestValidationTest {
 
     // ---------------------------------------------------------------- PUT notification-preferences: emailLanguage (US-50)
 
+    // ---------------------------------------------------------------- PUT notification-preferences: teamMessagesEmail (US-57)
+
+    @Test
+    void notificationPreferences_teamMessagesEmailAbsentOrNull_reachesServiceAsNull() throws Exception {
+        when(userService.updateNotificationPreferences(any())).thenReturn(new NotificationPreferenceResponse());
+
+        mockMvc.perform(put("/api/users/me/notification-preferences")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"teamMessages\":true}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(put("/api/users/me/notification-preferences")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"teamMessagesEmail\":null}"))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<NotificationPreferenceRequest> captor =
+                ArgumentCaptor.forClass(NotificationPreferenceRequest.class);
+        verify(userService, org.mockito.Mockito.times(2)).updateNotificationPreferences(captor.capture());
+        assertThat(captor.getAllValues()).allSatisfy(r -> assertThat(r.getTeamMessagesEmail()).isNull());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void notificationPreferences_teamMessagesEmailValue_reachesService(boolean value) throws Exception {
+        when(userService.updateNotificationPreferences(any())).thenReturn(new NotificationPreferenceResponse());
+
+        mockMvc.perform(put("/api/users/me/notification-preferences")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"teamMessagesEmail\":" + value + "}"))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<NotificationPreferenceRequest> captor =
+                ArgumentCaptor.forClass(NotificationPreferenceRequest.class);
+        verify(userService).updateNotificationPreferences(captor.capture());
+        assertThat(captor.getValue().getTeamMessagesEmail()).isEqualTo(value);
+    }
+
+    @Test
+    void notificationPreferences_teamMessagesEmailInResponse() throws Exception {
+        NotificationPreferenceResponse response = NotificationPreferenceResponse.builder()
+                .teamMessagesEmail(true).build();
+        when(userService.updateNotificationPreferences(any())).thenReturn(response);
+
+        mockMvc.perform(put("/api/users/me/notification-preferences")
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .jsonPath("$.data.teamMessagesEmail").value(true));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"vi", "en"})
     void notificationPreferences_supportedLanguage_reachesService(String code) throws Exception {

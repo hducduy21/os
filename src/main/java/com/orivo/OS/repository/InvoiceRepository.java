@@ -123,4 +123,14 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
     @Query("select new com.orivo.OS.service.ProjectAmount(i.project.id, sum(i.amount)) from Invoice i "
             + "where i.changeRequest is not null and i.kind = :kind group by i.project.id")
     List<ProjectAmount> sumChangeRequestInvoicesByProject(@Param("kind") InvoiceKind kind);
+
+    /**
+     * Sums all issued Change Request invoices per project, whatever their kind (deposit + balance, US-65,
+     * SD-epic-4 §15.3) and status. One grouped query; used by the admin dashboard {@code totalValue}.
+     *
+     * @return one row per project that has CR invoices
+     */
+    @Query("select new com.orivo.OS.service.ProjectAmount(i.project.id, sum(i.amount)) from Invoice i "
+            + "where i.changeRequest is not null group by i.project.id")
+    List<ProjectAmount> sumChangeRequestInvoicesByProject();
 }

@@ -6,7 +6,6 @@ import com.orivo.OS.entity.ChangeRequestAttachment;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.User;
 import com.orivo.OS.entity.enums.ChangeRequestStatus;
-import com.orivo.OS.entity.enums.ProjectStage;
 import com.orivo.OS.entity.enums.ProjectStep;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
@@ -80,7 +79,6 @@ public class ChangeRequestCreationTxImpl implements ChangeRequestCreationTx {
                 .seq(seq)
                 .title(text.title())
                 .description(text.description())
-                .stage(ProjectStage.REQUIREMENTS)
                 .step(ProjectStep.REQUIREMENT_ANALYSIS)
                 .status(ChangeRequestStatus.ACTIVE)
                 .currency(ProjectMoney.currencyOf(project))

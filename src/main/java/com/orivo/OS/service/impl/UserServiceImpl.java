@@ -113,8 +113,9 @@ public class UserServiceImpl implements UserService {
 
     /**
      * Updates the notification preferences of the currently authenticated user (own row only). The booleans are
-     * a full overwrite; {@code emailLanguage} null keeps the stored value (the request DTO already rejected any
-     * value other than {@code vi}/{@code en}). A user without a preference row gets one created (US-50).
+     * a full overwrite; {@code emailLanguage} and {@code teamMessagesEmail} (US-57) null keep the stored value
+     * (the request DTO already rejected any language other than {@code vi}/{@code en}); a new row starts with chat
+     * emails on. A user without a preference row gets one created (US-50).
      *
      * @param request the new preference values
      * @return updated notification preference response
@@ -131,6 +132,9 @@ public class UserServiceImpl implements UserService {
         pref.setPaymentReceipts(request.isPaymentReceipts());
         pref.setPaymentReceiptsEmail(request.isPaymentReceiptsEmail());
         pref.setTeamMessages(request.isTeamMessages());
+        if (request.getTeamMessagesEmail() != null) {
+            pref.setTeamMessagesEmail(request.getTeamMessagesEmail());
+        }
         pref.setProductUpdates(request.isProductUpdates());
         pref.setProductUpdatesEmail(request.isProductUpdatesEmail());
         if (request.getEmailLanguage() != null) {
@@ -286,6 +290,7 @@ public class UserServiceImpl implements UserService {
                 .paymentReceipts(pref.isPaymentReceipts())
                 .paymentReceiptsEmail(pref.isPaymentReceiptsEmail())
                 .teamMessages(pref.isTeamMessages())
+                .teamMessagesEmail(pref.isTeamMessagesEmail())
                 .productUpdates(pref.isProductUpdates())
                 .productUpdatesEmail(pref.isProductUpdatesEmail())
                 .emailLanguage((pref.getEmailLanguage() == null ? EmailLanguage.DEFAULT : pref.getEmailLanguage()).code())

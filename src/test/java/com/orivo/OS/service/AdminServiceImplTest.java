@@ -8,7 +8,6 @@ import com.orivo.OS.dto.response.ProjectSummaryResponse;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.User;
 import com.orivo.OS.entity.enums.BudgetCurrency;
-import com.orivo.OS.entity.enums.InvoiceKind;
 import com.orivo.OS.repository.InvoiceRepository;
 import com.orivo.OS.entity.enums.ProjectStage;
 import com.orivo.OS.entity.enums.ProjectStatus;
@@ -26,10 +25,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.when;
 
@@ -56,22 +57,22 @@ class AdminServiceImplTest {
     private AdminServiceImpl adminService;
 
     @Test
-    void getAllClients_mapsStageAndStepOfEachProject() {
+    void getAllClients_mapsStepOfEachProject() {
         User customer = User.builder().id(UUID.randomUUID()).fullName("Customer Name").role(Role.CUSTOMER).build();
         List<Project> projects = List.of(
-                project(ProjectStage.REQUIREMENTS, ProjectStep.REQUIREMENT_ANALYSIS),
-                project(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION),
-                project(ProjectStage.BUILD, ProjectStep.CONFIRM_CONTRACT_SIGNED),
-                project(ProjectStage.HANDOVER, null));
+                project(ProjectStep.REQUIREMENT_ANALYSIS),
+                project(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION),
+                project(ProjectStep.BUILD),
+                project(ProjectStep.HANDOVER));
         when(userRepository.findByRole(Role.CUSTOMER)).thenReturn(List.of(customer));
         when(projectRepository.findByCustomerOrderByCreatedAtDesc(customer)).thenReturn(projects);
 
         ClientSummaryResponse client = adminService.getAllClients().get(0);
 
         assertThat(client.getProjects())
-                .extracting(ClientProjectResponse::getId, ClientProjectResponse::getStage, ClientProjectResponse::getStep)
+                .extracting(ClientProjectResponse::getId, ClientProjectResponse::getStep)
                 .containsExactly(projects.stream()
-                        .map(p -> tuple(p.getId(), p.getStage(), p.getStep()))
+                        .map(p -> tuple(p.getId(), p.getStep()))
                         .toArray(org.assertj.core.groups.Tuple[]::new));
     }
 
@@ -98,7 +99,7 @@ class AdminServiceImplTest {
     }
 
     @Test
-    void getDashboard_addsCrDepositInvoicesToTotalValuePerCurrency() {
+    void getDashboard_addsAllCrInvoicesToTotalValuePerCurrency() {
         ProjectSummaryResponse vnd = summary(BudgetCurrency.VND, "1000", "700");
         ReflectionTestUtils.setField(vnd, "id", UUID.randomUUID());
         ProjectSummaryResponse usd = summary(BudgetCurrency.USD, "20", "5");
@@ -106,7 +107,7 @@ class AdminServiceImplTest {
         ProjectSummaryResponse noCr = summary(BudgetCurrency.VND, "100", "0");
         ReflectionTestUtils.setField(noCr, "id", UUID.randomUUID());
         when(projectService.getAllProjects()).thenReturn(List.of(vnd, usd, noCr));
-        when(invoiceRepository.sumChangeRequestInvoicesByProject(InvoiceKind.DEPOSIT)).thenReturn(List.of(
+        when(invoiceRepository.sumChangeRequestInvoicesByProject()).thenReturn(List.of(
                 new ProjectAmount(vnd.getId(), new BigDecimal("300")),
                 new ProjectAmount(usd.getId(), new BigDecimal("2.50")),
                 new ProjectAmount(UUID.randomUUID(), new BigDecimal("999"))));
@@ -196,12 +197,26 @@ class AdminServiceImplTest {
         assertThat(adminService.getAllClients()).isEmpty();
     }
 
+    @Test
+    void getDashboard_pipelineCounts_groupStepsByDerivedStage() {
+        List<ProjectSummaryResponse> projects = Arrays.stream(ProjectStep.values())
+                .map(step -> ProjectSummaryResponse.builder().step(step).status(ProjectStatus.ACTIVE).build())
+                .toList();
+        when(projectService.getAllProjects()).thenReturn(projects);
+
+        assertThat(adminService.getDashboard().getPipelineCounts()).containsExactly(
+                entry(ProjectStage.REQUIREMENTS, 1L),
+                entry(ProjectStage.CONFIRM, (long) ProjectStage.CONFIRM.steps().size()),
+                entry(ProjectStage.BUILD, 1L),
+                entry(ProjectStage.HANDOVER, 1L));
+    }
+
     private User customer() {
         return User.builder().id(UUID.randomUUID()).fullName("Customer Name").role(Role.CUSTOMER).build();
     }
 
     private Project paidProject(BudgetCurrency currency, String paid) {
-        Project project = project(ProjectStage.BUILD, null);
+        Project project = project(ProjectStep.BUILD);
         project.setBudgetCurrency(currency);
         project.setPaid(paid == null ? null : new BigDecimal(paid));
         return project;
@@ -212,7 +227,7 @@ class AdminServiceImplTest {
                 .currency(currency)
                 .price(price == null ? null : new BigDecimal(price))
                 .paid(paid == null ? null : new BigDecimal(paid))
-                .stage(ProjectStage.BUILD)
+                .step(ProjectStep.BUILD)
                 .status(ProjectStatus.ACTIVE)
                 .build();
     }
@@ -224,11 +239,10 @@ class AdminServiceImplTest {
         assertThat(totals.getOutstandingAmount()).isEqualByComparingTo(outstanding);
     }
 
-    private Project project(ProjectStage stage, ProjectStep step) {
+    private Project project(ProjectStep step) {
         return Project.builder()
                 .id(UUID.randomUUID())
                 .name("Test Project")
-                .stage(stage)
                 .step(step)
                 .status(ProjectStatus.ACTIVE)
                 .paid(BigDecimal.ZERO)

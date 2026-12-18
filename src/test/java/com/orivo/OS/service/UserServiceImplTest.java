@@ -227,6 +227,26 @@ class UserServiceImplTest {
     }
 
     @Test
+    void getNotificationPreferences_noRow_teamMessagesEmailDefaultsOn() {
+        User user = buildUser();
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(notificationPreferenceRepository.findByUser(user)).thenReturn(Optional.empty());
+
+        assertThat(userService.getNotificationPreferences().isTeamMessagesEmail()).isTrue();
+    }
+
+    @Test
+    void getNotificationPreferences_storedOff_returnsOff() {
+        User user = buildUser();
+        NotificationPreference pref = buildPreference(user);
+        pref.setTeamMessagesEmail(false);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(notificationPreferenceRepository.findByUser(user)).thenReturn(Optional.of(pref));
+
+        assertThat(userService.getNotificationPreferences().isTeamMessagesEmail()).isFalse();
+    }
+
+    @Test
     void getNotificationPreferences_noRow_returnsDefaultsWithoutSaving() {
         User user = buildUser();
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
@@ -324,6 +344,79 @@ class UserServiceImplTest {
 
         assertThat(pref.getEmailLanguage()).isEqualTo(EmailLanguage.EN);
         assertThat(response.getEmailLanguage()).isEqualTo("en");
+    }
+
+    @Test
+    void updateNotificationPreferences_teamMessagesEmailOffThenOn_isPersistedAndReturned() {
+        NotificationPreference pref = stubExistingPreference(EmailLanguage.VI);
+        NotificationPreferenceRequest off = new NotificationPreferenceRequest();
+        off.setTeamMessagesEmail(false);
+
+        NotificationPreferenceResponse offResponse = userService.updateNotificationPreferences(off);
+
+        assertThat(pref.isTeamMessagesEmail()).isFalse();
+        assertThat(offResponse.isTeamMessagesEmail()).isFalse();
+
+        NotificationPreferenceRequest on = new NotificationPreferenceRequest();
+        on.setTeamMessagesEmail(true);
+
+        NotificationPreferenceResponse onResponse = userService.updateNotificationPreferences(on);
+
+        assertThat(pref.isTeamMessagesEmail()).isTrue();
+        assertThat(onResponse.isTeamMessagesEmail()).isTrue();
+    }
+
+    @Test
+    void updateNotificationPreferences_teamMessagesEmailOmitted_keepsStoredValueAndOtherSwitchesOverwrite() {
+        NotificationPreference pref = stubExistingPreference(EmailLanguage.VI);
+        pref.setTeamMessagesEmail(false);
+        NotificationPreferenceRequest req = new NotificationPreferenceRequest();
+        req.setTeamMessages(true);
+        req.setStageChanges(true);
+
+        NotificationPreferenceResponse response = userService.updateNotificationPreferences(req);
+
+        assertThat(pref.isTeamMessagesEmail()).isFalse();
+        assertThat(response.isTeamMessagesEmail()).isFalse();
+        assertThat(response.isTeamMessages()).isTrue();
+        assertThat(response.isStageChanges()).isTrue();
+        assertThat(response.isStageChangesEmail()).isFalse();
+    }
+
+    @Test
+    void updateNotificationPreferences_teamMessagesEmailOmittedKeepsOnWhenStoredOn() {
+        NotificationPreference pref = stubExistingPreference(EmailLanguage.VI);
+
+        userService.updateNotificationPreferences(new NotificationPreferenceRequest());
+
+        assertThat(pref.isTeamMessagesEmail()).isTrue();
+    }
+
+    @Test
+    void updateNotificationPreferences_noRowAndFieldOmitted_newRowHasTeamMessagesEmailOn() {
+        User user = buildUser();
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(notificationPreferenceRepository.findByUser(user)).thenReturn(Optional.empty());
+        when(notificationPreferenceRepository.save(any(NotificationPreference.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        NotificationPreferenceResponse response =
+                userService.updateNotificationPreferences(new NotificationPreferenceRequest());
+
+        assertThat(response.isTeamMessagesEmail()).isTrue();
+    }
+
+    @Test
+    void updateNotificationPreferences_noRowAndFieldOff_newRowStoresOff() {
+        User user = buildUser();
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(notificationPreferenceRepository.findByUser(user)).thenReturn(Optional.empty());
+        when(notificationPreferenceRepository.save(any(NotificationPreference.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+        NotificationPreferenceRequest req = new NotificationPreferenceRequest();
+        req.setTeamMessagesEmail(false);
+
+        assertThat(userService.updateNotificationPreferences(req).isTeamMessagesEmail()).isFalse();
     }
 
     @Test

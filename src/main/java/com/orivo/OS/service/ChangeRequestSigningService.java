@@ -44,7 +44,7 @@ public interface ChangeRequestSigningService {
     /**
      * Signs the CR appendix for Orivo (US-30): the signature image is validated first
      * ({@link SignatureImageValidator}, nothing loaded on error), then {@link ChangeRequestSigningTx#orivoSign} moves
-     * the CR to {@code CONFIRM_CONTRACT_SIGNED} / stage BUILD and issues the deposit invoice when the deposit is > 0.
+     * the CR to step {@code BUILD} (US-67) and issues the deposit invoice when the deposit is > 0.
      *
      * @param crId    the CR ID
      * @param adminId the signing admin

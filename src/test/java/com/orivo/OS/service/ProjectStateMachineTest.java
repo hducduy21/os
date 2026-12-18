@@ -2,6 +2,7 @@ package com.orivo.OS.service;
 
 import com.orivo.OS.entity.ChangeRequest;
 import com.orivo.OS.entity.Project;
+import com.orivo.OS.entity.StepHolder;
 import com.orivo.OS.entity.enums.ProjectStage;
 import com.orivo.OS.entity.enums.ProjectStep;
 import com.orivo.OS.exception.AppException;
@@ -9,7 +10,9 @@ import com.orivo.OS.exception.ErrorCode;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.EnumSet;
 
@@ -27,7 +30,7 @@ class ProjectStateMachineTest {
 
     @Test
     void transition_expectedStepAndAllowedNext_movesStepAndKeepsStage() {
-        Project project = project(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_ESTIMATING);
+        Project project = project(ProjectStep.CONFIRM_PRICE_ESTIMATING);
 
         stateMachine.transition(project, ProjectStep.CONFIRM_PRICE_ESTIMATING,
                 ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
@@ -38,7 +41,7 @@ class ProjectStateMachineTest {
 
     @Test
     void transition_fromAnyStepOfAllowedSet_moves() {
-        Project project = project(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_RE_ESTIMATE);
+        Project project = project(ProjectStep.CONFIRM_PRICE_RE_ESTIMATE);
 
         stateMachine.transition(project,
                 EnumSet.of(ProjectStep.CONFIRM_PRICE_ESTIMATING, ProjectStep.CONFIRM_PRICE_RE_ESTIMATE),
@@ -50,7 +53,7 @@ class ProjectStateMachineTest {
     @Test
     void transition_projectNotAtExpectedStep_throwsInvalidStep() {
         // The move itself is in the table, but the caller expected another current step.
-        Project project = project(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_RE_ESTIMATE);
+        Project project = project(ProjectStep.CONFIRM_PRICE_RE_ESTIMATE);
 
         assertError(() -> stateMachine.transition(project, ProjectStep.CONFIRM_PRICE_ESTIMATING,
                 ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION), ErrorCode.INVALID_STEP);
@@ -60,7 +63,7 @@ class ProjectStateMachineTest {
 
     @Test
     void transition_moveNotInTable_throwsInvalidStep() {
-        Project project = project(ProjectStage.CONFIRM, ProjectStep.CONFIRM_PRICE_ESTIMATING);
+        Project project = project(ProjectStep.CONFIRM_PRICE_ESTIMATING);
 
         assertError(() -> stateMachine.transition(project, ProjectStep.CONFIRM_PRICE_ESTIMATING,
                 ProjectStep.CONFIRM_PRICE_CONFIRMED), ErrorCode.INVALID_STEP);
@@ -70,7 +73,7 @@ class ProjectStateMachineTest {
 
     @Test
     void transition_nullCurrentStep_throwsInvalidStep() {
-        Project project = project(ProjectStage.BUILD, null);
+        Project project = project(null);
 
         assertError(() -> stateMachine.transition(project, ProjectStep.REQUIREMENT_ANALYSIS,
                 ProjectStep.CONFIRM_PRICE_ESTIMATING), ErrorCode.INVALID_STEP);
@@ -78,105 +81,90 @@ class ProjectStateMachineTest {
         assertThat(project.getStep()).isNull();
     }
 
-    @Test
-    void advanceStage_requirements_movesToConfirmPriceEstimating() {
-        Project project = project(ProjectStage.REQUIREMENTS, ProjectStep.REQUIREMENT_ANALYSIS);
+    @ParameterizedTest
+    @CsvSource({
+            "REQUIREMENT_ANALYSIS, CONFIRM_PRICE_ESTIMATING",
+            "BUILD, HANDOVER"
+    })
+    void advanceStage_fromRequirementAnalysisOrBuild_returnsAndSetsNextStep(ProjectStep from, ProjectStep to) {
+        Project project = project(from);
 
-        assertThat(stateMachine.advanceStage(project)).isEqualTo(ProjectStage.CONFIRM);
+        assertThat(stateMachine.advanceStage(project)).isEqualTo(to);
 
-        assertThat(project.getStage()).isEqualTo(ProjectStage.CONFIRM);
-        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_PRICE_ESTIMATING);
-    }
-
-    @Test
-    void advanceStage_requirementsWithoutStep_throwsInvalidStepAndKeepsStage() {
-        Project project = project(ProjectStage.REQUIREMENTS, null);
-
-        assertError(() -> stateMachine.advanceStage(project), ErrorCode.INVALID_STEP);
-
-        assertThat(project.getStage()).isEqualTo(ProjectStage.REQUIREMENTS);
-    }
-
-    @Test
-    void advanceStage_build_movesToHandoverAndClearsStep() {
-        Project project = project(ProjectStage.BUILD, ProjectStep.CONFIRM_CONTRACT_SIGNED);
-
-        assertThat(stateMachine.advanceStage(project)).isEqualTo(ProjectStage.HANDOVER);
-
-        assertThat(project.getStep()).isNull();
+        assertThat(project.getStep()).isEqualTo(to);
+        assertThat(project.getStage()).isEqualTo(to.getStage());
     }
 
     @ParameterizedTest
-    @EnumSource(value = ProjectStage.class, names = {"CONFIRM", "HANDOVER"})
-    void advanceStage_confirmOrHandover_throwsInvalidStageTransition(ProjectStage stage) {
-        Project project = project(stage, null);
+    @EnumSource(value = ProjectStep.class, mode = EnumSource.Mode.EXCLUDE,
+            names = {"REQUIREMENT_ANALYSIS", "BUILD"})
+    void advanceStage_otherStep_invalidStageTransitionAndUnchanged(ProjectStep step) {
+        Project project = project(step);
 
         assertError(() -> stateMachine.advanceStage(project), ErrorCode.INVALID_STAGE_TRANSITION);
 
-        assertThat(project.getStage()).isEqualTo(stage);
+        assertThat(project.getStep()).isEqualTo(step);
     }
 
     @Test
-    void completeContractSigning_awaitingIdentityVerification_movesToSignedAndBuild() {
-        Project project = project(ProjectStage.CONFIRM, ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
+    void advanceBuild_changeRequestAtBuild_movesToHandover() {
+        ChangeRequest cr = ChangeRequest.builder().step(ProjectStep.BUILD).build();
 
-        stateMachine.completeContractSigning(project);
+        stateMachine.advanceBuild(cr);
 
-        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_SIGNED);
-        assertThat(project.getStage()).isEqualTo(ProjectStage.BUILD);
+        assertThat(cr.getStep()).isEqualTo(ProjectStep.HANDOVER);
+        assertThat(cr.getStage()).isEqualTo(ProjectStage.HANDOVER);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class, mode = EnumSource.Mode.EXCLUDE, names = "BUILD")
+    void advanceBuild_otherStep_invalidStepAndUnchanged(ProjectStep step) {
+        ChangeRequest cr = ChangeRequest.builder().step(step).build();
+
+        assertError(() -> stateMachine.advanceBuild(cr), ErrorCode.INVALID_STEP);
+
+        assertThat(cr.getStep()).isEqualTo(step);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void completeContractSigning_awaitingIdentityVerification_movesToBuild(boolean changeRequest) {
+        StepHolder holder = changeRequest ? ChangeRequest.builder().build() : Project.builder().build();
+        holder.setStep(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
+
+        stateMachine.completeContractSigning(holder);
+
+        assertThat(holder.getStep()).isEqualTo(ProjectStep.BUILD);
+        assertThat(holder.getStage()).isEqualTo(ProjectStage.BUILD);
     }
 
     @ParameterizedTest
     @EnumSource(value = ProjectStep.class, mode = EnumSource.Mode.EXCLUDE,
             names = "CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION")
     void completeContractSigning_otherStep_invalidStepAndUnchanged(ProjectStep step) {
-        Project project = project(ProjectStage.CONFIRM, step);
+        Project project = project(step);
 
         assertError(() -> stateMachine.completeContractSigning(project), ErrorCode.INVALID_STEP);
 
         assertThat(project.getStep()).isEqualTo(step);
-        assertThat(project.getStage()).isEqualTo(ProjectStage.CONFIRM);
     }
 
     @Test
     void completeContractSigning_nullStep_invalidStep() {
-        Project project = project(ProjectStage.CONFIRM, null);
+        Project project = project(null);
 
         assertError(() -> stateMachine.completeContractSigning(project), ErrorCode.INVALID_STEP);
-
-        assertThat(project.getStage()).isEqualTo(ProjectStage.CONFIRM);
-    }
-
-    @ParameterizedTest
-    @EnumSource(value = ProjectStage.class, mode = EnumSource.Mode.EXCLUDE, names = "CONFIRM")
-    void completeContractSigning_stageNotConfirm_invalidStep(ProjectStage stage) {
-        Project project = project(stage, ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
-
-        assertError(() -> stateMachine.completeContractSigning(project), ErrorCode.INVALID_STEP);
-
-        assertThat(project.getStage()).isEqualTo(stage);
-        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
-    }
-
-    @Test
-    void advanceStage_confirmAtIdentityVerification_stillRejected() {
-        Project project = project(ProjectStage.CONFIRM, ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
-
-        assertError(() -> stateMachine.advanceStage(project), ErrorCode.INVALID_STAGE_TRANSITION);
-
-        assertThat(project.getStage()).isEqualTo(ProjectStage.CONFIRM);
     }
 
     @Test
     void transition_changeRequestHolder_usesTheSameTableAndKeepsProjectUntouched() {
-        Project project = project(ProjectStage.BUILD, null);
+        Project project = project(ProjectStep.BUILD);
         ChangeRequest cr = ChangeRequest.builder().project(project).build();
 
         stateMachine.transition(cr, ProjectStep.REQUIREMENT_ANALYSIS, ProjectStep.CONFIRM_PRICE_ESTIMATING);
 
         assertThat(cr.getStep()).isEqualTo(ProjectStep.CONFIRM_PRICE_ESTIMATING);
-        assertThat(project.getStage()).isEqualTo(ProjectStage.BUILD);
-        assertThat(project.getStep()).isNull();
+        assertThat(project.getStep()).isEqualTo(ProjectStep.BUILD);
     }
 
     @Test
@@ -184,24 +172,15 @@ class ProjectStateMachineTest {
         ChangeRequest cr = ChangeRequest.builder().build();
 
         assertError(() -> stateMachine.transition(cr, ProjectStep.REQUIREMENT_ANALYSIS,
-                ProjectStep.CONFIRM_CONTRACT_SIGNED), ErrorCode.INVALID_STEP);
+                ProjectStep.BUILD), ErrorCode.INVALID_STEP);
 
         assertThat(cr.getStep()).isEqualTo(ProjectStep.REQUIREMENT_ANALYSIS);
     }
 
-    @Test
-    void completeContractSigning_changeRequest_movesToSignedAndBuild() {
-        ChangeRequest cr = ChangeRequest.builder().stage(ProjectStage.CONFIRM)
-                .step(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION).build();
-
-        stateMachine.completeContractSigning(cr);
-
-        assertThat(cr.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_SIGNED);
-        assertThat(cr.getStage()).isEqualTo(ProjectStage.BUILD);
-    }
-
-    private static Project project(ProjectStage stage, ProjectStep step) {
-        return Project.builder().stage(stage).step(step).build();
+    private static Project project(ProjectStep step) {
+        Project project = Project.builder().build();
+        project.setStep(step);
+        return project;
     }
 
     private static void assertError(ThrowingCallable call, ErrorCode expected) {

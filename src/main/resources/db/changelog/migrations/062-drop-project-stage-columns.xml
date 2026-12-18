@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-67-BE-2 (SD-epic-3-contract-signing §23.5): drops projects.stage and change_requests.stage. Destructive but
+        loss-free: after 061 the stage equals the step prefix on every row (guarded), so it is fully derivable.
+        Approved by the user (decisions.md R5, sprint-7 commit). Rollback re-adds the columns NOT NULL DEFAULT
+        'REQUIREMENTS' and fills them from the step prefix.
+    -->
+    <changeSet id="062-drop-project-stage-column" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <columnExists tableName="projects" columnName="stage"/>
+        </preConditions>
+        <dropColumn tableName="projects" columnName="stage"/>
+        <rollback>
+            <sql splitStatements="false">
+                ALTER TABLE projects ADD COLUMN stage VARCHAR(50) NOT NULL DEFAULT 'REQUIREMENTS';
+                UPDATE projects SET stage = CASE WHEN step = 'REQUIREMENT_ANALYSIS' THEN 'REQUIREMENTS'
+                                                 WHEN step LIKE 'CONFIRM\_%' THEN 'CONFIRM'
+                                                 ELSE step END;
+            </sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="062-drop-change-request-stage-column" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <columnExists tableName="change_requests" columnName="stage"/>
+        </preConditions>
+        <dropColumn tableName="change_requests" columnName="stage"/>
+        <rollback>
+            <sql splitStatements="false">
+                ALTER TABLE change_requests ADD COLUMN stage VARCHAR(50) NOT NULL DEFAULT 'REQUIREMENTS';
+                UPDATE change_requests SET stage = CASE WHEN step = 'REQUIREMENT_ANALYSIS' THEN 'REQUIREMENTS'
+                                                        WHEN step LIKE 'CONFIRM\_%' THEN 'CONFIRM'
+                                                        ELSE step END;
+            </sql>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

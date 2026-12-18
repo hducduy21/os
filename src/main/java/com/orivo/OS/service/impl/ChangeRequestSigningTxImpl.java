@@ -145,7 +145,7 @@ public class ChangeRequestSigningTxImpl implements ChangeRequestSigningTx {
         Project project = cr.getProject();
         cr.setOrivoSignedBy(admin);
         cr.setOrivoSignedAt(AppTime.nowUtc(clock));
-        // CR step SIGNED + CR stage BUILD; the project's stage/step are never touched
+        // CR step BUILD (US-67); the project step is never touched
         stateMachine.completeContractSigning(cr);
         changeRequestRepository.save(cr);
         createDepositInvoice(cr, project);

@@ -8,6 +8,7 @@ import com.orivo.OS.service.NotificationSubject;
 import com.orivo.OS.service.RenderedNotification;
 import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
+import com.orivo.OS.dto.event.InvoiceMarkedPaidEvent;
 import com.orivo.OS.dto.event.NotificationEvent;
 import com.orivo.OS.entity.enums.NotificationType;
 import com.orivo.OS.config.PayOsProperties;
@@ -610,6 +611,108 @@ class InvoiceServiceImplTest {
         assertNotificationText(event, BudgetCurrency.VND, "50,000,000 VND");
     }
 
+    // -------------------------------------------------------------------------
+    // mark as paid outside the app (US-68)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void confirmPayment_setsManualMethodAndRecordsActivity() {
+        Invoice invoice = pendingInvoiceIn(BudgetCurrency.VND);
+        User admin = buildUser(EMAIL, Role.ADMIN);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(admin));
+
+        InvoiceResponse response = invoiceService.confirmPayment(INVOICE_ID);
+
+        assertThat(invoice.getPaymentMethod()).isEqualTo("MANUAL");
+        assertThat(response.getPaymentMethod()).isEqualTo("MANUAL");
+        verify(projectActivityService).record(project, admin,
+                "Payment marked as paid outside the app for invoice INV-2025-0001");
+        // no PayOS link: nothing to cancel, no SDK call inside the transaction
+        verify(eventPublisher, never()).publishEvent(any(InvoiceMarkedPaidEvent.class));
+        verifyNoInteractions(payOsClient);
+    }
+
+    @Test
+    void confirmPayment_openPayosLink_publishesCancelEventAndKeepsLinkFields() {
+        Invoice invoice = pendingInvoiceIn(BudgetCurrency.VND);
+        invoice.setPayosOrderCode(111L);
+        invoice.setPayosExpiredAt(JvmZone.utcNow().plusMinutes(10));
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+
+        invoiceService.confirmPayment(INVOICE_ID);
+
+        verify(eventPublisher).publishEvent(new InvoiceMarkedPaidEvent(INVOICE_ID, 111L));
+        assertThat(invoice.getPayosOrderCode()).isEqualTo(111L);
+        assertThat(invoice.getPayosExpiredAt()).isNotNull();
+        verifyNoInteractions(payOsClient);
+    }
+
+    @Test
+    void confirmPayment_payosLinkWithoutExpiry_isTreatedAsOpenAndPublishesCancelEvent() {
+        // createPayosPayment sends no expiredAt, so stored links usually have a null expiry
+        Invoice invoice = pendingInvoiceIn(BudgetCurrency.VND);
+        invoice.setPayosOrderCode(222L);
+        invoice.setPayosExpiredAt(null);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+
+        invoiceService.confirmPayment(INVOICE_ID);
+
+        verify(eventPublisher).publishEvent(new InvoiceMarkedPaidEvent(INVOICE_ID, 222L));
+        assertThat(invoice.getPayosOrderCode()).isEqualTo(222L);
+        verifyNoInteractions(payOsClient);
+    }
+
+    @Test
+    void confirmPayment_expiredPayosLink_publishesNoCancelEvent() {
+        Invoice invoice = pendingInvoiceIn(BudgetCurrency.VND);
+        invoice.setPayosOrderCode(111L);
+        invoice.setPayosExpiredAt(JvmZone.utcNow().minusMinutes(1));
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+
+        invoiceService.confirmPayment(INVOICE_ID);
+
+        verify(eventPublisher, never()).publishEvent(any(InvoiceMarkedPaidEvent.class));
+    }
+
+    @Test
+    void confirmPayment_crFinalBalance_neverCompletesTheProject() {
+        Invoice invoice = crInvoice(InvoiceStatus.PENDING);
+        invoice.setKind(InvoiceKind.FINAL_BALANCE);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+        when(projectRepository.save(project)).thenReturn(project);
+
+        invoiceService.confirmPayment(INVOICE_ID);
+
+        assertCrDepositApplied("495", "495");
+    }
+
+    @Test
+    void handlePayosWebhook_crFinalBalance_neverCompletesTheProject() {
+        Invoice invoice = crInvoice(InvoiceStatus.PENDING);
+        invoice.setKind(InvoiceKind.FINAL_BALANCE);
+        Map<String, Object> payload = stubWebhookFor(invoice);
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+        when(projectRepository.save(project)).thenReturn(project);
+
+        invoiceService.handlePayosWebhook(payload);
+
+        assertCrDepositApplied("495", "495");
+    }
+
+    @Test
+    void handlePayosWebhook_afterManualConfirmation_isNoOpAndKeepsManual() {
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PAID, new BigDecimal("495"));
+        invoice.setPaymentMethod("MANUAL");
+        Map<String, Object> payload = stubWebhookFor(invoice);
+
+        assertThatCode(() -> invoiceService.handlePayosWebhook(payload)).doesNotThrowAnyException();
+
+        assertThat(invoice.getPaymentMethod()).isEqualTo("MANUAL");
+        assertNothingWritten();
+    }
+
     private NotificationEvent publishedEvent() {
         ArgumentCaptor<NotificationEvent> captor = ArgumentCaptor.forClass(NotificationEvent.class);
         verify(eventPublisher).publishEvent(captor.capture());
@@ -1030,7 +1133,7 @@ class InvoiceServiceImplTest {
                 .code("ORV-2025-0001")
                 .name("Test Project")
                 .type(ProjectType.WEBSITE)
-                .stage(ProjectStage.BUILD)
+                .step(ProjectStep.BUILD)
                 .status(ProjectStatus.ACTIVE)
                 .price(new BigDecimal("1490"))
                 .paid(BigDecimal.ZERO)
@@ -1159,7 +1262,7 @@ class InvoiceServiceImplTest {
 
         assertCrDepositApplied("1495", "595");
         verify(projectActivityService).record(project, admin,
-                "Payment confirmed for invoice INV-2025-0001 (CR-03)");
+                "Payment marked as paid outside the app for invoice INV-2025-0001 (CR-03)");
     }
 
     @Test

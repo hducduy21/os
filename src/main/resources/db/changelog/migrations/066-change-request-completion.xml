@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-65-BE-1 (SD-epic-4-change-request §15.5): CR build/handover/completion and admin cancel. Additive only.
+        - change_requests.completed_at: set when an admin marks the CR completed (status COMPLETED, no DDL for the
+          status value, VARCHAR)
+        - change_requests.cancelled_by + fk_change_requests_cancelled_by: admin who cancelled the CR (never exposed;
+          NULL for customer withdrawals)
+        - change_requests.cancel_reason VARCHAR(255) -> VARCHAR(1000): admin cancel reason (widening, no data change)
+        - uk_invoices_cr_balance: at most one FINAL_BALANCE invoice per CR (safety net behind the CR row lock +
+          status guard)
+    -->
+    <changeSet id="066-change-request-completion-columns" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="change_requests" columnName="completed_at"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="change_requests">
+            <column name="completed_at" type="TIMESTAMP"/>
+            <column name="cancelled_by" type="UUID"/>
+        </addColumn>
+        <addForeignKeyConstraint baseTableName="change_requests" baseColumnNames="cancelled_by"
+                                 constraintName="fk_change_requests_cancelled_by"
+                                 referencedTableName="users" referencedColumnNames="id"/>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="change_requests"
+                                      constraintName="fk_change_requests_cancelled_by"/>
+            <dropColumn tableName="change_requests" columnName="cancelled_by"/>
+            <dropColumn tableName="change_requests" columnName="completed_at"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="066-change-request-cancel-reason-widen" author="Claude Code" dbms="postgresql">
+        <modifyDataType tableName="change_requests" columnName="cancel_reason" newDataType="VARCHAR(1000)"/>
+        <rollback>
+            <!-- narrowing back only when no stored reason is longer than 255 characters -->
+            <sql dbms="postgresql">
+                DO $$
+                BEGIN
+                    IF EXISTS (SELECT 1 FROM change_requests WHERE char_length(cancel_reason) > 255) THEN
+                        RAISE EXCEPTION 'Rollback 066: cancel_reason values longer than 255 characters exist';
+                    END IF;
+                END $$;
+                ALTER TABLE change_requests ALTER COLUMN cancel_reason TYPE VARCHAR(255);
+            </sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="066-add-invoice-cr-balance-unique" author="Claude Code" dbms="postgresql">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <indexExists tableName="invoices" indexName="uk_invoices_cr_balance"/>
+            </not>
+        </preConditions>
+        <sql dbms="postgresql">
+            CREATE UNIQUE INDEX uk_invoices_cr_balance ON invoices (change_request_id)
+                WHERE kind = 'FINAL_BALANCE' AND change_request_id IS NOT NULL
+        </sql>
+        <rollback>
+            <sql>DROP INDEX IF EXISTS uk_invoices_cr_balance</sql>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

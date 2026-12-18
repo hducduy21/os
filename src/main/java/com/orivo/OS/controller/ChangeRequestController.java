@@ -176,8 +176,8 @@ public class ChangeRequestController {
 
     /**
      * Withdraws a Change Request (US-25): owner only ({@code hasRole('CUSTOMER')} + access to the CR, owner
-     * re-checked under the CR lock; ADMIN and other customers 403, anonymous 401). Allowed at every step except
-     * {@code CONFIRM_CONTRACT_SIGNED}; the CR becomes CANCELLED "Withdrawn by customer". No body.
+     * re-checked under the CR lock; ADMIN and other customers 403, anonymous 401). Allowed at every step before signing
+     * (not {@code BUILD}/{@code HANDOVER}, US-67); the CR becomes CANCELLED "Withdrawn by customer". No body.
      *
      * @param crId           the CR ID
      * @param authentication the current authentication (principal is the calling {@link User})

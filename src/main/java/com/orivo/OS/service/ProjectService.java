@@ -49,7 +49,8 @@ public interface ProjectService {
     ProjectSummaryResponse createProject(CreateProjectRequest request, List<MultipartFile> files);
 
     /**
-     * Advances the project to the next stage (admin only).
+     * Advances the project (admin only, US-67): step {@code REQUIREMENT_ANALYSIS} -> {@code CONFIRM_PRICE_ESTIMATING},
+     * {@code BUILD} -> {@code HANDOVER}; any other step {@code INVALID_STAGE_TRANSITION}.
      *
      * @param projectId the project ID
      * @return updated project summary

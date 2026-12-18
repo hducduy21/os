@@ -123,11 +123,6 @@ public class Project implements StepHolder {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     @Builder.Default
-    private ProjectStage stage = ProjectStage.REQUIREMENTS;
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    @Builder.Default
     private ProjectStatus status = ProjectStatus.ACTIVE;
 
     /** Final price quoted by admin after reviewing the project. */
@@ -138,10 +133,13 @@ public class Project implements StepHolder {
     @Column(name = "development_days")
     private Integer developmentDays;
 
-    /** Detailed step within {@link #stage}; null where no steps are defined (BUILD/HANDOVER). */
+    /**
+     * Lifecycle step, the only stored lifecycle field (US-67); the stage is derived through {@link #getStage()}.
+     */
     @Enumerated(EnumType.STRING)
-    @Column(name = "step", length = 60)
-    private ProjectStep step;
+    @Column(name = "step", nullable = false, length = 60)
+    @Builder.Default
+    private ProjectStep step = ProjectStep.REQUIREMENT_ANALYSIS;
 
     /** Why the project was cancelled, e.g. "Identity verification failed". */
     @Column(name = "cancel_reason")
@@ -212,15 +210,12 @@ public class Project implements StepHolder {
     private LocalDateTime updatedAt;
 
     /**
-     * Tells whether the contract data of this project is frozen (US-40, SD-epic-3 §3): stage BUILD or HANDOVER,
-     * or a step for which {@link ProjectStep#locksContractData()} is true.
+     * Tells whether the contract data of this project is frozen (US-40, SD-epic-3 §3): the step's
+     * {@link ProjectStep#locksContractData()} (includes BUILD and HANDOVER, US-67).
      *
      * @return true when contract fields must not change any more
      */
     public boolean isContractDataLocked() {
-        if (stage == ProjectStage.BUILD || stage == ProjectStage.HANDOVER) {
-            return true;
-        }
         return step != null && step.locksContractData();
     }
 

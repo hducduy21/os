@@ -24,6 +24,14 @@ public interface ChangeRequestRepository extends JpaRepository<ChangeRequest, UU
     List<ChangeRequest> findByProjectIdOrderBySeqDesc(UUID projectId);
 
     /**
+     * Lists the CRs of a project by number ascending (contract documents US-61, progress CR codes US-66).
+     *
+     * @param projectId the project id
+     * @return the CRs, possibly empty
+     */
+    List<ChangeRequest> findByProjectIdOrderBySeqAsc(UUID projectId);
+
+    /**
      * Returns the highest CR number of a project, or 0 when it has none. Callers hold the project row lock so
      * {@code max + 1} is unique ({@code uk_change_requests_project_seq} is the safety net).
      *

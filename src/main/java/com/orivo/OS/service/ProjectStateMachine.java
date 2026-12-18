@@ -2,7 +2,6 @@ package com.orivo.OS.service;
 
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.StepHolder;
-import com.orivo.OS.entity.enums.ProjectStage;
 import com.orivo.OS.entity.enums.ProjectStep;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
@@ -14,7 +13,7 @@ import java.util.Set;
 
 /**
  * Single place that moves a {@link StepHolder} (a {@link Project} or a {@code ChangeRequest},
- * SD-epic-4-change-request §8) between steps and stages (SD-epic-3-contract-signing §3). Both use the same
+ * SD-epic-4-change-request §8) between steps (SD-epic-3-contract-signing §3, §23; the stage is derived). Both use the same
  * {@link ProjectStep} transition table. Stateless; it mutates the given holder but does not persist it,
  * so callers keep transaction and persistence control.
  *
@@ -58,60 +57,59 @@ public class ProjectStateMachine {
     }
 
     /**
-     * Completes contract signing after the Orivo signature (US-23, SD-epic-3 §22.3): step
-     * {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION} -> {@code CONFIRM_CONTRACT_SIGNED} through the
-     * transition table, and stage CONFIRM -> BUILD (progress follows the stage). This is the only path from CONFIRM
-     * to BUILD; {@link #advanceStage(Project)} keeps rejecting CONFIRM. The deprecated
-     * {@code CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN} is not accepted as a start step.
+     * Completes contract signing after the Orivo signature (US-23, US-67, SD-epic-3 §23.1): step
+     * {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION} -> {@code BUILD} through the transition table (the
+     * stage, and so the progress, follows the step). This is the only path into BUILD; {@link #advanceStage(Project)}
+     * keeps rejecting every {@code CONFIRM_*} step. The deprecated {@code CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN} is not
+     * accepted as a start step.
      *
-     * Also used for a change request appendix (US-30): the CR moves to {@code CONFIRM_CONTRACT_SIGNED} + stage BUILD.
+     * Also used for a change request appendix (US-30): the CR moves to {@code BUILD}.
      *
      * @param project the project or change request (mutated, not persisted)
-     * @throws AppException {@link ErrorCode#INVALID_STEP} if the holder is not in stage CONFIRM at step
+     * @throws AppException {@link ErrorCode#INVALID_STEP} if the holder is not at step
      *                      {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION}
      */
     public void completeContractSigning(StepHolder project) {
         log.info("completeContractSigning - start");
-        if (project.getStage() != ProjectStage.CONFIRM) {
-            log.warn("completeContractSigning - rejected holder={} stage={}", project.getId(), project.getStage());
-            throw new AppException(ErrorCode.INVALID_STEP);
-        }
-        transition(project, ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION,
-                ProjectStep.CONFIRM_CONTRACT_SIGNED);
-        project.setStage(ProjectStage.BUILD);
+        transition(project, ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION, ProjectStep.BUILD);
         log.info("completeContractSigning - end");
     }
 
     /**
-     * Advances the project to the next stage through the admin "advance stage" action.
-     * REQUIREMENTS (step {@code REQUIREMENT_ANALYSIS}) -> CONFIRM / {@code CONFIRM_PRICE_ESTIMATING};
-     * BUILD -> HANDOVER (step null). CONFIRM -> BUILD is only reachable through the Orivo signature,
-     * and HANDOVER is final.
+     * Advances the project through the admin "advance stage" action (US-67, SD-epic-3 §23.1):
+     * {@code REQUIREMENT_ANALYSIS} -> {@code CONFIRM_PRICE_ESTIMATING} (analysis begins) and {@code BUILD} ->
+     * {@code HANDOVER}. BUILD is only reachable through the Orivo signature, and HANDOVER is final.
      *
      * @param project the project (mutated)
-     * @return the new stage
-     * @throws AppException {@link ErrorCode#INVALID_STAGE_TRANSITION} for CONFIRM and HANDOVER,
-     *                      {@link ErrorCode#INVALID_STEP} if a REQUIREMENTS project is not at
-     *                      {@code REQUIREMENT_ANALYSIS}
+     * @return the new step
+     * @throws AppException {@link ErrorCode#INVALID_STAGE_TRANSITION} for any other step
      */
-    public ProjectStage advanceStage(Project project) {
+    public ProjectStep advanceStage(Project project) {
         log.info("advanceStage - start");
-        ProjectStage current = project.getStage();
-        switch (current) {
-            case REQUIREMENTS -> {
-                transition(project, ProjectStep.REQUIREMENT_ANALYSIS, ProjectStep.CONFIRM_PRICE_ESTIMATING);
-                project.setStage(ProjectStage.CONFIRM);
-            }
-            case BUILD -> {
-                project.setStage(ProjectStage.HANDOVER);
-                project.setStep(null);
-            }
-            case CONFIRM, HANDOVER -> {
-                log.warn("advanceStage - rejected project={} stage={}", project.getId(), current);
-                throw new AppException(ErrorCode.INVALID_STAGE_TRANSITION);
-            }
+        ProjectStep current = project.getStep();
+        ProjectStep next;
+        if (current == ProjectStep.REQUIREMENT_ANALYSIS) {
+            next = ProjectStep.CONFIRM_PRICE_ESTIMATING;
+        } else if (current == ProjectStep.BUILD) {
+            next = ProjectStep.HANDOVER;
+        } else {
+            log.warn("advanceStage - rejected project={} step={}", project.getId(), current);
+            throw new AppException(ErrorCode.INVALID_STAGE_TRANSITION);
         }
+        transition(project, current, next);
         log.info("advanceStage - end");
-        return project.getStage();
+        return next;
+    }
+
+    /**
+     * Moves a holder (used by change requests, US-65) from {@code BUILD} to {@code HANDOVER}.
+     *
+     * @param holder the project or change request (mutated, not persisted)
+     * @throws AppException {@link ErrorCode#INVALID_STEP} if the holder is not at {@code BUILD}
+     */
+    public void advanceBuild(StepHolder holder) {
+        log.info("advanceBuild - start");
+        transition(holder, ProjectStep.BUILD, ProjectStep.HANDOVER);
+        log.info("advanceBuild - end");
     }
 }
