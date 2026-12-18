@@ -43,6 +43,21 @@ class PortalLinksTest {
     }
 
     @Test
+    void chat_perAudienceOpensTheConversation() {
+        UUID id = UUID.randomUUID();
+
+        assertThat(links(BASE).chat(NotificationAudience.OWNER, id)).isEqualTo(BASE + "/app/messages?channel=" + id);
+        assertThat(links(BASE).chat(NotificationAudience.ADMINS, id))
+                .isEqualTo(BASE + "/admin/messages?channel=" + id);
+    }
+
+    @Test
+    void chat_withoutChannel_opensTheChatPage() {
+        assertThat(links(BASE).chat(NotificationAudience.OWNER, null)).isEqualTo(BASE + "/app/messages");
+        assertThat(links(BASE).chat(NotificationAudience.ADMINS, null)).isEqualTo(BASE + "/admin/messages");
+    }
+
+    @Test
     void blankBaseUrl_usesLocalDefault() {
         assertThat(links(" ").root()).isEqualTo("http://localhost:5173/");
     }

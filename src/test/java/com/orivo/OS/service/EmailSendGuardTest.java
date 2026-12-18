@@ -1,11 +1,13 @@
 package com.orivo.OS.service;
 
+import com.orivo.OS.entity.ChatChannelMember;
 import com.orivo.OS.entity.Invoice;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.User;
 import com.orivo.OS.entity.enums.InvoiceStatus;
 import com.orivo.OS.entity.enums.ProjectStatus;
 import com.orivo.OS.entity.enums.UserStatus;
+import com.orivo.OS.repository.ChatChannelMemberRepository;
 import com.orivo.OS.repository.InvoiceRepository;
 import com.orivo.OS.repository.UserRepository;
 import org.junit.jupiter.api.Test;
@@ -38,6 +40,8 @@ class EmailSendGuardTest {
     private UserRepository userRepository;
     @Mock
     private InvoiceRepository invoiceRepository;
+    @Mock
+    private ChatChannelMemberRepository chatChannelMemberRepository;
     @InjectMocks
     private EmailSendGuard guard;
 
@@ -99,6 +103,93 @@ class EmailSendGuardTest {
         assertThat(guard.cancelReason(email("INVOICE_CREATED", UUID.randomUUID()))).isEmpty();
         assertThat(guard.cancelReason(email(null, null))).isEmpty();
         verifyNoInteractions(invoiceRepository);
+    }
+
+    // ---- chat emails (US-58-BE-2, SD-epic-5 §14.4) ----
+
+    private static final LocalDateTime QUEUED_AT = LocalDateTime.of(2026, 12, 18, 10, 0);
+
+    @Test
+    void cancelReason_chatEmailMemberNeverRead_isSent() {
+        UUID channelId = activeRecipient();
+        when(chatChannelMemberRepository.findByChannelIdAndUserId(channelId, userId))
+                .thenReturn(Optional.of(ChatChannelMember.builder().build()));
+
+        assertThat(guard.cancelReason(chatEmail(channelId, QUEUED_AT))).isEmpty();
+    }
+
+    @Test
+    void cancelReason_chatEmailReadBeforeQueued_isSent() {
+        UUID channelId = activeRecipient();
+        when(chatChannelMemberRepository.findByChannelIdAndUserId(channelId, userId)).thenReturn(Optional.of(
+                ChatChannelMember.builder().lastReadAt(QUEUED_AT.minusSeconds(1)).build()));
+
+        assertThat(guard.cancelReason(chatEmail(channelId, QUEUED_AT))).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {0, 1, 3600})
+    void cancelReason_chatEmailReadAtOrAfterQueued_cancelsAsAlreadyRead(long secondsAfter) {
+        UUID channelId = activeRecipient();
+        when(chatChannelMemberRepository.findByChannelIdAndUserId(channelId, userId)).thenReturn(Optional.of(
+                ChatChannelMember.builder().lastReadAt(QUEUED_AT.plusSeconds(secondsAfter)).build()));
+
+        assertThat(guard.cancelReason(chatEmail(channelId, QUEUED_AT))).contains(EmailSendGuard.CHAT_ALREADY_READ);
+    }
+
+    @Test
+    void cancelReason_chatEmailNoLongerMember_cancels() {
+        UUID channelId = activeRecipient();
+        when(chatChannelMemberRepository.findByChannelIdAndUserId(channelId, userId)).thenReturn(Optional.empty());
+
+        assertThat(guard.cancelReason(chatEmail(channelId, QUEUED_AT))).contains(EmailSendGuard.NOT_CHANNEL_MEMBER);
+    }
+
+    @Test
+    void cancelReason_chatEmailChannelDeleted_cancelsWithoutMemberLookup() {
+        activeRecipient();
+
+        assertThat(guard.cancelReason(chatEmail(null, QUEUED_AT))).contains(EmailSendGuard.NOT_CHANNEL_MEMBER);
+        verifyNoInteractions(chatChannelMemberRepository);
+    }
+
+    @Test
+    void cancelReason_chatEmailWithoutQueuedTime_readCheckIsSkipped() {
+        UUID channelId = activeRecipient();
+        when(chatChannelMemberRepository.findByChannelIdAndUserId(channelId, userId)).thenReturn(Optional.of(
+                ChatChannelMember.builder().lastReadAt(QUEUED_AT).build()));
+
+        assertThat(guard.cancelReason(chatEmail(channelId, null))).isEmpty();
+    }
+
+    @Test
+    void cancelReason_chatEmailInactiveRecipient_cancelsBeforeMembershipCheck() {
+        when(userRepository.findById(userId))
+                .thenReturn(Optional.of(User.builder().status(UserStatus.BANNED).build()));
+
+        assertThat(guard.cancelReason(chatEmail(UUID.randomUUID(), QUEUED_AT)))
+                .contains(EmailSendGuard.RECIPIENT_NOT_ACTIVE);
+        verifyNoInteractions(chatChannelMemberRepository);
+    }
+
+    @Test
+    void cancelReason_otherTypesNeverLookAtChatMembership() {
+        when(userRepository.findById(userId))
+                .thenReturn(Optional.of(User.builder().status(UserStatus.ACTIVE).build()));
+
+        assertThat(guard.cancelReason(email("INVOICE_CREATED", null))).isEmpty();
+        verifyNoInteractions(chatChannelMemberRepository);
+    }
+
+    private UUID activeRecipient() {
+        when(userRepository.findById(userId))
+                .thenReturn(Optional.of(User.builder().status(UserStatus.ACTIVE).build()));
+        return UUID.randomUUID();
+    }
+
+    private ClaimedEmail chatEmail(UUID channelId, LocalDateTime createdAt) {
+        return new ClaimedEmail(UUID.randomUUID(), userId, "CHAT_UNREAD_MESSAGES", null, null, "c@example.com", "s",
+                "t", "h", 1, channelId, createdAt);
     }
 
     private UUID activeRecipientWithInvoice(InvoiceStatus invoiceStatus, ProjectStatus projectStatus) {
