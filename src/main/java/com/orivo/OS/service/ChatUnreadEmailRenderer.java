@@ -40,6 +40,8 @@ public class ChatUnreadEmailRenderer {
     static final String PREFIX = "email." + NOTIFICATION_TYPE + ".";
     static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy");
     private static final String ELLIPSIS = "…";
+    /** Bundle variant for exactly one pending message (singular wording, BUG-094). */
+    static final String ONE_VARIANT = "one.";
 
     private final NotificationMessages messages;
     private final PortalLinks portalLinks;
@@ -93,8 +95,10 @@ public class ChatUnreadEmailRenderer {
                 "count", Long.toString(total),
                 "channel", channelLabel(request, lang));
 
-        String headline = text("headline", lang, values);
-        String subject = EmailLayout.singleLine(text("subject", lang, values), EmailOutbox.SUBJECT_MAX);
+        // singular wording for exactly one message (BUG-094): "one.<part>" first, base key as fallback
+        String variant = total == 1 ? ONE_VARIANT : "";
+        String headline = text(variant, "headline", lang, values);
+        String subject = EmailLayout.singleLine(text(variant, "subject", lang, values), EmailOutbox.SUBJECT_MAX);
         List<EmailLayout.MessageItem> items = new ArrayList<>(shown.size());
         for (Message message : shown) {
             items.add(new EmailLayout.MessageItem(senderLabel(message, lang), formatTime(message.createdAt()),
@@ -107,7 +111,7 @@ public class ChatUnreadEmailRenderer {
                 lang.code(),
                 headline,
                 greeting(request.recipientName(), lang),
-                text("message", lang, values),
+                text(variant, "message", lang, values),
                 List.of(),
                 text("button", lang, values),
                 portalLinks.chat(audience, request.channelId()),
@@ -193,5 +197,16 @@ public class ChatUnreadEmailRenderer {
 
     private String text(String part, EmailLanguage lang, Map<String, String> values) {
         return NotificationContentRenderer.fill(messages.text(PREFIX + part, lang, ""), values);
+    }
+
+    /**
+     * Text of a part with an optional variant ({@code one.}): the variant key when the bundle has it, else the base key.
+     */
+    private String text(String variant, String part, EmailLanguage lang, Map<String, String> values) {
+        String template = variant.isEmpty() ? null : messages.text(PREFIX + variant + part, lang, null);
+        if (template == null) {
+            template = messages.text(PREFIX + part, lang, "");
+        }
+        return NotificationContentRenderer.fill(template, values);
     }
 }

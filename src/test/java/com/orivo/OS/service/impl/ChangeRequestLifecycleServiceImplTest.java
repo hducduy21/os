@@ -146,6 +146,20 @@ class ChangeRequestLifecycleServiceImplTest {
         verifyNothingWritten();
     }
 
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class, names = {"REQUIREMENT_ANALYSIS", "CONFIRM_PRICE_ESTIMATING"})
+    void everyAction_rejectedCrAtRejectableStep_isClosedBeforeStepCheck(ProjectStep step) {
+        // BUG-095: a REJECTED CR keeps its pre-price step; the status guard must win over INVALID_STEP
+        ChangeRequest cr = stored(step);
+        cr.setStatus(ChangeRequestStatus.REJECTED);
+
+        for (Consumer<ChangeRequest> action : actions()) {
+            assertError(() -> action.accept(cr), ErrorCode.CHANGE_REQUEST_CLOSED);
+        }
+
+        verifyNothingWritten();
+    }
+
     @Test
     void everyAction_cancelledProject_isRejected() {
         ChangeRequest cr = stored(ProjectStep.BUILD);

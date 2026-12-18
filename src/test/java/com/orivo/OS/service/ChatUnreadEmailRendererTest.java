@@ -175,7 +175,7 @@ class ChatUnreadEmailRendererTest {
         RenderedEmail email = renderer.render(request);
 
         assertThat(email.bodyText()).doesNotContain("null", "{name}");
-        assertThat(email.subject()).isEqualTo("You have 1 new messages - Shop");
+        assertThat(email.subject()).isEqualTo("You have 1 new message - Shop");
     }
 
     @Test
@@ -183,7 +183,7 @@ class ChatUnreadEmailRendererTest {
         RenderedEmail email = renderer.render(request(EmailLanguage.EN, NotificationAudience.OWNER,
                 ChannelType.PROJECT, 0, List.of(msg("Linh", false, T0, "Hello"))));
 
-        assertThat(email.subject()).contains("1 new messages");
+        assertThat(email.subject()).contains("1 new message -");
     }
 
     @Test
@@ -191,6 +191,44 @@ class ChatUnreadEmailRendererTest {
         assertThat(ChatUnreadEmailRenderer.formatTime(LocalDateTime.of(2026, 12, 31, 20, 30)))
                 .isEqualTo("03:30 01/01/2027");
         assertThat(ChatUnreadEmailRenderer.formatTime(null)).isEmpty();
+    }
+
+    @Test
+    void render_english_oneMessage_usesSingularWording() {
+        RenderedEmail email = renderer.render(request(EmailLanguage.EN, NotificationAudience.OWNER, ChannelType.PROJECT,
+                1, List.of(msg("Linh", false, T0, "Hello"))));
+
+        assertThat(email.subject()).isEqualTo("You have 1 new message - Shop (ORV-2026-0001)");
+        assertThat(email.bodyText()).contains("New message - Shop (ORV-2026-0001)",
+                "You have 1 unread message in the conversation Shop (ORV-2026-0001):");
+        assertThat(email.bodyText()).doesNotContain("1 new messages", "1 unread messages", "email.CHAT_UNREAD_MESSAGES");
+    }
+
+    @Test
+    void render_english_totalOneWithNoShownMessages_isSingular() {
+        RenderedEmail email = renderer.render(request(EmailLanguage.EN, NotificationAudience.OWNER,
+                ChannelType.SUPPORT, 1, List.of()));
+
+        assertThat(email.subject()).isEqualTo("You have 1 new message - Orivo support");
+    }
+
+    @Test
+    void render_english_twoMessages_keepsPluralWording() {
+        RenderedEmail email = renderer.render(request(EmailLanguage.EN, NotificationAudience.OWNER,
+                ChannelType.SUPPORT, 2, List.of(msg("Linh", false, T0, "a"), msg("Linh", false, T0, "b"))));
+
+        assertThat(email.subject()).isEqualTo("You have 2 new messages - Orivo support");
+        assertThat(email.bodyText()).contains("New messages - Orivo support", "You have 2 unread messages");
+    }
+
+    @Test
+    void render_vietnamese_oneMessage_fallsBackToBaseKeys() {
+        RenderedEmail email = renderer.render(request(EmailLanguage.VI, NotificationAudience.OWNER,
+                ChannelType.PROJECT, 1, List.of(msg("Linh", false, T0, "Xin chao"))));
+
+        assertThat(email.subject()).isEqualTo("Bạn có 1 tin nhắn mới - Shop (ORV-2026-0001)");
+        assertThat(email.bodyText()).contains("Bạn có 1 tin nhắn chưa đọc trong cuộc trò chuyện Shop (ORV-2026-0001):")
+                .doesNotContain("email.CHAT_UNREAD_MESSAGES");
     }
 
     @Test
