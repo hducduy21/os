@@ -12,14 +12,15 @@ import com.orivo.OS.entity.enums.NotificationCategory;
  * @param stageChangesEmail    email toggle of {@link NotificationCategory#STAGE_CHANGES}
  * @param paymentReceiptsInApp in-app toggle of {@link NotificationCategory#PAYMENT_RECEIPTS}
  * @param paymentReceiptsEmail email toggle of {@link NotificationCategory#PAYMENT_RECEIPTS}
+ * @param teamMessagesEmail    email toggle for new chat messages (US-57, chat unread email of US-58)
  * @param language             language of stored notification text and emails, never null
  * @author Claude Code
  */
 public record EffectiveNotificationPreferences(boolean stageChangesInApp, boolean stageChangesEmail,
                                                boolean paymentReceiptsInApp, boolean paymentReceiptsEmail,
-                                               EmailLanguage language) {
+                                               boolean teamMessagesEmail, EmailLanguage language) {
 
-    /** Defaults for a user without a preference row: every channel of both categories on, {@code vi}. */
+    /** Defaults for a user without a preference row: all channels of both categories and chat email on, {@code vi}. */
     public static final EffectiveNotificationPreferences DEFAULTS = from(NotificationPreference.builder().build());
 
     /**
@@ -30,6 +31,21 @@ public record EffectiveNotificationPreferences(boolean stageChangesInApp, boolea
     }
 
     /**
+     * Compatibility constructor without the chat email toggle, which is then on (its default, US-57).
+     *
+     * @param stageChangesInApp    in-app toggle of stage changes
+     * @param stageChangesEmail    email toggle of stage changes
+     * @param paymentReceiptsInApp in-app toggle of payment receipts
+     * @param paymentReceiptsEmail email toggle of payment receipts
+     * @param language             language, null = {@link EmailLanguage#DEFAULT}
+     */
+    public EffectiveNotificationPreferences(boolean stageChangesInApp, boolean stageChangesEmail,
+                                            boolean paymentReceiptsInApp, boolean paymentReceiptsEmail,
+                                            EmailLanguage language) {
+        this(stageChangesInApp, stageChangesEmail, paymentReceiptsInApp, paymentReceiptsEmail, true, language);
+    }
+
+    /**
      * Builds the effective preferences of a stored row.
      *
      * @param row the stored preferences
@@ -37,7 +53,8 @@ public record EffectiveNotificationPreferences(boolean stageChangesInApp, boolea
      */
     public static EffectiveNotificationPreferences from(NotificationPreference row) {
         return new EffectiveNotificationPreferences(row.isStageChanges(), row.isStageChangesEmail(),
-                row.isPaymentReceipts(), row.isPaymentReceiptsEmail(), row.getEmailLanguage());
+                row.isPaymentReceipts(), row.isPaymentReceiptsEmail(), row.isTeamMessagesEmail(),
+                row.getEmailLanguage());
     }
 
     /**

@@ -21,6 +21,7 @@ public class NotificationPreferenceResponse {
     private boolean paymentReceipts;
     private boolean paymentReceiptsEmail;
     private boolean teamMessages;
+    private boolean teamMessagesEmail;
     private boolean productUpdates;
     private boolean productUpdatesEmail;
 

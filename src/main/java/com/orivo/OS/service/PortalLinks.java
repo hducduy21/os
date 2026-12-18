@@ -23,6 +23,9 @@ public class PortalLinks {
     static final String ADMIN_PROJECT = "/admin/projects/";
     static final String ADMIN_PAYMENTS = "/admin/payments";
     static final String ADMIN_SETTINGS = "/admin/settings";
+    /** Chat pages (US-58, default of Q-58-1; FE confirms in US-58-FE-1). */
+    static final String CUSTOMER_CHAT = "/app/messages?channel=";
+    static final String ADMIN_CHAT = "/admin/messages?channel=";
 
     private final String baseUrl;
 
@@ -65,6 +68,22 @@ public class PortalLinks {
      */
     public String preferences(NotificationAudience audience) {
         return baseUrl + (audience == NotificationAudience.ADMINS ? ADMIN_SETTINGS : CUSTOMER_SETTINGS);
+    }
+
+    /**
+     * Returns the chat page of the audience opened on one conversation (US-58).
+     *
+     * @param audience  {@link NotificationAudience#ADMINS} for admins, else the customer portal
+     * @param channelId the chat channel id; null opens the chat page without a conversation
+     * @return the absolute URL
+     * @author Claude Code
+     */
+    public String chat(NotificationAudience audience, UUID channelId) {
+        String path = audience == NotificationAudience.ADMINS ? ADMIN_CHAT : CUSTOMER_CHAT;
+        if (channelId == null) {
+            return baseUrl + path.substring(0, path.indexOf('?'));
+        }
+        return baseUrl + path + channelId;
     }
 
     /**

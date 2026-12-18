@@ -50,6 +50,11 @@ public class NotificationPreference {
     @Builder.Default
     private boolean teamMessages = true;
 
+    /** Email for new chat messages (063, US-57); on by default, also for rows created before the column. */
+    @Column(name = "team_messages_email", nullable = false)
+    @Builder.Default
+    private boolean teamMessagesEmail = true;
+
     @Column(nullable = false)
     @Builder.Default
     private boolean productUpdates = false;

@@ -41,6 +41,14 @@ public class ChatChannelMember {
     @Column(name = "last_read_at")
     private LocalDateTime lastReadAt;
 
+    /**
+     * Chat email watermark (064, US-58, UTC): messages up to this time were already emailed or skipped for this
+     * member; null = use {@link #joinedAt}. Read-only in JPA: written only by
+     * {@code ChatChannelMemberRepository.updateLastEmailedAt}, so a member save (mark read) never overwrites it.
+     */
+    @Column(name = "last_emailed_at", insertable = false, updatable = false)
+    private LocalDateTime lastEmailedAt;
+
     @PrePersist
     protected void onCreate() {
         joinedAt = AppTime.nowUtc();

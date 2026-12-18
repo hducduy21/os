@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-58-BE-1 (SD-epic-5 §14.2): batched email of unread chat messages. Additive only; the backfill writes only
+        the new column.
+        - chat_channel_members.last_emailed_at TIMESTAMP NULL (UTC watermark); existing rows = migration time (UTC),
+          so messages sent before the release are never emailed (AC11); later members start at joined_at (null)
+        - email_outbox.chat_channel_id UUID NULL + fk_email_outbox_chat_channel (ON DELETE SET NULL): send-time guard
+        - idx_chat_messages_created_at (created_at): scan of pending messages by age
+    -->
+    <changeSet id="064-add-chat-member-last-emailed-at" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="chat_channel_members" columnName="last_emailed_at"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="chat_channel_members">
+            <column name="last_emailed_at" type="TIMESTAMP"/>
+        </addColumn>
+        <sql dbms="postgresql">UPDATE chat_channel_members SET last_emailed_at = (now() AT TIME ZONE 'UTC')</sql>
+        <rollback>
+            <dropColumn tableName="chat_channel_members" columnName="last_emailed_at"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="064-add-email-outbox-chat-channel-id" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="email_outbox" columnName="chat_channel_id"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="email_outbox">
+            <column name="chat_channel_id" type="UUID"/>
+        </addColumn>
+        <addForeignKeyConstraint baseTableName="email_outbox" baseColumnNames="chat_channel_id"
+                                 constraintName="fk_email_outbox_chat_channel"
+                                 referencedTableName="chat_channels" referencedColumnNames="id"
+                                 onDelete="SET NULL"/>
+        <rollback>
+            <dropForeignKeyConstraint baseTableName="email_outbox" constraintName="fk_email_outbox_chat_channel"/>
+            <dropColumn tableName="email_outbox" columnName="chat_channel_id"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="064-add-idx-chat-messages-created-at" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <indexExists tableName="chat_messages" indexName="idx_chat_messages_created_at"/>
+            </not>
+        </preConditions>
+        <createIndex tableName="chat_messages" indexName="idx_chat_messages_created_at">
+            <column name="created_at"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="chat_messages" indexName="idx_chat_messages_created_at"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

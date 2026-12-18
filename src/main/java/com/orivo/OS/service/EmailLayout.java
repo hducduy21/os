@@ -38,6 +38,18 @@ public final class EmailLayout {
     }
 
     /**
+     * One chat message of a chat unread email (US-58): plain text, escaped by the layout; line breaks become
+     * {@code <br>} in HTML.
+     *
+     * @param sender the sender's display name
+     * @param time   the formatted time
+     * @param text   the message text (already cut to its maximum length)
+     * @author Claude Code
+     */
+    public record MessageItem(String sender, String time, String text) {
+    }
+
+    /**
      * Everything the layout prints, already in the recipient's language. Plain text, not escaped.
      *
      * @param lang           language code for the {@code lang} attribute
@@ -85,10 +97,30 @@ public final class EmailLayout {
      * @author Claude Code
      */
     public static String text(Content c) {
+        return text(c, List.of(), null);
+    }
+
+    /**
+     * Renders the plain-text part with a list of chat messages after the main message (US-58).
+     *
+     * @param c        the content
+     * @param messages the messages, oldest first (may be empty)
+     * @param moreLine the "and N more" line, or null
+     * @return the text body
+     * @author Claude Code
+     */
+    public static String text(Content c, List<MessageItem> messages, String moreLine) {
         StringBuilder out = new StringBuilder();
         out.append(c.headline()).append("\n\n");
         out.append(c.greeting()).append("\n\n");
         out.append(c.message()).append("\n");
+        for (MessageItem item : messages) {
+            out.append('\n').append(item.sender()).append(" - ").append(item.time()).append('\n')
+                    .append(item.text()).append('\n');
+        }
+        if (moreLine != null && !moreLine.isBlank()) {
+            out.append('\n').append(moreLine).append('\n');
+        }
         if (!c.details().isEmpty()) {
             out.append('\n');
             for (Detail detail : c.details()) {
@@ -109,6 +141,19 @@ public final class EmailLayout {
      * @author Claude Code
      */
     public static String html(Content c) {
+        return html(c, List.of(), null);
+    }
+
+    /**
+     * Renders the HTML part with a list of chat messages after the main message (US-58). Every value is escaped.
+     *
+     * @param c        the content
+     * @param messages the messages, oldest first (may be empty)
+     * @param moreLine the "and N more" line, or null
+     * @return the HTML document
+     * @author Claude Code
+     */
+    public static String html(Content c, List<MessageItem> messages, String moreLine) {
         StringBuilder out = new StringBuilder(4096);
         out.append("<!DOCTYPE html><html lang=\"").append(esc(c.lang())).append("\"><head>")
                 .append("<meta charset=\"UTF-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
@@ -123,7 +168,7 @@ public final class EmailLayout {
                 .append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" ")
                 .append("style=\"max-width:600px;background-color:#ffffff;border-radius:8px;\">");
         appendHeader(out, c);
-        appendBody(out, c);
+        appendBody(out, c, messages, moreLine);
         appendFooter(out, c);
         out.append("</table></td></tr></table></body></html>");
         return out.toString();
@@ -135,13 +180,14 @@ public final class EmailLayout {
                 .append(esc(c.brand())).append("</td></tr>");
     }
 
-    private static void appendBody(StringBuilder out, Content c) {
+    private static void appendBody(StringBuilder out, Content c, List<MessageItem> messages, String moreLine) {
         String paragraph = FONT + "font-size:15px;line-height:1.6;color:" + TEXT_COLOR + ";margin:0 0 16px 0;";
         out.append("<tr><td style=\"padding:28px 32px 8px 32px;\">")
                 .append("<h1 style=\"").append(FONT).append("font-size:22px;line-height:1.3;color:").append(TEXT_COLOR)
                 .append(";margin:0 0 20px 0;\">").append(esc(c.headline())).append("</h1>")
                 .append("<p style=\"").append(paragraph).append("\">").append(esc(c.greeting())).append("</p>")
                 .append("<p style=\"").append(paragraph).append("\">").append(multiline(c.message())).append("</p>");
+        appendMessages(out, messages, moreLine);
         if (!c.details().isEmpty()) {
             out.append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" ")
                     .append("style=\"margin:0 0 24px 0;background-color:#f9fafb;border:1px solid #e5e7eb;")
@@ -166,6 +212,28 @@ public final class EmailLayout {
                 .append(";margin:0 0 24px 0;\">").append(esc(c.linkHint())).append("<br><a href=\"").append(url)
                 .append("\" style=\"color:").append(BRAND_COLOR).append(";word-break:break-all;\">").append(url)
                 .append("</a></p></td></tr>");
+    }
+
+    private static void appendMessages(StringBuilder out, List<MessageItem> messages, String moreLine) {
+        if (messages.isEmpty() && (moreLine == null || moreLine.isBlank())) {
+            return;
+        }
+        out.append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" ")
+                .append("style=\"margin:0 0 24px 0;background-color:#f9fafb;border:1px solid #e5e7eb;")
+                .append("border-radius:6px;\">");
+        for (MessageItem item : messages) {
+            out.append("<tr><td style=\"padding:10px 16px;border-bottom:1px solid #e5e7eb;").append(FONT)
+                    .append("\"><div style=\"font-size:13px;color:").append(MUTED_COLOR).append(";margin:0 0 4px 0;\">")
+                    .append("<strong style=\"color:").append(TEXT_COLOR).append(";\">").append(esc(item.sender()))
+                    .append("</strong> &middot; ").append(esc(item.time())).append("</div>")
+                    .append("<div style=\"font-size:15px;line-height:1.5;color:").append(TEXT_COLOR)
+                    .append(";word-break:break-word;\">").append(multiline(item.text())).append("</div></td></tr>");
+        }
+        if (moreLine != null && !moreLine.isBlank()) {
+            out.append("<tr><td style=\"padding:10px 16px;").append(FONT).append("font-size:14px;color:")
+                    .append(MUTED_COLOR).append(";\">").append(esc(moreLine)).append("</td></tr>");
+        }
+        out.append("</table>");
     }
 
     private static void appendFooter(StringBuilder out, Content c) {

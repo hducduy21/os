@@ -62,6 +62,8 @@
     <include file="migrations/060-rebrand-orivo.xml" relativeToChangelogFile="true"/>
     <include file="migrations/061-project-step-replaces-stage-data.xml" relativeToChangelogFile="true"/>
     <include file="migrations/062-drop-project-stage-columns.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/063-add-notification-preference-team-messages-email.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/064-add-chat-email-watermark.xml" relativeToChangelogFile="true"/>
     <include file="migrations/065-create-project-progress.xml" relativeToChangelogFile="true"/>
     <include file="migrations/066-change-request-completion.xml" relativeToChangelogFile="true"/>
 
