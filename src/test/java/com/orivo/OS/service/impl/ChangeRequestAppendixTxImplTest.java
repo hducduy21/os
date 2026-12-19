@@ -87,14 +87,14 @@ class ChangeRequestAppendixTxImplTest {
         SignerInfo signer = SignerInfo.builder().name("An").build();
         User admin = ChangeRequestActionFixture.user();
         when(contractRepository.findByProjectId(cr.getProject().getId()))
-                .thenReturn(Optional.of(Contract.builder().signerInfo(signer).build()));
+                .thenReturn(Optional.of(Contract.builder().signerInfo(signer).contractNumber("FP-2026-0001").build()));
         when(userRepository.findById(admin.getId())).thenReturn(Optional.of(admin));
         when(pdfService.render(any())).thenReturn(PDF);
 
         tx.generateLocked(cr.getId(), admin.getId());
 
         String key = StorageKeys.changeRequestAppendix(cr.getProject().getId(), cr.getId());
-        verify(builder).build(eq(cr), eq(cr.getProject()), eq(signer), any());
+        verify(builder).build(eq(cr), eq(cr.getProject()), eq(signer), any(), eq("FP-2026-0001"));
         verify(storageService).putBytes(key, PDF, "application/pdf");
         assertThat(cr.getAppendixFileKey()).isEqualTo(key);
         assertThat(cr.getAppendixGeneratedAt()).isEqualTo(ChangeRequestActionFixture.NOW);
@@ -114,7 +114,7 @@ class ChangeRequestAppendixTxImplTest {
 
         tx.generateLocked(cr.getId(), null);
 
-        verify(builder).build(eq(cr), eq(cr.getProject()), isNull(), any());
+        verify(builder).build(eq(cr), eq(cr.getProject()), isNull(), any(), isNull());
         verify(activityService).record(cr.getProject(), owner, "CR-01 appendix generated");
     }
 
@@ -168,7 +168,7 @@ class ChangeRequestAppendixTxImplTest {
     private ChangeRequest locked(ProjectStep step) {
         ChangeRequest cr = ChangeRequestActionFixture.changeRequest(owner, step);
         when(guard.lockForAdmin(cr.getId())).thenReturn(cr);
-        lenient().when(builder.build(any(), any(), any(), any()))
+        lenient().when(builder.build(any(), any(), any(), any(), any()))
                 .thenReturn(new AppendixTemplateData(null, null, null, null, null));
         return cr;
     }

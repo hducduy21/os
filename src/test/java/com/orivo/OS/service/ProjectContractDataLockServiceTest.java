@@ -284,6 +284,13 @@ class ProjectContractDataLockServiceTest {
         }
     }
 
+    /** A non-individual entity must keep an address, so the address is only clearable for an individual. */
+    private static void allowEmptyAddress(Clearable field, Project project) {
+        if (field == Clearable.ENTITY_ADDRESS) {
+            project.getEntity().setType(com.orivo.OS.entity.enums.EntityType.individual);
+        }
+    }
+
     @ParameterizedTest
     @EnumSource(Clearable.class)
     void locked_clearingAFilledContractField_isRejectedAndKept(Clearable field) {
@@ -303,6 +310,7 @@ class ProjectContractDataLockServiceTest {
     void locked_clearingAnAlreadyEmptyContractField_isAccepted(Clearable field) {
         Project project = stubUpdate(ProjectStep.CONFIRM_PRICE_CONFIRMED);
         field.emptyStored.accept(project);
+        allowEmptyAddress(field, project);
         when(projectRepository.save(project)).thenReturn(project);
         UpdateProjectRequest request = new UpdateProjectRequest();
         field.clear.accept(request);
@@ -316,6 +324,7 @@ class ProjectContractDataLockServiceTest {
     @EnumSource(Clearable.class)
     void unlocked_clearing_storesNullAndKeepsTheOtherFields(Clearable field) {
         Project project = stubUpdate(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
+        allowEmptyAddress(field, project);
         when(projectRepository.save(project)).thenReturn(project);
         UpdateProjectRequest request = new UpdateProjectRequest();
         field.clear.accept(request);

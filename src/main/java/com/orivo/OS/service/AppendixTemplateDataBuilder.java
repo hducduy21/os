@@ -19,7 +19,8 @@ import java.time.format.DateTimeFormatter;
  * signer value null, printed blank, never blocks). Money is formatted with {@link MoneyFormatter} in the CR currency;
  * balance = price - deposit; {@code hasDeposit} = deposit &gt; 0. User/admin text printed by HTML-markup fields
  * (CR title/description, project code/name, entity and signer values) is escaped with {@link ContractMarkup}
- * (BUG-030); blank text counts as missing. No contract number is ever sent (no original-contract reference).
+ * (BUG-030); blank text counts as missing. The original contract is referenced only by its number
+ * ({@code appendix.contractNumber}); Bên A / Bên B details are not printed by the template.
  * Stateless, no repository access.
  *
  * @author Claude Code
@@ -42,12 +43,27 @@ public class AppendixTemplateDataBuilder {
      */
     public AppendixTemplateData build(ChangeRequest cr, Project project, SignerInfo signerSnapshot,
                                       LocalDate signDate) {
+        return build(cr, project, signerSnapshot, signDate, null);
+    }
+
+    /**
+     * Builds the appendix template data, referencing the original project contract by its number.
+     *
+     * @param cr             the Change Request (price set)
+     * @param project        the CR's project
+     * @param signerSnapshot the project contract's signer snapshot, or null when there is none
+     * @param signDate       the sign date (generation date, Asia/Ho_Chi_Minh); may be null
+     * @param contractNumber the original project contract number; may be null
+     * @return the immutable template data
+     */
+    public AppendixTemplateData build(ChangeRequest cr, Project project, SignerInfo signerSnapshot,
+                                      LocalDate signDate, String contractNumber) {
         log.info("build - start: cr={} signer={}", cr.getId(), signerSnapshot != null);
         ProjectEntityInfo entity = project != null && project.getEntity() != null
                 ? project.getEntity() : new ProjectEntityInfo();
         AppendixTemplateData data = new AppendixTemplateData(
                 new AppendixTemplateData.Appendix(ChangeRequestMapper.code(cr.getSeq()),
-                        signDate != null ? signDate.format(SIGN_DATE_FORMAT) : null),
+                        signDate != null ? signDate.format(SIGN_DATE_FORMAT) : null, markup(contractNumber)),
                 new AppendixTemplateData.Project(
                         project != null ? markup(project.getCode()) : null,
                         project != null ? markup(project.getName()) : null),

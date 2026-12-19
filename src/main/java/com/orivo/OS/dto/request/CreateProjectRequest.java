@@ -38,11 +38,12 @@ public class CreateProjectRequest {
     @Size(max = ValidationRules.NAME_MAX, message = ValidationRules.MAX_255)
     private String entityName;
 
-    /** Required. Contact phone in E.164 format, e.g. "+84901234567". */
+    /** Optional contact phone, e.g. "+84901234567"; blank means none (stored as null). */
     @Size(max = ValidationRules.PHONE_MAX, message = ValidationRules.MAX_20)
-    @Pattern(regexp = ValidationRules.PHONE_REGEX, message = ValidationRules.INVALID_PHONE)
+    @Pattern(regexp = ValidationRules.PHONE_OR_BLANK_REGEX, message = ValidationRules.INVALID_PHONE)
     private String entityPhone;
 
+    /** Required when {@code entityType} is set and is not {@code individual}; optional otherwise. */
     @Size(max = ValidationRules.ADDRESS_MAX, message = ValidationRules.MAX_500)
     private String entityAddress;
     @Email(regexp = ValidationRules.EMAIL_DOMAIN_REGEX, message = ValidationRules.INVALID_EMAIL)
@@ -55,7 +56,8 @@ public class CreateProjectRequest {
 
     /**
      * Optional position of the person representing the entity (stored as {@code entity.userPosition}).
-     * Trimmed; blank means none; longer than 255 characters -> 400 {@code VALIDATION_ERROR}.
+     * Trimmed; blank means none; longer than 255 characters -> 400 {@code VALIDATION_ERROR}. Ignored (not stored)
+     * when {@code entityType} is {@code individual}.
      */
     private String entityUserPosition;
 

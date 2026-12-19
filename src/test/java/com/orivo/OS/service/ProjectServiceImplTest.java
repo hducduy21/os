@@ -1413,6 +1413,134 @@ class ProjectServiceImplTest {
     }
 
     // -------------------------------------------------------------------------
+    // entity rules: optional phone, address required unless individual, no position for individual (2026-12-19)
+    // -------------------------------------------------------------------------
+
+    @ParameterizedTest
+    @CsvSource(value = {"null", "''", "'   '"}, nullValues = "null")
+    void createProject_blankPhone_isStoredAsNull(String phone) {
+        CreateProjectRequest req = buildCreateRequest();
+        req.setEntityPhone(phone);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.save(any(Project.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        projectService.createProject(req, null);
+
+        verify(projectRepository).save(argThat(p -> p.getEntity() != null && p.getEntity().getPhone() == null));
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"small,null", "small,''", "household,'  '", "large,null"}, nullValues = "null")
+    void createProject_nonIndividualWithoutAddress_throwsAndSavesNothing(EntityType type, String address) {
+        CreateProjectRequest req = buildCreateRequest();
+        req.setEntityType(type);
+        req.setEntityAddress(address);
+
+        FieldValidationException ex = org.junit.jupiter.api.Assertions.assertThrows(FieldValidationException.class,
+                () -> projectService.createProject(req, null));
+
+        assertThat(ex.getFieldErrors()).containsOnlyKeys("entityAddress");
+        verify(projectRepository, never()).save(any());
+    }
+
+    @Test
+    void createProject_individualWithoutAddress_isAccepted() {
+        CreateProjectRequest req = buildCreateRequest();
+        req.setEntityType(EntityType.individual);
+        req.setEntityAddress(null);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.save(any(Project.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        projectService.createProject(req, null);
+
+        verify(projectRepository).save(any(Project.class));
+    }
+
+    @Test
+    void createProject_individual_dropsUserPosition() {
+        CreateProjectRequest req = buildCreateRequest();
+        req.setEntityType(EntityType.individual);
+        req.setEntityUserPosition("Director");
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.save(any(Project.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        projectService.createProject(req, null);
+
+        verify(projectRepository).save(argThat(p -> p.getEntity().getUserPosition() == null));
+    }
+
+    @Test
+    void updateProject_otherFieldsOnly_doesNotCheckAddress() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
+        project.getEntity().setAddress(null);
+        stubPriceDecision(project);
+        UpdateProjectRequest req = new UpdateProjectRequest();
+        req.setEntityName("New Company");
+
+        ProjectDetailResponse result = projectService.updateProject(PROJECT_ID, req);
+
+        assertThat(result.getEntityName()).isEqualTo("New Company");
+    }
+
+    @Test
+    void updateProject_switchToNonIndividualWithoutAddress_throws() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
+        project.getEntity().setType(EntityType.individual);
+        project.getEntity().setAddress(null);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        UpdateProjectRequest req = new UpdateProjectRequest();
+        req.setEntityType(EntityType.small);
+
+        FieldValidationException ex = org.junit.jupiter.api.Assertions.assertThrows(FieldValidationException.class,
+                () -> projectService.updateProject(PROJECT_ID, req));
+
+        assertThat(ex.getFieldErrors()).containsOnlyKeys("entityAddress");
+    }
+
+    @Test
+    void updateProject_clearAddressOfNonIndividual_throws() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        UpdateProjectRequest req = new UpdateProjectRequest();
+        req.setEntityAddress(" ");
+
+        FieldValidationException ex = org.junit.jupiter.api.Assertions.assertThrows(FieldValidationException.class,
+                () -> projectService.updateProject(PROJECT_ID, req));
+
+        assertThat(ex.getFieldErrors()).containsOnlyKeys("entityAddress");
+    }
+
+    @Test
+    void updateProject_switchToNonIndividualWithAddress_isAccepted() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
+        project.getEntity().setType(EntityType.individual);
+        project.getEntity().setAddress(null);
+        stubPriceDecision(project);
+        UpdateProjectRequest req = new UpdateProjectRequest();
+        req.setEntityType(EntityType.small);
+        req.setEntityAddress("5 New Road");
+
+        ProjectDetailResponse result = projectService.updateProject(PROJECT_ID, req);
+
+        assertThat(result.getEntityAddress()).isEqualTo("5 New Road");
+    }
+
+    @Test
+    void updateProject_switchToIndividual_dropsStoredPosition() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
+        project.getEntity().setUserPosition("Director");
+        stubPriceDecision(project);
+        UpdateProjectRequest req = new UpdateProjectRequest();
+        req.setEntityType(EntityType.individual);
+
+        ProjectDetailResponse result = projectService.updateProject(PROJECT_ID, req);
+
+        assertThat(result.getEntityUserPosition()).isNull();
+    }
+
+    // -------------------------------------------------------------------------
     // feature specs / non-functional requirements (US-34)
     // -------------------------------------------------------------------------
 
@@ -2175,6 +2303,7 @@ class ProjectServiceImplTest {
         req.setEntityType(EntityType.small);
         req.setEntityName("Test Company");
         req.setEntityPhone("+84901234567");
+        req.setEntityAddress("1 Test Street");
         req.setTimeline(ProjectTimeline.ORIVO_ESTIMATE);
         req.setFeatures(List.of("Contact form"));
         req.setBudget(new BigDecimal("2000"));

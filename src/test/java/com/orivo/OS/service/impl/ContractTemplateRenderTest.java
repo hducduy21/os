@@ -44,7 +44,6 @@ import static org.mockito.Mockito.mock;
  */
 class ContractTemplateRenderTest {
 
-    private static final String BLANK = "…………";
     private static final String SIGNER = "Nguyễn Thị Hồng";
     private static final String SIGNER_ID = "079123456789";
     private static final String ENTITY = "Hoa Tươi Đà Lạt";
@@ -77,13 +76,16 @@ class ContractTemplateRenderTest {
     void render_groupsSectionsAndPrintsSigner(EntityType type, boolean regeneration) throws IOException {
         List<String> lines = render(type, regeneration ? signer(SignerIdType.CCCD) : null);
         String text = String.join(" ", lines);
-        String name = regeneration ? SIGNER : BLANK;
-        String idRow = "ID number " + (regeneration ? SIGNER_ID : BLANK);
+        String name = regeneration ? SIGNER : "";
+        // empty values print nothing (no dotted blanks); the label stays
+        String idRow = regeneration ? "CCCD " + SIGNER_ID : "Số giấy tờ";
         boolean company = type != null && COMPANY.contains(type);
         boolean household = type != null && HOUSEHOLD.contains(type);
 
         // representative rows and the signature name
-        assertThat(lines).contains("Họ và tên " + name, idRow, name + " Hoàng Đức Duy");
+        assertThat(lines).contains((name.isEmpty() ? "Họ và tên" : "Họ và tên " + name), idRow,
+                // the signature line under "ĐẠI DIỆN BÊN A" (outside the tables) still uses a dotted blank
+                (regeneration ? SIGNER : "…………") + " Hoàng Đức Duy");
         // entity section of the group only
         if (company) {
             assertThat(text).contains("Đại diện cho:", ENTITY, "Chức vụ của người đại diện " + POSITION,
@@ -91,8 +93,9 @@ class ContractTemplateRenderTest {
                     .doesNotContain("Chủ hộ kinh doanh");
             assertThat(lines).contains(POSITION);
         } else if (household) {
-            assertThat(lines).contains("Chủ hộ kinh doanh " + name);
-            assertThat(lines.stream().filter(idRow::equals)).hasSize(2);
+            assertThat(lines).contains((name.isEmpty() ? "Chủ hộ kinh doanh" : "Chủ hộ kinh doanh " + name));
+            // the representing table has no ID row any more: only the Bên A row remains
+            assertThat(lines.stream().filter(idRow::equals)).hasSize(1);
             assertThat(text).contains("Đại diện cho:", ENTITY, "(Chủ hộ kinh doanh ký, ghi rõ họ tên)")
                     .doesNotContain("Chức vụ của người đại diện", "đóng dấu)", POSITION);
         } else {
@@ -116,15 +119,14 @@ class ContractTemplateRenderTest {
     @EnumSource(SignerIdType.class)
     void render_labelsBothIdRowsWithTheIdTypeTitle(SignerIdType idType) throws IOException {
         String title = switch (idType) {
-            case CCCD -> "ID number";
-            case PASSPORT -> "Passport number";
-            case OTHER -> "Other ID number";
+            case CCCD -> "CCCD";
+            case PASSPORT -> "Hộ chiếu";
+            case OTHER -> "Giấy tờ khác";
         };
 
-        // household: the only group with two ID rows
         List<String> lines = render(EntityType.household, signer(idType));
 
-        assertThat(lines.stream().filter((title + " " + SIGNER_ID)::equals)).hasSize(2);
+        assertThat(lines.stream().filter((title + " " + SIGNER_ID)::equals)).hasSize(1);
         assertCommonRules(String.join(" ", lines));
     }
 
@@ -157,9 +159,8 @@ class ContractTemplateRenderTest {
         String printed = value.replace(" ", "");
         // household rows, signature block, scope clause, appendix and both tables
         assertThat(Pattern.compile(Pattern.quote(printed)).matcher(text).results().count())
-                .isGreaterThanOrEqualTo(8);
-        assertThat(text).contains("Họvàtên" + printed, "Tênhộkinhdoanh" + printed,
-                "Địachỉkinhdoanh" + printed);
+                .isGreaterThanOrEqualTo(7);
+        assertThat(text).contains("Họvàtên" + printed, "Tên" + printed, "Địachỉ" + printed);
     }
 
     @ParameterizedTest

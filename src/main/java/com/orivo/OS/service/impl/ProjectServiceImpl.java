@@ -162,7 +162,9 @@ public class ProjectServiceImpl implements ProjectService {
             throw new AppException(ErrorCode.INVALID_CONTRACT_TYPE);
         }
         ProjectCurrency currency = ProjectMoney.parseCreateCurrency(request.getBudgetCurrency());
-        String userPosition = ProjectEntityFields.normalizeUserPosition(request.getEntityUserPosition());
+        String userPosition = ProjectEntityFields.positionForType(request.getEntityType(),
+                ProjectEntityFields.normalizeUserPosition(request.getEntityUserPosition()));
+        ProjectEntityFields.requireAddressForType(request.getEntityType(), request.getEntityAddress());
         // US-12: every reference is checked by content before the insert, so a bad file stores nothing
         List<ValidatedReference> references = validateReferences(files);
         User customer = getCurrentUser();
@@ -175,7 +177,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .entity(toEntityInfo(ProjectEntityInfo.builder()
                         .type(request.getEntityType())
                         .name(request.getEntityName())
-                        .phone(request.getEntityPhone())
+                        .phone(ProjectEntityFields.blankToNull(request.getEntityPhone()))
                         .email(request.getEntityEmail())
                         .address(request.getEntityAddress())
                         .taxId(request.getEntityTaxId())
@@ -560,7 +562,9 @@ public class ProjectServiceImpl implements ProjectService {
     /**
      * Applies the entity fields of {@code request} to the project's entity JSON. Null = keep; a blank text value
      * or {@code entityType: ""} clears the stored value (BUG-021). {@code userPosition} is the already-normalised
-     * position (a blank request value was normalised to null and clears it).
+     * position (a blank request value was normalised to null and clears it). The position is dropped when the
+     * resulting type is {@code individual}; when the request touches the type or address, a non-individual type
+     * requires an address (400 {@code VALIDATION_ERROR}, field {@code entityAddress}).
      */
     private void applyEntityInfo(Project project, UpdateProjectRequest request, String userPosition) {
         if (!hasEntityChanges(request)) return;
@@ -579,6 +583,15 @@ public class ProjectServiceImpl implements ProjectService {
         merged.setTaxId(ClearableText.apply(request.getEntityTaxId(), merged.getTaxId()));
         merged.setTimezone(ClearableText.apply(request.getEntityTimezone(), merged.getTimezone()));
         if (request.getEntityUserPosition() != null) merged.setUserPosition(userPosition);
+        // an individual has no representative position (bug fix 2026-12-19); only when type/position is sent
+        if (request.getEntityType() != null || request.getEntityUserPosition() != null) {
+            merged.setUserPosition(ProjectEntityFields.positionForType(merged.getType(), merged.getUserPosition()));
+        }
+        // a non-individual entity needs an address; checked only when the request touches the type or address,
+        // so editing other fields of an older project without an address still works
+        if (request.isEntityTypeCleared() || request.getEntityType() != null || request.getEntityAddress() != null) {
+            ProjectEntityFields.requireAddressForType(merged.getType(), merged.getAddress());
+        }
         project.setEntity(toEntityInfo(merged));
     }
 
