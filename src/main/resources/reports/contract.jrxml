@@ -584,7 +584,7 @@
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA["duyhoang@orivo.cloud"]]></expression>
+					<expression><![CDATA["duyhoang@orivo.asia"]]></expression>
 				</element>
 			</element>
 		</band>
