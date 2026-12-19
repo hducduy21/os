@@ -5,8 +5,9 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 /**
  * JSON root passed to the Change Request appendix template {@code reports/appendix.jrxml} through a
  * {@code JsonDataSource} (US-27-BE-1, SD-epic-4-change-request §6). Missing values are JSON {@code null} (never the
- * text "null"). There is deliberately no contract number or other reference to the original contract (decision
- * 2026-12-03 / 2026-12-16). Built by {@link com.orivo.OS.service.AppendixTemplateDataBuilder}.
+ * text "null"). The appendix only references the original contract by its number ({@code appendix.contractNumber},
+ * "Phụ lục của Hợp đồng số ..."); Bên A / Bên B details are not restated (user bug fix 2026-12-19, supersedes the
+ * 2026-12-03 / 2026-12-16 "no reference" decision). Built by {@link com.orivo.OS.service.AppendixTemplateDataBuilder}.
  *
  * @param appendix      appendix code and sign date
  * @param project       project code and name
@@ -26,11 +27,12 @@ public record AppendixTemplateData(
     /**
      * Appendix values.
      *
-     * @param code     the CR code, e.g. {@code CR-01}
-     * @param signDate sign date {@code dd/MM/yyyy} (generation date, Asia/Ho_Chi_Minh)
+     * @param code           the CR code, e.g. {@code CR-01}
+     * @param signDate       sign date {@code dd/MM/yyyy} (generation date, Asia/Ho_Chi_Minh)
+     * @param contractNumber number of the original project contract, e.g. {@code FP-2026-0001}; null when absent
      */
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    public record Appendix(String code, String signDate) {
+    public record Appendix(String code, String signDate, String contractNumber) {
     }
 
     /**

@@ -83,6 +83,10 @@
 		<description><![CDATA[SignerIdType.title(): ID number | Passport number | Other ID number; null on first generation]]></description>
 		<property name="net.sf.jasperreports.json.field.expression" value="user.idTitle"/>
 	</field>
+	<field name="user_idType" class="java.lang.String">
+		<description><![CDATA[SignerIdType name: CCCD | PASSPORT | OTHER; null on first generation]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="user.idType"/>
+	</field>
 	<field name="user_address" class="java.lang.String">
 		<property name="net.sf.jasperreports.json.field.expression" value="user.address"/>
 	</field>
@@ -141,7 +145,8 @@
 		<expression><![CDATA[java.util.Arrays.asList("sole", "small", "medium", "large").contains($F{entity_type}) ? "company" : (java.util.Arrays.asList("household", "shop", "store", "restaurant").contains($F{entity_type}) ? "household" : "individual")]]></expression>
 	</variable>
 	<variable name="idTitle" class="java.lang.String">
-		<expression><![CDATA[$F{user_idTitle} != null ? $F{user_idTitle} : "ID number"]]></expression>
+		<description><![CDATA[Row label of the signer ID document in the Bên A table: the stored document type (CCCD, Hộ chiếu, Giấy tờ khác); "Số giấy tờ" when no type is stored yet]]></description>
+		<expression><![CDATA["CCCD".equals($F{user_idType}) ? "CCCD" : ("PASSPORT".equals($F{user_idType}) ? "Hộ chiếu" : ("OTHER".equals($F{user_idType}) ? "Giấy tờ khác" : "Số giấy tờ"))]]></expression>
 	</variable>
 	<detail>
 		<band height="15" splitType="Stretch">
@@ -234,7 +239,7 @@
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA[($F{user_name} != null ? $F{user_name} : "…………")]]></expression>
+					<expression><![CDATA[($F{user_name} != null ? $F{user_name} : "")]]></expression>
 				</element>
 			</element>
 		</band>
@@ -250,7 +255,7 @@
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA[($F{user_idNumber} != null ? $F{user_idNumber} : "…………")]]></expression>
+					<expression><![CDATA[($F{user_idNumber} != null ? $F{user_idNumber} : "")]]></expression>
 				</element>
 			</element>
 		</band>
@@ -266,7 +271,7 @@
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA[($F{user_address} != null ? $F{user_address} : "…………")]]></expression>
+					<expression><![CDATA[($F{user_address} != null ? $F{user_address} : "")]]></expression>
 				</element>
 			</element>
 		</band>
@@ -282,7 +287,7 @@
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA[($F{user_phone} != null ? $F{user_phone} : "…………")]]></expression>
+					<expression><![CDATA[($F{user_phone} != null ? $F{user_phone} : "")]]></expression>
 				</element>
 			</element>
 		</band>
@@ -298,7 +303,7 @@
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA[($F{user_email} != null ? $F{user_email} : "…………")]]></expression>
+					<expression><![CDATA[($F{user_email} != null ? $F{user_email} : "")]]></expression>
 				</element>
 			</element>
 		</band>
@@ -317,13 +322,13 @@
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA["Tên doanh nghiệp/tổ chức"]]></expression>
+					<expression><![CDATA["Tên"]]></expression>
 				</element>
 				<element kind="textField" uuid="fad31aa0-57f7-46e6-8e4b-346dce07d52f" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA[($F{entity_name} != null ? $F{entity_name} : "…………")]]></expression>
+					<expression><![CDATA[($F{entity_name} != null ? $F{entity_name} : "")]]></expression>
 				</element>
 			</element>
 		</band>
@@ -334,13 +339,13 @@
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA["Địa chỉ trụ sở chính"]]></expression>
+					<expression><![CDATA["Địa chỉ"]]></expression>
 				</element>
 				<element kind="textField" uuid="dae768a9-8f53-40f5-9ff2-aa372527a1d6" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA[($F{entity_address} != null ? $F{entity_address} : "…………")]]></expression>
+					<expression><![CDATA[($F{entity_address} != null ? $F{entity_address} : "")]]></expression>
 				</element>
 			</element>
 		</band>
@@ -357,7 +362,7 @@
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA[($F{entity_taxId} != null ? $F{entity_taxId} : "…………")]]></expression>
+					<expression><![CDATA[($F{entity_taxId} != null ? $F{entity_taxId} : "")]]></expression>
 				</element>
 			</element>
 		</band>
@@ -374,7 +379,7 @@
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA[($F{entity_phone} != null ? $F{entity_phone} : "…………")]]></expression>
+					<expression><![CDATA[($F{entity_phone} != null ? $F{entity_phone} : "")]]></expression>
 				</element>
 			</element>
 		</band>
@@ -391,7 +396,7 @@
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA[($F{entity_email} != null ? $F{entity_email} : "…………")]]></expression>
+					<expression><![CDATA[($F{entity_email} != null ? $F{entity_email} : "")]]></expression>
 				</element>
 			</element>
 		</band>
@@ -408,7 +413,7 @@
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA[($F{entity_userPosition} != null ? $F{entity_userPosition} : "…………")]]></expression>
+					<expression><![CDATA[($F{entity_userPosition} != null ? $F{entity_userPosition} : "")]]></expression>
 				</element>
 			</element>
 		</band>
@@ -422,13 +427,13 @@
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA["Tên hộ kinh doanh"]]></expression>
+					<expression><![CDATA["Tên"]]></expression>
 				</element>
 				<element kind="textField" uuid="4f979431-1c1d-49b4-b997-abbabdeb6549" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA[($F{entity_name} != null ? $F{entity_name} : "…………")]]></expression>
+					<expression><![CDATA[($F{entity_name} != null ? $F{entity_name} : "")]]></expression>
 				</element>
 			</element>
 		</band>
@@ -439,13 +444,13 @@
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA["Địa chỉ kinh doanh"]]></expression>
+					<expression><![CDATA["Địa chỉ"]]></expression>
 				</element>
 				<element kind="textField" uuid="883ccde4-6716-4442-a7f7-d3641c92c18a" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA[($F{entity_address} != null ? $F{entity_address} : "…………")]]></expression>
+					<expression><![CDATA[($F{entity_address} != null ? $F{entity_address} : "")]]></expression>
 				</element>
 			</element>
 		</band>
@@ -456,13 +461,13 @@
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA["Mã số thuế (nếu có)"]]></expression>
+					<expression><![CDATA["Mã số thuế"]]></expression>
 				</element>
 				<element kind="textField" uuid="3fbe48e9-930a-4d00-a175-ed51570b24f9" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA[($F{entity_taxId} != null ? $F{entity_taxId} : "…………")]]></expression>
+					<expression><![CDATA[($F{entity_taxId} != null ? $F{entity_taxId} : "")]]></expression>
 				</element>
 			</element>
 		</band>
@@ -479,24 +484,7 @@
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA[($F{user_name} != null ? $F{user_name} : "…………")]]></expression>
-				</element>
-			</element>
-		</band>
-		<band height="14" splitType="Prevent">
-			<printWhenExpression><![CDATA["household".equals($V{customerKind})]]></printWhenExpression>
-			<element kind="elementGroup">
-				<element kind="textField" uuid="43fe7861-dc47-44d7-85ee-d8718cb4ff05" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
-					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
-						<pen lineWidth="0.5" lineColor="#666666"/>
-					</box>
-					<expression><![CDATA[$V{idTitle}]]></expression>
-				</element>
-				<element kind="textField" uuid="62c140d7-6dec-4b4d-9bbc-bd60d0fa3d8b" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
-					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
-						<pen lineWidth="0.5" lineColor="#666666"/>
-					</box>
-					<expression><![CDATA[($F{user_idNumber} != null ? $F{user_idNumber} : "…………")]]></expression>
+					<expression><![CDATA[($F{user_name} != null ? $F{user_name} : "")]]></expression>
 				</element>
 			</element>
 		</band>
@@ -513,7 +501,7 @@
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA[($F{entity_phone} != null ? $F{entity_phone} : "…………")]]></expression>
+					<expression><![CDATA[($F{entity_phone} != null ? $F{entity_phone} : "")]]></expression>
 				</element>
 			</element>
 		</band>
@@ -530,7 +518,7 @@
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA[($F{entity_email} != null ? $F{entity_email} : "…………")]]></expression>
+					<expression><![CDATA[($F{entity_email} != null ? $F{entity_email} : "")]]></expression>
 				</element>
 			</element>
 		</band>
@@ -2095,7 +2083,7 @@
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA[($F{project_code} != null ? $F{project_code} : "…………")]]></expression>
+					<expression><![CDATA[($F{project_code} != null ? $F{project_code} : "")]]></expression>
 				</element>
 			</element>
 		</band>
@@ -2111,7 +2099,7 @@
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA[($F{project_name} != null ? $F{project_name} : "…………")]]></expression>
+					<expression><![CDATA[($F{project_name} != null ? $F{project_name} : "")]]></expression>
 				</element>
 			</element>
 		</band>
@@ -2127,7 +2115,7 @@
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA[($F{project_type} != null ? $F{project_type} : "…………")]]></expression>
+					<expression><![CDATA[($F{project_type} != null ? $F{project_type} : "")]]></expression>
 				</element>
 			</element>
 		</band>
@@ -2143,7 +2131,7 @@
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA[($F{project_description} != null ? $F{project_description} : "…………")]]></expression>
+					<expression><![CDATA[($F{project_description} != null ? $F{project_description} : "")]]></expression>
 				</element>
 			</element>
 		</band>
@@ -2159,7 +2147,7 @@
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA[($F{project_currentWebsiteUrl} != null ? $F{project_currentWebsiteUrl} : "…………")]]></expression>
+					<expression><![CDATA[($F{project_currentWebsiteUrl} != null ? $F{project_currentWebsiteUrl} : "")]]></expression>
 				</element>
 			</element>
 		</band>
@@ -2175,7 +2163,7 @@
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA[($F{project_styleDescription} != null ? $F{project_styleDescription} : "…………")]]></expression>
+					<expression><![CDATA[($F{project_styleDescription} != null ? $F{project_styleDescription} : "")]]></expression>
 				</element>
 			</element>
 		</band>
@@ -2191,7 +2179,7 @@
 					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
-					<expression><![CDATA[($F{project_expectedUsers} != null ? $F{project_expectedUsers} : "…………")]]></expression>
+					<expression><![CDATA[($F{project_expectedUsers} != null ? $F{project_expectedUsers} : "")]]></expression>
 				</element>
 			</element>
 		</band>
@@ -2256,7 +2244,7 @@
 								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 									<pen lineWidth="0.5" lineColor="#666666"/>
 								</box>
-								<expression><![CDATA[$F{name} != null ? $F{name} : "…………"]]></expression>
+								<expression><![CDATA[$F{name} != null ? $F{name} : ""]]></expression>
 							</element>
 						</detailCell>
 					</column>
@@ -2274,7 +2262,7 @@
 								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 									<pen lineWidth="0.5" lineColor="#666666"/>
 								</box>
-								<expression><![CDATA[$F{description} != null ? $F{description} : "…………"]]></expression>
+								<expression><![CDATA[$F{description} != null ? $F{description} : ""]]></expression>
 							</element>
 						</detailCell>
 					</column>
@@ -2292,7 +2280,7 @@
 								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 									<pen lineWidth="0.5" lineColor="#666666"/>
 								</box>
-								<expression><![CDATA[$F{acceptance} != null ? $F{acceptance} : "…………"]]></expression>
+								<expression><![CDATA[$F{acceptance} != null ? $F{acceptance} : ""]]></expression>
 							</element>
 						</detailCell>
 					</column>
@@ -2344,7 +2332,7 @@
 								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 									<pen lineWidth="0.5" lineColor="#666666"/>
 								</box>
-								<expression><![CDATA[$F{item} != null ? $F{item} : "…………"]]></expression>
+								<expression><![CDATA[$F{item} != null ? $F{item} : ""]]></expression>
 							</element>
 						</detailCell>
 					</column>
@@ -2362,7 +2350,7 @@
 								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 									<pen lineWidth="0.5" lineColor="#666666"/>
 								</box>
-								<expression><![CDATA[$F{requirement} != null ? $F{requirement} : "…………"]]></expression>
+								<expression><![CDATA[$F{requirement} != null ? $F{requirement} : ""]]></expression>
 							</element>
 						</detailCell>
 					</column>
@@ -2380,7 +2368,7 @@
 								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
 									<pen lineWidth="0.5" lineColor="#666666"/>
 								</box>
-								<expression><![CDATA[$F{testMethod} != null ? $F{testMethod} : "…………"]]></expression>
+								<expression><![CDATA[$F{testMethod} != null ? $F{testMethod} : ""]]></expression>
 							</element>
 						</detailCell>
 					</column>

@@ -78,13 +78,13 @@ public class ChangeRequestAppendixTxImpl implements ChangeRequestAppendixTx {
             stateMachine.transition(cr, ProjectStep.CONFIRM_PRICE_CONFIRMED, ProjectStep.CONFIRM_CONTRACT_GENERATING);
         }
         Project project = cr.getProject();
-        SignerInfo signer = contractRepository.findByProjectId(project.getId())
-                .map(Contract::getSignerInfo)
-                .orElse(null);
+        Contract contract = contractRepository.findByProjectId(project.getId()).orElse(null);
+        SignerInfo signer = contract != null ? contract.getSignerInfo() : null;
+        String contractNumber = contract != null ? contract.getContractNumber() : null;
         LocalDate signDate = AppTime.businessToday(clock);
 
         // render and upload before any DB write: a failure rolls back and leaves the CR at GENERATING
-        byte[] pdf = appendixPdfService.render(templateDataBuilder.build(cr, project, signer, signDate));
+        byte[] pdf = appendixPdfService.render(templateDataBuilder.build(cr, project, signer, signDate, contractNumber));
         String key = StorageKeys.changeRequestAppendix(project.getId(), crId);
         upload(key, pdf, crId);
 
