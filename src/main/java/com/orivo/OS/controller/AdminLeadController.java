@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.InitBinder;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -109,6 +110,40 @@ public class AdminLeadController {
         ProjectLeadDetail detail = leadService.get(id);
         log.info("get - end: lead={}", id);
         return ResponseEntity.ok(ApiResponse.success(detail, "Project lead retrieved successfully"));
+    }
+
+    /**
+     * Replaces all editable data of an open lead (US-102).
+     *
+     * @param id             the lead id
+     * @param request        the full new data
+     * @param authentication the current admin
+     * @return 200 with the lead
+     */
+    @PutMapping("/{id}")
+    public ResponseEntity<ApiResponse<ProjectLeadDetail>> update(@PathVariable UUID id,
+                                                                 @Valid @RequestBody ProjectLeadRequest request,
+                                                                 Authentication authentication) {
+        log.info("update - start: lead={}", id);
+        ProjectLeadDetail detail = leadService.update(id, request, callerId(authentication));
+        log.info("update - end: lead={}", id);
+        return ResponseEntity.ok(ApiResponse.success(detail, "Project lead updated successfully"));
+    }
+
+    /**
+     * Cancels an open lead (US-102).
+     *
+     * @param id             the lead id
+     * @param authentication the current admin
+     * @return 200 with the lead
+     */
+    @PostMapping("/{id}/cancel")
+    public ResponseEntity<ApiResponse<ProjectLeadDetail>> cancel(@PathVariable UUID id,
+                                                                 Authentication authentication) {
+        log.info("cancel - start: lead={}", id);
+        ProjectLeadDetail detail = leadService.cancel(id, callerId(authentication));
+        log.info("cancel - end: lead={}", id);
+        return ResponseEntity.ok(ApiResponse.success(detail, "Project lead cancelled"));
     }
 
     /**

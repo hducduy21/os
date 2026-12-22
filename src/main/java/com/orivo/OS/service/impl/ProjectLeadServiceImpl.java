@@ -11,7 +11,9 @@ import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.repository.ProjectLeadRepository;
 import com.orivo.OS.repository.ProjectLeadSpecifications;
 import com.orivo.OS.repository.UserRepository;
+import com.orivo.OS.service.AppTime;
 import com.orivo.OS.service.ProjectLeadFields;
+import com.orivo.OS.service.ProjectLeadGuard;
 import com.orivo.OS.service.ProjectLeadMapper;
 import com.orivo.OS.service.ProjectLeadService;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +24,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.util.UUID;
 
 /**
@@ -42,6 +45,8 @@ public class ProjectLeadServiceImpl implements ProjectLeadService {
     private final ProjectLeadRepository leadRepository;
     private final UserRepository userRepository;
     private final ProjectLeadMapper mapper;
+    private final ProjectLeadGuard guard;
+    private final Clock clock;
 
     /**
      * {@inheritDoc}
@@ -92,5 +97,43 @@ public class ProjectLeadServiceImpl implements ProjectLeadService {
         ProjectLeadDetail detail = mapper.toDetail(lead);
         log.info("get - end: lead={}", leadId);
         return detail;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional
+    public ProjectLeadDetail update(UUID leadId, ProjectLeadRequest request, UUID adminId) {
+        log.info("update - start: lead={}", leadId);
+        ProjectLead lead = guard.lockOpen(leadId);
+        ProjectLeadFields.apply(request, lead, lead.getStatus() == ProjectLeadStatus.SHARED);
+        if (lead.getStatus() == ProjectLeadStatus.NEW) {
+            lead.setStatus(ProjectLeadStatus.DRAFT);
+        }
+        ProjectLeadDetail detail = saved(lead, adminId);
+        log.info("update - end: lead={} status={}", leadId, detail.getStatus());
+        return detail;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional
+    public ProjectLeadDetail cancel(UUID leadId, UUID adminId) {
+        log.info("cancel - start: lead={}", leadId);
+        ProjectLead lead = guard.lockOpen(leadId);
+        lead.setStatus(ProjectLeadStatus.CANCELLED);
+        lead.setCancelledAt(AppTime.nowUtc(clock));
+        ProjectLeadDetail detail = saved(lead, adminId);
+        log.info("cancel - end: lead={}", leadId);
+        return detail;
+    }
+
+    private ProjectLeadDetail saved(ProjectLead lead, UUID adminId) {
+        lead.setUpdatedBy(userRepository.getReferenceById(adminId));
+        // flushed so the response carries the new updatedAt
+        return mapper.toDetail(leadRepository.saveAndFlush(lead));
     }
 }
