@@ -52,13 +52,11 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.EnumSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 /**
  * Implementation of {@link ProjectService} for project lifecycle management.
@@ -172,7 +170,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .name(request.getName() != null ? request.getName().trim() : null)
                 .type(request.getType())
                 .description(request.getDescription())
-                .features(normalizeFeatures(request.getFeatures()))
+                .features(ProjectSpecs.normalizeFeatures(request.getFeatures()))
                 .currentWebsiteUrl(request.getCurrentWebsiteUrl())
                 .entity(toEntityInfo(ProjectEntityInfo.builder()
                         .type(request.getEntityType())
@@ -528,7 +526,7 @@ public class ProjectServiceImpl implements ProjectService {
         String userPosition = ProjectEntityFields.normalizeUserPosition(request.getEntityUserPosition());
         // Validate the spec lists before anything is loaded or changed: on error nothing is saved (US-34)
         ProjectSpecs.Normalized specs = ProjectSpecs.normalize(request.getFeatureSpecs(), request.getNonFunctional());
-        List<String> features = request.getFeatures() != null ? normalizeFeatures(request.getFeatures()) : null;
+        List<String> features = request.getFeatures() != null ? ProjectSpecs.normalizeFeatures(request.getFeatures()) : null;
         User admin = getCurrentUser();
         // Lock the row and reload it so the contract-data lock below sees the current step even when the
         // customer confirms the price concurrently (same pattern as submitPriceDecision).
@@ -670,16 +668,6 @@ public class ProjectServiceImpl implements ProjectService {
         if (request.getContractType() != null) project.setContractType(request.getContractType());
         if (request.getNda() != null) project.setNda(request.getNda());
         if (features != null) project.setFeatures(features);
-    }
-
-    /** Trims each feature and drops blank and duplicate entries, keeping the first-seen order. */
-    private List<String> normalizeFeatures(List<String> features) {
-        if (features == null) return new ArrayList<>();
-        return new ArrayList<>(features.stream()
-                .filter(Objects::nonNull)
-                .map(String::trim)
-                .filter(feature -> !feature.isEmpty())
-                .collect(Collectors.toCollection(LinkedHashSet::new)));
     }
 
     private void applyLinks(Project project, ProjectLinks changes) {

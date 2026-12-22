@@ -87,6 +87,15 @@ public enum ErrorCode {
     APPENDIX_NOT_FOUND("Appendix not found", HttpStatus.NOT_FOUND),
     INVALID_PROGRESS_DATA("The progress file is invalid", HttpStatus.BAD_REQUEST),
     PROGRESS_NOT_FOUND("No progress data has been uploaded for this project", HttpStatus.NOT_FOUND),
+    PROJECT_LEAD_NOT_FOUND("Project lead not found", HttpStatus.NOT_FOUND),
+    PROJECT_LEAD_INCOMPLETE("The project lead is missing information required for sharing", HttpStatus.BAD_REQUEST),
+    PROJECT_LEAD_ALREADY_CLAIMED("This project has already been activated", HttpStatus.CONFLICT),
+    PROJECT_LEAD_CANCELLED("This project lead has been cancelled", HttpStatus.CONFLICT),
+    PROJECT_LEAD_LINK_REQUIRED("Create a share link first", HttpStatus.CONFLICT),
+    MAIL_NOT_AVAILABLE("Email sending is not available", HttpStatus.CONFLICT),
+    PROJECT_INVITE_NOT_AVAILABLE("This link is not available", HttpStatus.NOT_FOUND),
+    PROJECT_INVITE_EXPIRED("This link has expired", HttpStatus.GONE),
+    TOO_MANY_REQUESTS("Too many requests. Try again later.", HttpStatus.TOO_MANY_REQUESTS),
     INTERNAL_ERROR("An unexpected error occurred", HttpStatus.INTERNAL_SERVER_ERROR);
 
     private final String message;

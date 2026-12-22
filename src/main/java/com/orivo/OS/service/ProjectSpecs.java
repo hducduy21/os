@@ -7,8 +7,11 @@ import com.orivo.OS.exception.FieldValidationException;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * Validation and normalisation of a project's feature specifications and non-functional requirements
@@ -73,6 +76,23 @@ public final class ProjectSpecs {
             throw new FieldValidationException(ErrorCode.INVALID_PROJECT_SPECS, errors);
         }
         return new Normalized(specs, nfrs);
+    }
+
+    /**
+     * Trims each free-text feature and drops blank and duplicate entries, keeping the first-seen order.
+     *
+     * @param features the features sent by the client; null gives an empty list
+     * @return a new list ready to store
+     */
+    public static List<String> normalizeFeatures(List<String> features) {
+        if (features == null) {
+            return new ArrayList<>();
+        }
+        return new ArrayList<>(features.stream()
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(feature -> !feature.isEmpty())
+                .collect(Collectors.toCollection(LinkedHashSet::new)));
     }
 
     private static List<FeatureSpec> normalizeFeatureSpecs(List<FeatureSpec> input, Map<String, String> errors) {

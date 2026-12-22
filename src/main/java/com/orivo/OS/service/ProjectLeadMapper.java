@@ -1,0 +1,88 @@
+package com.orivo.OS.service;
+
+import com.orivo.OS.dto.response.ProjectLeadDetail;
+import com.orivo.OS.dto.response.ProjectLeadLinkResponse;
+import com.orivo.OS.entity.Project;
+import com.orivo.OS.entity.ProjectEntityInfo;
+import com.orivo.OS.entity.ProjectLead;
+import com.orivo.OS.entity.ProjectLinks;
+import com.orivo.OS.entity.User;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+import java.time.Clock;
+
+/**
+ * Builds the projections of a {@link ProjectLead} (SD-epic-10 §7), each field by field so new entity columns are
+ * never exposed by accident. Must run inside the transaction that loaded the lead (lazy references).
+ *
+ * @author Claude Code
+ */
+@Component
+@RequiredArgsConstructor
+public class ProjectLeadMapper {
+
+    private final Clock clock;
+
+    /**
+     * Builds the full admin view.
+     *
+     * @param lead the lead
+     * @return the detail
+     */
+    public ProjectLeadDetail toDetail(ProjectLead lead) {
+        ProjectEntityInfo entity = lead.getEntity() == null ? new ProjectEntityInfo() : lead.getEntity();
+        Project project = lead.getProject();
+        User claimedBy = lead.getClaimedBy();
+        return ProjectLeadDetail.builder()
+                .id(lead.getId())
+                .source(lead.getSource())
+                .status(lead.getStatus())
+                .contactName(lead.getContactName())
+                .contactEmail(lead.getContactEmail())
+                .contactPhone(lead.getContactPhone())
+                .internalNotes(lead.getInternalNotes())
+                .name(lead.getName())
+                .type(lead.getType())
+                .description(lead.getDescription())
+                .timeline(lead.getTimeline())
+                .budget(lead.getBudget())
+                .budgetCurrency(ProjectMoney.orDefault(lead.getBudgetCurrency()))
+                .currentWebsiteUrl(lead.getCurrentWebsiteUrl())
+                .styleDescription(lead.getStyleDescription())
+                .styleReferenceUrl(lead.getStyleReferenceUrl())
+                .expectedUsers(lead.getExpectedUsers())
+                .contractType(lead.getContractType())
+                .nda(lead.isNda())
+                .features(lead.getFeatures())
+                .featureSpecs(lead.getFeatureSpecs())
+                .nonFunctional(lead.getNonFunctional())
+                .entityType(entity.getType())
+                .entityName(entity.getName())
+                .entityPhone(entity.getPhone())
+                .entityEmail(entity.getEmail())
+                .entityAddress(entity.getAddress())
+                .entityTaxId(entity.getTaxId())
+                .entityTimezone(entity.getTimezone())
+                .entityUserPosition(entity.getUserPosition())
+                .links(lead.getLinks() == null ? new ProjectLinks() : lead.getLinks())
+                .link(toLink(lead))
+                .lastEmailedAt(AppTime.toInstant(lead.getLastEmailedAt()))
+                .projectId(project == null ? null : project.getId())
+                .projectCode(project == null ? null : project.getCode())
+                .claimedAt(AppTime.toInstant(lead.getClaimedAt()))
+                .claimedByName(claimedBy == null ? null : claimedBy.getFullName())
+                .claimedByEmail(claimedBy == null ? null : claimedBy.getEmail())
+                .cancelledAt(AppTime.toInstant(lead.getCancelledAt()))
+                .createdByName(lead.getCreatedBy() == null ? null : lead.getCreatedBy().getFullName())
+                .createdAt(AppTime.toInstant(lead.getCreatedAt()))
+                .updatedAt(AppTime.toInstant(lead.getUpdatedAt()))
+                .build();
+    }
+
+    private ProjectLeadLinkResponse toLink(ProjectLead lead) {
+        // the URL is added with the share link (US-103)
+        return new ProjectLeadLinkResponse(lead.linkState(AppTime.nowUtc(clock)), null,
+                AppTime.toInstant(lead.getLinkExpiresAt()));
+    }
+}
