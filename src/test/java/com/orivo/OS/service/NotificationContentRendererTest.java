@@ -3,6 +3,7 @@ package com.orivo.OS.service;
 import com.orivo.OS.entity.enums.BudgetCurrency;
 import com.orivo.OS.entity.enums.EmailLanguage;
 import com.orivo.OS.entity.enums.NotificationType;
+import com.orivo.OS.entity.enums.ProjectType;
 import com.orivo.OS.entity.enums.UserStatus;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -147,6 +148,16 @@ class NotificationContentRendererTest {
     }
 
     @ParameterizedTest
+    @CsvSource({"WEBSITE,Web app,Web app", "MOBILE_APP,Mobile App,Mobile App",
+            "BUSINESS_SITE,Website & Bán hàng,Website & Online store",
+            "TOOLS,Hệ thống quản lý,Management system", "BOT,AI & Chatbot,AI & Chatbot",
+            "SHEET_APP,Ứng dụng bảng tính,Spreadsheet app", "OTHER,Khác,Other"})
+    void projectTypeLabels(ProjectType type, String vi, String en) {
+        assertThat(renderer.label("projectType", type.name(), EmailLanguage.VI)).isEqualTo(vi);
+        assertThat(renderer.label("projectType", type.name(), EmailLanguage.EN)).isEqualTo(en);
+    }
+
+    @ParameterizedTest
     @org.junit.jupiter.params.provider.EnumSource(EmailLanguage.class)
     void leadTypes_renderInBothLanguages(EmailLanguage language) {
         RenderedNotification created = renderer.render(NotificationType.ADMIN_LEAD_CREATED, language,
@@ -154,7 +165,7 @@ class NotificationContentRendererTest {
         RenderedNotification claimed = renderer.render(NotificationType.ADMIN_LEAD_CLAIMED, language,
                 Map.of("leadId", "id"), subject);
 
-        assertThat(created.body()).contains(language == EmailLanguage.EN ? "Mobile app" : "(")
+        assertThat(created.body()).contains(language == EmailLanguage.EN ? "Mobile App" : "(")
                 .doesNotContain("MOBILE_APP", "{", "notification.");
         assertThat(created.title() + claimed.title()).doesNotContain("notification.");
         assertThat(claimed.body()).contains(subject.projectName(), subject.projectCode()).doesNotContain("{");

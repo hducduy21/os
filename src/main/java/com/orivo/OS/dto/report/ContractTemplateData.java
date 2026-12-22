@@ -96,7 +96,7 @@ public record ContractTemplateData(
      *
      * @param code              project code
      * @param name              project name
-     * @param type              project type enum name
+     * @param type              project type label in Vietnamese
      * @param description       description
      * @param currentWebsiteUrl current website URL
      * @param styleDescription  style description

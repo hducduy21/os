@@ -12,6 +12,7 @@ import com.orivo.OS.entity.enums.ProjectType;
 import com.orivo.OS.entity.enums.SignerIdType;
 import com.orivo.OS.repository.InvoiceRepository;
 import com.orivo.OS.service.ContractTemplateDataBuilder;
+import com.orivo.OS.service.NotificationMessages;
 import com.orivo.OS.service.PdfPlaceholderLocator;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -19,6 +20,7 @@ import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -59,7 +61,8 @@ class ContractTemplateRenderTest {
 
     @BeforeAll
     static void setUp() {
-        builder = new ContractTemplateDataBuilder(mock(InvoiceRepository.class));
+        builder = new ContractTemplateDataBuilder(mock(InvoiceRepository.class),
+                new NotificationMessages());
         // shared: the template is compiled only once for all cases
         service = new JasperContractPdfService(new DefaultResourceLoader(), new PdfPlaceholderLocator(),
                 JasperContractPdfService.DEFAULT_TEMPLATE_LOCATION);
@@ -161,6 +164,28 @@ class ContractTemplateRenderTest {
         assertThat(Pattern.compile(Pattern.quote(printed)).matcher(text).results().count())
                 .isGreaterThanOrEqualTo(7);
         assertThat(text).contains("Họvàtên" + printed, "Tên" + printed, "Địachỉ" + printed);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void render_printsTheApprovedProductDefinition(boolean regeneration) throws IOException {
+        String text = String.join(" ",
+                render(EntityType.household, regeneration ? signer(SignerIdType.CCCD) : null));
+
+        assertThat(text).contains("1.2. \"Sản phẩm\": phần mềm (web app, website, hệ thống quản lý, AI & chatbot, "
+                + "ứng dụng trên bảng tính, ứng dụng di động hoặc sản phẩm phần mềm khác, tùy loại dự án) mà Bên B");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"WEBSITE,Web app", "BUSINESS_SITE,Website & Bán hàng", "BOT,AI & Chatbot"})
+    void render_printsTheProjectTypeLabel(ProjectType type, String label) throws IOException {
+        Project project = project(EntityType.household);
+        project.setType(type);
+
+        List<String> lines = render(project, null);
+
+        assertThat(lines).contains("Loại dự án " + label);
+        assertThat(String.join(" ", lines)).doesNotContain(type.name(), "&amp;");
     }
 
     @ParameterizedTest

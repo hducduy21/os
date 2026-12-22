@@ -9,7 +9,9 @@ import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.ProjectEntityInfo;
 import com.orivo.OS.entity.SignerInfo;
 import com.orivo.OS.entity.enums.BudgetCurrency;
+import com.orivo.OS.entity.enums.EmailLanguage;
 import com.orivo.OS.entity.enums.InvoiceKind;
+import com.orivo.OS.entity.enums.ProjectType;
 import com.orivo.OS.repository.InvoiceRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,7 +26,8 @@ import java.util.Objects;
 /**
  * Builds the JSON data of the contract template (US-37, SD-epic-3 §10.2) from the project, its contract
  * record and, on regeneration, the signer snapshot. Missing values stay null (blank text counts as missing);
- * lists are always arrays, in saved order. Entity type is passed as stored, with no mapping. User/admin text
+ * lists are always arrays, in saved order. Entity type is passed as stored, with no mapping; the
+ * project type is sent as its Vietnamese label (FIX-2). User/admin text
  * printed by the template's HTML-markup fields (entity, signer and project values) is escaped with
  * {@link ContractMarkup} so it prints literally with its line breaks (BUG-030); feature and non-functional
  * values stay raw because the template prints them in plain-text table cells.
@@ -40,6 +43,7 @@ public class ContractTemplateDataBuilder {
     public static final DateTimeFormatter SIGN_DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final InvoiceRepository invoiceRepository;
+    private final NotificationMessages messages;
 
     /**
      * Builds the template data. Must be called inside a transaction (reads the project's invoices).
@@ -88,11 +92,17 @@ public class ContractTemplateDataBuilder {
         BudgetCurrency currency = ProjectMoney.currencyOf(project);
         return new ContractTemplateData.Project(
                 markup(project.getCode()), markup(project.getName()),
-                project.getType() != null ? project.getType().name() : null,
+                typeLabel(project.getType()),
                 markup(project.getDescription()), markup(project.getCurrentWebsiteUrl()),
                 markup(project.getStyleDescription()), markup(project.getExpectedUsers()),
                 Boolean.TRUE.equals(project.getNda()), money(project.getPrice(), currency), currency.name(),
                 project.getDevelopmentDays());
+    }
+
+    /** Vietnamese label of the project type; escaped because the template prints it in an HTML-markup field. */
+    private String typeLabel(ProjectType type) {
+        return type == null ? null
+                : markup(messages.text("notification.label.projectType." + type.name(), EmailLanguage.VI, type.name()));
     }
 
     /**
