@@ -68,6 +68,22 @@ public final class NotificationEvents {
     }
 
     /**
+     * Epic-10 {@code ADMIN_LEAD_CLAIMED}: a customer activated a shared project (US-105); published instead of
+     * {@link #projectCreated}. In-app only, no contact data. Dedup per lead.
+     *
+     * @param lead       the claimed lead
+     * @param project    the new project
+     * @param customerId the claiming customer (actor)
+     * @return the event
+     */
+    public static NotificationEvent leadClaimed(ProjectLead lead, Project project, UUID customerId) {
+        Map<String, String> params = new LinkedHashMap<>();
+        params.put(P_LEAD_ID, String.valueOf(lead.getId()));
+        return event(List.of(NotificationType.ADMIN_LEAD_CLAIMED), project.getId(), null, customerId,
+                String.valueOf(lead.getId()), params);
+    }
+
+    /**
      * C6 {@code PAYMENT_RECEIVED} + A4 {@code ADMIN_PAYMENT_RECEIVED}: an invoice was paid (admin confirmation or
      * PayOS webhook). The owner and every ACTIVE admin except the acting admin are notified. Dedup per invoice, so a
      * repeated webhook never notifies twice. In-app only for a Change Request invoice (US-30).

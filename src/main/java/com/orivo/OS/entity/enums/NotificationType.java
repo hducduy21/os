@@ -85,7 +85,10 @@ public enum NotificationType {
             NotificationLinkTarget.CUSTOMER_CHANGE_REQUEST, List.of("crCode", "changeRequestId"), false),
     /** Epic-10 (US-107): a visitor sent a project request from the website. In-app only, no contact data. */
     ADMIN_LEAD_CREATED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
-            NotificationLinkTarget.ADMIN_LEAD, List.of("leadId", "projectType"), false);
+            NotificationLinkTarget.ADMIN_LEAD, List.of("leadId", "projectType"), false),
+    /** Epic-10 (US-105): a customer activated a shared project; replaces ADMIN_PROJECT_CREATED. In-app only. */
+    ADMIN_LEAD_CLAIMED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.ADMIN_PROJECT, List.of("leadId"), false);
 
     private final NotificationAudience audience;
     private final NotificationCategory category;
