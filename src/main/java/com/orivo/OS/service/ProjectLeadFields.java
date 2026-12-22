@@ -2,6 +2,8 @@ package com.orivo.OS.service;
 
 import com.orivo.OS.dto.request.ProjectLeadRequest;
 import com.orivo.OS.dto.request.ValidationRules;
+import com.orivo.OS.entity.FeatureSpec;
+import com.orivo.OS.entity.NonFunctionalRequirement;
 import com.orivo.OS.entity.ProjectEntityInfo;
 import com.orivo.OS.entity.ProjectLead;
 import com.orivo.OS.entity.ProjectLinks;
@@ -14,6 +16,7 @@ import com.orivo.OS.exception.FieldValidationException;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -73,7 +76,9 @@ public final class ProjectLeadFields {
         if (!errors.isEmpty()) {
             throw new FieldValidationException(errors);
         }
-        ProjectSpecs.Normalized specs = ProjectSpecs.normalize(request.getFeatureSpecs(), request.getNonFunctional());
+        ProjectSpecs.Normalized specs = ProjectSpecs.normalize(
+                featureSpecsWithoutNul(request.getFeatureSpecs()),
+                nonFunctionalWithoutNul(request.getNonFunctional()));
 
         lead.setContactName(clean(request.getContactName()));
         lead.setContactEmail(email);
@@ -91,12 +96,12 @@ public final class ProjectLeadFields {
         lead.setExpectedUsers(clean(request.getExpectedUsers()));
         lead.setContractType(contractType);
         lead.setNda(Boolean.TRUE.equals(request.getNda()));
-        lead.setFeatures(ProjectSpecs.normalizeFeatures(request.getFeatures()));
+        lead.setFeatures(ProjectSpecs.normalizeFeatures(featuresWithoutNul(request.getFeatures())));
         lead.setFeatureSpecs(specs.featureSpecs() == null ? new ArrayList<>() : specs.featureSpecs());
         lead.setNonFunctional(specs.nonFunctional() == null ? new ArrayList<>() : specs.nonFunctional());
         lead.setEntity(entityOf(request, address));
         // merge over an empty object: blank links become null
-        lead.setLinks(request.getLinks() == null ? null : new ProjectLinks().merge(request.getLinks()));
+        lead.setLinks(request.getLinks() == null ? null : new ProjectLinks().merge(linksWithoutNul(request.getLinks())));
     }
 
     /**
@@ -144,6 +149,35 @@ public final class ProjectLeadFields {
     public static String multiline(String raw) {
         String text = withoutNul(raw);
         return isBlank(text) ? null : text;
+    }
+
+    private static List<String> featuresWithoutNul(List<String> features) {
+        return features == null ? null : features.stream().map(ProjectLeadFields::withoutNul).toList();
+    }
+
+    /** Null list and null entries are kept, so {@link ProjectSpecs} still reports them. */
+    private static List<FeatureSpec> featureSpecsWithoutNul(List<FeatureSpec> specs) {
+        return specs == null ? null : specs.stream()
+                .map(spec -> spec == null ? null : new FeatureSpec(withoutNul(spec.getName()),
+                        withoutNul(spec.getDescription()), withoutNul(spec.getAcceptance())))
+                .toList();
+    }
+
+    private static List<NonFunctionalRequirement> nonFunctionalWithoutNul(List<NonFunctionalRequirement> items) {
+        return items == null ? null : items.stream()
+                .map(item -> item == null ? null : new NonFunctionalRequirement(withoutNul(item.getItem()),
+                        withoutNul(item.getRequirement()), withoutNul(item.getTestMethod())))
+                .toList();
+    }
+
+    private static ProjectLinks linksWithoutNul(ProjectLinks links) {
+        return ProjectLinks.builder()
+                .designLink(withoutNul(links.getDesignLink()))
+                .documentsLink(withoutNul(links.getDocumentsLink()))
+                .repoLink(withoutNul(links.getRepoLink()))
+                .meetingLink(withoutNul(links.getMeetingLink()))
+                .boardLink(withoutNul(links.getBoardLink()))
+                .build();
     }
 
     private static ProjectEntityInfo entityOf(ProjectLeadRequest request, String address) {

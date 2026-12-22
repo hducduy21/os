@@ -75,6 +75,23 @@ class ProjectLeadFieldsTest {
     }
 
     @Test
+    void apply_stripsNulFromListsAndLinks() {
+        ProjectLeadRequest request = minimal();
+        request.setFeatures(List.of("a\u0000b", "ab"));
+        request.setFeatureSpecs(List.of(new FeatureSpec("S\u0000pec", "d\u0000\nx", "o\u0000k")));
+        request.setNonFunctional(List.of(new NonFunctionalRequirement("I\u0000tem", "r\u0000q", "t\u0000m")));
+        request.setLinks(new ProjectLinks("d\u0000l", "o\u0000c", "r\u0000l", "m\u0000l", "\u0000"));
+        ProjectLead lead = new ProjectLead();
+
+        ProjectLeadFields.apply(request, lead, false);
+
+        assertThat(lead.getFeatures()).containsExactly("ab");
+        assertThat(lead.getFeatureSpecs()).containsExactly(new FeatureSpec("Spec", "d\nx", "ok"));
+        assertThat(lead.getNonFunctional()).containsExactly(new NonFunctionalRequirement("Item", "rq", "tm"));
+        assertThat(lead.getLinks()).isEqualTo(new ProjectLinks("dl", "oc", "rl", "ml", null));
+    }
+
+    @Test
     void apply_fullReplace_clearsOptionalFieldsAndLists() {
         ProjectLead lead = LeadTestData.shared();
         lead.setInternalNotes("notes");
