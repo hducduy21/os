@@ -5,6 +5,7 @@ import com.orivo.OS.service.ClaimedEmail;
 import com.orivo.OS.service.EmailMessageSender;
 import com.orivo.OS.service.EmailOutboxTx;
 import com.orivo.OS.service.EmailSendGuard;
+import com.orivo.OS.service.LeadInviteEmailFinalizer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -53,7 +54,9 @@ class EmailOutboxWorkerTest {
 
     @BeforeEach
     void setUp() {
-        worker = new EmailOutboxWorker(outboxTx, guard, sender, properties, Clock.fixed(NOW, ZoneOffset.UTC));
+        worker = new EmailOutboxWorker(outboxTx, guard,
+                // emails without a lead pass through unchanged
+                new LeadInviteEmailFinalizer(null, null, null, null), sender, properties, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test

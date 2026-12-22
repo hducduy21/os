@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-104-BE-1 (SD-epic-10-project-leads §5): outbox rows for the contact of a project lead, who has no account.
+        recipient_user_id becomes nullable, project_lead_id is added; every row must have one of the two. The existing
+        unique (recipient_user_id, dedup_key) does not cover null recipients, hence the partial unique per lead.
+        Relaxing and additive only; existing rows are not changed.
+    -->
+    <changeSet id="068-email-outbox-lead-recipient" author="Claude Code" dbms="postgresql">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="email_outbox" columnName="project_lead_id"/>
+            </not>
+        </preConditions>
+        <dropNotNullConstraint tableName="email_outbox" columnName="recipient_user_id" columnDataType="UUID"/>
+        <addColumn tableName="email_outbox">
+            <column name="project_lead_id" type="UUID">
+                <constraints foreignKeyName="fk_email_outbox_project_lead" references="project_leads(id)"/>
+            </column>
+        </addColumn>
+        <sql>
+            ALTER TABLE email_outbox ADD CONSTRAINT ck_email_outbox_recipient
+                CHECK (recipient_user_id IS NOT NULL OR project_lead_id IS NOT NULL);
+            CREATE UNIQUE INDEX uk_email_outbox_lead_dedup ON email_outbox (project_lead_id, dedup_key)
+                WHERE project_lead_id IS NOT NULL;
+        </sql>
+        <rollback>
+            <!-- NOT NULL can only come back when no row without an account exists -->
+            <sql splitStatements="false">
+                DO $$
+                BEGIN
+                    IF EXISTS (SELECT 1 FROM email_outbox WHERE recipient_user_id IS NULL) THEN
+                        RAISE EXCEPTION 'Rollback 068: email_outbox rows without a recipient user exist';
+                    END IF;
+                END $$;
+            </sql>
+            <sql>
+                DROP INDEX uk_email_outbox_lead_dedup;
+                ALTER TABLE email_outbox DROP CONSTRAINT ck_email_outbox_recipient;
+                ALTER TABLE email_outbox DROP COLUMN project_lead_id;
+                ALTER TABLE email_outbox ALTER COLUMN recipient_user_id SET NOT NULL;
+            </sql>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

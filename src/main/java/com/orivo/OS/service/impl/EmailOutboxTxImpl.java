@@ -60,7 +60,8 @@ public class EmailOutboxTxImpl implements EmailOutboxTx {
             row.setLockedUntil(now.plus(lease));
             claimed.add(new ClaimedEmail(row.getId(), row.getRecipientUserId(), row.getNotificationType(),
                     row.getInvoiceId(), row.getProjectId(), row.getToEmail(), row.getSubject(), row.getBodyText(),
-                    row.getBodyHtml(), row.getAttempts(), row.getChatChannelId(), row.getCreatedAt()));
+                    row.getBodyHtml(), row.getAttempts(), row.getChatChannelId(), row.getCreatedAt(),
+                    row.getProjectLeadId()));
         }
         log.debug("claim - end: locked={} claimed={}", rows.size(), claimed.size());
         return claimed;

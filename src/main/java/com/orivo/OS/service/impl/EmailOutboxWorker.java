@@ -7,6 +7,7 @@ import com.orivo.OS.service.ClaimedEmail;
 import com.orivo.OS.service.EmailMessageSender;
 import com.orivo.OS.service.EmailOutboxTx;
 import com.orivo.OS.service.EmailSendGuard;
+import com.orivo.OS.service.LeadInviteEmailFinalizer;
 import com.orivo.OS.service.MailErrors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -38,6 +39,7 @@ public class EmailOutboxWorker {
 
     private final EmailOutboxTx outboxTx;
     private final EmailSendGuard guard;
+    private final LeadInviteEmailFinalizer leadInviteFinalizer;
     private final EmailMessageSender sender;
     private final MailProperties properties;
     private final Clock clock;
@@ -93,8 +95,16 @@ public class EmailOutboxWorker {
                     email.notificationType(), email.recipientUserId(), cancelReason.get());
             return false;
         }
+        // invite emails of project leads get their link here; it is never stored (SD-epic-10 §4.4)
+        Optional<ClaimedEmail> ready = leadInviteFinalizer.finalizeForSend(email);
+        if (ready.isEmpty()) {
+            outboxTx.markCancelled(email, EmailSendGuard.LEAD_LINK_NOT_ACTIVE);
+            log.info("process - cancelled: outbox={} type={} reason={}", email.id(), email.notificationType(),
+                    EmailSendGuard.LEAD_LINK_NOT_ACTIVE);
+            return false;
+        }
         try {
-            sender.send(email);
+            sender.send(ready.get());
         } catch (RuntimeException e) {
             handleSendFailure(email, MailErrors.describe(e));
             return false;

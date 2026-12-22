@@ -23,7 +23,8 @@ import java.util.UUID;
 
 /**
  * One queued email (transactional outbox, SD-epic-5 §5.3, migration 054): rendered at enqueue time in the
- * recipient's language and sent by {@code EmailOutboxWorker}. Unique per {@code (recipientUserId, dedupKey)}.
+ * recipient's language and sent by {@code EmailOutboxWorker}. Unique per {@code (recipientUserId, dedupKey)},
+ * lead emails per {@code (projectLeadId, dedupKey)}.
  * References are plain ids (no joins). Timestamps are UTC wall time; {@code toString} is not generated so the
  * address and body never reach a log by accident.
  *
@@ -47,7 +48,8 @@ public class EmailOutbox {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(name = "recipient_user_id", nullable = false)
+    /** Null only for the contact of a project lead, who has no account (068): then {@link #projectLeadId} is set. */
+    @Column(name = "recipient_user_id")
     private UUID recipientUserId;
 
     /** Snapshot of the recipient's account email at enqueue time. */
@@ -74,6 +76,10 @@ public class EmailOutbox {
     /** Chat channel of a {@code CHAT_UNREAD_MESSAGES} email (064, US-58), used by the send-time guard; else null. */
     @Column(name = "chat_channel_id")
     private UUID chatChannelId;
+
+    /** Project lead of an invite email (068, US-104), used by the send-time guard; else null. */
+    @Column(name = "project_lead_id")
+    private UUID projectLeadId;
 
     /** Subject without CR/LF, at most {@link #SUBJECT_MAX} code points. */
     @Column(nullable = false, length = SUBJECT_MAX)

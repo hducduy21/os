@@ -61,8 +61,8 @@ public final class EmailLayout {
      * @param buttonUrl      the call-to-action URL
      * @param linkHint       the text before the plain link
      * @param footer         the automatic-message footer
-     * @param preferences    the "Manage notification preferences" link text
-     * @param preferencesUrl the preferences page URL
+     * @param preferences    the "Manage notification preferences" link text; null = no preferences line
+     * @param preferencesUrl the preferences page URL; null = no preferences line (recipient without account)
      * @param brand          the brand name in the header
      * @author Claude Code
      */
@@ -129,7 +129,9 @@ public final class EmailLayout {
         }
         out.append('\n').append(c.buttonLabel()).append(": ").append(c.buttonUrl()).append("\n\n");
         out.append("--\n").append(c.footer()).append('\n');
-        out.append(c.preferences()).append(": ").append(c.preferencesUrl()).append('\n');
+        if (hasPreferences(c)) {
+            out.append(c.preferences()).append(": ").append(c.preferencesUrl()).append('\n');
+        }
         return out.toString();
     }
 
@@ -197,7 +199,7 @@ public final class EmailLayout {
                         .append(MUTED_COLOR).append(";width:40%;vertical-align:top;\">").append(esc(detail.label()))
                         .append("</td><td style=\"padding:8px 16px;").append(FONT).append("font-size:14px;color:")
                         .append(TEXT_COLOR).append(";font-weight:600;word-break:break-word;\">")
-                        .append(esc(detail.value())).append("</td></tr>");
+                        .append(multiline(detail.value())).append("</td></tr>");
             }
             out.append("</table>");
         }
@@ -239,9 +241,16 @@ public final class EmailLayout {
     private static void appendFooter(StringBuilder out, Content c) {
         out.append("<tr><td style=\"padding:16px 32px 24px 32px;border-top:1px solid #e5e7eb;").append(FONT)
                 .append("font-size:13px;line-height:1.5;color:").append(MUTED_COLOR).append(";\">")
-                .append(esc(c.footer())).append("<br><a href=\"").append(esc(c.preferencesUrl()))
-                .append("\" style=\"color:").append(BRAND_COLOR).append(";\">").append(esc(c.preferences()))
-                .append("</a></td></tr>");
+                .append(esc(c.footer()));
+        if (hasPreferences(c)) {
+            out.append("<br><a href=\"").append(esc(c.preferencesUrl())).append("\" style=\"color:")
+                    .append(BRAND_COLOR).append(";\">").append(esc(c.preferences())).append("</a>");
+        }
+        out.append("</td></tr>");
+    }
+
+    private static boolean hasPreferences(Content c) {
+        return c.preferences() != null && c.preferencesUrl() != null;
     }
 
     private static String multiline(String text) {
