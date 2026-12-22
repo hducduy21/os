@@ -36,10 +36,19 @@ server:
 
 app:
   cors:
+    # Comma-separated list of allowed origins
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  security:
+    # In-memory login throttle (US-7, single instance only): fixed window from the first failure
+    login:
+      max-failures-per-email: ${APP_SECURITY_LOGIN_MAX_FAILURES_PER_EMAIL:5}
+      max-failures-per-ip: ${APP_SECURITY_LOGIN_MAX_FAILURES_PER_IP:20}
+      window: ${APP_SECURITY_LOGIN_WINDOW:PT15M}
+      max-keys: ${APP_SECURITY_LOGIN_MAX_KEYS:100000}
   jwt:
-    # local-dev-only dummy secret (>= 64 chars). NEVER use outside the local profile; set JWT_SECRET to override.
-    secret: ${JWT_SECRET:local-dev-only-jwt-secret-not-for-production-use-0123456789abcdefghijklmnop}
+    # Required env var, no default (US-8): at least 64 characters, e.g. `openssl rand -hex 32`.
+    # Startup fails fast when missing or shorter (JwtService#validateSecret).
+    secret: ${JWT_SECRET}
     expiration: 900000
     refresh-expiration: 604800000
     # Absolute session cap counted from the original sign-in (auth_time); refresh fails after it (US-5)
@@ -53,9 +62,46 @@ app:
     private-bucket: ${R2_PRIVATE_BUCKET}
     # Optional: public CDN / bucket URL — required for getPublicUrl()
     public-url: ${R2_PUBLIC_URL:}
+  contract:
+    # Signing overlays (US-21, SD-epic-3 §20.2); all values in PDF points
+    sign-place:
+      max-width: 360
+    signature:
+      width: 120
+      height: 46
   payos:
-    client-id: ${PAYOS_CLIENT_ID:your-payos-client-id}
-    api-key: ${PAYOS_API_KEY:your-payos-api-key}
-    checksum-key: ${PAYOS_CHECKSUM_KEY:your-payos-checksum-key}
+    client-id: ${PAYOS_CLIENT_ID}
+    api-key: ${PAYOS_API_KEY}
+    checksum-key: ${PAYOS_CHECKSUM_KEY}
     return-url: ${PAYOS_RETURN_URL:http://localhost:5173/app/payos/success}
     cancel-url: ${PAYOS_CANCEL_URL:http://localhost:5173/app/payos/cancel}
+  # Email notifications (US-51, SD-epic-5 §8). Disabled by default: nothing is queued, no SMTP sender, no worker.
+  mail:
+    enabled: ${APP_MAIL_ENABLED:false}
+    # blank host counts as disabled
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USERNAME:}
+    # read literally by MailConfig (RawPropertyLookup, BUG-051), never logged
+    password: ${SMTP_PASSWORD}
+    auth: ${SMTP_AUTH:true}
+    starttls: ${SMTP_STARTTLS:true}
+    ssl: ${SMTP_SSL:false}
+    # required when enabled (startup fails naming app.mail.from otherwise)
+    from: ${MAIL_FROM:}
+    reply-to: ${MAIL_REPLY_TO:}
+    max-attempts: ${APP_MAIL_MAX_ATTEMPTS:3}
+    worker-delay: ${APP_MAIL_WORKER_DELAY:PT15S}
+    batch-size: 20
+    # claim lease; a SENDING row whose lease expired (crashed worker) is claimed again
+    lease: PT15M
+    # delay before the 2nd and 3rd attempt
+    backoff: PT1M,PT5M
+    timeout: PT10S
+  portal:
+    # frontend origin used for links in emails
+    base-url: ${APP_PORTAL_BASE_URL:http://localhost:5173}
+  # Invoice due-soon / overdue reminders (US-54, SD-epic-5 §4.3). Cron zone is fixed to Asia/Ho_Chi_Minh.
+  reminders:
+    enabled: ${APP_REMINDERS_ENABLED:true}
+    cron: ${APP_REMINDERS_CRON:0 0 9 * * *}
