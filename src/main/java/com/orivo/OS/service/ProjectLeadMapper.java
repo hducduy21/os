@@ -1,5 +1,6 @@
 package com.orivo.OS.service;
 
+import com.orivo.OS.dto.response.ProjectInviteProject;
 import com.orivo.OS.dto.response.ProjectLeadDetail;
 import com.orivo.OS.dto.response.ProjectLeadLinkResponse;
 import com.orivo.OS.entity.Project;
@@ -80,6 +81,41 @@ public class ProjectLeadMapper {
                 .createdByName(lead.getCreatedBy() == null ? null : lead.getCreatedBy().getFullName())
                 .createdAt(AppTime.toInstant(lead.getCreatedAt()))
                 .updatedAt(AppTime.toInstant(lead.getUpdatedAt()))
+                .build();
+    }
+
+    /**
+     * Builds the public requirement data (whitelist, see {@link ProjectInviteProject}); contact details are masked.
+     *
+     * @param lead the lead
+     * @return the public project data
+     */
+    public ProjectInviteProject toPublicProject(ProjectLead lead) {
+        ProjectEntityInfo entity = lead.getEntity() == null ? new ProjectEntityInfo() : lead.getEntity();
+        ProjectLinks links = lead.getLinks() == null ? new ProjectLinks() : lead.getLinks();
+        return ProjectInviteProject.builder()
+                .name(lead.getName())
+                .type(lead.getType())
+                .description(lead.getDescription())
+                .timeline(lead.getTimeline())
+                .budget(lead.getBudget())
+                .budgetCurrency(ProjectMoney.orDefault(lead.getBudgetCurrency()))
+                .features(lead.getFeatures())
+                .featureSpecs(lead.getFeatureSpecs())
+                .nonFunctional(lead.getNonFunctional())
+                .currentWebsiteUrl(lead.getCurrentWebsiteUrl())
+                .styleDescription(lead.getStyleDescription())
+                .styleReferenceUrl(lead.getStyleReferenceUrl())
+                .expectedUsers(lead.getExpectedUsers())
+                .contractType(lead.getContractType())
+                .nda(lead.isNda())
+                .entityType(entity.getType())
+                .entityName(entity.getName())
+                .designLink(links.getDesignLink())
+                .documentsLink(links.getDocumentsLink())
+                .contactName(lead.getContactName())
+                .contactEmailMasked(ContactMasker.email(lead.getContactEmail()))
+                .contactPhoneMasked(ContactMasker.phone(lead.getContactPhone()))
                 .build();
     }
 
