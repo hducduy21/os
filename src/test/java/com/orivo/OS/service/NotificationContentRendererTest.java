@@ -145,4 +145,18 @@ class NotificationContentRendererTest {
         assertThat(renderer.label("stage", "NOPE", EmailLanguage.EN)).isEqualTo("NOPE");
         assertThat(renderer.label("stage", null, EmailLanguage.EN)).isEmpty();
     }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(EmailLanguage.class)
+    void leadTypes_renderInBothLanguages(EmailLanguage language) {
+        RenderedNotification created = renderer.render(NotificationType.ADMIN_LEAD_CREATED, language,
+                Map.of("leadId", "id", "projectType", "MOBILE_APP"), NotificationSubject.EMPTY);
+        RenderedNotification claimed = renderer.render(NotificationType.ADMIN_LEAD_CLAIMED, language,
+                Map.of("leadId", "id"), subject);
+
+        assertThat(created.body()).contains(language == EmailLanguage.EN ? "Mobile app" : "(")
+                .doesNotContain("MOBILE_APP", "{", "notification.");
+        assertThat(created.title() + claimed.title()).doesNotContain("notification.");
+        assertThat(claimed.body()).contains(subject.projectName(), subject.projectCode()).doesNotContain("{");
+    }
 }

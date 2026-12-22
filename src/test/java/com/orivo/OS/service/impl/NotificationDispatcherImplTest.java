@@ -108,4 +108,18 @@ class NotificationDispatcherImplTest {
     private static NotificationRecipient recipient() {
         return new NotificationRecipient(UUID.randomUUID(), "n", UserStatus.ACTIVE);
     }
+
+    @Test
+    void dispatch_leadCreatedWithoutProject_deliversOneNotificationPerAdmin() {
+        NotificationEvent event = new NotificationEvent(UUID.randomUUID(),
+                List.of(NotificationType.ADMIN_LEAD_CREATED), null, null, null, "lead", null, null);
+        when(subjectLoader.load(event)).thenReturn(NotificationSubject.EMPTY);
+        when(recipientResolver.resolve(NotificationType.ADMIN_LEAD_CREATED, NotificationSubject.EMPTY, null))
+                .thenReturn(List.of(first, second));
+        when(deliveryTx.deliver(any())).thenReturn(DeliveryOutcome.CREATED);
+
+        dispatcher.dispatch(event);
+
+        verify(deliveryTx, times(2)).deliver(any());
+    }
 }

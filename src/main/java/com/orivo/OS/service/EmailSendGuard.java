@@ -1,15 +1,19 @@
 package com.orivo.OS.service;
 
 import com.orivo.OS.entity.enums.NotificationType;
+import com.orivo.OS.entity.enums.ProjectLeadLinkState;
+import com.orivo.OS.entity.enums.ProjectLeadStatus;
 import com.orivo.OS.entity.enums.UserStatus;
 import com.orivo.OS.entity.ChatChannelMember;
 import com.orivo.OS.repository.ChatChannelMemberRepository;
 import com.orivo.OS.repository.InvoiceRepository;
+import com.orivo.OS.repository.ProjectLeadRepository;
 import com.orivo.OS.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.Set;
@@ -19,7 +23,8 @@ import java.util.Set;
  * The recipient must still exist and be ACTIVE; an invoice reminder ({@code INVOICE_DUE_SOON},
  * {@code INVOICE_OVERDUE}) additionally needs its invoice still PENDING on an ACTIVE project (US-54-BE-2). A chat
  * email ({@code CHAT_UNREAD_MESSAGES}, US-58, SD-epic-5 §14.4) needs the recipient still a member of its channel and
- * the channel not read since the email was queued.
+ * the channel not read since the email was queued. An email of a project lead (US-104, SD-epic-10 §4.4) needs only the
+ * lead still {@code SHARED} with an active link; the user rules are skipped.
  *
  * @author Claude Code
  */
@@ -36,6 +41,8 @@ public class EmailSendGuard {
     public static final String NOT_CHANNEL_MEMBER = "NotChannelMember";
     /** Cancel reason when the recipient read the channel after the chat email was queued (US-58 AC2). */
     public static final String CHAT_ALREADY_READ = "ChatAlreadyRead";
+    /** Cancel reason when a lead was closed, or its link revoked or expired, after its email was queued (US-104). */
+    public static final String LEAD_LINK_NOT_ACTIVE = "LeadLinkNotActive";
 
     private static final Set<String> REMINDER_TYPES = Set.of(NotificationType.INVOICE_DUE_SOON.name(),
             NotificationType.INVOICE_OVERDUE.name());
@@ -43,6 +50,8 @@ public class EmailSendGuard {
     private final UserRepository userRepository;
     private final InvoiceRepository invoiceRepository;
     private final ChatChannelMemberRepository chatChannelMemberRepository;
+    private final ProjectLeadRepository projectLeadRepository;
+    private final Clock clock;
 
     /**
      * Checks the claimed email.
@@ -53,6 +62,10 @@ public class EmailSendGuard {
      */
     @Transactional(readOnly = true)
     public Optional<String> cancelReason(ClaimedEmail email) {
+        if (email.projectLeadId() != null) {
+            // the contact of a lead has no account: only the lead decides
+            return leadLinkActive(email) ? Optional.empty() : Optional.of(LEAD_LINK_NOT_ACTIVE);
+        }
         boolean active = userRepository.findById(email.recipientUserId())
                 .map(user -> user.getStatus() == UserStatus.ACTIVE)
                 .orElse(false);
@@ -83,6 +96,13 @@ public class EmailSendGuard {
             return Optional.of(CHAT_ALREADY_READ);
         }
         return Optional.empty();
+    }
+
+    private boolean leadLinkActive(ClaimedEmail email) {
+        return projectLeadRepository.findById(email.projectLeadId())
+                .map(lead -> lead.getStatus() == ProjectLeadStatus.SHARED
+                        && lead.linkState(AppTime.nowUtc(clock)) == ProjectLeadLinkState.ACTIVE)
+                .orElse(false);
     }
 
     private static boolean isReminder(ClaimedEmail email) {

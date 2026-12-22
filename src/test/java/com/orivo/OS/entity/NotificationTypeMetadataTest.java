@@ -62,17 +62,18 @@ class NotificationTypeMetadataTest {
 
     @Test
     void catalogueHasNoExtraTypesAndNamesFitTheColumn() {
-        assertThat(NotificationType.values()).hasSize(22);
+        assertThat(NotificationType.values()).hasSize(24);
         assertThat(NotificationType.values()).allSatisfy(t -> assertThat(t.name().length()).isLessThanOrEqualTo(60));
     }
 
     @Test
-    void onlyChangeRequestTypesAreInAppOnly() {
+    void onlyChangeRequestAndLeadTypesAreInAppOnly() {
         assertThat(Arrays.stream(NotificationType.values()).filter(t -> !t.emailEnabled()))
                 .containsExactly(NotificationType.ADMIN_CR_CREATED, NotificationType.CR_REJECTED,
                         NotificationType.CR_PRICE_ESTIMATED, NotificationType.CR_APPENDIX_READY,
                         NotificationType.ADMIN_CR_CUSTOMER_SIGNED, NotificationType.CR_HANDOVER,
-                        NotificationType.CR_COMPLETED, NotificationType.CR_CANCELLED);
+                        NotificationType.CR_COMPLETED, NotificationType.CR_CANCELLED,
+                        NotificationType.ADMIN_LEAD_CREATED, NotificationType.ADMIN_LEAD_CLAIMED);
     }
 
     @Test

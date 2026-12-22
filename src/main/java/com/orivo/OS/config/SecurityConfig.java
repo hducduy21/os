@@ -4,6 +4,7 @@ import com.orivo.OS.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -67,6 +68,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/api/payments/payos/webhook").permitAll()
                         .requestMatchers("/ws/**").permitAll()
+                        // epic-10: exact method and path only, never a /api/public/** wildcard
+                        .requestMatchers(HttpMethod.GET, "/api/public/project-invite").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/public/project-leads").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().authenticated()

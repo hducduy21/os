@@ -1,10 +1,12 @@
 package com.orivo.OS.service.impl;
 
+import static org.mockito.Mockito.mock;
 import com.orivo.OS.config.MailProperties;
 import com.orivo.OS.service.ClaimedEmail;
 import com.orivo.OS.service.EmailMessageSender;
 import com.orivo.OS.service.EmailOutboxTx;
 import com.orivo.OS.service.EmailSendGuard;
+import com.orivo.OS.service.LeadInviteEmailFinalizer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -53,7 +55,9 @@ class EmailOutboxWorkerTest {
 
     @BeforeEach
     void setUp() {
-        worker = new EmailOutboxWorker(outboxTx, guard, sender, properties, Clock.fixed(NOW, ZoneOffset.UTC));
+        worker = new EmailOutboxWorker(outboxTx, guard,
+                // emails without a lead pass through unchanged
+                new LeadInviteEmailFinalizer(null, null, null, null), sender, properties, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
@@ -175,5 +179,20 @@ class EmailOutboxWorkerTest {
     private static ClaimedEmail email(int attempts) {
         return new ClaimedEmail(UUID.randomUUID(), UUID.randomUUID(), "PAYMENT_RECEIVED", null, null,
                 "c@example.com", "s", "t", "h", attempts);
+    }
+
+    @Test
+    void run_leadEmailWithDeadLink_cancelsWithoutSending() {
+        ClaimedEmail email = new ClaimedEmail(UUID.randomUUID(), null, "PROJECT_LEAD_INVITE", null, null, "a@b.com",
+                "s", "t", "h", 1, null, null, UUID.randomUUID());
+        LeadInviteEmailFinalizer finalizer = mock(LeadInviteEmailFinalizer.class);
+        when(finalizer.finalizeForSend(email)).thenReturn(Optional.empty());
+        claim(email);
+
+        new EmailOutboxWorker(outboxTx, guard, finalizer, sender, properties, Clock.fixed(NOW, ZoneOffset.UTC))
+                .run();
+
+        verify(outboxTx).markCancelled(email, EmailSendGuard.LEAD_LINK_NOT_ACTIVE);
+        verifyNoInteractions(sender);
     }
 }

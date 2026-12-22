@@ -1,5 +1,6 @@
 package com.orivo.OS.service;
 
+import com.orivo.OS.entity.ProjectLead;
 import java.time.LocalDateTime;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -267,5 +268,23 @@ class NotificationEventsTest {
 
         assertThat(NotificationEvents.invoiceCreated(crBalance, project).inAppOnly()).isTrue();
         assertThat(NotificationEvents.invoiceCreated(own, project).inAppOnly()).isFalse();
+    }
+
+    @Test
+    void leadEvents_carryIdsOnly() {
+        ProjectLead lead = com.orivo.OS.support.LeadTestData.draft();
+        NotificationEvent created = NotificationEvents.leadCreated(lead);
+
+        assertThat(created.types()).containsExactly(NotificationType.ADMIN_LEAD_CREATED);
+        assertThat(created.projectId()).isNull();
+        assertThat(created.params()).containsOnly(Map.entry("leadId", lead.getId().toString()),
+                Map.entry("projectType", "WEBSITE"));
+
+        Project project = Project.builder().id(UUID.randomUUID()).build();
+        UUID customer = UUID.randomUUID();
+        NotificationEvent claimed = NotificationEvents.leadClaimed(lead, project, customer);
+        assertThat(claimed.types()).containsExactly(NotificationType.ADMIN_LEAD_CLAIMED);
+        assertThat(claimed.projectId()).isEqualTo(project.getId());
+        assertThat(claimed.params()).containsOnly(Map.entry("leadId", lead.getId().toString()));
     }
 }

@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-101-BE-1 (SD-epic-10-project-leads §5): requirement data of a project for a customer without an account
+        (admin-entered or sent from the website form) until a customer activates it. A claimed lead is kept with its
+        project_id. The share token is never stored, only the random link_id it is derived from. Additive only.
+    -->
+    <changeSet id="067-create-project-leads" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="project_leads"/>
+            </not>
+        </preConditions>
+        <createTable tableName="project_leads">
+            <column name="id" type="UUID" defaultValueComputed="gen_random_uuid()">
+                <constraints primaryKey="true" primaryKeyName="pk_project_leads" nullable="false"/>
+            </column>
+            <column name="source" type="VARCHAR(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="VARCHAR(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="contact_name" type="VARCHAR(255)"/>
+            <column name="contact_email" type="VARCHAR(255)"/>
+            <column name="contact_phone" type="VARCHAR(20)"/>
+            <column name="internal_notes" type="TEXT"/>
+            <column name="name" type="VARCHAR(255)"/>
+            <column name="type" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="TEXT"/>
+            <column name="timeline" type="VARCHAR(20)"/>
+            <column name="budget" type="DECIMAL(12,2)"/>
+            <column name="budget_currency" type="VARCHAR(10)" defaultValue="VND">
+                <constraints nullable="false"/>
+            </column>
+            <column name="current_website_url" type="VARCHAR(2048)"/>
+            <column name="style_description" type="TEXT"/>
+            <column name="style_reference_url" type="VARCHAR(2048)"/>
+            <column name="expected_users" type="VARCHAR(500)"/>
+            <column name="contract_type" type="VARCHAR(30)"/>
+            <column name="nda" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="features" type="JSONB" defaultValueComputed="'[]'::jsonb">
+                <constraints nullable="false"/>
+            </column>
+            <column name="feature_specs" type="JSONB" defaultValueComputed="'[]'::jsonb">
+                <constraints nullable="false"/>
+            </column>
+            <column name="non_functional" type="JSONB" defaultValueComputed="'[]'::jsonb">
+                <constraints nullable="false"/>
+            </column>
+            <column name="entity" type="JSONB"/>
+            <column name="links" type="JSONB"/>
+            <column name="link_id" type="UUID"/>
+            <column name="link_expires_at" type="TIMESTAMP"/>
+            <column name="link_revoked_at" type="TIMESTAMP"/>
+            <column name="email_send_count" type="INTEGER" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_emailed_at" type="TIMESTAMP"/>
+            <column name="project_id" type="UUID">
+                <constraints foreignKeyName="fk_project_leads_project" references="projects(id)"/>
+            </column>
+            <column name="claimed_by" type="UUID">
+                <constraints foreignKeyName="fk_project_leads_claimed_by" references="users(id)"/>
+            </column>
+            <column name="claimed_at" type="TIMESTAMP"/>
+            <column name="cancelled_at" type="TIMESTAMP"/>
+            <column name="created_by" type="UUID">
+                <constraints foreignKeyName="fk_project_leads_created_by" references="users(id)"/>
+            </column>
+            <column name="updated_by" type="UUID">
+                <constraints foreignKeyName="fk_project_leads_updated_by" references="users(id)"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated_at" type="TIMESTAMP"/>
+        </createTable>
+        <addUniqueConstraint tableName="project_leads" columnNames="link_id"
+                             constraintName="uk_project_leads_link"/>
+        <addUniqueConstraint tableName="project_leads" columnNames="project_id"
+                             constraintName="uk_project_leads_project"/>
+        <sql dbms="postgresql">
+            ALTER TABLE project_leads ADD CONSTRAINT ck_project_leads_claimed
+                CHECK ((status = 'CLAIMED') = (project_id IS NOT NULL))
+        </sql>
+        <createIndex tableName="project_leads" indexName="idx_project_leads_created_at">
+            <column name="created_at" descending="true"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="project_leads"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

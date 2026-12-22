@@ -66,5 +66,7 @@
     <include file="migrations/064-add-chat-email-watermark.xml" relativeToChangelogFile="true"/>
     <include file="migrations/065-create-project-progress.xml" relativeToChangelogFile="true"/>
     <include file="migrations/066-change-request-completion.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/067-create-project-leads.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/068-email-outbox-lead-recipient.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

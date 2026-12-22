@@ -46,6 +46,7 @@ import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -124,6 +125,9 @@ class ProjectServiceImplTest {
     @BeforeEach
     void setUp() {
         lenient().when(clock.instant()).thenReturn(NOW);
+        // US-105: createProject delegates to the real registrar, wired with the same mocks
+        ReflectionTestUtils.setField(projectService, "projectRegistrar", new ProjectRegistrar(projectRepository,
+                projectCodeAllocator, projectActivityService, chatService));
         customer = buildCustomer();
         var auth = new UsernamePasswordAuthenticationToken(EMAIL, null, Collections.emptyList());
         var ctx = SecurityContextHolder.createEmptyContext();

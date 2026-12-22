@@ -21,11 +21,15 @@ public class PortalLinks {
     static final String CUSTOMER_PAYMENTS = "/app/payments";
     static final String CUSTOMER_SETTINGS = "/app/settings?tab=notifications";
     static final String ADMIN_PROJECT = "/admin/projects/";
+    static final String ADMIN_LEADS = "/admin/leads";
     static final String ADMIN_PAYMENTS = "/admin/payments";
     static final String ADMIN_SETTINGS = "/admin/settings";
     /** Chat pages (US-58, default of Q-58-1; FE confirms in US-58-FE-1). */
     static final String CUSTOMER_CHAT = "/app/messages?channel=";
     static final String ADMIN_CHAT = "/admin/messages?channel=";
+
+    /** Public invite page of a project lead (epic-10); the token travels in the fragment only. */
+    static final String PROJECT_INVITE = "/project-invite#";
 
     private final String baseUrl;
 
@@ -56,6 +60,8 @@ public class PortalLinks {
             // CR types are in-app only (never emailed); fall back to the project page if ever rendered
             case CUSTOMER_CHANGE_REQUEST -> projectId == null ? root() : baseUrl + CUSTOMER_PROJECT + projectId;
             case ADMIN_CHANGE_REQUEST -> projectId == null ? root() : baseUrl + ADMIN_PROJECT + projectId;
+            // in-app only and without a project: the list is the closest page
+            case ADMIN_LEAD -> baseUrl + ADMIN_LEADS;
         };
     }
 
@@ -84,6 +90,18 @@ public class PortalLinks {
             return baseUrl + path.substring(0, path.indexOf('?'));
         }
         return baseUrl + path + channelId;
+    }
+
+    /**
+     * Returns the public share URL of a project lead (US-103). The token is in the fragment, so browsers never send
+     * it to a server or in a {@code Referer}. The result is a working credential: never log it.
+     *
+     * @param token the share token
+     * @return the absolute URL
+     * @author Claude Code
+     */
+    public String projectInvite(String token) {
+        return baseUrl + PROJECT_INVITE + token;
     }
 
     /**

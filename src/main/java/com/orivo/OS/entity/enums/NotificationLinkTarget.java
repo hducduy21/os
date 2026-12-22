@@ -17,5 +17,7 @@ public enum NotificationLinkTarget {
     /** Customer Change Request detail ({@code projectId} + {@code params.changeRequestId}, epic-4). */
     CUSTOMER_CHANGE_REQUEST,
     /** Admin Change Request detail ({@code projectId} + {@code params.changeRequestId}, epic-4). */
-    ADMIN_CHANGE_REQUEST
+    ADMIN_CHANGE_REQUEST,
+    /** Admin project lead detail ({@code params.leadId}, epic-10); the event has no project. */
+    ADMIN_LEAD
 }

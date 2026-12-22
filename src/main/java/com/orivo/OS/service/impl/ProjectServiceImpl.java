@@ -18,7 +18,6 @@ import com.orivo.OS.entity.enums.*;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.repository.*;
-import com.orivo.OS.service.ChatService;
 import com.orivo.OS.service.ClearableText;
 import com.orivo.OS.service.ContractDataLock;
 import com.orivo.OS.service.DevelopmentDays;
@@ -31,7 +30,7 @@ import com.orivo.OS.service.ProjectEntityFields;
 import com.orivo.OS.service.ProjectMoney;
 import com.orivo.OS.service.InvoiceNumberAllocator;
 import com.orivo.OS.service.InvoiceTerms;
-import com.orivo.OS.service.ProjectCodeAllocator;
+import com.orivo.OS.service.ProjectRegistrar;
 import com.orivo.OS.service.ProjectService;
 import com.orivo.OS.service.ProjectSpecs;
 import com.orivo.OS.service.ProjectStateMachine;
@@ -52,13 +51,11 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.EnumSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 /**
  * Implementation of {@link ProjectService} for project lifecycle management.
@@ -92,14 +89,13 @@ public class ProjectServiceImpl implements ProjectService {
     private final InvoiceRepository invoiceRepository;
     private final UserRepository userRepository;
     private final StorageService storageService;
-    private final ChatService chatService;
     private final ProjectActivityService projectActivityService;
     private final ProjectStateMachine projectStateMachine;
     private final ApplicationEventPublisher eventPublisher;
     private final EntityManager entityManager;
     private final ContractRepository contractRepository;
     private final InvoiceNumberAllocator invoiceNumberAllocator;
-    private final ProjectCodeAllocator projectCodeAllocator;
+    private final ProjectRegistrar projectRegistrar;
     private final Clock clock;
 
     /**
@@ -172,7 +168,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .name(request.getName() != null ? request.getName().trim() : null)
                 .type(request.getType())
                 .description(request.getDescription())
-                .features(normalizeFeatures(request.getFeatures()))
+                .features(ProjectSpecs.normalizeFeatures(request.getFeatures()))
                 .currentWebsiteUrl(request.getCurrentWebsiteUrl())
                 .entity(toEntityInfo(ProjectEntityInfo.builder()
                         .type(request.getEntityType())
@@ -192,20 +188,12 @@ public class ProjectServiceImpl implements ProjectService {
                 .expectedUsers(request.getExpectedUsers())
                 .contractType(request.getContractType())
                 .nda(request.isNda())
-                .status(ProjectStatus.ACTIVE)
-                .step(ProjectStep.REQUIREMENT_ANALYSIS)
-                .paid(BigDecimal.ZERO)
-                .customer(customer)
                 .build();
-        // atomic per-year counter, never count(): parallel creates must not collide (BUG-060)
-        project.setCode(projectCodeAllocator.next());
-        Project saved = projectRepository.save(project);
+        Project saved = projectRegistrar.register(project, customer);
 
         // Upload and persist reference files (already validated)
         uploadReferences(saved, references);
 
-        projectActivityService.record(saved, customer, "Project created");
-        chatService.createProjectChannel(saved);
         // delivered to ACTIVE admins after commit (US-47)
         eventPublisher.publishEvent(NotificationEvents.projectCreated(saved, customer.getId()));
 
@@ -528,7 +516,7 @@ public class ProjectServiceImpl implements ProjectService {
         String userPosition = ProjectEntityFields.normalizeUserPosition(request.getEntityUserPosition());
         // Validate the spec lists before anything is loaded or changed: on error nothing is saved (US-34)
         ProjectSpecs.Normalized specs = ProjectSpecs.normalize(request.getFeatureSpecs(), request.getNonFunctional());
-        List<String> features = request.getFeatures() != null ? normalizeFeatures(request.getFeatures()) : null;
+        List<String> features = request.getFeatures() != null ? ProjectSpecs.normalizeFeatures(request.getFeatures()) : null;
         User admin = getCurrentUser();
         // Lock the row and reload it so the contract-data lock below sees the current step even when the
         // customer confirms the price concurrently (same pattern as submitPriceDecision).
@@ -670,16 +658,6 @@ public class ProjectServiceImpl implements ProjectService {
         if (request.getContractType() != null) project.setContractType(request.getContractType());
         if (request.getNda() != null) project.setNda(request.getNda());
         if (features != null) project.setFeatures(features);
-    }
-
-    /** Trims each feature and drops blank and duplicate entries, keeping the first-seen order. */
-    private List<String> normalizeFeatures(List<String> features) {
-        if (features == null) return new ArrayList<>();
-        return new ArrayList<>(features.stream()
-                .filter(Objects::nonNull)
-                .map(String::trim)
-                .filter(feature -> !feature.isEmpty())
-                .collect(Collectors.toCollection(LinkedHashSet::new)));
     }
 
     private void applyLinks(Project project, ProjectLinks changes) {
