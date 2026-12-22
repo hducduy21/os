@@ -18,7 +18,6 @@ import com.orivo.OS.entity.enums.*;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.repository.*;
-import com.orivo.OS.service.ChatService;
 import com.orivo.OS.service.ClearableText;
 import com.orivo.OS.service.ContractDataLock;
 import com.orivo.OS.service.DevelopmentDays;
@@ -31,7 +30,7 @@ import com.orivo.OS.service.ProjectEntityFields;
 import com.orivo.OS.service.ProjectMoney;
 import com.orivo.OS.service.InvoiceNumberAllocator;
 import com.orivo.OS.service.InvoiceTerms;
-import com.orivo.OS.service.ProjectCodeAllocator;
+import com.orivo.OS.service.ProjectRegistrar;
 import com.orivo.OS.service.ProjectService;
 import com.orivo.OS.service.ProjectSpecs;
 import com.orivo.OS.service.ProjectStateMachine;
@@ -90,14 +89,13 @@ public class ProjectServiceImpl implements ProjectService {
     private final InvoiceRepository invoiceRepository;
     private final UserRepository userRepository;
     private final StorageService storageService;
-    private final ChatService chatService;
     private final ProjectActivityService projectActivityService;
     private final ProjectStateMachine projectStateMachine;
     private final ApplicationEventPublisher eventPublisher;
     private final EntityManager entityManager;
     private final ContractRepository contractRepository;
     private final InvoiceNumberAllocator invoiceNumberAllocator;
-    private final ProjectCodeAllocator projectCodeAllocator;
+    private final ProjectRegistrar projectRegistrar;
     private final Clock clock;
 
     /**
@@ -190,20 +188,12 @@ public class ProjectServiceImpl implements ProjectService {
                 .expectedUsers(request.getExpectedUsers())
                 .contractType(request.getContractType())
                 .nda(request.isNda())
-                .status(ProjectStatus.ACTIVE)
-                .step(ProjectStep.REQUIREMENT_ANALYSIS)
-                .paid(BigDecimal.ZERO)
-                .customer(customer)
                 .build();
-        // atomic per-year counter, never count(): parallel creates must not collide (BUG-060)
-        project.setCode(projectCodeAllocator.next());
-        Project saved = projectRepository.save(project);
+        Project saved = projectRegistrar.register(project, customer);
 
         // Upload and persist reference files (already validated)
         uploadReferences(saved, references);
 
-        projectActivityService.record(saved, customer, "Project created");
-        chatService.createProjectChannel(saved);
         // delivered to ACTIVE admins after commit (US-47)
         eventPublisher.publishEvent(NotificationEvents.projectCreated(saved, customer.getId()));
 
