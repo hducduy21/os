@@ -19,6 +19,8 @@ import com.orivo.OS.repository.UserRepository;
 import com.orivo.OS.service.ProjectService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -105,14 +107,15 @@ class ProjectControllerTest {
     // POST /api/projects
     // -------------------------------------------------------------------------
 
-    @Test
-    void createProject_returns201WithSummary() throws Exception {
+    @ParameterizedTest
+    @EnumSource(ProjectType.class)
+    void createProject_everyTypeAccepted_returns201WithSummary(ProjectType type) throws Exception {
         ProjectSummaryResponse summary = buildSummary(PROJECT_ID_2);
         when(projectService.createProject(any(), any())).thenReturn(summary);
 
         CreateProjectRequest req = new CreateProjectRequest();
         req.setName("New Project");
-        req.setType(ProjectType.WEBSITE);
+        req.setType(type);
         req.setDescription("Online shop for handmade goods");
         req.setBudget(new java.math.BigDecimal("2000"));
 

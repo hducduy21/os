@@ -24,6 +24,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
@@ -50,6 +51,8 @@ class ContractTemplateDataBuilderTest {
 
     @Mock
     private InvoiceRepository invoiceRepository;
+    @Spy
+    private NotificationMessages messages = new NotificationMessages();
     @InjectMocks
     private ContractTemplateDataBuilder builder;
 
@@ -91,7 +94,7 @@ class ContractTemplateDataBuilderTest {
 
         assertThat(data.contract()).isEqualTo(new ContractTemplateData.Contract("FP-2026-0001", "05/03/2026"));
         assertThat(data.project()).isEqualTo(new ContractTemplateData.Project("ORV-2026-0001", "Cửa hàng",
-                ProjectType.values()[0].name(), "desc", "https://example.com", "style", "100", true,
+                "Web app", "desc", "https://example.com", "style", "100", true,
                 "100.000.000", "VND", 45));
         assertThat(data.entity()).isEqualTo(new ContractTemplateData.Entity("household", "Hộ KD A", "Hà Nội",
                 "0101", "0900", "a@example.com", "Owner"));
@@ -102,6 +105,14 @@ class ContractTemplateDataBuilderTest {
         assertThat(data.customer().entityEmail()).isEqualTo("a@example.com");
         assertThat(data.customer().representativePosition()).isEqualTo("Owner");
         assertThat(data.provider()).isEqualTo(ContractTemplateData.Provider.EMPTY);
+    }
+
+    @Test
+    void buildSendsNullForAMissingProjectType() {
+        Project project = project(BudgetCurrency.VND, "100");
+        project.setType(null);
+
+        assertThat(builder.build(project, contract, null, SIGN_DATE).project().type()).isNull();
     }
 
     @Test
@@ -325,7 +336,7 @@ class ContractTemplateDataBuilderTest {
         assertThat(data.features()).containsExactly(new ContractTemplateData.Feature(RAW, RAW, RAW));
         assertThat(data.nonFunctional()).containsExactly(new ContractTemplateData.NonFunctional(RAW, RAW, RAW));
         assertThat(data.contract()).isEqualTo(new ContractTemplateData.Contract("FP&<1>", "05/03/2026"));
-        assertThat(data.project().type()).isEqualTo(project.getType().name());
+        assertThat(data.project().type()).isEqualTo("Web app");
         assertThat(data.user().idTitle()).isEqualTo("ID number");
     }
 }

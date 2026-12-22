@@ -97,7 +97,7 @@
 		<property name="net.sf.jasperreports.json.field.expression" value="user.email"/>
 	</field>
 	<field name="project_type" class="java.lang.String">
-		<description><![CDATA[WEBSITE | TOOLS | BOT | SHEET_APP | MOBILE_APP]]></description>
+		<description><![CDATA[Vietnamese label of the project type]]></description>
 		<property name="net.sf.jasperreports.json.field.expression" value="project.type"/>
 	</field>
 	<field name="project_description" class="java.lang.String">
@@ -654,7 +654,7 @@
 		<band height="15" splitType="Stretch">
 			<element kind="textField" uuid="b06708ae-aff6-4e9b-8909-b01f5b23ab9b" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["1.2. <b>\"Sản phẩm\"</b>: phần mềm(website, công cụ, bot, ứng dụng trên bảng tính hoặc ứng dụng di động, tùy loại dự án) mà Bên B thiết kế, phát triển và triển khai cho Bên A theo Phụ lục 01, bao gồm giao diện, Mã nguồn, cấu trúc cơ sở dữ liệu và tài liệu đi kèm."]]></expression>
+				<expression><![CDATA["1.2. <b>\"Sản phẩm\"</b>: phần mềm (web app, website, hệ thống quản lý, AI &amp; chatbot, ứng dụng trên bảng tính, ứng dụng di động hoặc sản phẩm phần mềm khác, tùy loại dự án) mà Bên B thiết kế, phát triển và triển khai cho Bên A theo Phụ lục 01, bao gồm giao diện, Mã nguồn, cấu trúc cơ sở dữ liệu và tài liệu đi kèm."]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
