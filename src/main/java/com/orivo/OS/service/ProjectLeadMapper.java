@@ -7,6 +7,7 @@ import com.orivo.OS.entity.ProjectEntityInfo;
 import com.orivo.OS.entity.ProjectLead;
 import com.orivo.OS.entity.ProjectLinks;
 import com.orivo.OS.entity.User;
+import com.orivo.OS.entity.enums.ProjectLeadLinkState;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -22,6 +23,8 @@ import java.time.Clock;
 @RequiredArgsConstructor
 public class ProjectLeadMapper {
 
+    private final LeadLinkTokens linkTokens;
+    private final PortalLinks portalLinks;
     private final Clock clock;
 
     /**
@@ -81,8 +84,9 @@ public class ProjectLeadMapper {
     }
 
     private ProjectLeadLinkResponse toLink(ProjectLead lead) {
-        // the URL is added with the share link (US-103)
-        return new ProjectLeadLinkResponse(lead.linkState(AppTime.nowUtc(clock)), null,
-                AppTime.toInstant(lead.getLinkExpiresAt()));
+        ProjectLeadLinkState state = lead.linkState(AppTime.nowUtc(clock));
+        boolean shown = state == ProjectLeadLinkState.ACTIVE || state == ProjectLeadLinkState.EXPIRED;
+        String url = shown ? portalLinks.projectInvite(linkTokens.issue(lead.getLinkId())) : null;
+        return new ProjectLeadLinkResponse(state, url, AppTime.toInstant(lead.getLinkExpiresAt()));
     }
 }

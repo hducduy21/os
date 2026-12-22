@@ -7,12 +7,14 @@ import com.orivo.OS.entity.User;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.service.ProjectLeadService;
+import com.orivo.OS.service.ProjectLeadShareService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -35,6 +37,7 @@ import java.util.UUID;
 public class AdminLeadController {
 
     private final ProjectLeadService leadService;
+    private final ProjectLeadShareService shareService;
 
     /**
      * Creates a lead for an unregistered customer (US-101).
@@ -65,6 +68,62 @@ public class AdminLeadController {
         ProjectLeadDetail detail = leadService.get(id);
         log.info("get - end: lead={}", id);
         return ResponseEntity.ok(ApiResponse.success(detail, "Project lead retrieved successfully"));
+    }
+
+    /**
+     * Creates the share link, or returns the existing one (US-103).
+     *
+     * @param id the lead id
+     * @return 200 with the lead
+     */
+    @PostMapping("/{id}/link")
+    public ResponseEntity<ApiResponse<ProjectLeadDetail>> createLink(@PathVariable UUID id) {
+        log.info("createLink - start: lead={}", id);
+        ProjectLeadDetail detail = shareService.createLink(id);
+        log.info("createLink - end: lead={}", id);
+        return ResponseEntity.ok(ApiResponse.success(detail, "Share link ready"));
+    }
+
+    /**
+     * Extends the share link, same URL (US-103).
+     *
+     * @param id the lead id
+     * @return 200 with the lead
+     */
+    @PostMapping("/{id}/link/renew")
+    public ResponseEntity<ApiResponse<ProjectLeadDetail>> renewLink(@PathVariable UUID id) {
+        log.info("renewLink - start: lead={}", id);
+        ProjectLeadDetail detail = shareService.renewLink(id);
+        log.info("renewLink - end: lead={}", id);
+        return ResponseEntity.ok(ApiResponse.success(detail, "Share link renewed"));
+    }
+
+    /**
+     * Replaces the share link by a new URL; the old one stops working (US-103).
+     *
+     * @param id the lead id
+     * @return 200 with the lead
+     */
+    @PostMapping("/{id}/link/regenerate")
+    public ResponseEntity<ApiResponse<ProjectLeadDetail>> regenerateLink(@PathVariable UUID id) {
+        log.info("regenerateLink - start: lead={}", id);
+        ProjectLeadDetail detail = shareService.regenerateLink(id);
+        log.info("regenerateLink - end: lead={}", id);
+        return ResponseEntity.ok(ApiResponse.success(detail, "Share link regenerated"));
+    }
+
+    /**
+     * Revokes the share link; idempotent (US-103).
+     *
+     * @param id the lead id
+     * @return 200 with the lead
+     */
+    @DeleteMapping("/{id}/link")
+    public ResponseEntity<ApiResponse<ProjectLeadDetail>> revokeLink(@PathVariable UUID id) {
+        log.info("revokeLink - start: lead={}", id);
+        ProjectLeadDetail detail = shareService.revokeLink(id);
+        log.info("revokeLink - end: lead={}", id);
+        return ResponseEntity.ok(ApiResponse.success(detail, "Share link revoked"));
     }
 
     private static UUID callerId(Authentication authentication) {

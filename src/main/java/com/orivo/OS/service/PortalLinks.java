@@ -27,6 +27,9 @@ public class PortalLinks {
     static final String CUSTOMER_CHAT = "/app/messages?channel=";
     static final String ADMIN_CHAT = "/admin/messages?channel=";
 
+    /** Public invite page of a project lead (epic-10); the token travels in the fragment only. */
+    static final String PROJECT_INVITE = "/project-invite#";
+
     private final String baseUrl;
 
     /**
@@ -84,6 +87,18 @@ public class PortalLinks {
             return baseUrl + path.substring(0, path.indexOf('?'));
         }
         return baseUrl + path + channelId;
+    }
+
+    /**
+     * Returns the public share URL of a project lead (US-103). The token is in the fragment, so browsers never send
+     * it to a server or in a {@code Referer}. The result is a working credential: never log it.
+     *
+     * @param token the share token
+     * @return the absolute URL
+     * @author Claude Code
+     */
+    public String projectInvite(String token) {
+        return baseUrl + PROJECT_INVITE + token;
     }
 
     /**

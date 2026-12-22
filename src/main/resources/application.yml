@@ -123,3 +123,14 @@ app:
     delay: ${APP_CHAT_EMAIL_DELAY:PT5M}
     scan-delay: ${APP_CHAT_EMAIL_SCAN_DELAY:PT1M}
     batch-size: ${APP_CHAT_EMAIL_BATCH_SIZE:200}
+  # Project leads (epic-10, SD-epic-10 §9)
+  leads:
+    # Optional, at least 32 characters; blank = key derived from JWT_SECRET. Changing it (or JWT_SECRET while blank)
+    # invalidates every share link already sent. Read literally by LeadLinkTokens (RawPropertyLookup), never logged.
+    link-secret: ${APP_LEADS_LINK_SECRET:}
+    link-ttl: ${APP_LEADS_LINK_TTL:P30D}
+    view-max-per-ip: ${APP_LEADS_VIEW_MAX_PER_IP:60}
+    view-window: ${APP_LEADS_VIEW_WINDOW:PT1M}
+    submit-max-per-ip: ${APP_LEADS_SUBMIT_MAX_PER_IP:5}
+    submit-window: ${APP_LEADS_SUBMIT_WINDOW:PT1H}
+    email-cooldown: ${APP_LEADS_EMAIL_COOLDOWN:PT60S}
