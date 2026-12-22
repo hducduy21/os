@@ -1,6 +1,7 @@
 package com.orivo.OS.service;
 
 import com.orivo.OS.dto.response.ProjectLeadDetail;
+import com.orivo.OS.entity.enums.EmailLanguage;
 
 import java.util.UUID;
 
@@ -43,4 +44,15 @@ public interface ProjectLeadShareService {
      * @return the lead with its link
      */
     ProjectLeadDetail revokeLink(UUID leadId);
+
+    /**
+     * Queues the project email to the lead's contact (US-104). A missing or revoked link is created and an expired one
+     * extended first. Checks, in order: lead open, mail delivery active (409 {@code MAIL_NOT_AVAILABLE}), required
+     * fields incl. the contact email (400 {@code PROJECT_LEAD_INCOMPLETE}), cooldown (429). Nothing changes on error.
+     *
+     * @param leadId   the lead id
+     * @param language the email language; null = default
+     * @return the lead with its link and email state
+     */
+    ProjectLeadDetail sendEmail(UUID leadId, EmailLanguage language);
 }

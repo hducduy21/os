@@ -2,6 +2,7 @@ package com.orivo.OS.controller;
 
 import com.orivo.OS.controller.support.StrictEnumPropertyEditor;
 import com.orivo.OS.dto.request.ProjectLeadRequest;
+import com.orivo.OS.dto.request.SendLeadEmailRequest;
 import com.orivo.OS.dto.response.ApiResponse;
 import com.orivo.OS.dto.response.ProjectLeadDetail;
 import com.orivo.OS.dto.response.ProjectLeadPage;
@@ -200,6 +201,22 @@ public class AdminLeadController {
         ProjectLeadDetail detail = shareService.revokeLink(id);
         log.info("revokeLink - end: lead={}", id);
         return ResponseEntity.ok(ApiResponse.success(detail, "Share link revoked"));
+    }
+
+    /**
+     * Emails the project summary and link to the lead's contact (US-104).
+     *
+     * @param id      the lead id
+     * @param request optional language
+     * @return 200 with the lead; sending is asynchronous
+     */
+    @PostMapping("/{id}/send-email")
+    public ResponseEntity<ApiResponse<ProjectLeadDetail>> sendEmail(
+            @PathVariable UUID id, @RequestBody(required = false) SendLeadEmailRequest request) {
+        log.info("sendEmail - start: lead={}", id);
+        ProjectLeadDetail detail = shareService.sendEmail(id, request == null ? null : request.getLanguage());
+        log.info("sendEmail - end: lead={}", id);
+        return ResponseEntity.ok(ApiResponse.success(detail, "Email queued"));
     }
 
     private static UUID callerId(Authentication authentication) {

@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -26,6 +27,20 @@ public interface EmailOutboxRepository extends JpaRepository<EmailOutbox, UUID> 
      * @return true when a row exists
      */
     boolean existsByRecipientUserIdAndDedupKey(UUID recipientUserId, String dedupKey);
+
+    /**
+     * Status of the newest email queued for a project lead (US-104); reads no address or content.
+     *
+     * @param projectLeadId the lead id
+     * @return the status, or empty when no email was ever queued
+     */
+    @Query("""
+            SELECT e.status FROM EmailOutbox e
+            WHERE e.projectLeadId = :projectLeadId
+            ORDER BY e.createdAt DESC
+            LIMIT 1
+            """)
+    Optional<EmailOutboxStatus> findLatestLeadEmailStatus(@Param("projectLeadId") UUID projectLeadId);
 
     /**
      * Locks the next due rows for this worker: PENDING rows whose {@code next_attempt_at} has come, and SENDING rows

@@ -10,6 +10,7 @@ import com.orivo.OS.entity.ProjectLead;
 import com.orivo.OS.entity.ProjectLinks;
 import com.orivo.OS.entity.User;
 import com.orivo.OS.entity.enums.ProjectLeadLinkState;
+import com.orivo.OS.repository.EmailOutboxRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -27,6 +28,7 @@ public class ProjectLeadMapper {
 
     private final LeadLinkTokens linkTokens;
     private final PortalLinks portalLinks;
+    private final EmailOutboxRepository emailOutboxRepository;
     private final Clock clock;
 
     /**
@@ -73,6 +75,8 @@ public class ProjectLeadMapper {
                 .links(lead.getLinks() == null ? new ProjectLinks() : lead.getLinks())
                 .link(toLink(lead))
                 .lastEmailedAt(AppTime.toInstant(lead.getLastEmailedAt()))
+                .lastEmailStatus(lead.getEmailSendCount() == 0 ? null
+                        : emailOutboxRepository.findLatestLeadEmailStatus(lead.getId()).orElse(null))
                 .projectId(project == null ? null : project.getId())
                 .projectCode(project == null ? null : project.getCode())
                 .claimedAt(AppTime.toInstant(lead.getClaimedAt()))
