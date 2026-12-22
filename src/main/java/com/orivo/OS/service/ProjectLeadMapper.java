@@ -3,6 +3,7 @@ package com.orivo.OS.service;
 import com.orivo.OS.dto.response.ProjectInviteProject;
 import com.orivo.OS.dto.response.ProjectLeadDetail;
 import com.orivo.OS.dto.response.ProjectLeadLinkResponse;
+import com.orivo.OS.dto.response.ProjectLeadSummary;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.ProjectEntityInfo;
 import com.orivo.OS.entity.ProjectLead;
@@ -82,6 +83,20 @@ public class ProjectLeadMapper {
                 .createdAt(AppTime.toInstant(lead.getCreatedAt()))
                 .updatedAt(AppTime.toInstant(lead.getUpdatedAt()))
                 .build();
+    }
+
+    /**
+     * Builds one row of the admin list. Reads no association except the project id, so a page is a single query.
+     *
+     * @param lead the lead
+     * @return the summary
+     */
+    public ProjectLeadSummary toSummary(ProjectLead lead) {
+        return new ProjectLeadSummary(lead.getId(), lead.getName(), lead.getType(), lead.getContactName(),
+                lead.getContactEmail(), lead.getContactPhone(), lead.getSource(), lead.getStatus(),
+                lead.linkState(AppTime.nowUtc(clock)),
+                lead.getProject() == null ? null : lead.getProject().getId(),
+                AppTime.toInstant(lead.getCreatedAt()));
     }
 
     /**

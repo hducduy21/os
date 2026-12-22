@@ -1,9 +1,13 @@
 package com.orivo.OS.controller;
 
+import com.orivo.OS.controller.support.StrictEnumPropertyEditor;
 import com.orivo.OS.dto.request.ProjectLeadRequest;
 import com.orivo.OS.dto.response.ApiResponse;
 import com.orivo.OS.dto.response.ProjectLeadDetail;
+import com.orivo.OS.dto.response.ProjectLeadPage;
 import com.orivo.OS.entity.User;
+import com.orivo.OS.entity.enums.ProjectLeadSource;
+import com.orivo.OS.entity.enums.ProjectLeadStatus;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.service.ProjectLeadService;
@@ -14,12 +18,15 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.InitBinder;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
@@ -38,6 +45,40 @@ public class AdminLeadController {
 
     private final ProjectLeadService leadService;
     private final ProjectLeadShareService shareService;
+
+    /**
+     * Binds the enum filters strictly, so an unknown or empty value is 400 {@code INVALID_REQUEST_PARAMETER}.
+     *
+     * @param binder the web data binder of the current request
+     */
+    @InitBinder
+    public void initBinder(WebDataBinder binder) {
+        binder.registerCustomEditor(ProjectLeadStatus.class, new StrictEnumPropertyEditor<>(ProjectLeadStatus.class));
+        binder.registerCustomEditor(ProjectLeadSource.class, new StrictEnumPropertyEditor<>(ProjectLeadSource.class));
+    }
+
+    /**
+     * Lists leads, newest first (US-101).
+     *
+     * @param status optional status filter
+     * @param source optional source filter
+     * @param q      optional search text
+     * @param page   zero-based page index
+     * @param size   page size, 1 to 100
+     * @return 200 with the page
+     */
+    @GetMapping
+    public ResponseEntity<ApiResponse<ProjectLeadPage>> list(
+            @RequestParam(required = false) ProjectLeadStatus status,
+            @RequestParam(required = false) ProjectLeadSource source,
+            @RequestParam(required = false) String q,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        log.info("list - start");
+        ProjectLeadPage result = leadService.list(status, source, q, page, size);
+        log.info("list - end");
+        return ResponseEntity.ok(ApiResponse.success(result, "Project leads retrieved successfully"));
+    }
 
     /**
      * Creates a lead for an unregistered customer (US-101).
