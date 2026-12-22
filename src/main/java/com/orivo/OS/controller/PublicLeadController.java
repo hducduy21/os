@@ -1,16 +1,22 @@
 package com.orivo.OS.controller;
 
+import com.orivo.OS.dto.request.WebsiteLeadRequest;
 import com.orivo.OS.dto.response.ApiResponse;
 import com.orivo.OS.dto.response.ProjectInviteView;
 import com.orivo.OS.entity.User;
 import com.orivo.OS.service.ProjectInviteService;
+import com.orivo.OS.service.WebsiteLeadService;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -33,6 +39,7 @@ public class PublicLeadController {
     public static final String INVITE_TOKEN_HEADER = "X-Invite-Token";
 
     private final ProjectInviteService inviteService;
+    private final WebsiteLeadService websiteLeadService;
 
     /**
      * Returns the public view of a shared project (US-103).
@@ -51,6 +58,23 @@ public class PublicLeadController {
         log.info("getInvite - end");
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(ApiResponse.success(view, "Project invite retrieved successfully"));
+    }
+
+    /**
+     * Stores a project request of the home page form (US-107). The response is the same when the honeypot was filled.
+     *
+     * @param request     the form data
+     * @param httpRequest the servlet request; {@code getRemoteAddr()} is the rate limit address
+     * @return 201 without data
+     */
+    @PostMapping("/project-leads")
+    public ResponseEntity<ApiResponse<Void>> submitLead(@Valid @RequestBody WebsiteLeadRequest request,
+                                                        HttpServletRequest httpRequest) {
+        log.info("submitLead - start");
+        websiteLeadService.submit(request, httpRequest.getRemoteAddr());
+        log.info("submitLead - end");
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.success(null, "Project request received"));
     }
 
     private static UUID viewerId(Authentication authentication) {

@@ -82,7 +82,10 @@ public enum NotificationType {
             NotificationLinkTarget.CUSTOMER_CHANGE_REQUEST, List.of("crCode", "changeRequestId"), false),
     /** Epic-4 (US-65): an admin cancelled the owner's Change Request after signing. In-app only (no email). */
     CR_CANCELLED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
-            NotificationLinkTarget.CUSTOMER_CHANGE_REQUEST, List.of("crCode", "changeRequestId"), false);
+            NotificationLinkTarget.CUSTOMER_CHANGE_REQUEST, List.of("crCode", "changeRequestId"), false),
+    /** Epic-10 (US-107): a visitor sent a project request from the website. In-app only, no contact data. */
+    ADMIN_LEAD_CREATED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.ADMIN_LEAD, List.of("leadId", "projectType"), false);
 
     private final NotificationAudience audience;
     private final NotificationCategory category;

@@ -21,6 +21,7 @@ public class PortalLinks {
     static final String CUSTOMER_PAYMENTS = "/app/payments";
     static final String CUSTOMER_SETTINGS = "/app/settings?tab=notifications";
     static final String ADMIN_PROJECT = "/admin/projects/";
+    static final String ADMIN_LEADS = "/admin/leads";
     static final String ADMIN_PAYMENTS = "/admin/payments";
     static final String ADMIN_SETTINGS = "/admin/settings";
     /** Chat pages (US-58, default of Q-58-1; FE confirms in US-58-FE-1). */
@@ -59,6 +60,8 @@ public class PortalLinks {
             // CR types are in-app only (never emailed); fall back to the project page if ever rendered
             case CUSTOMER_CHANGE_REQUEST -> projectId == null ? root() : baseUrl + CUSTOMER_PROJECT + projectId;
             case ADMIN_CHANGE_REQUEST -> projectId == null ? root() : baseUrl + ADMIN_PROJECT + projectId;
+            // in-app only and without a project: the list is the closest page
+            case ADMIN_LEAD -> baseUrl + ADMIN_LEADS;
         };
     }
 

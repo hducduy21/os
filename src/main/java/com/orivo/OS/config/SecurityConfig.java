@@ -70,6 +70,7 @@ public class SecurityConfig {
                         .requestMatchers("/ws/**").permitAll()
                         // epic-10: exact method and path only, never a /api/public/** wildcard
                         .requestMatchers(HttpMethod.GET, "/api/public/project-invite").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/public/project-leads").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().authenticated()

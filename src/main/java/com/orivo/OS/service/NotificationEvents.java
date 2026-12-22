@@ -5,6 +5,7 @@ import com.orivo.OS.entity.ChangeRequest;
 import com.orivo.OS.entity.Contract;
 import com.orivo.OS.entity.Invoice;
 import com.orivo.OS.entity.Project;
+import com.orivo.OS.entity.ProjectLead;
 import com.orivo.OS.entity.enums.NotificationType;
 import com.orivo.OS.entity.enums.ProjectStage;
 import com.orivo.OS.entity.enums.ProjectStatus;
@@ -45,8 +46,25 @@ public final class NotificationEvents {
     static final String P_CR_CODE = "crCode";
     static final String P_CHANGE_REQUEST_ID = "changeRequestId";
     static final String P_DEPOSIT = "deposit";
+    static final String P_LEAD_ID = "leadId";
+    static final String P_PROJECT_TYPE = "projectType";
 
     private NotificationEvents() {
+    }
+
+    /**
+     * Epic-10 {@code ADMIN_LEAD_CREATED}: a visitor sent a project request from the website (US-107). In-app only, no
+     * project and no contact data. Dedup per lead.
+     *
+     * @param lead the saved lead
+     * @return the event
+     */
+    public static NotificationEvent leadCreated(ProjectLead lead) {
+        Map<String, String> params = new LinkedHashMap<>();
+        params.put(P_LEAD_ID, String.valueOf(lead.getId()));
+        params.put(P_PROJECT_TYPE, lead.getType().name());
+        return event(List.of(NotificationType.ADMIN_LEAD_CREATED), null, null, null, String.valueOf(lead.getId()),
+                params);
     }
 
     /**
