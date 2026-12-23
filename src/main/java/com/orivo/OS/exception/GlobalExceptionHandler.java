@@ -3,6 +3,7 @@ package com.orivo.OS.exception;
 import com.orivo.OS.dto.response.ApiResponse;
 import com.orivo.OS.dto.response.ChangeRequestPriceChangedData;
 import com.orivo.OS.dto.response.ProgressValidationErrorResponse;
+import com.orivo.OS.dto.response.SignCodeInvalidData;
 import com.orivo.OS.dto.response.ValidationErrorResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.exception.ConstraintViolationException;
@@ -74,6 +75,21 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(ex.getErrorCode().getStatus())
                 .body(ApiResponse.error(ex.getErrorCode(), ex.getMessage(), ex.getCurrent()));
+    }
+
+    /**
+     * Maps a wrong signing code (US-119) to 400 {@code SIGN_CODE_INVALID} with {@code data.attemptsLeft}. More specific
+     * than {@link #handleAppException}.
+     *
+     * @param ex the wrong-code exception
+     * @return a 400 error response carrying the tries left
+     */
+    @ExceptionHandler(SignCodeInvalidException.class)
+    public ResponseEntity<ApiResponse<SignCodeInvalidData>> handleSignCodeInvalid(SignCodeInvalidException ex) {
+        log.warn("handleSignCodeInvalid - attemptsLeft={}", ex.getAttemptsLeft());
+        return ResponseEntity
+                .status(ex.getErrorCode().getStatus())
+                .body(ApiResponse.error(ex.getErrorCode(), new SignCodeInvalidData(ex.getAttemptsLeft())));
     }
 
     /**

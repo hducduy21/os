@@ -21,21 +21,26 @@ public interface ContractSigningTx {
      * Applies the owner's signature in one transaction (US-21; joins a caller's transaction if any, the facade has none). Order: lock the project row
      * ({@code refresh(PESSIMISTIC_WRITE)}), guards (owner, ACTIVE, step
      * {@code CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN}, record with file, {@code signer_info_submitted_at} set, identity
-     * verified), then {@link SignedPdfStore#signAt} (PNG at {@value #CUSTOMER_SIGN_TOKEN}, place at
+     * verified; all in {@link ContractSignGuard}), the emailed code locked and checked again (US-119), then
+     * {@link SignedPdfStore#signAt} on the PDF the code was issued for (PNG at {@value #CUSTOMER_SIGN_TOKEN}, place at
      * {@value #SIGN_PLACE_TOKEN}, stored under a new key), then {@code contracts.file_key}/{@code sign_place},
-     * {@code projects.customer_signed_at}, step {@code CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN}, an activity entry and one
+     * {@code projects.customer_signed_at}, step {@code CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN}, the code consumed, one
+     * {@code signature_evidence} row, an activity entry and one
      * "Customer signed" notification per admin. Any failure leaves the current PDF and the DB unchanged.
      *
      * @param projectId the project ID
      * @param actorId   the calling user's ID; must be the project owner
      * @param png       the validated signature PNG
      * @param signPlace the validated place of signing
+     * @param otpCode   the emailed code, already accepted by {@link SignCodeService#verifyForContract}
+     * @param client    address and device for the evidence
      * @throws com.orivo.OS.exception.AppException {@code PROJECT_NOT_FOUND}, {@code FORBIDDEN_ACCESS},
      *         {@code PROJECT_NOT_ACTIVE}, {@code INVALID_STEP}, {@code CONTRACT_NOT_FOUND},
      *         {@code SIGNER_INFO_REQUIRED}, {@code IDENTITY_NOT_VERIFIED} (also while the admin's verification is
-     *         pending), {@code SIGN_PLACEHOLDER_NOT_FOUND}, {@code INVALID_SIGN_PLACE}, {@code CONTRACT_SIGNING_FAILED}
+     *         pending), {@code SIGN_CODE_EXPIRED}, {@code SIGN_CODE_VOID}, {@code DOCUMENT_CHANGED} (the stored PDF is
+     *         not the one the code was issued for), {@code SIGN_PLACEHOLDER_NOT_FOUND}, {@code INVALID_SIGN_PLACE}, {@code CONTRACT_SIGNING_FAILED}
      */
-    void customerSign(UUID projectId, UUID actorId, byte[] png, String signPlace);
+    void customerSign(UUID projectId, UUID actorId, byte[] png, String signPlace, String otpCode, ClientInfo client);
 
     /**
      * Records that an admin verified the customer's identity outside the system, before the customer signs (US-116,

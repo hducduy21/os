@@ -134,3 +134,11 @@ app:
     submit-max-per-ip: ${APP_LEADS_SUBMIT_MAX_PER_IP:5}
     submit-window: ${APP_LEADS_SUBMIT_WINDOW:PT1H}
     email-cooldown: ${APP_LEADS_EMAIL_COOLDOWN:PT60S}
+  # Emailed codes that confirm a customer signature (US-119, SD-epic-3 §24.4)
+  sign-code:
+    # Optional, at least 32 characters; blank = key derived from JWT_SECRET. Changing it only voids codes in flight.
+    # Read literally by SignCodes (RawPropertyLookup), never logged.
+    secret: ${APP_SIGN_CODE_SECRET:}
+    max-per-user: ${APP_SIGN_CODE_MAX_PER_USER:10}
+    max-per-ip: ${APP_SIGN_CODE_MAX_PER_IP:30}
+    window: ${APP_SIGN_CODE_WINDOW:PT1H}

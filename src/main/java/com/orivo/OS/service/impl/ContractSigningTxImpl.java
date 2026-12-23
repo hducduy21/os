@@ -3,6 +3,7 @@ package com.orivo.OS.service.impl;
 import com.orivo.OS.service.AppTime;
 import com.orivo.OS.entity.Contract;
 import com.orivo.OS.entity.Project;
+import com.orivo.OS.entity.SigningOtp;
 import com.orivo.OS.entity.User;
 import com.orivo.OS.entity.enums.ProjectStep;
 import com.orivo.OS.exception.AppException;
@@ -10,6 +11,8 @@ import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.repository.ContractRepository;
 import com.orivo.OS.repository.ProjectRepository;
 import com.orivo.OS.repository.UserRepository;
+import com.orivo.OS.service.ClientInfo;
+import com.orivo.OS.service.ContractSignGuard;
 import com.orivo.OS.service.ContractSigningTx;
 import com.orivo.OS.service.IdentityVerificationInput;
 import com.orivo.OS.service.NotificationEvents;
@@ -17,7 +20,12 @@ import com.orivo.OS.service.ProjectActivityService;
 import com.orivo.OS.service.ProjectStateMachine;
 import com.orivo.OS.service.ProjectStatusPolicy;
 import com.orivo.OS.service.SignOverlay;
+import com.orivo.OS.service.SignatureEvidenceRecorder;
+import com.orivo.OS.service.SignatureEvidenceRecorder.Verification;
 import com.orivo.OS.service.SignedPdfStore;
+import com.orivo.OS.service.SignedPdfStore.SignedPdf;
+import com.orivo.OS.service.SigningCodeTx;
+import com.orivo.OS.service.SigningDocument;
 import com.orivo.OS.service.StorageKeys;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -62,49 +70,29 @@ public class ContractSigningTxImpl implements ContractSigningTx {
     private final ProjectActivityService projectActivityService;
     private final EntityManager entityManager;
     private final Clock clock;
+    private final SigningCodeTx signingCodeTx;
+    private final SignatureEvidenceRecorder evidenceRecorder;
 
     /**
      * {@inheritDoc}
      */
     @Override
     @Transactional
-    public void customerSign(UUID projectId, UUID actorId, byte[] png, String signPlace) {
+    public void customerSign(UUID projectId, UUID actorId, byte[] png, String signPlace, String otpCode,
+                             ClientInfo client) {
         log.info("customerSign - start: project={}", projectId);
         Project project = lockProject(projectId);
-        User owner = project.getCustomer();
-        if (owner == null || actorId == null || !actorId.equals(owner.getId())) {
-            log.warn("customerSign - rejected project={}: caller is not the owner", projectId);
-            throw new AppException(ErrorCode.FORBIDDEN_ACCESS);
-        }
-        ProjectStatusPolicy.requireActive(project);
-        boolean waitingForVerification = project.getIdentityVerifiedAt() == null
-                && project.getStep() == ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION;
-        if (project.getCustomerSignedAt() != null || !(waitingForVerification
-                || project.getStep() == ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN)) {
-            log.warn("customerSign - rejected project={} step={}", projectId, project.getStep());
-            throw new AppException(ErrorCode.INVALID_STEP);
-        }
+        User owner = ContractSignGuard.requireOwnerAtStep(project, actorId);
         Contract contract = contractRepository.findByProjectId(projectId)
                 .orElseThrow(() -> new AppException(ErrorCode.CONTRACT_NOT_FOUND));
         entityManager.refresh(contract);
-        String key = contract.getFileKey();
-        if (key == null || key.isBlank()) {
-            log.warn("customerSign - record of project={} has no file", projectId);
-            throw new AppException(ErrorCode.CONTRACT_NOT_FOUND);
-        }
-        if (contract.getSignerInfoSubmittedAt() == null) {
-            log.warn("customerSign - rejected project={}: signer info not submitted", projectId);
-            throw new AppException(ErrorCode.SIGNER_INFO_REQUIRED);
-        }
-        if (project.getIdentityVerifiedAt() == null) {
-            log.warn("customerSign - rejected project={}: identity not verified", projectId);
-            throw new AppException(ErrorCode.IDENTITY_NOT_VERIFIED);
-        }
+        SigningDocument document = ContractSignGuard.requireDocument(project, contract);
+        SigningOtp otp = signingCodeTx.requireUsable(document, actorId, otpCode);
 
         // a new object per signature: until file_key is committed the unsigned PDF stays the current one
         String signedKey = StorageKeys.projectContract(projectId);
-        signPdf(key, signedKey, new SignOverlay(png, CUSTOMER_SIGN_TOKEN,
-                new SignOverlay.TextOverlay(SIGN_PLACE_TOKEN, signPlace)), projectId);
+        SignedPdf hashes = signPdf(document.fileKey(), signedKey, new SignOverlay(png, CUSTOMER_SIGN_TOKEN,
+                new SignOverlay.TextOverlay(SIGN_PLACE_TOKEN, signPlace)), otp.getSourceSha256(), projectId);
 
         LocalDateTime now = AppTime.nowUtc(clock);
         contract.setFileKey(signedKey);
@@ -114,6 +102,10 @@ public class ContractSigningTxImpl implements ContractSigningTx {
         projectStateMachine.transition(project, ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN,
                 ProjectStep.CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN);
         projectRepository.save(project);
+        User verifier = project.getIdentityVerifiedBy();
+        evidenceRecorder.record(otp, owner, client, now, document, signedKey, hashes,
+                new Verification(project.getIdentityVerificationMethod(), project.getIdentityVerifiedAt(),
+                        verifier == null ? null : verifier.getId()));
         projectActivityService.record(project, owner, CUSTOMER_SIGNED_ACTION);
         // "Customer signed" (A3) goes to ACTIVE admins after this transaction commits (US-45)
         eventPublisher.publishEvent(NotificationEvents.customerSigned(project, contract, owner.getId()));
@@ -212,7 +204,7 @@ public class ContractSigningTxImpl implements ContractSigningTx {
 
         // a new object per signature: until file_key is committed the unsigned PDF stays the current one
         String signedKey = StorageKeys.projectContract(projectId);
-        signPdf(key, signedKey, SignOverlay.image(png, ORIVO_SIGN_TOKEN), projectId);
+        signPdf(key, signedKey, SignOverlay.image(png, ORIVO_SIGN_TOKEN), null, projectId);
 
         contract.setFileKey(signedKey);
         contractRepository.save(contract);
@@ -226,9 +218,10 @@ public class ContractSigningTxImpl implements ContractSigningTx {
         log.info("orivoSign - end: project={} stage={} step={}", projectId, project.getStage(), project.getStep());
     }
 
-    private void signPdf(String key, String signedKey, SignOverlay overlay, UUID projectId) {
+    private SignedPdf signPdf(String key, String signedKey, SignOverlay overlay, String expectedSha256,
+                              UUID projectId) {
         try {
-            signedPdfStore.signAt(key, signedKey, overlay, null);
+            return signedPdfStore.signAt(key, signedKey, overlay, expectedSha256);
         } catch (AppException e) {
             if (e.getErrorCode() == ErrorCode.STORAGE_OBJECT_NOT_FOUND) {
                 log.warn("signPdf - contract object missing in storage for project={}", projectId);

@@ -6,6 +6,7 @@ import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.SignerInfo;
 import com.orivo.OS.entity.User;
 import com.orivo.OS.entity.enums.ProjectStep;
+import com.orivo.OS.entity.enums.SigningOtpVoidReason;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.repository.ContractRepository;
@@ -17,6 +18,7 @@ import com.orivo.OS.service.NotificationEvents;
 import com.orivo.OS.service.ProjectActivityService;
 import com.orivo.OS.service.ProjectStateMachine;
 import com.orivo.OS.service.ProjectStatusPolicy;
+import com.orivo.OS.service.SigningCodeTx;
 import com.orivo.OS.service.StorageKeys;
 import com.orivo.OS.service.StorageService;
 import jakarta.persistence.EntityManager;
@@ -60,6 +62,7 @@ public class ContractGenerationTxImpl implements ContractGenerationTx {
     private final EntityManager entityManager;
     private final Clock clock;
     private final ProjectActivityService projectActivityService;
+    private final SigningCodeTx signingCodeTx;
 
     /**
      * {@inheritDoc}
@@ -156,6 +159,9 @@ public class ContractGenerationTxImpl implements ContractGenerationTx {
         contract.setSignDate(signDate);
         contract.setGeneratedAt(now);
         contractRepository.save(contract);
+
+        // an emailed signing code belongs to the previous document (US-119)
+        signingCodeTx.voidOpen(projectId, SigningOtpVoidReason.DOCUMENT_CHANGED);
 
         // separate instance: the profile may change later without touching the contract snapshot
         owner.setSignerInfo(copyOf(snapshot, now));

@@ -4,14 +4,17 @@ import com.orivo.OS.dto.request.CustomerSignRequest;
 import com.orivo.OS.dto.request.SignerInfoRequest;
 import com.orivo.OS.dto.response.ApiResponse;
 import com.orivo.OS.dto.response.ProjectDetailResponse;
+import com.orivo.OS.dto.response.SignCodeResponse;
 import com.orivo.OS.entity.SignerInfo;
 import com.orivo.OS.entity.User;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
+import com.orivo.OS.service.ClientInfo;
 import com.orivo.OS.service.ContractService;
 import com.orivo.OS.service.ContractService.ContractFile;
 import com.orivo.OS.service.ProjectService;
 import com.orivo.OS.service.SignerInfoValidator;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.CacheControl;
@@ -101,14 +104,37 @@ public class ContractController {
     }
 
     /**
+     * Emails the owner a 6-digit code for signing the current contract PDF (US-119); a previous code becomes void.
+     * Owner only (ADMIN and other customers 403). May take tens of seconds when the mail server is slow.
+     *
+     * @param id             the project ID
+     * @param authentication the current authentication (principal is the calling {@link User})
+     * @param httpRequest    the servlet request; {@code getRemoteAddr()} is the rate limit address
+     * @return masked address, expiry and resend time, never the code
+     */
+    @PostMapping("/sign-code")
+    @PreAuthorize("hasRole('CUSTOMER') and @resourceAccess.canAccessProject(#id, authentication)")
+    public ResponseEntity<ApiResponse<SignCodeResponse>> requestSignCode(
+            @PathVariable UUID id, Authentication authentication, HttpServletRequest httpRequest) {
+        log.info("requestSignCode - start: project={}", id);
+        if (!(authentication.getPrincipal() instanceof User caller)) {
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+        SignCodeResponse response = contractService.requestSignCode(id, caller.getId(), httpRequest.getRemoteAddr());
+        log.info("requestSignCode - end: project={}", id);
+        return ResponseEntity.ok(ApiResponse.success(response, "Signing code sent"));
+    }
+
+    /**
      * Signs the contract as the project owner: signature PNG at {@code cus_sign_place}, place of signing at
      * {@code sign_place}, step -> {@code CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN}, admins notified (US-21). The identity
-     * must be verified first (US-116).
+     * must be verified first (US-116) and the request must carry the emailed code (US-119).
      * Owner only (ADMIN and other customers 403).
      *
      * @param id             the project ID
      * @param request        the signature request
      * @param authentication the current authentication (principal is the calling {@link User})
+     * @param httpRequest    the servlet request; address and {@code User-Agent} are kept as signature evidence
      * @return the refreshed project detail ({@code contract.signPlace} set)
      */
     @PostMapping("/customer-sign")
@@ -116,12 +142,14 @@ public class ContractController {
     public ResponseEntity<ApiResponse<ProjectDetailResponse>> customerSign(
             @PathVariable UUID id,
             @RequestBody(required = false) CustomerSignRequest request,
-            Authentication authentication) {
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
         log.info("customerSign - start: project={}", id);
         if (!(authentication.getPrincipal() instanceof User caller)) {
             throw new AppException(ErrorCode.UNAUTHORIZED);
         }
-        contractService.customerSign(id, caller.getId(), request);
+        contractService.customerSign(id, caller.getId(), request,
+                ClientInfo.of(httpRequest.getRemoteAddr(), httpRequest.getHeader(HttpHeaders.USER_AGENT)));
         ProjectDetailResponse project = projectService.getProjectById(id);
         log.info("customerSign - end: project={}", id);
         return ResponseEntity.ok(ApiResponse.success(project, "Contract signed successfully"));
