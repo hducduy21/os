@@ -75,5 +75,6 @@
     <include file="migrations/073-invoice-cancellation-and-project-balance.xml" relativeToChangelogFile="true"/>
     <include file="migrations/074-add-country.xml" relativeToChangelogFile="true"/>
     <include file="migrations/075-create-swift-settings.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/076-invoice-payment-conversion-and-transfer.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

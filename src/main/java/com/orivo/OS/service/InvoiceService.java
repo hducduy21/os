@@ -46,7 +46,8 @@ public interface InvoiceService {
 
     /**
      * Creates (or reuses a still-valid) PayOS QR payment link for the given invoice, so the
-     * currently authenticated customer can scan it to pay.
+     * currently authenticated customer can scan it to pay. Only for projects of VIETNAM customers; a USD invoice is
+     * converted to VND at the server rate (US-131).
      *
      * @param invoiceId the invoice ID
      * @return the PayOS payment link details, including the QR content to render

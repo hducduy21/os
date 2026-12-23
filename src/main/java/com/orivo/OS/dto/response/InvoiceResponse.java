@@ -51,4 +51,10 @@ public class InvoiceResponse {
 
     /** Display code of that Change Request ({@code CR-01}); null for project invoices. */
     private String changeRequestCode;
+
+    /**
+     * What the customer pays or paid (US-131): stored values, or a live quote while unpaid. Null when the invoice
+     * cannot be paid online, is cancelled, or was paid before the values were stored.
+     */
+    private InvoiceSettlement settlement;
 }

@@ -1,6 +1,7 @@
 package com.orivo.OS.entity;
 
 import com.orivo.OS.service.AppTime;
+import com.orivo.OS.entity.enums.BudgetCurrency;
 import com.orivo.OS.entity.enums.InvoiceKind;
 import com.orivo.OS.entity.enums.InvoiceStatus;
 import jakarta.persistence.*;
@@ -58,6 +59,19 @@ public class Invoice {
     @Column(name = "payment_method")
     private String paymentMethod;
 
+    /** Currency really paid (076, US-131); null while unpaid and on rows paid before 076. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "payment_currency", length = 10)
+    private BudgetCurrency paymentCurrency;
+
+    /** Amount really paid, in {@link #paymentCurrency}; {@link #amount} and the project totals are never converted. */
+    @Column(name = "payment_amount", precision = 18, scale = 2)
+    private BigDecimal paymentAmount;
+
+    /** VND per USD used for {@link #paymentAmount}; null when nothing was converted. */
+    @Column(name = "exchange_rate", precision = 12, scale = 4)
+    private BigDecimal exchangeRate;
+
     @Column(name = "paid_at")
     private LocalDateTime paidAt;
 
@@ -87,6 +101,14 @@ public class Invoice {
 
     @Column(name = "payos_expired_at")
     private LocalDateTime payosExpiredAt;
+
+    /** Whole VND amount of the current PayOS link (076); null on older links = the invoice amount. */
+    @Column(name = "payos_amount")
+    private Long payosAmount;
+
+    /** VND per USD used for {@link #payosAmount}; null for a VND invoice. */
+    @Column(name = "payos_exchange_rate", precision = 12, scale = 4)
+    private BigDecimal payosExchangeRate;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

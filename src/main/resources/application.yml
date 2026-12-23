@@ -86,6 +86,15 @@ app:
     checksum-key: ${PAYOS_CHECKSUM_KEY}
     return-url: ${PAYOS_RETURN_URL:http://localhost:5173/app/payos/success}
     cancel-url: ${PAYOS_CANCEL_URL:http://localhost:5173/app/payos/cancel}
+  # Paying an invoice in another currency (US-131, SD-epic-15 §2). Startup fails when a value is invalid.
+  payment:
+    # VND per 1 USD, the only source of the rate. Signed contracts state it: change it only with an amendment.
+    usd-vnd-rate: ${APP_PAYMENT_USD_VND_RATE:26000}
+    payos:
+      # Whole VND, inclusive. PayOS publishes no limits for payment links: the maximum is the 13 digits an EMVCo QR
+      # amount can hold. Set the real limits of the PayOS/bank account here.
+      min-amount: ${APP_PAYMENT_PAYOS_MIN_AMOUNT:1}
+      max-amount: ${APP_PAYMENT_PAYOS_MAX_AMOUNT:9999999999999}
   # Email notifications (US-51, SD-epic-5 §8). Disabled by default: nothing is queued, no SMTP sender, no worker.
   mail:
     enabled: ${APP_MAIL_ENABLED:false}

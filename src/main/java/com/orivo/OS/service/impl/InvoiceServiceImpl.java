@@ -2,10 +2,12 @@ package com.orivo.OS.service.impl;
 
 import com.orivo.OS.service.AppTime;
 import com.orivo.OS.config.PayOsProperties;
+import com.orivo.OS.config.PaymentProperties;
 import com.orivo.OS.dto.event.InvoiceMarkedPaidEvent;
 import com.orivo.OS.dto.event.PayosLinkClosedEvent;
 import com.orivo.OS.dto.response.InvoiceCurrencyTotalsResponse;
 import com.orivo.OS.dto.response.InvoiceResponse;
+import com.orivo.OS.dto.response.InvoiceSettlement;
 import com.orivo.OS.dto.response.InvoiceStatsResponse;
 import com.orivo.OS.dto.response.PayOsPaymentResponse;
 import com.orivo.OS.entity.*;
@@ -18,7 +20,9 @@ import com.orivo.OS.service.ChangeRequestMapper;
 import com.orivo.OS.service.CurrencyTotals;
 import com.orivo.OS.service.InvoiceService;
 import com.orivo.OS.service.NotificationEvents;
+import com.orivo.OS.service.PaymentConversion;
 import com.orivo.OS.service.PaymentMethods;
+import com.orivo.OS.service.PaymentQuote;
 import com.orivo.OS.service.PayosWebhookGuard;
 import com.orivo.OS.service.ProjectActivityService;
 import com.orivo.OS.service.ProjectMoney;
@@ -37,10 +41,10 @@ import vn.payos.model.v2.paymentRequests.CreatePaymentLinkResponse;
 import vn.payos.model.webhooks.WebhookData;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -60,6 +64,7 @@ public class InvoiceServiceImpl implements InvoiceService {
     private final ApplicationEventPublisher eventPublisher;
     private final PayOS payOsClient;
     private final PayOsProperties payOsProperties;
+    private final PaymentProperties paymentProperties;
     private final EntityManager entityManager;
 
     /**
@@ -129,8 +134,9 @@ public class InvoiceServiceImpl implements InvoiceService {
 
     /**
      * Admin marks an invoice as paid for a payment made outside the app (US-68, SD-epic-6 §7.2): PAID, {@code paidAt},
-     * {@code paymentMethod = MANUAL}, payment applied to the project, activity and {@code PAYMENT_RECEIVED}; when the
-     * invoice still has an open PayOS link, {@link InvoiceMarkedPaidEvent} cancels it after commit (best effort).
+     * {@code paymentMethod = MANUAL} with the invoice currency and amount (US-131), payment applied to the project,
+     * activity and {@code PAYMENT_RECEIVED}; when the invoice still has an open PayOS link,
+     * {@link InvoiceMarkedPaidEvent} cancels it after commit (best effort).
      * PAID -> {@code PAYMENT_ALREADY_PROCESSED}, CANCELLED -> {@code INVOICE_CANCELLED} (US-125).
      *
      * @param invoiceId the invoice ID
@@ -146,6 +152,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         requirePayable(invoice);
         invoice.setStatus(InvoiceStatus.PAID);
         invoice.setPaymentMethod(PaymentMethods.MANUAL);
+        storePayment(invoice, ProjectMoney.currencyOf(project), invoice.getAmount(), null);
         invoice.setPaidAt(AppTime.nowUtc());
         Invoice saved = invoiceRepository.save(invoice);
 
@@ -169,6 +176,8 @@ public class InvoiceServiceImpl implements InvoiceService {
      * Creates (or reuses a still-valid) PayOS QR payment link for the given invoice, so the
      * currently authenticated customer can scan it to pay. Runs under the project lock, so no link can be created
      * after a concurrent cancel (US-125, SD-epic-13 §3.5); a replaced open link is cancelled after commit.
+     * Checks in order (US-131, SD-epic-15): invoice state, project country, currency, PayOS amount limits. A stored
+     * link is reused only when its amount is still the amount to pay, so a changed rate leads to a new link.
      *
      * @param invoiceId the invoice ID
      * @return the PayOS payment link details, including the QR content to render
@@ -178,23 +187,21 @@ public class InvoiceServiceImpl implements InvoiceService {
     public PayOsPaymentResponse createPayosPayment(UUID invoiceId) {
         log.info("createPayosPayment - start");
         Invoice invoice = findInvoiceById(invoiceId);
-        lockProjectAndReload(invoice);
-        // PayOS settles VND only (US-32): reject other currencies before any PayOS call or stored link is used
-        if (ProjectMoney.currencyOf(invoice.getProject()) != BudgetCurrency.VND) {
-            throw new AppException(ErrorCode.PAYMENT_CURRENCY_NOT_SUPPORTED);
-        }
+        Project project = lockProjectAndReload(invoice);
         requirePayable(invoice);
+        PaymentQuote quote = requirePayosQuote(invoice, project);
+        long amount = quote.amount().longValueExact();
 
         if (invoice.getPayosOrderCode() != null
                 && invoice.getPayosExpiredAt() != null
-                && invoice.getPayosExpiredAt().isAfter(AppTime.nowUtc())) {
+                && invoice.getPayosExpiredAt().isAfter(AppTime.nowUtc())
+                && PayosWebhookGuard.amountMatches(amount, payosLinkAmount(invoice))) {
             log.info("createPayosPayment - end: reusing existing payment link");
             return toPayosResponse(invoice);
         }
 
         long orderCode = System.currentTimeMillis();
-        long amount = invoice.getAmount().setScale(0, RoundingMode.HALF_UP).longValueExact();
-        User customer = invoice.getProject().getCustomer();
+        User customer = project.getCustomer();
 
         CreatePaymentLinkRequest request = CreatePaymentLinkRequest.builder()
                 .orderCode(orderCode)
@@ -219,6 +226,8 @@ public class InvoiceServiceImpl implements InvoiceService {
                     PayosLinkClosedEvent.LINK_REPLACED));
         }
         invoice.setPayosOrderCode(response.getOrderCode());
+        invoice.setPayosAmount(amount);
+        invoice.setPayosExchangeRate(quote.exchangeRate());
         invoice.setPayosPaymentLinkId(response.getPaymentLinkId());
         invoice.setPayosCheckoutUrl(response.getCheckoutUrl());
         invoice.setPayosQrCode(response.getQrCode());
@@ -234,7 +243,7 @@ public class InvoiceServiceImpl implements InvoiceService {
     /**
      * Verifies and processes a PayOS webhook callback, marking the matching invoice as paid.
      * Order (US-2): signature (bad -> {@code INVALID_WEBHOOK_PAYLOAD}) -> success code (else ignored) ->
-     * unknown order code (ignored) -> project lock + reload -> already PAID (ignored) -> amount match
+     * unknown order code (ignored) -> project lock + reload -> already PAID (ignored) -> amount match with the link
      * (else logged, invoice status unchanged) -> PAID. Every ignored case returns normally (HTTP 200).
      * A payment on a CANCELLED invoice (US-125) is recorded the same way, but {@code cancelledAt} and the project
      * status stay and only the admins are notified, because the refund is manual.
@@ -289,10 +298,11 @@ public class InvoiceServiceImpl implements InvoiceService {
             log.info("handlePayosWebhook - end: invoice {} already paid", invoice.getInvoiceNumber());
             return;
         }
-        // US-2: the paid amount must equal the invoice amount (whole units, HALF_UP as on link creation)
-        if (!PayosWebhookGuard.amountMatches(data.getAmount(), invoice.getAmount())) {
+        // US-2/US-131: the paid amount must equal the amount of the stored link, whatever the rate is now
+        BigDecimal linkAmount = payosLinkAmount(invoice);
+        if (!PayosWebhookGuard.amountMatches(data.getAmount(), linkAmount)) {
             log.error("handlePayosWebhook - end: amount mismatch for invoice {}, expected={}, received={}; invoice stays {}",
-                    invoice.getInvoiceNumber(), PayosWebhookGuard.expectedAmount(invoice.getAmount()),
+                    invoice.getInvoiceNumber(), PayosWebhookGuard.expectedAmount(linkAmount),
                     data.getAmount(), invoice.getStatus());
             return;
         }
@@ -300,6 +310,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         boolean paidAfterCancel = invoice.getStatus() == InvoiceStatus.CANCELLED;
         invoice.setStatus(InvoiceStatus.PAID);
         invoice.setPaymentMethod(PaymentMethods.PAYOS_QR);
+        storePayment(invoice, BudgetCurrency.VND, BigDecimal.valueOf(data.getAmount()), invoice.getPayosExchangeRate());
         invoice.setPaidAt(AppTime.nowUtc());
         invoiceRepository.save(invoice);
 
@@ -367,6 +378,52 @@ public class InvoiceServiceImpl implements InvoiceService {
                 && (invoice.getPayosExpiredAt() == null || invoice.getPayosExpiredAt().isAfter(AppTime.nowUtc()));
     }
 
+    /** Stores what was really paid (US-131); {@code amount} and the project totals stay in the invoice currency. */
+    private static void storePayment(Invoice invoice, BudgetCurrency currency, BigDecimal amount, BigDecimal rate) {
+        invoice.setPaymentCurrency(currency);
+        invoice.setPaymentAmount(amount);
+        invoice.setExchangeRate(rate);
+    }
+
+    /** VND amount of the stored PayOS link; links created before 076 have none and were for the invoice amount. */
+    private static BigDecimal payosLinkAmount(Invoice invoice) {
+        return invoice.getPayosAmount() != null ? BigDecimal.valueOf(invoice.getPayosAmount()) : invoice.getAmount();
+    }
+
+    /** Whole VND amount to pay by PayOS, after the country, currency and limit checks (US-131). */
+    private PaymentQuote requirePayosQuote(Invoice invoice, Project project) {
+        if (!PaymentMethods.PAYOS_QR.equals(PaymentConversion.methodFor(project.getCountry()))) {
+            throw new AppException(ErrorCode.PAYMENT_METHOD_NOT_AVAILABLE);
+        }
+        PaymentQuote quote = quoteOf(invoice, project)
+                .orElseThrow(() -> new AppException(ErrorCode.PAYMENT_CURRENCY_NOT_SUPPORTED));
+        if (!paymentProperties.payos().allows(quote.amount())) {
+            log.warn("createPayosPayment - amount outside the PayOS limits, invoice={}", invoice.getInvoiceNumber());
+            throw new AppException(ErrorCode.PAYMENT_AMOUNT_OUT_OF_RANGE);
+        }
+        return quote;
+    }
+
+    private Optional<PaymentQuote> quoteOf(Invoice invoice, Project project) {
+        return PaymentConversion.quote(project.getCountry(), ProjectMoney.currencyOf(project), invoice.getAmount(),
+                paymentProperties.usdVndRate());
+    }
+
+    /** Stored payment values when there are any, else a live quote while the invoice is unpaid, else null (US-131). */
+    private InvoiceSettlement settlementOf(Invoice invoice, Project project) {
+        if (invoice.getPaymentCurrency() != null) {
+            return new InvoiceSettlement(invoice.getPaymentMethod(), invoice.getPaymentCurrency(),
+                    invoice.getPaymentAmount(), invoice.getExchangeRate(), true);
+        }
+        if (!invoice.getStatus().isUnpaid()) {
+            return null;
+        }
+        return quoteOf(invoice, project)
+                .map(quote -> new InvoiceSettlement(quote.method(), quote.currency(), quote.amount(),
+                        quote.exchangeRate(), false))
+                .orElse(null);
+    }
+
     /** Requires an invoice, read under the project lock, that can still be paid. */
     private static void requirePayable(Invoice invoice) {
         if (invoice.getStatus() == InvoiceStatus.PAID) {
@@ -402,6 +459,7 @@ public class InvoiceServiceImpl implements InvoiceService {
                 .orderCode(invoice.getPayosOrderCode())
                 .changeRequestId(invoice.getChangeRequest() != null ? invoice.getChangeRequest().getId() : null)
                 .changeRequestCode(changeRequestCodeOf(invoice))
+                .settlement(settlementOf(invoice, project))
                 .build();
     }
 
@@ -409,7 +467,10 @@ public class InvoiceServiceImpl implements InvoiceService {
         return PayOsPaymentResponse.builder()
                 .invoiceId(invoice.getId())
                 .orderCode(invoice.getPayosOrderCode())
-                .amount(invoice.getAmount())
+                .amount(PaymentConversion.wholeVnd(payosLinkAmount(invoice)))
+                .invoiceAmount(invoice.getAmount())
+                .invoiceCurrency(ProjectMoney.currencyOf(invoice.getProject()))
+                .exchangeRate(invoice.getPayosExchangeRate())
                 .checkoutUrl(invoice.getPayosCheckoutUrl())
                 .qrCode(invoice.getPayosQrCode())
                 .expiredAt(AppTime.toInstant(invoice.getPayosExpiredAt()))

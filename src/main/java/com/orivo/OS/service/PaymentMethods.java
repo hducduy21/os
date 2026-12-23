@@ -14,6 +14,9 @@ public final class PaymentMethods {
     /** Marked as paid by an admin for a payment made outside the app (US-68). */
     public static final String MANUAL = "MANUAL";
 
+    /** International bank transfer, for projects of GLOBAL customers (SD-epic-15). */
+    public static final String SWIFT = "SWIFT";
+
     private PaymentMethods() {
     }
 }
