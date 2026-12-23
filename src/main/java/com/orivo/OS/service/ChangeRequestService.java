@@ -42,7 +42,8 @@ public interface ChangeRequestService {
     List<ChangeRequestSummary> listForProject(UUID projectId);
 
     /**
-     * Returns one CR with its attachments (US-24). Allowed for CANCELLED projects and closed CRs.
+     * Returns one CR with its attachments (US-24). Allowed for CANCELLED projects and closed CRs. The identity
+     * verification record is filled only when the caller is an admin (US-117).
      *
      * @param crId the CR id
      * @return the detail

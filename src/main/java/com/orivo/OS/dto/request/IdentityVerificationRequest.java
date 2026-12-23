@@ -8,7 +8,7 @@ import lombok.Setter;
 import lombok.ToString;
 
 /**
- * Body of the admin's identity verification (US-116). Rules are applied by
+ * Body of the admin's identity verification of a contract (US-116) or a CR appendix (US-117). Rules are applied by
  * {@link com.orivo.OS.service.IdentityVerificationInput}. The note is never part of {@code toString}.
  *
  * @author Claude Code
@@ -27,6 +27,7 @@ public class IdentityVerificationRequest {
     /** How the identity was verified; required, <= 1000 code points after trimming; shown to admins only. */
     private String note;
 
-    /** The document revision the admin had on screen ({@code ProjectDetail.contract.revision}). */
+    /** The document revision the admin had on screen ({@code ProjectDetail.contract.revision} or
+     * {@code ChangeRequestDetail.appendixRevision}). */
     private Integer documentRevision;
 }

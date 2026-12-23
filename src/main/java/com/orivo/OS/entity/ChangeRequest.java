@@ -2,6 +2,7 @@ package com.orivo.OS.entity;
 
 import com.orivo.OS.entity.enums.BudgetCurrency;
 import com.orivo.OS.entity.enums.ChangeRequestStatus;
+import com.orivo.OS.entity.enums.IdentityVerificationMethod;
 import com.orivo.OS.entity.enums.ProjectStep;
 import com.orivo.OS.service.AppTime;
 import jakarta.persistence.Column;
@@ -138,13 +139,22 @@ public class ChangeRequest implements StepHolder, Persistable<UUID> {
     @Column(name = "customer_signed_at")
     private LocalDateTime customerSignedAt;
 
-    /** Admin who clicked "Verify identity"; stored, never exposed. */
+    /** Admin who verified the identity; only the name is exposed, to admins. */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "identity_verified_by")
     private User identityVerifiedBy;
 
     @Column(name = "identity_verified_at")
     private LocalDateTime identityVerifiedAt;
+
+    /** How the identity was verified (US-117); null when verified before it. Admins only. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "identity_verification_method", length = 20)
+    private IdentityVerificationMethod identityVerificationMethod;
+
+    /** The admin's verification note (US-117), personal data: never logged, never in a customer response. */
+    @Column(name = "identity_verification_note", length = 1000)
+    private String identityVerificationNote;
 
     /** Admin who signed the appendix for Orivo; stored, never exposed. */
     @ManyToOne(fetch = FetchType.LAZY)

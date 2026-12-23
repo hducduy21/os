@@ -1,11 +1,13 @@
 package com.orivo.OS.service.impl;
 
 import com.orivo.OS.dto.request.CustomerSignRequest;
+import com.orivo.OS.dto.request.IdentityVerificationRequest;
 import com.orivo.OS.dto.request.OrivoSignRequest;
 import com.orivo.OS.service.ChangeRequestSigningService;
 import com.orivo.OS.service.ChangeRequestSigningTx;
 import com.orivo.OS.service.CustomerSignValidator;
 import com.orivo.OS.service.CustomerSignValidator.ValidatedSign;
+import com.orivo.OS.service.IdentityVerificationInput;
 import com.orivo.OS.service.SignatureImageValidator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -42,9 +44,10 @@ public class ChangeRequestSigningServiceImpl implements ChangeRequestSigningServ
      * {@inheritDoc}
      */
     @Override
-    public boolean verifyIdentity(UUID crId, UUID adminId) {
+    public boolean verifyIdentity(UUID crId, UUID adminId, IdentityVerificationRequest request) {
         log.info("verifyIdentity - start: cr={}", crId);
-        boolean recorded = signingTx.verifyIdentity(crId, adminId);
+        IdentityVerificationInput input = IdentityVerificationInput.from(request);
+        boolean recorded = signingTx.verifyIdentity(crId, adminId, input);
         log.info("verifyIdentity - end: cr={} recorded={}", crId, recorded);
         return recorded;
     }

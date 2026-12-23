@@ -446,6 +446,39 @@ public final class NotificationEvents {
     }
 
     /**
+     * Epic-4 {@code ADMIN_CR_VERIFICATION_REQUIRED} (US-117): an appendix was generated; ACTIVE admins must verify the
+     * identity before the owner can sign. In-app only. Params {@code crCode}, {@code changeRequestId}. Dedup per CR
+     * and appendix revision.
+     *
+     * @param cr      the CR whose appendix waits for the verification
+     * @param project the CR's project
+     * @return the event (no actor: every ACTIVE admin is notified, also the one who retried the generation)
+     */
+    public static NotificationEvent crVerificationRequired(ChangeRequest cr, Project project) {
+        return event(List.of(NotificationType.ADMIN_CR_VERIFICATION_REQUIRED), project.getId(), null, null,
+                appendixScope(cr), crParams(cr));
+    }
+
+    /**
+     * Epic-4 {@code CR_IDENTITY_VERIFIED} (US-117): an admin verified the identity, the owner can sign the appendix.
+     * In-app only, never carries the method or note. Params {@code crCode}, {@code changeRequestId}. Dedup per CR and
+     * appendix revision.
+     *
+     * @param cr           the verified CR
+     * @param project      the CR's project
+     * @param actorAdminId the verifying admin
+     * @return the event
+     */
+    public static NotificationEvent crIdentityVerified(ChangeRequest cr, Project project, UUID actorAdminId) {
+        return event(List.of(NotificationType.CR_IDENTITY_VERIFIED), project.getId(), null, actorAdminId,
+                appendixScope(cr), crParams(cr));
+    }
+
+    private static String appendixScope(ChangeRequest cr) {
+        return cr.getId() + ":" + cr.getAppendixRevision();
+    }
+
+    /**
      * Epic-4 {@code ADMIN_CR_CUSTOMER_SIGNED} (US-28): the owner signed the CR appendix; ACTIVE admins (minus the
      * actor) are notified in-app only. Params {@code crCode}, {@code changeRequestId}. Dedup per CR.
      *

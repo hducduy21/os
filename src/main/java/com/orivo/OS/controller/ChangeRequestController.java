@@ -219,8 +219,9 @@ public class ChangeRequestController {
 
     /**
      * Signs the CR appendix as the project owner (US-28): signature PNG at {@code cus_sign_place}, place of signing
-     * at {@code sign_place}, step -> {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION}, ACTIVE admins notified
-     * in-app. Owner only (ADMIN and other customers 403, anonymous 401). No signer-info prerequisite (reused from
+     * at {@code sign_place}, step -> {@code CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN}, ACTIVE admins notified in-app. An admin
+     * must have verified the identity for this appendix (else 400 {@code IDENTITY_NOT_VERIFIED}).
+     * Owner only (ADMIN and other customers 403, anonymous 401). No signer-info prerequisite (reused from
      * the project contract).
      *
      * @param crId           the CR ID

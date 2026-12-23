@@ -17,6 +17,7 @@ import com.orivo.OS.service.ChangeRequestGuard;
 import com.orivo.OS.service.ChangeRequestMapper;
 import com.orivo.OS.service.ChangeRequestSigningTx;
 import com.orivo.OS.service.ContractSigningTx;
+import com.orivo.OS.service.IdentityVerificationInput;
 import com.orivo.OS.service.InvoiceNumberAllocator;
 import com.orivo.OS.service.InvoiceTerms;
 import com.orivo.OS.service.NotificationEvents;
@@ -36,8 +37,9 @@ import java.time.Clock;
 import java.util.UUID;
 
 /**
- * Default {@link ChangeRequestSigningTx} (SD-epic-4 §4.3): customer sign (US-28), identity verification (US-29),
- * Orivo sign + CR deposit invoice (US-30). Only the CR row is locked; the project and its contract are never written
+ * Default {@link ChangeRequestSigningTx} (SD-epic-4 §4.3, §16): identity verification (US-117), customer sign
+ * (US-28), Orivo sign + CR deposit invoice (US-30). The project row is locked shared, the CR row exclusively;
+ * the project and its contract are never written
  * (the deposit invoice references the project). Default propagation on purpose (see the interface).
  *
  * @author Claude Code
@@ -49,7 +51,7 @@ public class ChangeRequestSigningTxImpl implements ChangeRequestSigningTx {
 
     /** Activity suffix after the CR code; never the place or any signer value. */
     static final String CUSTOMER_SIGNED_ACTION = " appendix signed by customer";
-    /** Activity suffix of the identity verification (US-29); no values. */
+    /** Activity suffix of the identity verification; never contains the method or note. */
     static final String IDENTITY_VERIFIED_ACTION = " identity verified by Orivo";
     /** Activity suffix of the Orivo signature (US-30); no values. */
     static final String ORIVO_SIGNED_ACTION = " appendix signed by Orivo";
@@ -73,8 +75,18 @@ public class ChangeRequestSigningTxImpl implements ChangeRequestSigningTx {
     public void customerSign(UUID crId, UUID ownerId, byte[] png, String signPlace) {
         log.info("customerSign - start: cr={}", crId);
         ChangeRequest cr = guard.lockForOwner(crId, ownerId);
-        requireStep(cr, ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN, "customerSign");
+        boolean waitingForVerification = cr.getIdentityVerifiedAt() == null
+                && cr.getStep() == ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION;
+        if (cr.getCustomerSignedAt() != null || !(waitingForVerification
+                || cr.getStep() == ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN)) {
+            log.warn("customerSign - rejected cr={} step={}", crId, cr.getStep());
+            throw new AppException(ErrorCode.INVALID_STEP);
+        }
         String key = appendixKey(cr);
+        if (cr.getIdentityVerifiedAt() == null) {
+            log.warn("customerSign - rejected cr={}: identity not verified", crId);
+            throw new AppException(ErrorCode.IDENTITY_NOT_VERIFIED);
+        }
 
         // a new object per signature: until the key is committed the unsigned PDF stays the current one
         String signedKey = StorageKeys.changeRequestAppendix(cr.getProject().getId(), crId);
@@ -86,7 +98,7 @@ public class ChangeRequestSigningTxImpl implements ChangeRequestSigningTx {
         cr.setSignPlace(signPlace);
         cr.setCustomerSignedAt(AppTime.nowUtc(clock));
         stateMachine.transition(cr, ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN,
-                ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
+                ProjectStep.CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN);
         changeRequestRepository.save(cr);
         projectActivityService.record(project, project.getCustomer(),
                 ChangeRequestMapper.code(cr.getSeq()) + CUSTOMER_SIGNED_ACTION);
@@ -99,13 +111,20 @@ public class ChangeRequestSigningTxImpl implements ChangeRequestSigningTx {
      */
     @Override
     @Transactional
-    public boolean verifyIdentity(UUID crId, UUID adminId) {
+    public boolean verifyIdentity(UUID crId, UUID adminId, IdentityVerificationInput input) {
         log.info("verifyIdentity - start: cr={}", crId);
         ChangeRequest cr = guard.lockForAdmin(crId);
-        requireStep(cr, ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION, "verifyIdentity");
+        if (cr.getAppendixRevision() != input.documentRevision()) {
+            log.warn("verifyIdentity - rejected cr={}: document revision changed", crId);
+            throw new AppException(ErrorCode.DOCUMENT_CHANGED);
+        }
         if (cr.getIdentityVerifiedAt() != null) {
             log.info("verifyIdentity - end: cr={} already verified", crId);
             return false;
+        }
+        if (cr.getStep() != ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION) {
+            log.warn("verifyIdentity - rejected cr={} step={}", crId, cr.getStep());
+            throw new AppException(ErrorCode.INVALID_STEP);
         }
         User admin = adminId == null ? null : userRepository.findById(adminId).orElse(null);
         if (admin == null) {
@@ -114,9 +133,20 @@ public class ChangeRequestSigningTxImpl implements ChangeRequestSigningTx {
         }
         cr.setIdentityVerifiedAt(AppTime.nowUtc(clock));
         cr.setIdentityVerifiedBy(admin);
+        cr.setIdentityVerificationMethod(input.method());
+        cr.setIdentityVerificationNote(input.note());
+        // signed before US-117: the customer already signed, only Orivo is left
+        boolean customerSigned = cr.getCustomerSignedAt() != null;
+        stateMachine.transition(cr, ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION,
+                customerSigned ? ProjectStep.CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN
+                        : ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
         changeRequestRepository.save(cr);
         projectActivityService.record(cr.getProject(), admin,
                 ChangeRequestMapper.code(cr.getSeq()) + IDENTITY_VERIFIED_ACTION);
+        if (!customerSigned) {
+            // the text asks the owner to sign
+            eventPublisher.publishEvent(NotificationEvents.crIdentityVerified(cr, cr.getProject(), admin.getId()));
+        }
         log.info("verifyIdentity - end: cr={} verified", crId);
         return true;
     }
@@ -129,11 +159,20 @@ public class ChangeRequestSigningTxImpl implements ChangeRequestSigningTx {
     public void orivoSign(UUID crId, UUID adminId, byte[] png) {
         log.info("orivoSign - start: cr={}", crId);
         ChangeRequest cr = guard.lockForAdmin(crId);
-        // a second submit finds step SIGNED -> INVALID_STEP, so at most one deposit invoice per CR
-        requireStep(cr, ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION, "orivoSign");
+        // a second submit finds step BUILD -> INVALID_STEP, so at most one deposit invoice per CR;
+        // AWAITING_IDENTITY_VERIFICATION only for an appendix signed before US-117
+        if (cr.getStep() != ProjectStep.CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN
+                && cr.getStep() != ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION) {
+            log.warn("orivoSign - rejected cr={} step={}", crId, cr.getStep());
+            throw new AppException(ErrorCode.INVALID_STEP);
+        }
         if (cr.getIdentityVerifiedAt() == null) {
             log.warn("orivoSign - rejected cr={}: identity not verified", crId);
             throw new AppException(ErrorCode.IDENTITY_NOT_VERIFIED);
+        }
+        if (cr.getCustomerSignedAt() == null) {
+            log.warn("orivoSign - rejected cr={}: customer has not signed", crId);
+            throw new AppException(ErrorCode.INVALID_STEP);
         }
         String key = appendixKey(cr);
         User admin = adminId == null ? null : userRepository.findById(adminId).orElse(null);
@@ -187,13 +226,6 @@ public class ChangeRequestSigningTxImpl implements ChangeRequestSigningTx {
         // delivered to the owner after commit; in-app only because the invoice belongs to a CR
         eventPublisher.publishEvent(NotificationEvents.invoiceCreated(invoice, project));
         log.info("createDepositInvoice - cr={} invoice={}", cr.getId(), invoice.getId());
-    }
-
-    private static void requireStep(ChangeRequest cr, ProjectStep expected, String action) {
-        if (cr.getStep() != expected) {
-            log.warn("{} - rejected cr={} step={}", action, cr.getId(), cr.getStep());
-            throw new AppException(ErrorCode.INVALID_STEP);
-        }
     }
 
     private static String appendixKey(ChangeRequest cr) {

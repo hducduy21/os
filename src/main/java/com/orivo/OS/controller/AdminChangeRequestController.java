@@ -1,6 +1,7 @@
 package com.orivo.OS.controller;
 
 import com.orivo.OS.dto.request.CancelChangeRequestRequest;
+import com.orivo.OS.dto.request.IdentityVerificationRequest;
 import com.orivo.OS.dto.request.OrivoSignRequest;
 import com.orivo.OS.dto.request.RejectChangeRequestRequest;
 import com.orivo.OS.dto.request.SetChangeRequestPriceRequest;
@@ -108,7 +109,8 @@ public class AdminChangeRequestController {
 
     /**
      * Retries the appendix generation of a CR (US-27): allowed at {@code CONFIRM_PRICE_CONFIRMED} /
-     * {@code CONFIRM_CONTRACT_GENERATING} (e.g. after a failed automatic generation); idempotent through the step
+     * {@code CONFIRM_CONTRACT_GENERATING} (e.g. after a failed automatic generation), and for an unsigned appendix from
+     * before US-116 (revision 0); idempotent through the step
      * guard (a second call -> 400 {@code INVALID_STEP}, no second notification). Errors of the generation pass
      * through ({@code APPENDIX_TEMPLATE_MISSING}, {@code CONTRACT_GENERATION_FAILED}).
      *
@@ -127,19 +129,21 @@ public class AdminChangeRequestController {
     }
 
     /**
-     * Records that Orivo verified the owner's identity for the CR appendix (US-29): one idempotent action, no body,
-     * allowed only at {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION}; step unchanged, no notification. A
-     * second call returns 200 with the first verification time kept.
+     * Records that Orivo verified the owner's identity for the CR appendix, before the owner signs (US-117): step
+     * {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION} -> {@code CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN},
+     * the owner is notified in-app. A second call returns 200 with the first record kept.
      *
      * @param crId           the CR ID
+     * @param request        method, note and the appendix revision on screen
      * @param authentication the current authentication (principal is the verifying admin {@link User})
      * @return 200 with the CR ({@code identityVerifiedAt} set)
      */
     @PostMapping("/{crId}/appendix/identity-verification")
     public ResponseEntity<ApiResponse<ChangeRequestDetail>> verifyIdentity(@PathVariable UUID crId,
+                                                                          @RequestBody IdentityVerificationRequest request,
                                                                           Authentication authentication) {
         log.info("verifyIdentity - start: cr={}", crId);
-        boolean recorded = signingService.verifyIdentity(crId, callerId(authentication));
+        boolean recorded = signingService.verifyIdentity(crId, callerId(authentication), request);
         ChangeRequestDetail detail = changeRequestService.getDetail(crId);
         log.info("verifyIdentity - end: cr={}", crId);
         return ResponseEntity.ok(ApiResponse.success(detail,
@@ -147,8 +151,9 @@ public class AdminChangeRequestController {
     }
 
     /**
-     * Signs the CR appendix for Orivo (US-30): allowed at {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION} once
-     * the identity is verified (else 400 {@code IDENTITY_NOT_VERIFIED}); the CR moves to
+     * Signs the CR appendix for Orivo (US-30): allowed at {@code CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN} (or, for an
+     * appendix signed before US-117, at {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION} once verified, else
+     * 400 {@code IDENTITY_NOT_VERIFIED}); the CR moves to
      * step {@code BUILD} (US-67; project unchanged) and, when the deposit is > 0, one deposit
      * invoice is issued ({@code depositInvoice} in the response).
      *

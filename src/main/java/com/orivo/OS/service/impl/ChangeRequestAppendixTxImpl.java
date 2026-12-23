@@ -31,12 +31,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.EnumSet;
+import java.util.Set;
 import java.util.UUID;
 
 /**
  * Default {@link ChangeRequestAppendixTx}: CR lock + guards, render, private upload (a new object per generation, the
- * project contract is never written), CR update, step change, activity and the one-time {@code CR_APPENDIX_READY}
- * event, all in one {@code REQUIRES_NEW} transaction (US-27-BE-2, SD-epic-4 §4.2). Only the CR row is locked.
+ * project contract is never written), CR update, step change, activity and the notification
+ * events, all in one {@code REQUIRES_NEW} transaction (US-27-BE-2, SD-epic-4 §4.2). Only the CR row is locked.
  *
  * @author Claude Code
  */
@@ -48,6 +50,11 @@ public class ChangeRequestAppendixTxImpl implements ChangeRequestAppendixTx {
     static final String PDF_CONTENT_TYPE = "application/pdf";
     /** Activity suffix after the CR code; no values. */
     static final String APPENDIX_GENERATED_ACTION = " appendix generated";
+
+    /** Steps that move to the identity verification once the PDF is stored. */
+    private static final Set<ProjectStep> GENERATED_FROM = EnumSet.of(ProjectStep.CONFIRM_CONTRACT_GENERATING,
+            ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN,
+            ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
 
     private final ChangeRequestGuard guard;
     private final ChangeRequestRepository changeRequestRepository;
@@ -70,8 +77,8 @@ public class ChangeRequestAppendixTxImpl implements ChangeRequestAppendixTx {
         log.info("generateLocked - start: cr={}", crId);
         ChangeRequest cr = guard.lockForAdmin(crId);
         ProjectStep step = cr.getStep();
-        if (!GENERATABLE_STEPS.contains(step)) {
-            log.warn("generateLocked - rejected cr={} step={}", crId, step);
+        if (!ChangeRequestAppendixTx.isGeneratable(cr)) {
+            log.warn("generateLocked - rejected cr={} step={} revision={}", crId, step, cr.getAppendixRevision());
             throw new AppException(ErrorCode.INVALID_STEP);
         }
         if (step == ProjectStep.CONFIRM_PRICE_CONFIRMED) {
@@ -83,7 +90,7 @@ public class ChangeRequestAppendixTxImpl implements ChangeRequestAppendixTx {
         String contractNumber = contract != null ? contract.getContractNumber() : null;
         LocalDate signDate = AppTime.businessToday(clock);
 
-        // render and upload before any DB write: a failure rolls back and leaves the CR at GENERATING
+        // render and upload before any DB write: a failure rolls back and leaves the step unchanged
         byte[] pdf = appendixPdfService.render(templateDataBuilder.build(cr, project, signer, signDate, contractNumber));
         String key = StorageKeys.changeRequestAppendix(project.getId(), crId);
         upload(key, pdf, crId);
@@ -91,12 +98,17 @@ public class ChangeRequestAppendixTxImpl implements ChangeRequestAppendixTx {
         cr.setAppendixFileKey(key);
         cr.setAppendixRevision(cr.getAppendixRevision() + 1);
         cr.setAppendixGeneratedAt(AppTime.nowUtc(clock));
-        stateMachine.transition(cr, ProjectStep.CONFIRM_CONTRACT_GENERATING,
-                ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
+        // a verification belongs to the previous document; its activity entry stays
+        cr.setIdentityVerifiedAt(null);
+        cr.setIdentityVerifiedBy(null);
+        cr.setIdentityVerificationMethod(null);
+        cr.setIdentityVerificationNote(null);
+        stateMachine.transition(cr, GENERATED_FROM, ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
         changeRequestRepository.save(cr);
         projectActivityService.record(project, actor(actorId, project),
                 ChangeRequestMapper.code(cr.getSeq()) + APPENDIX_GENERATED_ACTION);
         eventPublisher.publishEvent(NotificationEvents.crAppendixReady(cr, project));
+        eventPublisher.publishEvent(NotificationEvents.crVerificationRequired(cr, project));
         log.info("generateLocked - end: cr={} signer={}", crId, signer != null);
     }
 

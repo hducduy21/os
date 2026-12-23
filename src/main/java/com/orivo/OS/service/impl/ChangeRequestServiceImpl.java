@@ -14,6 +14,7 @@ import com.orivo.OS.repository.ChangeRequestAttachmentRepository;
 import com.orivo.OS.repository.ChangeRequestRepository;
 import com.orivo.OS.repository.InvoiceRepository;
 import com.orivo.OS.repository.ProjectRepository;
+import com.orivo.OS.service.CallerRole;
 import com.orivo.OS.service.ChangeRequestCreationTx;
 import com.orivo.OS.service.ChangeRequestInput;
 import com.orivo.OS.service.ChangeRequestMapper;
@@ -112,7 +113,8 @@ public class ChangeRequestServiceImpl implements ChangeRequestService {
         // the CR balance invoice exists only after completion and when price - deposit > 0 (US-65)
         Invoice balanceInvoice = invoiceRepository.findFirstByChangeRequestIdAndKind(crId, InvoiceKind.FINAL_BALANCE)
                 .orElse(null);
-        ChangeRequestDetail detail = changeRequestMapper.toDetail(cr, attachments, depositInvoice, balanceInvoice);
+        ChangeRequestDetail detail = changeRequestMapper.toDetail(cr, attachments, depositInvoice, balanceInvoice,
+                CallerRole.isAdmin());
         log.info("getDetail - end: cr={}", crId);
         return detail;
     }

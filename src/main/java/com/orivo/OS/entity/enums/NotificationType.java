@@ -77,10 +77,17 @@ public enum NotificationType {
     CR_PRICE_ESTIMATED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
             NotificationLinkTarget.CUSTOMER_CHANGE_REQUEST,
             List.of("crCode", "changeRequestId", "amount", "deposit", "currency", "revision"), false),
-    /** Epic-4 (US-27): the CR appendix was generated and is ready for the owner to sign. In-app only (no email). */
+    /** Epic-4 (US-27): the CR appendix was generated; Orivo verifies the identity before the owner signs. In-app only. */
     CR_APPENDIX_READY(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
             NotificationLinkTarget.CUSTOMER_CHANGE_REQUEST, List.of("crCode", "changeRequestId"), false),
-    /** Epic-4 (US-28): the owner signed the CR appendix; ACTIVE admins verify identity next. In-app only (no email). */
+    /** Epic-4 (US-117): a CR appendix waits for the identity verification. In-app only (no email). */
+    ADMIN_CR_VERIFICATION_REQUIRED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES,
+            NotificationKind.GENERAL, NotificationLinkTarget.ADMIN_CHANGE_REQUEST,
+            List.of("crCode", "changeRequestId"), false),
+    /** Epic-4 (US-117): an admin verified the identity; the owner can sign the CR appendix. In-app only (no email). */
+    CR_IDENTITY_VERIFIED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.CUSTOMER_CHANGE_REQUEST, List.of("crCode", "changeRequestId"), false),
+    /** Epic-4 (US-28): the owner signed the CR appendix; Orivo signs next. In-app only (no email). */
     ADMIN_CR_CUSTOMER_SIGNED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES,
             NotificationKind.GENERAL, NotificationLinkTarget.ADMIN_CHANGE_REQUEST,
             List.of("crCode", "changeRequestId"), false),

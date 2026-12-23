@@ -22,6 +22,7 @@ import com.orivo.OS.entity.enums.*;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.repository.*;
+import com.orivo.OS.service.CallerRole;
 import com.orivo.OS.service.ClearableText;
 import com.orivo.OS.service.ContractDataLock;
 import com.orivo.OS.service.DevelopmentDays;
@@ -48,7 +49,6 @@ import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -966,7 +966,7 @@ public class ProjectServiceImpl implements ProjectService {
         boolean contractAvailable = contract != null && contract.getFileKey() != null
                 && !contract.getFileKey().isBlank();
         // admin-only fields (US-122, US-123): customers get null and cost no extra query
-        boolean admin = isCurrentUserAdmin();
+        boolean admin = CallerRole.isAdmin();
         List<Invoice> ownInvoices = admin
                 ? invoiceRepository.findByProjectIdAndChangeRequestIsNull(project.getId()) : null;
         return ProjectDetailResponse.builder()
@@ -1025,13 +1025,9 @@ public class ProjectServiceImpl implements ProjectService {
 
     /** Admins only: the note must never reach a customer. */
     private static IdentityVerificationResponse toIdentityVerification(Project project) {
-        if (project.getIdentityVerifiedAt() == null) {
-            return null;
-        }
-        User verifier = project.getIdentityVerifiedBy();
-        return new IdentityVerificationResponse(project.getIdentityVerificationMethod(),
-                project.getIdentityVerificationNote(), verifier != null ? verifier.getFullName() : null,
-                AppTime.toInstant(project.getIdentityVerifiedAt()));
+        return IdentityVerificationResponse.of(project.getIdentityVerificationMethod(),
+                project.getIdentityVerificationNote(), project.getIdentityVerifiedBy(),
+                project.getIdentityVerifiedAt());
     }
 
     private ProjectStatusInfoResponse toStatusInfo(Project project) {
@@ -1050,13 +1046,6 @@ public class ProjectServiceImpl implements ProjectService {
     private static ProjectBalanceResponse toBalance(Project project, List<Invoice> ownInvoices) {
         ProjectBalance balance = ProjectBalance.of(project.getPrice(), ownInvoices);
         return new ProjectBalanceResponse(balance.amount(), balance.issued());
-    }
-
-    /** True when the caller holds the admin role (read from the security context, no query). */
-    private static boolean isCurrentUserAdmin() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        return authentication != null && authentication.getAuthorities().stream()
-                .anyMatch(authority -> ("ROLE_" + Role.ADMIN.name()).equals(authority.getAuthority()));
     }
 
     private ProjectReferenceResponse toReferenceContentResponse(ProjectReference ref) {
