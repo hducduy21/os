@@ -10,6 +10,7 @@ import com.orivo.OS.entity.ProjectLead;
 import com.orivo.OS.entity.ProjectLinks;
 import com.orivo.OS.entity.enums.BudgetCurrency;
 import com.orivo.OS.entity.enums.EntityType;
+import org.junit.jupiter.params.provider.ValueSource;
 import com.orivo.OS.entity.enums.ProjectContractType;
 import com.orivo.OS.entity.enums.ProjectTimeline;
 import com.orivo.OS.entity.enums.ProjectType;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
@@ -236,5 +238,27 @@ class ProjectLeadFieldsTest {
                 () -> ProjectLeadFields.apply(request, new ProjectLead(), false));
 
         assertThat(e.getFieldErrors()).containsOnlyKeys("country");
+    }
+
+    @Test
+    void apply_continuousContractType_isAccepted() {
+        ProjectLeadRequest request = minimal();
+        request.setContractType("CONTINUOUS");
+        ProjectLead lead = new ProjectLead();
+
+        ProjectLeadFields.apply(request, lead, false);
+
+        assertThat(lead.getContractType()).isEqualTo(ProjectContractType.CONTINUOUS);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"TIME_MATERIAL", "RETAINER", "continuous"})
+    void apply_unavailableContractType_isAFieldError(String raw) {
+        ProjectLeadRequest request = minimal();
+        request.setContractType(raw);
+
+        assertThatThrownBy(() -> ProjectLeadFields.apply(request, new ProjectLead(), false))
+                .isInstanceOfSatisfying(FieldValidationException.class, e -> assertThat(e.getFieldErrors())
+                        .containsEntry("contractType", ProjectLeadFields.CONTRACT_TYPE_INVALID));
     }
 }

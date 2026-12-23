@@ -1,5 +1,8 @@
 package com.orivo.OS.exception;
 
+import com.orivo.OS.entity.enums.BudgetCurrency;
+import com.orivo.OS.dto.response.PointRateChangedData;
+import java.math.BigDecimal;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
@@ -516,5 +519,15 @@ class GlobalExceptionHandlerTest {
 
     @SuppressWarnings("unused")
     private void dummy(String value) {
+    }
+
+    @Test
+    void handlePointRateChanged_returns409WithTheCurrentRate() {
+        PointRateChangedData current = new PointRateChangedData(new BigDecimal("2.50"), BudgetCurrency.USD);
+
+        var response = handler.handlePointRateChanged(new PointRateChangedException(current));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody().getData()).isSameAs(current);
     }
 }

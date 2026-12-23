@@ -65,4 +65,15 @@ class PaymentPropertiesTest {
         return new PaymentProperties(rate == null ? null : new BigDecimal(rate), new BigDecimal("2"),
                 new PaymentProperties.Payos(min, max));
     }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "-", value = {"-", "0", "-2", "1.234", "1234567"})
+    void invalidDefaultPointRate_isReported(String pointRate) {
+        PaymentProperties properties = new PaymentProperties(new BigDecimal("26000"),
+                pointRate == null ? null : new BigDecimal(pointRate), new PaymentProperties.Payos(1L, 10L));
+
+        assertThat(validator.validate(properties))
+                .extracting(v -> v.getPropertyPath().toString()).containsExactly("defaultPointRateUsd")
+                .isNotEmpty();
+    }
 }

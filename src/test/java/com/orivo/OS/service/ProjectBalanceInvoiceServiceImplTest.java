@@ -8,6 +8,7 @@ import com.orivo.OS.entity.enums.BudgetCurrency;
 import com.orivo.OS.entity.enums.InvoiceKind;
 import com.orivo.OS.entity.enums.InvoiceStatus;
 import com.orivo.OS.entity.enums.NotificationType;
+import com.orivo.OS.entity.enums.ProjectContractType;
 import com.orivo.OS.entity.enums.ProjectStatus;
 import com.orivo.OS.entity.enums.ProjectStep;
 import com.orivo.OS.exception.AppException;
@@ -215,6 +216,14 @@ class ProjectBalanceInvoiceServiceImplTest {
         ArgumentCaptor<Object> event = ArgumentCaptor.forClass(Object.class);
         verify(eventPublisher).publishEvent(event.capture());
         assertThat(((NotificationEvent) event.getValue()).types()).containsExactly(NotificationType.INVOICE_CREATED);
+    }
+
+    @Test
+    void issue_continuousProject_isWrongContractModel() {
+        project.setContractType(ProjectContractType.CONTINUOUS);
+        when(projectRowLock.lock(projectId)).thenReturn(project);
+
+        assertRejected(ErrorCode.WRONG_CONTRACT_MODEL);
     }
 
     private void assertRejected(ErrorCode expected) {

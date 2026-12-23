@@ -25,6 +25,9 @@ class NotificationTypeMetadataTest {
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = ';', value = {
             "PRICE_ESTIMATED;OWNER;STAGE_CHANGES;GENERAL;CUSTOMER_PROJECT;amount,currency,developmentDays,revision",
+            "POINT_RATE_PROPOSED;OWNER;STAGE_CHANGES;GENERAL;CUSTOMER_PROJECT;amount,currency,revision",
+            "ADMIN_POINT_RATE_CONFIRMED;ADMINS;STAGE_CHANGES;GENERAL;ADMIN_PROJECT;amount,currency",
+            "ADMIN_POINT_RATE_RE_ESTIMATE_REQUESTED;ADMINS;STAGE_CHANGES;GENERAL;ADMIN_PROJECT;amount,currency",
             "CONTRACT_READY;OWNER;STAGE_CHANGES;GENERAL;CUSTOMER_PROJECT;contractNumber",
             "SIGNING_PROCESS_CHANGED;OWNER;STAGE_CHANGES;GENERAL;CUSTOMER_PROJECT;contractNumber,crCode,changeRequestId",
             "CONTRACT_SIGNED;OWNER;STAGE_CHANGES;BUILD;CUSTOMER_PROJECT;contractNumber",
@@ -70,7 +73,7 @@ class NotificationTypeMetadataTest {
 
     @Test
     void catalogueHasNoExtraTypesAndNamesFitTheColumn() {
-        assertThat(NotificationType.values()).hasSize(32);
+        assertThat(NotificationType.values()).hasSize(35);
         assertThat(NotificationType.values()).allSatisfy(t -> assertThat(t.name().length()).isLessThanOrEqualTo(60));
     }
 

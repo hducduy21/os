@@ -1,10 +1,12 @@
 package com.orivo.OS.controller;
 
 import com.orivo.OS.dto.request.ProjectStatusReasonRequest;
+import com.orivo.OS.dto.request.SetPointRateRequest;
 import com.orivo.OS.dto.response.ProjectDetailResponse;
 import com.orivo.OS.entity.User;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
+import com.orivo.OS.service.PointRateService;
 import com.orivo.OS.service.ProjectBalanceInvoiceService;
 import com.orivo.OS.service.ProjectLifecycleService;
 import com.orivo.OS.service.ProjectService;
@@ -18,6 +20,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -39,6 +42,8 @@ class AdminProjectLifecycleControllerTest {
     private ProjectBalanceInvoiceService projectBalanceInvoiceService;
     @Mock
     private ProjectLifecycleService projectLifecycleService;
+    @Mock
+    private PointRateService pointRateService;
 
     @InjectMocks
     private AdminProjectLifecycleController controller;
@@ -64,6 +69,27 @@ class AdminProjectLifecycleControllerTest {
         InOrder order = inOrder(projectBalanceInvoiceService, projectService);
         order.verify(projectBalanceInvoiceService).issue(projectId, admin.getId());
         order.verify(projectService).getProjectById(projectId);
+    }
+
+    @Test
+    void setPointRate_proposesThenReturnsTheRefreshedDetail() {
+        ProjectDetailResponse detail = ProjectDetailResponse.builder().id(projectId).build();
+        when(projectService.getProjectById(projectId)).thenReturn(detail);
+        SetPointRateRequest request = new SetPointRateRequest();
+        request.setPointRate(new BigDecimal("2.50"));
+
+        var response = controller.setPointRate(projectId, request, authentication);
+
+        assertThat(response.getBody().getData()).isSameAs(detail);
+        InOrder order = inOrder(pointRateService, projectService);
+        order.verify(pointRateService).propose(projectId, admin.getId(), new BigDecimal("2.50"));
+        order.verify(projectService).getProjectById(projectId);
+    }
+
+    @Test
+    void setPointRate_withoutAUserPrincipal_isUnauthorized() {
+        assertUnauthorized(() -> controller.setPointRate(projectId, new SetPointRateRequest(), null));
+        verifyNoInteractions(pointRateService);
     }
 
     @Test

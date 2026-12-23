@@ -68,4 +68,23 @@ class PaymentConversionTest {
         assertThat(PaymentConversion.methodFor(CustomerCountry.GLOBAL)).isEqualTo(PaymentMethods.SWIFT);
         assertThat(PaymentConversion.methodFor(CustomerCountry.VIETNAM)).isEqualTo(PaymentMethods.PAYOS_QR);
     }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+            "VND,  2,     26000,     52000",
+            "NULL, 2,     26000,     52000",
+            "VND,  0.01,  25450.5,   255",
+            "USD,  2,     26000,     2.00",
+            "USD,  2.005, 26000,     2.01"})
+    void fromUsd_givesTheAmountInTheProjectCurrency(BudgetCurrency currency, BigDecimal usd, BigDecimal rate,
+                                                    BigDecimal expected) {
+        assertThat(PaymentConversion.fromUsd(currency, usd, rate))
+                .hasValueSatisfying(v -> assertThat(v).isEqualByComparingTo(expected));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = BudgetCurrency.class, names = {"EUR", "SGD", "AUD"})
+    void fromUsd_legacyCurrency_isEmpty(BudgetCurrency currency) {
+        assertThat(PaymentConversion.fromUsd(currency, BigDecimal.ONE, new BigDecimal("26000"))).isEmpty();
+    }
 }

@@ -323,4 +323,20 @@ class EmailTemplateRendererTest {
                 .contains("<br>" + reasonLabel,
                         "&lt;script&gt;alert(1)&lt;/script&gt; &quot;A&amp;B&quot;<br>second {projectName}");
     }
+
+    @ParameterizedTest
+    @EnumSource(value = NotificationType.class, names = {"POINT_RATE_PROPOSED", "ADMIN_POINT_RATE_CONFIRMED",
+            "ADMIN_POINT_RATE_RE_ESTIMATE_REQUESTED"})
+    void render_pointRateTypes_labelTheAmountAsARate(NotificationType type) {
+        Map<String, String> params = Map.of("amount", "2.5", "currency", "USD", "revision", "false");
+
+        RenderedEmail rate = render(type, EmailLanguage.EN, params, subject("Shop"), "An");
+        RenderedEmail price = render(NotificationType.PRICE_ESTIMATED, EmailLanguage.EN, params, subject("Shop"),
+                "An");
+
+        String rateLabel = messages.text("email." + type.name() + ".detail.amount", EmailLanguage.EN, null);
+        assertThat(rateLabel).isNotBlank();
+        assertThat(rate.bodyText()).contains(rateLabel + ": ");
+        assertThat(price.bodyText()).doesNotContain(rateLabel + ": ");
+    }
 }

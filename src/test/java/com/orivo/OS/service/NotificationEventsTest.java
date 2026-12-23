@@ -402,4 +402,18 @@ class NotificationEventsTest {
             assertThat(event.dedupKey(type)).isEqualTo(type + ":" + invoiceId + ":" + claimedAt);
         }
     }
+
+    @ParameterizedTest
+    @CsvSource({"true, ADMIN_POINT_RATE_CONFIRMED", "false, ADMIN_POINT_RATE_RE_ESTIMATE_REQUESTED"})
+    void pointRateDecision_picksTheTypeAndCarriesTheRate(boolean confirmed, NotificationType type) {
+        UUID customerId = UUID.randomUUID();
+        Project rated = Project.builder().id(UUID.randomUUID()).pointRate(new BigDecimal("52000.00")).build();
+
+        NotificationEvent event = NotificationEvents.pointRateDecision(rated, confirmed, customerId);
+
+        assertThat(event.types()).containsExactly(type);
+        assertThat(event.params()).containsOnlyKeys("amount", "currency").containsEntry("currency", "VND");
+        assertThat(new BigDecimal(event.params().get("amount"))).isEqualByComparingTo("52000");
+        assertThat(event.actorUserId()).isEqualTo(customerId);
+    }
 }
