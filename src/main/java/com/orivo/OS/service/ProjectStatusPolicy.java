@@ -99,8 +99,9 @@ public final class ProjectStatusPolicy {
 
     /**
      * Finds the first reason why the project cannot be completed (US-123, SD-epic-13 §3.4): not ACTIVE, not at
-     * HANDOVER, a balance is due but was not issued, or a project invoice is not PAID. Change Request invoices never
-     * block. A project without a price, or with nothing left to bill, needs no balance invoice.
+     * HANDOVER, a balance is due but was not issued, a reported transfer is not confirmed (US-134), or a project
+     * invoice is not PAID. Change Request invoices never block. A project without a price, or with nothing left to bill,
+     * needs no balance invoice.
      *
      * @param project  the project
      * @param invoices the project's invoices
@@ -117,9 +118,14 @@ public final class ProjectStatusPolicy {
         if (balance.isDue() && !balance.issued()) {
             return Optional.of(ProjectCompletionBlocker.BALANCE_NOT_ISSUED);
         }
-        boolean allPaid = invoices.stream()
+        List<InvoiceStatus> statuses = invoices.stream()
                 .filter(invoice -> !NotificationEvents.isChangeRequestInvoice(invoice))
-                .allMatch(invoice -> invoice.getStatus() == InvoiceStatus.PAID);
+                .map(Invoice::getStatus)
+                .toList();
+        if (statuses.contains(InvoiceStatus.AWAITING_CONFIRMATION)) {
+            return Optional.of(ProjectCompletionBlocker.TRANSFER_NOT_CONFIRMED);
+        }
+        boolean allPaid = statuses.stream().allMatch(status -> status == InvoiceStatus.PAID);
         return allPaid ? Optional.empty() : Optional.of(ProjectCompletionBlocker.INVOICES_NOT_PAID);
     }
 

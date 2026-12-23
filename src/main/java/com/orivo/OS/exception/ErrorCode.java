@@ -75,6 +75,7 @@ public enum ErrorCode {
     NO_BALANCE_DUE("There is no remaining balance to bill", HttpStatus.BAD_REQUEST),
     BALANCE_INVOICE_EXISTS("The balance invoice has already been issued", HttpStatus.CONFLICT),
     FINAL_BALANCE_NOT_ISSUED("The balance invoice has not been issued yet", HttpStatus.BAD_REQUEST),
+    TRANSFER_NOT_CONFIRMED("Confirm the reported transfer first", HttpStatus.BAD_REQUEST),
     PROJECT_INVOICES_NOT_PAID("All project invoices must be paid first", HttpStatus.BAD_REQUEST),
     CONTRACT_TEMPLATE_MISSING("The contract template (reports/contract.jrxml) is missing", HttpStatus.INTERNAL_SERVER_ERROR),
     CONTRACT_GENERATION_FAILED("Failed to generate the contract", HttpStatus.INTERNAL_SERVER_ERROR),

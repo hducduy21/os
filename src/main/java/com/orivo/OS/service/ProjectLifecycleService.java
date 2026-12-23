@@ -17,8 +17,9 @@ public interface ProjectLifecycleService {
      * @param projectId the project ID
      * @param adminId   the acting admin
      * @throws com.orivo.OS.exception.AppException {@code PROJECT_NOT_FOUND}, {@code PROJECT_PAUSED},
-     *         {@code INVALID_PROJECT_STATUS}, {@code INVALID_STEP}, {@code FINAL_BALANCE_NOT_ISSUED} or
-     *         {@code PROJECT_INVOICES_NOT_PAID}, checked in this order; nothing is changed
+     *         {@code INVALID_PROJECT_STATUS}, {@code INVALID_STEP}, {@code FINAL_BALANCE_NOT_ISSUED},
+     *         {@code TRANSFER_NOT_CONFIRMED} (US-134) or {@code PROJECT_INVOICES_NOT_PAID}, checked in this
+     *         order; nothing is changed
      */
     void complete(UUID projectId, UUID adminId);
 

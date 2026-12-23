@@ -108,8 +108,9 @@ public final class NotificationEvents {
     }
 
     /**
-     * {@code ADMIN_PAYMENT_AFTER_CANCEL} (US-125): a PayOS payment arrived for a cancelled invoice, a manual refund is
-     * needed. Published instead of {@link #paymentReceived}, so the customer gets no "payment received". All ACTIVE
+     * {@code ADMIN_PAYMENT_AFTER_CANCEL} (US-125): a PayOS payment arrived for a cancelled invoice, or an admin
+     * confirmed its reported transfer (US-134); a manual refund is needed. No actor, so the confirming admin is
+     * alerted too. Published instead of {@link #paymentReceived}, so the customer gets no "payment received". All ACTIVE
      * admins, in-app and email, also for a Change Request invoice. Dedup per invoice.
      *
      * @param invoice the invoice, now PAID

@@ -58,6 +58,9 @@ import java.util.UUID;
 @Slf4j
 public class InvoiceServiceImpl implements InvoiceService {
 
+    /** Activity suffix of a payment that needs a manual refund (US-125, US-134). */
+    private static final String AFTER_CANCEL_ACTIVITY = " after the project was cancelled";
+
     private final InvoiceRepository invoiceRepository;
     private final ProjectRepository projectRepository;
     private final ProjectActivityService projectActivityService;
@@ -141,7 +144,9 @@ public class InvoiceServiceImpl implements InvoiceService {
      * activity and {@code PAYMENT_RECEIVED}; when the invoice still has an open PayOS link,
      * {@link InvoiceMarkedPaidEvent} cancels it after commit (best effort). An invoice with a reported transfer
      * (US-133) keeps the claimed method, currency, amount and rate; everything else is the same.
-     * PAID -> {@code PAYMENT_ALREADY_PROCESSED}, CANCELLED -> {@code INVOICE_CANCELLED} (US-125).
+     * PAID -> {@code PAYMENT_ALREADY_PROCESSED}, CANCELLED -> {@code INVOICE_CANCELLED} (US-125), unless a transfer was
+     * reported before the cancel (US-134): then PAID with {@code cancelledAt} kept (refund needed) and only the admins
+     * are notified, the acting one included.
      *
      * @param invoiceId the invoice ID
      * @return the updated invoice response
@@ -153,8 +158,11 @@ public class InvoiceServiceImpl implements InvoiceService {
         User admin = getCurrentUser();
         Invoice invoice = findInvoiceById(invoiceId);
         Project project = lockProjectAndReload(invoice);
-        requirePayable(invoice);
-        boolean transferReported = invoice.getStatus() == InvoiceStatus.AWAITING_CONFIRMATION;
+        boolean paidAfterCancel = isCancelledWithReportedTransfer(invoice);
+        if (!paidAfterCancel) {
+            requirePayable(invoice);
+        }
+        boolean transferReported = paidAfterCancel || invoice.getStatus() == InvoiceStatus.AWAITING_CONFIRMATION;
         if (!transferReported) {
             invoice.setPaymentMethod(PaymentMethods.MANUAL);
             storePayment(invoice, ProjectMoney.currencyOf(project), invoice.getAmount(), null);
@@ -168,10 +176,17 @@ public class InvoiceServiceImpl implements InvoiceService {
 
         projectActivityService.record(project, admin, (transferReported
                 ? "SWIFT transfer confirmed for invoice "
-                : "Payment marked as paid outside the app for invoice ") + invoiceLabel(invoice));
+                : "Payment marked as paid outside the app for invoice ") + invoiceLabel(invoice)
+                + (paidAfterCancel ? AFTER_CANCEL_ACTIVITY : ""));
 
         // delivered after commit (preferences, dedup per invoice); the confirming admin is the actor (US-45)
-        eventPublisher.publishEvent(NotificationEvents.paymentReceived(saved, project, admin.getId()));
+        if (paidAfterCancel) {
+            log.warn("confirmPayment - transfer confirmed on cancelled invoice {}, manual refund needed",
+                    invoice.getInvoiceNumber());
+            eventPublisher.publishEvent(NotificationEvents.paymentAfterCancel(saved, project));
+        } else {
+            eventPublisher.publishEvent(NotificationEvents.paymentReceived(saved, project, admin.getId()));
+        }
         if (hasOpenPayosLink(saved)) {
             eventPublisher.publishEvent(new InvoiceMarkedPaidEvent(saved.getId(), saved.getPayosOrderCode()));
         }
@@ -409,7 +424,7 @@ public class InvoiceServiceImpl implements InvoiceService {
 
         User customer = project.getCustomer();
         projectActivityService.record(project, customer, "Invoice " + invoiceLabel(invoice) + " paid via PayOS QR"
-                + (paidAfterCancel ? " after the project was cancelled" : ""));
+                + (paidAfterCancel ? AFTER_CANCEL_ACTIVITY : ""));
 
         // delivered after commit (preferences, dedup per invoice); no admin actor for the webhook (US-45)
         if (paidAfterCancel) {
@@ -538,6 +553,14 @@ public class InvoiceServiceImpl implements InvoiceService {
         if (invoice.getStatus() == InvoiceStatus.CANCELLED) {
             throw new AppException(ErrorCode.INVOICE_CANCELLED);
         }
+    }
+
+    /**
+     * True for an invoice cancelled with its project while a reported transfer was waiting (US-134). The claim time is
+     * the only sign that money may still arrive; "Not received" clears it.
+     */
+    private static boolean isCancelledWithReportedTransfer(Invoice invoice) {
+        return invoice.getStatus() == InvoiceStatus.CANCELLED && invoice.getTransferReportedAt() != null;
     }
 
     private Invoice findInvoiceById(UUID id) {

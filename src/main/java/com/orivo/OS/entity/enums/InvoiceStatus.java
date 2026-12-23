@@ -2,8 +2,9 @@ package com.orivo.OS.entity.enums;
 
 /**
  * Payment state of an invoice. CANCELLED (US-125): the project was cancelled before the invoice was paid; it is never
- * payable again, but a late PayOS payment can still make it PAID. AWAITING_CONFIRMATION (US-132): the customer reported a
- * SWIFT transfer that no admin has confirmed; still unpaid, but without reminders and pay action.
+ * payable again, but a late PayOS payment or an admin confirming a transfer reported before the cancel (US-134) can still
+ * make it PAID. AWAITING_CONFIRMATION (US-132): the customer reported a SWIFT transfer that no
+ * admin has confirmed; still unpaid, but without reminders and pay action.
  *
  * @author Claude Code
  */
