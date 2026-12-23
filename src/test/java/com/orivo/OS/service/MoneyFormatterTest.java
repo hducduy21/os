@@ -60,4 +60,36 @@ class MoneyFormatterTest {
         assertThat(MoneyFormatter.formatWithCode(new BigDecimal("2000"), null, null)).isEqualTo("2.000 VND");
         assertThat(MoneyFormatter.formatWithCode(null, BudgetCurrency.USD, EmailLanguage.EN)).isEmpty();
     }
+
+    @ParameterizedTest
+    @CsvSource(value = {
+            "50000000.4; VND; EN; 50,000,000",
+            "2000.005; USD; EN; 2,000.01",
+            "2000; USD; VI; 2.000,00",
+            "50000000; null; EN; 50,000,000",
+            "2000; USD; null; 2.000,00"
+    }, delimiter = ';', nullValues = "null")
+    void formatWithLanguage_usesItsSeparatorsWithoutCode(BigDecimal amount, BudgetCurrency currency,
+                                                         com.orivo.OS.entity.enums.EmailLanguage language,
+                                                         String expected) {
+        assertThat(MoneyFormatter.format(amount, currency, language)).isEqualTo(expected);
+    }
+
+    @Test
+    void formatWithLanguage_nullAmountIsEmpty() {
+        assertThat(MoneyFormatter.format(null, BudgetCurrency.USD, com.orivo.OS.entity.enums.EmailLanguage.EN))
+                .isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {
+            "26000; VI; 26.000",
+            "26000.0000; EN; 26,000",
+            "25450.1234; EN; 25,450.1234",
+            "25450.5; VI; 25.450,5"
+    }, delimiter = ';')
+    void formatRate_doesNotPadDecimals(BigDecimal rate, com.orivo.OS.entity.enums.EmailLanguage language,
+                                       String expected) {
+        assertThat(MoneyFormatter.formatRate(rate, language)).isEqualTo(expected);
+    }
 }

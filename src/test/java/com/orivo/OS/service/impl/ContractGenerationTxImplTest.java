@@ -3,6 +3,9 @@ package com.orivo.OS.service.impl;
 import com.orivo.OS.entity.enums.SigningOtpVoidReason;
 import com.orivo.OS.service.SigningCodeTx;
 import com.orivo.OS.entity.enums.IdentityVerificationMethod;
+import com.orivo.OS.entity.enums.CustomerCountry;
+import com.orivo.OS.entity.enums.ProjectContractType;
+import com.orivo.OS.exception.FieldValidationException;
 import com.orivo.OS.entity.Contract;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.SignerInfo;
@@ -20,6 +23,7 @@ import com.orivo.OS.service.ContractPdfService;
 import com.orivo.OS.service.ContractTemplateDataBuilder;
 import com.orivo.OS.service.ProjectActivityService;
 import com.orivo.OS.service.ProjectStateMachine;
+import com.orivo.OS.service.SignerInfoPrintCheck;
 import com.orivo.OS.service.StorageService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -72,6 +76,8 @@ class ContractGenerationTxImplTest {
     @Mock
     private SigningCodeTx signingCodeTx;
     @Mock
+    private SignerInfoPrintCheck signerInfoPrintCheck;
+    @Mock
     private ProjectRepository projectRepository;
     @Mock
     private ContractRepository contractRepository;
@@ -97,7 +103,7 @@ class ContractGenerationTxImplTest {
         Clock clock = Clock.fixed(Instant.parse("2026-12-31T17:30:00Z"), ZoneOffset.UTC);
         tx = new ContractGenerationTxImpl(projectRepository, contractRepository, new ProjectStateMachine(),
                 contractPdfService, templateDataBuilder, storageService, eventPublisher, entityManager, clock,
-                projectActivityService, signingCodeTx);
+                projectActivityService, signingCodeTx, signerInfoPrintCheck);
     }
 
     @ParameterizedTest
@@ -105,7 +111,7 @@ class ContractGenerationTxImplTest {
     void generateLocked_fromGeneratableStep_locksUploadsUpdatesRecordAndNotifies(ProjectStep step) {
         Project project = project(ProjectStatus.ACTIVE, step);
         Contract contract = record(null);
-        when(contractPdfService.render(any())).thenReturn(PDF);
+        when(contractPdfService.render(any(), any(), any())).thenReturn(PDF);
 
         tx.generateLocked(ID);
 
@@ -122,7 +128,7 @@ class ContractGenerationTxImplTest {
         order.verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
         order.verify(contractRepository).findByProjectId(ID);
         order.verify(entityManager).refresh(contract);
-        order.verify(contractPdfService).render(any());
+        order.verify(contractPdfService).render(any(), any(), any());
         order.verify(storageService).putBytes(contract.getFileKey(), PDF, "application/pdf");
         order.verify(contractRepository).save(contract);
         order.verify(projectRepository).save(project);
@@ -144,10 +150,10 @@ class ContractGenerationTxImplTest {
         Clock boundary = Clock.fixed(Instant.parse(instant), ZoneOffset.UTC);
         tx = new ContractGenerationTxImpl(projectRepository, contractRepository, new ProjectStateMachine(),
                 contractPdfService, templateDataBuilder, storageService, eventPublisher, entityManager,
-                boundary, projectActivityService, signingCodeTx);
+                boundary, projectActivityService, signingCodeTx, signerInfoPrintCheck);
         project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_PRICE_CONFIRMED);
         Contract contract = record(null);
-        when(contractPdfService.render(any())).thenReturn(PDF);
+        when(contractPdfService.render(any(), any(), any())).thenReturn(PDF);
 
         tx.generateLocked(ID);
 
@@ -159,13 +165,13 @@ class ContractGenerationTxImplTest {
     void generateLocked_calledTwice_secondIsRejectedAndNotifiesOnlyOnce() {
         Project project = project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_CONTRACT_GENERATING);
         Contract contract = record(null);
-        when(contractPdfService.render(any())).thenReturn(PDF);
+        when(contractPdfService.render(any(), any(), any())).thenReturn(PDF);
 
         tx.generateLocked(ID);
         assertError(ErrorCode.INVALID_STEP);
 
         assertThat(contract.getContractNumber()).isEqualTo(NUMBER);
-        verify(contractPdfService).render(any());
+        verify(contractPdfService).render(any(), any(), any());
         verify(storageService).putBytes(contract.getFileKey(), PDF, "application/pdf");
         assertThat(contract.getRevision()).isEqualTo(1);
         verify(eventPublisher).publishEvent(any(NotificationEvent.class));
@@ -178,7 +184,7 @@ class ContractGenerationTxImplTest {
         Project project = project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
         project.setContractFileKey("contracts/old/contract.pdf");
         Contract contract = record(fileKey);
-        when(contractPdfService.render(any())).thenReturn(PDF);
+        when(contractPdfService.render(any(), any(), any())).thenReturn(PDF);
 
         tx.generateLocked(ID);
 
@@ -245,7 +251,7 @@ class ContractGenerationTxImplTest {
     void generateLocked_renderFails_propagatesWithoutSideEffects() {
         Project project = project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_CONTRACT_GENERATING);
         Contract contract = record(null);
-        when(contractPdfService.render(any())).thenThrow(new AppException(ErrorCode.CONTRACT_TEMPLATE_MISSING));
+        when(contractPdfService.render(any(), any(), any())).thenThrow(new AppException(ErrorCode.CONTRACT_TEMPLATE_MISSING));
 
         assertError(ErrorCode.CONTRACT_TEMPLATE_MISSING);
 
@@ -258,7 +264,7 @@ class ContractGenerationTxImplTest {
         Project project = project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_CONTRACT_GENERATING);
         Contract contract = record(null);
         RuntimeException cause = new RuntimeException("R2 down");
-        when(contractPdfService.render(any())).thenReturn(PDF);
+        when(contractPdfService.render(any(), any(), any())).thenReturn(PDF);
         when(storageService.putBytes(anyString(), eq(PDF), eq("application/pdf"))).thenThrow(cause).thenReturn(KEY);
 
         assertThatThrownBy(() -> tx.generateLocked(ID))
@@ -289,7 +295,7 @@ class ContractGenerationTxImplTest {
     void regenerate_owner_writesNewKeyStoresSnapshotAndAsksAdminsToVerify() {
         Project project = signable();
         Contract contract = record(KEY);
-        when(contractPdfService.render(any())).thenReturn(PDF);
+        when(contractPdfService.render(any(), any(), any())).thenReturn(PDF);
         SignerInfo input = signer();
 
         tx.regenerate(ID, OWNER_ID, input);
@@ -315,7 +321,7 @@ class ContractGenerationTxImplTest {
         InOrder order = inOrder(entityManager, contractPdfService, storageService, contractRepository,
                 projectActivityService);
         order.verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
-        order.verify(contractPdfService).render(any());
+        order.verify(contractPdfService).render(any(), any(), any());
         order.verify(storageService).putBytes(contract.getFileKey(), PDF, "application/pdf");
         order.verify(contractRepository).save(contract);
         order.verify(entityManager).merge(customer);
@@ -344,7 +350,7 @@ class ContractGenerationTxImplTest {
         project.setIdentityVerificationNote("note");
         Contract contract = record(KEY);
         contract.setRevision(4);
-        when(contractPdfService.render(any())).thenReturn(PDF);
+        when(contractPdfService.render(any(), any(), any())).thenReturn(PDF);
 
         tx.regenerate(ID, OWNER_ID, signer());
 
@@ -373,7 +379,7 @@ class ContractGenerationTxImplTest {
     void regenerate_laterProfileChange_doesNotAlterContractSnapshot() {
         signable();
         Contract contract = record(KEY);
-        when(contractPdfService.render(any())).thenReturn(PDF);
+        when(contractPdfService.render(any(), any(), any())).thenReturn(PDF);
 
         tx.regenerate(ID, OWNER_ID, signer());
         customer.getSignerInfo().setName("Changed");
@@ -442,7 +448,7 @@ class ContractGenerationTxImplTest {
     void regenerate_renderFails_keepsOldPdfAndProfile() {
         signable();
         Contract contract = record(KEY);
-        when(contractPdfService.render(any())).thenThrow(new IllegalStateException("jasper"));
+        when(contractPdfService.render(any(), any(), any())).thenThrow(new IllegalStateException("jasper"));
 
         assertRegenerateError(OWNER_ID, ErrorCode.CONTRACT_GENERATION_FAILED);
 
@@ -454,7 +460,7 @@ class ContractGenerationTxImplTest {
     void regenerate_templateMissing_keepsItsErrorCode() {
         signable();
         Contract contract = record(KEY);
-        when(contractPdfService.render(any())).thenThrow(new AppException(ErrorCode.CONTRACT_TEMPLATE_MISSING));
+        when(contractPdfService.render(any(), any(), any())).thenThrow(new AppException(ErrorCode.CONTRACT_TEMPLATE_MISSING));
 
         assertRegenerateError(OWNER_ID, ErrorCode.CONTRACT_TEMPLATE_MISSING);
 
@@ -466,7 +472,7 @@ class ContractGenerationTxImplTest {
     void regenerate_uploadFails_keepsRecordAndProfile() {
         signable();
         Contract contract = record(KEY);
-        when(contractPdfService.render(any())).thenReturn(PDF);
+        when(contractPdfService.render(any(), any(), any())).thenReturn(PDF);
         when(storageService.putBytes(anyString(), eq(PDF), eq("application/pdf")))
                 .thenThrow(new RuntimeException("R2 down"));
 
@@ -484,6 +490,58 @@ class ContractGenerationTxImplTest {
                 .getAnnotation(Transactional.class);
 
         assertThat(transactional.propagation()).isEqualTo(Propagation.REQUIRES_NEW);
+    }
+
+    @ParameterizedTest
+    @EnumSource(CustomerCountry.class)
+    void generateLocked_rendersWithContractTypeAndProjectCountry(CustomerCountry country) {
+        project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_CONTRACT_GENERATING).setCountry(country);
+        record(null).setContractType(ProjectContractType.FIXED_PRICE);
+        when(contractPdfService.render(any(), any(), any())).thenReturn(PDF);
+
+        tx.generateLocked(ID);
+
+        verify(contractPdfService).render(any(), eq(ProjectContractType.FIXED_PRICE), eq(country));
+        verifyNoInteractions(signerInfoPrintCheck);
+    }
+
+    @Test
+    void regenerate_globalProject_checksThatSignerValuesCanBePrintedAndRendersEnglish() {
+        signable().setCountry(CustomerCountry.GLOBAL);
+        record(KEY);
+        when(contractPdfService.render(any(), any(), any())).thenReturn(PDF);
+        SignerInfo input = signer();
+
+        tx.regenerate(ID, OWNER_ID, input);
+
+        InOrder order = inOrder(signerInfoPrintCheck, contractPdfService);
+        order.verify(signerInfoPrintCheck).requirePrintable(input);
+        order.verify(contractPdfService).render(any(), any(), eq(CustomerCountry.GLOBAL));
+    }
+
+    @Test
+    void regenerate_globalProjectWithUnprintableSigner_changesNothing() {
+        signable().setCountry(CustomerCountry.GLOBAL);
+        Contract contract = record(KEY);
+        doThrow(new FieldValidationException(ErrorCode.INVALID_SIGNER_INFO, Map.of("name", "x")))
+                .when(signerInfoPrintCheck).requirePrintable(any());
+
+        assertRegenerateError(OWNER_ID, ErrorCode.INVALID_SIGNER_INFO);
+
+        assertNothingStored(contract);
+        verifyNoInteractions(contractPdfService, storageService, signingCodeTx);
+    }
+
+    @Test
+    void regenerate_vietnamProject_doesNotCheckPrintability() {
+        signable();
+        record(KEY);
+        when(contractPdfService.render(any(), any(), any())).thenReturn(PDF);
+
+        tx.regenerate(ID, OWNER_ID, signer());
+
+        verifyNoInteractions(signerInfoPrintCheck);
+        verify(contractPdfService).render(any(), any(), eq(CustomerCountry.VIETNAM));
     }
 
     private static void assertNewKey(String key) {

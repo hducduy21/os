@@ -312,7 +312,8 @@ class AdminControllerTest {
                 new ProjectStateMachine(), contractPdfService, mock(ContractTemplateDataBuilder.class),
                 storageService, eventPublisher,
                 mock(EntityManager.class), Clock.systemUTC(), mock(ProjectActivityService.class),
-                mock(com.orivo.OS.service.SigningCodeTx.class)),
+                mock(com.orivo.OS.service.SigningCodeTx.class),
+                mock(com.orivo.OS.service.SignerInfoPrintCheck.class)),
                 storageService, mock(CustomerSignValidator.class), mock(ContractSigningTx.class),
                 mock(com.orivo.OS.service.SignCodeService.class));
         Project project = Project.builder().id(PROJECT_ID).name("Shop")
@@ -322,7 +323,7 @@ class AdminControllerTest {
         when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
         when(contractRepository.findByProjectId(PROJECT_ID)).thenReturn(Optional.of(contract));
         when(contractRecordService.ensureFor(PROJECT_ID)).thenReturn(contract);
-        when(contractPdfService.render(any())).thenReturn(new byte[]{1});
+        when(contractPdfService.render(any(), any(), any())).thenReturn(new byte[]{1});
         when(projectService.getProjectById(PROJECT_ID))
                 .thenReturn(ProjectDetailResponse.builder().id(PROJECT_ID).build());
         MockMvc mvc = MockMvcBuilders
@@ -336,7 +337,7 @@ class AdminControllerTest {
                 .andExpect(jsonPath("$.success").value(false));
 
         verify(contractRecordService).ensureFor(PROJECT_ID);
-        verify(contractPdfService).render(any());
+        verify(contractPdfService).render(any(), any(), any());
         verify(storageService).putBytes(startsWith("project/" + PROJECT_ID + "/contract/"), any(),
                 eq("application/pdf"));
         ArgumentCaptor<NotificationEvent> event = ArgumentCaptor.forClass(NotificationEvent.class);
