@@ -2866,7 +2866,8 @@ class ProjectServiceImplTest {
         assertThat(result.getPointRate()).isEqualByComparingTo("52000");
         assertThat(result.getPrice()).isNull();
         assertThat(result.getDevelopmentDays()).isNull();
-        verifyNoInteractions(invoiceRepository, invoiceNumberAllocator);
+        verify(invoiceRepository, never()).save(any());
+        verifyNoInteractions(invoiceNumberAllocator);
         verify(eventPublisher).publishEvent(new ContractGenerationRequestedEvent(PROJECT_ID));
         assertThat(onlyNotification(NotificationType.ADMIN_POINT_RATE_CONFIRMED).actorUserId())
                 .isEqualTo(customer.getId());
@@ -2917,7 +2918,7 @@ class ProjectServiceImplTest {
 
         assertThat(result.getStep()).isEqualTo(ProjectStep.CONFIRM_PRICE_RE_ESTIMATE);
         onlyNotification(NotificationType.ADMIN_POINT_RATE_RE_ESTIMATE_REQUESTED);
-        verifyNoInteractions(invoiceRepository);
+        verify(invoiceRepository, never()).save(any());
     }
 
     @ParameterizedTest
@@ -2947,6 +2948,37 @@ class ProjectServiceImplTest {
         authenticateWith("ROLE_CUSTOMER");
         stubDetail(buildContinuousProject(ProjectStep.CONFIRM_PRICE_ESTIMATING, null));
         assertThat(projectService.getProjectById(PROJECT_ID).getDefaultPointRate()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ROLE_ADMIN", "ROLE_CUSTOMER"})
+    void getProjectById_continuousProject_showsBillingToBothSides(String authority) {
+        authenticateWith(authority);
+        Project project = buildContinuousProject(ProjectStep.BUILD, "52000.00");
+        stubDetail(project);
+        when(invoiceRepository.findByProjectIdAndChangeRequestIsNull(PROJECT_ID)).thenReturn(List.of(
+                Invoice.builder().kind(InvoiceKind.PERIOD).status(InvoiceStatus.PENDING).storyPoints(5)
+                        .amount(new BigDecimal("260000.00")).build()));
+
+        ProjectDetailResponse result = projectService.getProjectById(PROJECT_ID);
+
+        assertThat(result.getBilling().invoiceCount()).isEqualTo(1);
+        assertThat(result.getBilling().pointsBilled()).isEqualTo(5);
+        assertThat(result.getBilling().outstandingAmount()).isEqualByComparingTo("260000");
+        if (authority.equals("ROLE_CUSTOMER")) {
+            assertThat(result.getCompletion()).isNull();
+            assertThat(result.getProjectBalance()).isNull();
+        }
+    }
+
+    @Test
+    void getProjectById_fixedPriceProject_hasNoBilling() {
+        authenticateWith("ROLE_CUSTOMER");
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        stubDetail(project);
+
+        assertThat(projectService.getProjectById(PROJECT_ID).getBilling()).isNull();
+        verifyNoInteractions(invoiceRepository);
     }
 
     private Project buildContinuousProject(ProjectStep step, String rate) {

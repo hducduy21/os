@@ -55,6 +55,7 @@ import vn.payos.service.blocking.webhooks.WebhooksService;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
@@ -1716,7 +1717,7 @@ class InvoiceServiceImplTest {
             assertThat(project.getCrPaid()).isEqualByComparingTo("495");
         }
         verify(projectActivityService).record(project, customer, "Invoice INV-2025-0001"
-                + (changeRequest ? " (CR-03)" : "") + " paid via PayOS QR after the project was cancelled");
+                + (changeRequest ? " (CR-03)" : "") + " paid via PayOS QR after the invoice was cancelled");
         NotificationEvent event = publishedEvent();
         assertThat(event.types()).containsExactly(NotificationType.ADMIN_PAYMENT_AFTER_CANCEL);
         assertThat(event.inAppOnly()).isFalse();
@@ -2140,7 +2141,7 @@ class InvoiceServiceImplTest {
             assertThat(project.getCrPaid()).isEqualByComparingTo("100000");
         }
         verify(projectActivityService).record(project, customer, "SWIFT transfer confirmed for invoice INV-2025-0001"
-                + (changeRequest ? " (CR-03)" : "") + " after the project was cancelled");
+                + (changeRequest ? " (CR-03)" : "") + " after the invoice was cancelled");
         NotificationEvent event = publishedEvent();
         assertThat(event.types()).containsExactly(NotificationType.ADMIN_PAYMENT_AFTER_CANCEL);
         assertThat(event.actorUserId()).isNull();
@@ -2263,5 +2264,47 @@ class InvoiceServiceImplTest {
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode())
                 .isEqualTo(expected);
+    }
+
+    // -------------------------------------------------------------------------
+    // Period invoices (US-140)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void getInvoiceById_voidedPeriodInvoice_mapsProjectPeriodAndReason() {
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.PERIOD, InvoiceStatus.CANCELLED,
+                new BigDecimal("260000"));
+        invoice.setPeriodStart(LocalDate.of(2026, 12, 1));
+        invoice.setPeriodEnd(LocalDate.of(2026, 12, 15));
+        invoice.setStoryPoints(5);
+        invoice.setPointRate(new BigDecimal("52000"));
+        invoice.setNote("Sprint 1");
+        invoice.setCancelReason("Wrong points");
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+
+        InvoiceResponse result = invoiceService.getInvoiceById(INVOICE_ID);
+
+        assertThat(result.getProjectId()).isEqualTo(project.getId());
+        assertThat(result.getCancelReason()).isEqualTo("Wrong points");
+        assertThat(result.getPeriod().start()).isEqualTo(LocalDate.of(2026, 12, 1));
+        assertThat(result.getPeriod().end()).isEqualTo(LocalDate.of(2026, 12, 15));
+        assertThat(result.getPeriod().storyPoints()).isEqualTo(5);
+        assertThat(result.getPeriod().pointRate()).isEqualByComparingTo("52000");
+        assertThat(result.getPeriod().note()).isEqualTo("Sprint 1");
+    }
+
+    @Test
+    void getInvoiceById_otherKind_hasNoPeriod() {
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(
+                buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"))));
+
+        assertThat(invoiceService.getInvoiceById(INVOICE_ID).getPeriod()).isNull();
+    }
+
+    @Test
+    void getInvoiceById_unknown_isNotFound() {
+        assertThatThrownBy(() -> invoiceService.getInvoiceById(INVOICE_ID_NOT_FOUND))
+                .isInstanceOfSatisfying(AppException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVOICE_NOT_FOUND));
     }
 }
