@@ -1,5 +1,6 @@
 package com.orivo.OS.service;
 
+import com.orivo.OS.entity.enums.ProjectContractType;
 import com.orivo.OS.entity.ChangeRequest;
 import com.orivo.OS.entity.Invoice;
 import com.orivo.OS.entity.Project;
@@ -212,5 +213,45 @@ class ProjectStatusPolicyTest {
         assertThat(java.util.Arrays.stream(InvoiceStatus.values()).filter(InvoiceStatus::isUnpaid))
                 .containsExactly(InvoiceStatus.PENDING, InvoiceStatus.OVERDUE,
                         InvoiceStatus.AWAITING_CONFIRMATION);
+    }
+
+    // ---- continuous projects (US-141)
+
+    private static Project continuous(ProjectStep step) {
+        return Project.builder().status(ProjectStatus.ACTIVE).step(step)
+                .contractType(ProjectContractType.CONTINUOUS).pointRate(new BigDecimal("2")).build();
+    }
+
+    @Test
+    void completion_continuousAtBuildWithoutAnyInvoice_isReady() {
+        assertThat(ProjectStatusPolicy.completionBlocker(continuous(ProjectStep.BUILD), List.of())).isEmpty();
+    }
+
+    @Test
+    void completion_continuousIgnoresVoidedInvoices() {
+        assertThat(ProjectStatusPolicy.completionBlocker(continuous(ProjectStep.BUILD), List.of(
+                invoice(InvoiceKind.PERIOD, InvoiceStatus.PAID, "10"),
+                invoice(InvoiceKind.PERIOD, InvoiceStatus.CANCELLED, "20")))).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class, names = "BUILD", mode = EnumSource.Mode.EXCLUDE)
+    void completion_continuousNotAtBuild_isBlocked(ProjectStep step) {
+        assertBlocked(continuous(step), List.of(), ProjectCompletionBlocker.NOT_AT_BUILD, ErrorCode.INVALID_STEP);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = InvoiceStatus.class, names = {"PENDING", "OVERDUE"})
+    void completion_continuousUnpaidPeriodInvoice_isBlocked(InvoiceStatus status) {
+        assertBlocked(continuous(ProjectStep.BUILD), List.of(invoice(InvoiceKind.PERIOD, status, "10")),
+                ProjectCompletionBlocker.INVOICES_NOT_PAID, ErrorCode.PROJECT_INVOICES_NOT_PAID);
+    }
+
+    @Test
+    void completion_continuousReportedTransfer_winsOverUnpaid() {
+        assertBlocked(continuous(ProjectStep.BUILD), List.of(
+                        invoice(InvoiceKind.PERIOD, InvoiceStatus.PENDING, "10"),
+                        invoice(InvoiceKind.PERIOD, InvoiceStatus.AWAITING_CONFIRMATION, "10")),
+                ProjectCompletionBlocker.TRANSFER_NOT_CONFIRMED, ErrorCode.TRANSFER_NOT_CONFIRMED);
     }
 }

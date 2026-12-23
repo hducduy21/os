@@ -1,5 +1,7 @@
 package com.orivo.OS.service;
 
+import com.orivo.OS.entity.enums.InvoiceKind;
+import com.orivo.OS.entity.enums.ProjectContractType;
 import com.orivo.OS.entity.enums.IdentityVerificationMethod;
 import java.util.Map;
 import com.orivo.OS.entity.enums.NotificationType;
@@ -2987,5 +2989,114 @@ class ProjectServiceImplTest {
         project.setStep(step);
         project.setPointRate(rate == null ? null : new BigDecimal(rate));
         return project;
+    }
+
+    // ---- continuous projects in lists and detail (US-141)
+
+    private Project continuousAt(UUID id) {
+        Project project = buildProject(id, ProjectStage.BUILD);
+        project.setContractType(ProjectContractType.CONTINUOUS);
+        project.setPointRate(new BigDecimal("2"));
+        return project;
+    }
+
+    private static PeriodInvoiceTotals totals(UUID projectId, String billed, String paid) {
+        return new PeriodInvoiceTotals(projectId, 1L, 5L, new BigDecimal(billed), new BigDecimal(paid));
+    }
+
+    @Test
+    void getAllProjects_mixedModels_usesOneGroupedQueryForTheContinuousOnesOnly() {
+        UUID fixedId = UUID.randomUUID();
+        Project fixedPrice = buildProject(fixedId, ProjectStage.BUILD);
+        fixedPrice.setPrice(new BigDecimal("3000"));
+        Project billed = continuousAt(PROJECT_ID);
+        Project notBilled = continuousAt(PROJECT_ID_2);
+        when(projectRepository.findAll()).thenReturn(List.of(billed, fixedPrice, notBilled));
+        when(invoiceRepository.sumPeriodInvoicesByProject(List.of(PROJECT_ID, PROJECT_ID_2)))
+                .thenReturn(List.of(totals(PROJECT_ID, "10", "4")));
+
+        List<ProjectSummaryResponse> result = projectService.getAllProjects();
+
+        assertThat(result).extracting(ProjectSummaryResponse::getId)
+                .containsExactly(PROJECT_ID, fixedId, PROJECT_ID_2);
+        assertThat(result.get(0).getPrice()).isNull();
+        assertThat(result.get(0).getPointRate()).isEqualByComparingTo("2");
+        assertThat(result.get(0).getBilling().billedAmount()).isEqualByComparingTo("10");
+        assertThat(result.get(0).getBilling().outstandingAmount()).isEqualByComparingTo("6");
+        assertThat(result.get(0).getFlag()).isEqualTo(ProjectFlag.UNPAID);
+        assertThat(result.get(1).getBilling()).isNull();
+        assertThat(result.get(1).getPointRate()).isNull();
+        assertThat(result.get(1).getPrice()).isEqualByComparingTo("3000");
+        assertThat(result.get(1).getFlag()).isEqualTo(ProjectFlag.UNPAID);
+        assertThat(result.get(2).getBilling().invoiceCount()).isZero();
+        assertThat(result.get(2).getFlag()).isNull();
+        verify(invoiceRepository).sumPeriodInvoicesByProject(any());
+        verifyNoMoreInteractions(invoiceRepository);
+    }
+
+    @Test
+    void getMyProjects_continuousProject_carriesBilling() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findByCustomerOrderByCreatedAtDesc(customer))
+                .thenReturn(List.of(continuousAt(PROJECT_ID)));
+        when(invoiceRepository.sumPeriodInvoicesByProject(List.of(PROJECT_ID)))
+                .thenReturn(List.of(totals(PROJECT_ID, "10", "10")));
+
+        ProjectSummaryResponse summary = projectService.getMyProjects().get(0);
+
+        assertThat(summary.getBilling().paidAmount()).isEqualByComparingTo("10");
+        assertThat(summary.getFlag()).isNull();
+    }
+
+    @Test
+    void getAllProjects_allFixedPrice_runsNoPeriodQuery() {
+        Project untyped = buildProject(PROJECT_ID_2, ProjectStage.BUILD);
+        untyped.setContractType(null);
+        when(projectRepository.findAll())
+                .thenReturn(List.of(buildProject(PROJECT_ID, ProjectStage.BUILD), untyped));
+
+        assertThat(projectService.getAllProjects())
+                .allSatisfy(summary -> assertThat(summary.getBilling()).isNull());
+
+        verifyNoInteractions(invoiceRepository);
+    }
+
+    @Test
+    void resolveFlag_continuousOverdueWinsOverUnpaid() {
+        Project project = continuousAt(PROJECT_ID);
+        project.setDueDate(TODAY.minusDays(1));
+        when(invoiceRepository.sumPeriodInvoicesByProject(List.of(PROJECT_ID)))
+                .thenReturn(List.of(totals(PROJECT_ID, "10", "0")));
+
+        assertThat(flagOf(project)).isEqualTo(ProjectFlag.OVERDUE);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStatus.class, names = "ACTIVE", mode = EnumSource.Mode.EXCLUDE)
+    void resolveFlag_continuousNotActive_hasNoFlag(ProjectStatus status) {
+        Project project = continuousAt(PROJECT_ID);
+        project.setStatus(status);
+        when(invoiceRepository.sumPeriodInvoicesByProject(List.of(PROJECT_ID)))
+                .thenReturn(List.of(totals(PROJECT_ID, "10", "0")));
+
+        assertThat(flagOf(project)).isNull();
+    }
+
+    @Test
+    void getProjectById_adminContinuousProject_hasCompletionAndBillingButNoBalance() {
+        Project project = continuousAt(PROJECT_ID);
+        stubDetail(project);
+        authenticateWith("ROLE_ADMIN");
+        when(invoiceRepository.findByProjectIdAndChangeRequestIsNull(PROJECT_ID)).thenReturn(List.of(Invoice.builder()
+                .project(project).kind(InvoiceKind.PERIOD).status(InvoiceStatus.PENDING).storyPoints(5)
+                .amount(new BigDecimal("10")).build()));
+
+        ProjectDetailResponse result = projectService.getProjectById(PROJECT_ID);
+
+        assertThat(result.getPrice()).isNull();
+        assertThat(result.getProjectBalance()).isNull();
+        assertThat(result.getBilling().outstandingAmount()).isEqualByComparingTo("10");
+        assertThat(result.getFlag()).isEqualTo(ProjectFlag.UNPAID);
+        assertThat(result.getCompletion().blocker()).isEqualTo(ProjectCompletionBlocker.INVOICES_NOT_PAID);
     }
 }

@@ -1,5 +1,6 @@
 package com.orivo.OS.service;
 
+import com.orivo.OS.entity.enums.ProjectContractType;
 import com.orivo.OS.entity.ChangeRequest;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.StepHolder;
@@ -219,5 +220,23 @@ class ProjectStateMachineTest {
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode())
                 .isEqualTo(expected);
+    }
+
+    @Test
+    void advanceStage_continuousAtBuild_hasNoHandover() {
+        Project project = project(ProjectStep.BUILD);
+        project.setContractType(ProjectContractType.CONTINUOUS);
+
+        assertError(() -> stateMachine.advanceStage(project), ErrorCode.INVALID_STAGE_TRANSITION);
+
+        assertThat(project.getStep()).isEqualTo(ProjectStep.BUILD);
+    }
+
+    @Test
+    void advanceStage_continuousAtRequirementAnalysis_isUnchangedBehaviour() {
+        Project project = project(ProjectStep.REQUIREMENT_ANALYSIS);
+        project.setContractType(ProjectContractType.CONTINUOUS);
+
+        assertThat(stateMachine.advanceStage(project)).isEqualTo(ProjectStep.CONFIRM_PRICE_ESTIMATING);
     }
 }

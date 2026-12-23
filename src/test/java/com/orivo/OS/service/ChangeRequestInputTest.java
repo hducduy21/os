@@ -1,5 +1,6 @@
 package com.orivo.OS.service;
 
+import com.orivo.OS.entity.enums.ProjectContractType;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.enums.ProjectStage;
 import com.orivo.OS.entity.enums.ProjectStatus;
@@ -216,5 +217,14 @@ class ChangeRequestInputTest {
     void requireCreatable_pausedProject_anyStage(ProjectStage stage) {
         assertError(() -> ChangeRequestInput.requireCreatable(project(stage, ProjectStatus.PAUSED)),
                 ErrorCode.PROJECT_PAUSED);
+    }
+
+    @ParameterizedTest
+    @EnumSource(ProjectStep.class)
+    void requireCreatable_continuousProject_notAllowedAtAnyStep(ProjectStep step) {
+        Project project = Project.builder().step(step).status(ProjectStatus.ACTIVE)
+                .contractType(ProjectContractType.CONTINUOUS).build();
+
+        assertError(() -> ChangeRequestInput.requireCreatable(project), ErrorCode.CHANGE_REQUEST_NOT_ALLOWED);
     }
 }

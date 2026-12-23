@@ -1,5 +1,6 @@
 package com.orivo.OS.service;
 
+import java.util.UUID;
 import com.orivo.OS.dto.response.ProjectBillingResponse;
 import com.orivo.OS.entity.Invoice;
 import com.orivo.OS.entity.enums.InvoiceKind;
@@ -47,5 +48,31 @@ class ProjectBillingTest {
         assertThat(billing.billedAmount()).isEqualByComparingTo("20");
         assertThat(billing.paidAmount()).isEqualByComparingTo("6");
         assertThat(billing.outstandingAmount()).isEqualByComparingTo("14");
+    }
+
+    @Test
+    void ofTotals_givesTheSameSummaryAsOfForTheSameInvoices() {
+        ProjectBillingResponse fromInvoices = ProjectBilling.of(List.of(
+                invoice(InvoiceKind.PERIOD, InvoiceStatus.PAID, 3, "6.00"),
+                invoice(InvoiceKind.PERIOD, InvoiceStatus.PENDING, 5, "10.00")));
+
+        ProjectBillingResponse fromTotals = ProjectBilling.ofTotals(new PeriodInvoiceTotals(UUID.randomUUID(), 2L, 8L,
+                new BigDecimal("16"), new BigDecimal("6")));
+
+        assertThat(fromTotals).isEqualTo(fromInvoices);
+    }
+
+    @Test
+    void ofTotals_noRow_equalsOfNoInvoices() {
+        assertThat(ProjectBilling.ofTotals(null)).isEqualTo(ProjectBilling.of(List.of()));
+    }
+
+    @Test
+    void ofTotals_nullPointSum_countsAsZeroPoints() {
+        ProjectBillingResponse billing = ProjectBilling.ofTotals(new PeriodInvoiceTotals(UUID.randomUUID(), 1L, null,
+                new BigDecimal("4"), BigDecimal.ZERO));
+
+        assertThat(billing.pointsBilled()).isZero();
+        assertThat(billing.outstandingAmount()).isEqualByComparingTo("4");
     }
 }

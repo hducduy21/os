@@ -1,5 +1,8 @@
 package com.orivo.OS.service;
 
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.ParameterizedTest;
+import com.orivo.OS.dto.response.ProjectBillingResponse;
 import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.dto.response.AdminDashboardResponse;
 import com.orivo.OS.dto.response.ClientProjectResponse;
@@ -272,5 +275,25 @@ class AdminServiceImplTest {
         when(userRepository.findByRole(Role.CUSTOMER)).thenReturn(List.of(customer));
 
         assertThat(adminService.getAllClients().get(0).getCountry()).isEqualTo(CustomerCountry.GLOBAL);
+    }
+
+    @ParameterizedTest
+    @EnumSource(ProjectStatus.class)
+    void getDashboard_continuousProject_countsBilledInEveryStatus(ProjectStatus status) {
+        ProjectSummaryResponse fixedPrice = summary(BudgetCurrency.USD, "1000", "400");
+        ProjectSummaryResponse continuous = ProjectSummaryResponse.builder()
+                .id(UUID.randomUUID())
+                .currency(BudgetCurrency.USD)
+                .paid(new BigDecimal("6"))
+                .billing(new ProjectBillingResponse(2, 8, new BigDecimal("16"), new BigDecimal("6"),
+                        new BigDecimal("10")))
+                .step(ProjectStep.BUILD)
+                .status(status)
+                .build();
+        when(projectService.getAllProjects()).thenReturn(List.of(fixedPrice, continuous));
+
+        AdminDashboardResponse dashboard = adminService.getDashboard();
+
+        assertTotals(dashboard.getByCurrency().get(BudgetCurrency.USD), "406", "1016", "610");
     }
 }

@@ -1,5 +1,6 @@
 package com.orivo.OS.service;
 
+import com.orivo.OS.entity.enums.ProjectContractType;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -454,5 +455,54 @@ class ProjectLifecycleServiceImplTest {
         invoice.setPayosOrderCode(orderCode);
         invoice.setPayosExpiredAt(expiredAt);
         return invoice;
+    }
+
+    // ---- continuous projects (US-141)
+
+    private void makeContinuous() {
+        project.setContractType(ProjectContractType.CONTINUOUS);
+        project.setStep(ProjectStep.BUILD);
+        project.setPrice(null);
+    }
+
+    @Test
+    void complete_continuousWithoutInvoices_completesAtBuild() {
+        makeContinuous();
+        when(invoiceRepository.findByProjectIdAndChangeRequestIsNull(projectId)).thenReturn(List.of());
+        stubWrite();
+
+        service.complete(projectId, admin.getId());
+
+        assertThat(project.getStatus()).isEqualTo(ProjectStatus.COMPLETED);
+        assertThat(project.getStep()).isEqualTo(ProjectStep.BUILD);
+    }
+
+    @Test
+    void complete_continuousUnpaidPeriodInvoice_changesNothing() {
+        makeContinuous();
+        when(invoiceRepository.findByProjectIdAndChangeRequestIsNull(projectId)).thenReturn(List.of(
+                invoice(InvoiceKind.PERIOD, InvoiceStatus.PENDING, "10")));
+
+        assertRejected(ErrorCode.PROJECT_INVOICES_NOT_PAID);
+
+        assertNothingWritten();
+    }
+
+    @Test
+    void cancel_keepsPendingAndAwaitingPeriodInvoicesPayable() {
+        makeContinuous();
+        stubWrite();
+        Invoice pending = linked(InvoiceStatus.PENDING, 11L, null);
+        pending.setKind(InvoiceKind.PERIOD);
+        Invoice awaiting = invoice(InvoiceKind.PERIOD, InvoiceStatus.AWAITING_CONFIRMATION, "20");
+        when(invoiceRepository.findByProject(project)).thenReturn(List.of(pending, awaiting));
+
+        service.cancel(projectId, admin.getId(), "why");
+
+        assertThat(project.getStatus()).isEqualTo(ProjectStatus.CANCELLED);
+        assertThat(pending.getStatus()).isEqualTo(InvoiceStatus.PENDING);
+        assertThat(awaiting.getStatus()).isEqualTo(InvoiceStatus.AWAITING_CONFIRMATION);
+        assertThat(List.of(pending, awaiting)).allSatisfy(i -> assertThat(i.getCancelledAt()).isNull());
+        verify(eventPublisher, never()).publishEvent(any(PayosLinkClosedEvent.class));
     }
 }
