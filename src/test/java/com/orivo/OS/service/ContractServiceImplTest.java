@@ -2,6 +2,8 @@ package com.orivo.OS.service;
 
 import com.orivo.OS.dto.request.CustomerSignRequest;
 import com.orivo.OS.dto.request.OrivoSignRequest;
+import com.orivo.OS.entity.enums.IdentityVerificationMethod;
+import com.orivo.OS.dto.request.IdentityVerificationRequest;
 import com.orivo.OS.entity.Contract;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.SignerInfo;
@@ -300,14 +302,21 @@ class ContractServiceImplTest {
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.IDENTITY_NOT_VERIFIED));
     }
 
+    private static IdentityVerificationRequest verification() {
+        return IdentityVerificationRequest.builder().method("PHONE_CALL").note("  called  ").documentRevision(2).build();
+    }
+
+    private static final IdentityVerificationInput VERIFICATION =
+            new IdentityVerificationInput(IdentityVerificationMethod.PHONE_CALL, "called", 2);
+
     @Test
-    void verifyIdentity_delegatesToTxOnlyWithoutLoadingAnything() {
+    void verifyIdentity_delegatesTheNormalizedInputToTxOnlyWithoutLoadingAnything() {
         UUID adminId = UUID.randomUUID();
-        when(contractSigningTx.verifyIdentity(ID, adminId)).thenReturn(true);
+        when(contractSigningTx.verifyIdentity(ID, adminId, VERIFICATION)).thenReturn(true);
 
-        contractService.verifyIdentity(ID, adminId);
+        contractService.verifyIdentity(ID, adminId, verification());
 
-        verify(contractSigningTx).verifyIdentity(ID, adminId);
+        verify(contractSigningTx).verifyIdentity(ID, adminId, VERIFICATION);
         verifyNoMoreInteractions(contractSigningTx);
         verifyNoInteractions(projectRepository, contractRepository);
     }
@@ -315,20 +324,30 @@ class ContractServiceImplTest {
     @Test
     void verifyIdentity_alreadyVerified_stillSucceeds() {
         UUID adminId = UUID.randomUUID();
-        when(contractSigningTx.verifyIdentity(ID, adminId)).thenReturn(false);
+        when(contractSigningTx.verifyIdentity(ID, adminId, VERIFICATION)).thenReturn(false);
 
-        contractService.verifyIdentity(ID, adminId);
+        contractService.verifyIdentity(ID, adminId, verification());
 
-        verify(contractSigningTx).verifyIdentity(ID, adminId);
+        verify(contractSigningTx).verifyIdentity(ID, adminId, VERIFICATION);
+    }
+
+    @Test
+    void verifyIdentity_invalidRequest_fieldErrorsAndTxNotCalled() {
+        assertThatThrownBy(() -> contractService.verifyIdentity(ID, UUID.randomUUID(), null))
+                .isInstanceOfSatisfying(com.orivo.OS.exception.FieldValidationException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR));
+
+        verifyNoInteractions(contractSigningTx, projectRepository, contractRepository);
     }
 
     @ParameterizedTest
-    @EnumSource(value = ErrorCode.class, names = {"PROJECT_NOT_FOUND", "PROJECT_NOT_ACTIVE", "INVALID_STEP", "UNAUTHORIZED"})
+    @EnumSource(value = ErrorCode.class, names = {"PROJECT_NOT_FOUND", "PROJECT_NOT_ACTIVE", "PROJECT_PAUSED",
+            "SIGNER_INFO_REQUIRED", "DOCUMENT_CHANGED", "INVALID_STEP", "UNAUTHORIZED"})
     void verifyIdentity_txError_propagates(ErrorCode code) {
         UUID adminId = UUID.randomUUID();
-        when(contractSigningTx.verifyIdentity(ID, adminId)).thenThrow(new AppException(code));
+        when(contractSigningTx.verifyIdentity(ID, adminId, VERIFICATION)).thenThrow(new AppException(code));
 
-        assertThatThrownBy(() -> contractService.verifyIdentity(ID, adminId))
+        assertThatThrownBy(() -> contractService.verifyIdentity(ID, adminId, verification()))
                 .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.getErrorCode()).isEqualTo(code));
     }
 }

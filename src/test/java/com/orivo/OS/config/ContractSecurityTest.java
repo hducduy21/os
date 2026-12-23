@@ -44,6 +44,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
@@ -310,22 +311,27 @@ class ContractSecurityTest {
 
     private static final String VERIFY = "/api/admin/projects/" + ID + "/contract/identity-verification";
 
+    private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder verification() {
+        return post(VERIFY).contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .content("{\"method\":\"IN_PERSON\",\"note\":\"met\",\"documentRevision\":1}");
+    }
+
     @Test
     void verifyIdentity_admin_verifiesThenReturnsProjectDetail() throws Exception {
         when(projectService.getProjectById(ID)).thenReturn(ProjectDetailResponse.builder().id(ID).build());
 
-        mockMvc.perform(post(VERIFY).with(as(admin)))
+        mockMvc.perform(verification().with(as(admin)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("Identity verified"))
                 .andExpect(jsonPath("$.data.id").value(ID.toString()));
 
-        verify(contractService).verifyIdentity(ID, admin.getId());
+        verify(contractService).verifyIdentity(eq(ID), eq(admin.getId()), any());
     }
 
     @Test
     void verifyIdentity_ownerAndOtherCustomer_return403() throws Exception {
         for (User caller : new User[]{owner, other}) {
-            mockMvc.perform(post(VERIFY).with(as(caller)))
+            mockMvc.perform(verification().with(as(caller)))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.code").value("FORBIDDEN_ACCESS"));
         }
@@ -335,7 +341,7 @@ class ContractSecurityTest {
 
     @Test
     void verifyIdentity_anonymous_returns401() throws Exception {
-        mockMvc.perform(post(VERIFY))
+        mockMvc.perform(verification())
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
 
@@ -344,9 +350,9 @@ class ContractSecurityTest {
 
     @Test
     void verifyIdentity_wrongStep_returns400() throws Exception {
-        doThrow(new AppException(ErrorCode.INVALID_STEP)).when(contractService).verifyIdentity(any(), any());
+        doThrow(new AppException(ErrorCode.INVALID_STEP)).when(contractService).verifyIdentity(any(), any(), any());
 
-        mockMvc.perform(post(VERIFY).with(as(admin)))
+        mockMvc.perform(verification().with(as(admin)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_STEP"));
 

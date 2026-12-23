@@ -1,5 +1,6 @@
 package com.orivo.OS.service;
 
+import com.orivo.OS.entity.enums.IdentityVerificationMethod;
 import java.util.Map;
 import com.orivo.OS.entity.enums.NotificationType;
 import com.orivo.OS.dto.event.NotificationEvent;
@@ -2584,6 +2585,83 @@ class ProjectServiceImplTest {
         assertThat(result.getCompletion()).isNull();
         assertThat(result.getProjectBalance()).isNull();
         verify(invoiceRepository, never()).findByProjectIdAndChangeRequestIsNull(any());
+    }
+
+    // -------------------------------------------------------------------------
+    // identity verification record (US-116): admins only
+    // -------------------------------------------------------------------------
+
+    @Test
+    void getProjectById_admin_returnsTheIdentityVerificationRecord() {
+        Project project = verifiedProject();
+        stubDetail(project);
+        authenticateWith("ROLE_ADMIN");
+
+        ProjectDetailResponse result = projectService.getProjectById(PROJECT_ID);
+
+        assertThat(result.getIdentityVerification().method()).isEqualTo(IdentityVerificationMethod.VIDEO_CALL);
+        assertThat(result.getIdentityVerification().note()).isEqualTo("SECRET-NOTE");
+        assertThat(result.getIdentityVerification().verifiedByName()).isEqualTo("Admin An");
+        assertThat(result.getIdentityVerification().verifiedAt())
+                .isEqualTo(java.time.Instant.parse("2026-12-01T08:00:00Z"));
+    }
+
+    @Test
+    void getProjectById_owner_neverReceivesTheVerificationNote() {
+        Project project = verifiedProject();
+        stubDetail(project);
+        authenticateWith("ROLE_CUSTOMER");
+
+        ProjectDetailResponse result = projectService.getProjectById(PROJECT_ID);
+
+        assertThat(result.getIdentityVerification()).isNull();
+        // the owner still learns that signing is possible
+        assertThat(result.getIdentityVerifiedAt()).isEqualTo(java.time.Instant.parse("2026-12-01T08:00:00Z"));
+        assertThat(tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(result))
+                .doesNotContain("SECRET-NOTE", "VIDEO_CALL", "Admin An");
+    }
+
+    @Test
+    void getProjectById_adminLegacyVerificationWithoutRecord_hasNullMethodNoteAndName() {
+        Project project = buildProjectAt(ProjectStep.BUILD);
+        project.setIdentityVerifiedAt(java.time.LocalDateTime.of(2026, 12, 1, 8, 0));
+        stubDetail(project);
+        authenticateWith("ROLE_ADMIN");
+
+        ProjectDetailResponse result = projectService.getProjectById(PROJECT_ID);
+
+        assertThat(result.getIdentityVerification().method()).isNull();
+        assertThat(result.getIdentityVerification().note()).isNull();
+        assertThat(result.getIdentityVerification().verifiedByName()).isNull();
+    }
+
+    @Test
+    void getProjectById_adminNotVerified_hasNoRecord() {
+        stubDetail(buildProjectAt(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION));
+        authenticateWith("ROLE_ADMIN");
+
+        assertThat(projectService.getProjectById(PROJECT_ID).getIdentityVerification()).isNull();
+    }
+
+    @Test
+    void getProjectById_returnsTheContractRevision() {
+        stubDetail(buildProjectAt(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION));
+        authenticateWith("ROLE_ADMIN");
+        com.orivo.OS.entity.Contract contract = com.orivo.OS.entity.Contract.builder().contractNumber("FP-1").build();
+        contract.setRevision(3);
+        when(contractRepository.findByProjectId(PROJECT_ID)).thenReturn(Optional.of(contract));
+
+        assertThat(projectService.getProjectById(PROJECT_ID).getContract().getRevision()).isEqualTo(3);
+    }
+
+    private Project verifiedProject() {
+        Project project = buildProjectAt(ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
+        User admin = User.builder().email("admin@example.com").fullName("Admin An").build();
+        project.setIdentityVerifiedAt(java.time.LocalDateTime.of(2026, 12, 1, 8, 0));
+        project.setIdentityVerifiedBy(admin);
+        project.setIdentityVerificationMethod(IdentityVerificationMethod.VIDEO_CALL);
+        project.setIdentityVerificationNote("SECRET-NOTE");
+        return project;
     }
 
     private void stubDetail(Project project) {

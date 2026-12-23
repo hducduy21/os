@@ -62,7 +62,7 @@ class EmailTemplateRendererTest {
         RenderedEmail email = render(NotificationType.CONTRACT_READY, EmailLanguage.EN, Map.of(),
                 subject("Shop\r\nBcc: evil@example.com"), "An");
 
-        assertThat(email.subject()).isEqualTo("Contract ready to sign: Shop Bcc: evil@example.com");
+        assertThat(email.subject()).isEqualTo("Contract ready to review: Shop Bcc: evil@example.com");
     }
 
     @Test
@@ -118,7 +118,7 @@ class EmailTemplateRendererTest {
         RenderedEmail email = renderer.render(NotificationType.CONTRACT_READY, EmailLanguage.EN, null, null, null,
                 new RenderedNotification("Contract ready", "Please sign."));
 
-        assertThat(email.bodyText()).contains("Your contract is ready to sign", "https://portal.example.com/\n")
+        assertThat(email.bodyText()).contains("Your contract is ready to review", "https://portal.example.com/\n")
                 .doesNotContain("Project:", "Project code:", "Contract number:", "{", "email.detail",
                         "email.button");
     }
@@ -225,17 +225,21 @@ class EmailTemplateRendererTest {
                 .subject()).isEqualTo("Price estimate updated: Shop");
     }
 
-    @Test
-    void customerSigned_asksToVerifyIdentityWithoutSensitiveData() {
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "ADMIN_CUSTOMER_SIGNED                | countersign the contract",
+            "ADMIN_IDENTITY_VERIFICATION_REQUIRED | verify the customer's identity",
+            "IDENTITY_VERIFIED                    | You can now sign the contract"
+    })
+    void signingFlowEmails_tellTheNextStepWithoutSensitiveData(NotificationType type, String instruction) {
         Map<String, String> params = Map.of("contractNumber", "C-1", "idNumber", "079123456789",
-                "signatureImage", "data:image/png;base64,AAAA");
+                "signatureImage", "data:image/png;base64,AAAA", "note", "SECRET-NOTE", "method", "VIDEO_CALL");
 
-        RenderedEmail email = render(NotificationType.ADMIN_CUSTOMER_SIGNED, EmailLanguage.EN, params,
-                subject("Shop"), "Admin");
+        RenderedEmail email = render(type, EmailLanguage.EN, params, subject("Shop"), "Admin");
 
-        assertThat(email.bodyText()).contains("verify the customer's identity", "Contract number: C-1")
-                .doesNotContain("079123456789", "base64");
-        assertThat(email.bodyHtml()).doesNotContain("079123456789", "base64");
+        assertThat(email.bodyText()).contains(instruction, "Contract number: C-1")
+                .doesNotContain("079123456789", "base64", "SECRET-NOTE", "VIDEO_CALL");
+        assertThat(email.bodyHtml()).doesNotContain("079123456789", "base64", "SECRET-NOTE", "VIDEO_CALL");
     }
 
     @ParameterizedTest

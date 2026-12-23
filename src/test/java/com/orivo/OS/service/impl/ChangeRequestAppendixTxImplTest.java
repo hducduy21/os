@@ -18,7 +18,6 @@ import com.orivo.OS.service.AppendixTemplateDataBuilder;
 import com.orivo.OS.service.ChangeRequestGuard;
 import com.orivo.OS.service.ProjectActivityService;
 import com.orivo.OS.service.ProjectStateMachine;
-import com.orivo.OS.service.StorageKeys;
 import com.orivo.OS.service.StorageService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -93,10 +92,13 @@ class ChangeRequestAppendixTxImplTest {
 
         tx.generateLocked(cr.getId(), admin.getId());
 
-        String key = StorageKeys.changeRequestAppendix(cr.getProject().getId(), cr.getId());
         verify(builder).build(eq(cr), eq(cr.getProject()), eq(signer), any(), eq("FP-2026-0001"));
-        verify(storageService).putBytes(key, PDF, "application/pdf");
-        assertThat(cr.getAppendixFileKey()).isEqualTo(key);
+        ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
+        verify(storageService).putBytes(key.capture(), eq(PDF), eq("application/pdf"));
+        assertThat(key.getValue()).matches("project/" + cr.getProject().getId() + "/change-requests/" + cr.getId()
+                + "/appendix/[0-9a-f-]{36}\\.pdf");
+        assertThat(cr.getAppendixFileKey()).isEqualTo(key.getValue());
+        assertThat(cr.getAppendixRevision()).isEqualTo(1);
         assertThat(cr.getAppendixGeneratedAt()).isEqualTo(ChangeRequestActionFixture.NOW);
         assertThat(cr.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
         verify(changeRequestRepository).save(cr);

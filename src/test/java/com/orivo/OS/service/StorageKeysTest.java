@@ -39,11 +39,11 @@ class StorageKeysTest {
     }
 
     @Test
-    void projectContract_isStablePerProject() {
-        assertThat(StorageKeys.projectContract(PROJECT))
-                .isEqualTo("project/" + PROJECT + "/contract/contract.pdf")
-                .isEqualTo(ContractService.contractKey(PROJECT))
-                .isEqualTo(String.format(ContractService.CONTRACT_KEY_PATTERN, PROJECT));
+    void projectContract_isNewOnEveryCall() {
+        String first = StorageKeys.projectContract(PROJECT);
+
+        assertThat(first).matches("project/" + PROJECT + "/contract/" + UUID_REGEX + "\\.pdf");
+        assertThat(StorageKeys.projectContract(PROJECT)).isNotEqualTo(first);
     }
 
     @Test
@@ -52,7 +52,9 @@ class StorageKeysTest {
 
         assertThat(StorageKeys.changeRequestAttachment(PROJECT, CR, ".pdf"))
                 .matches(root + "attachments/" + UUID_REGEX + "\\.pdf");
-        assertThat(StorageKeys.changeRequestAppendix(PROJECT, CR)).isEqualTo(root + "appendix.pdf");
+        String appendix = StorageKeys.changeRequestAppendix(PROJECT, CR);
+        assertThat(appendix).matches(root + "appendix/" + UUID_REGEX + "\\.pdf");
+        assertThat(StorageKeys.changeRequestAppendix(PROJECT, CR)).isNotEqualTo(appendix);
     }
 
     @Test

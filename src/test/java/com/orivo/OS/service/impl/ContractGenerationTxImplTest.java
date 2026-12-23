@@ -1,5 +1,6 @@
 package com.orivo.OS.service.impl;
 
+import com.orivo.OS.entity.enums.IdentityVerificationMethod;
 import com.orivo.OS.entity.Contract;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.SignerInfo;
@@ -45,6 +46,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -105,7 +108,8 @@ class ContractGenerationTxImplTest {
         assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
         assertThat(project.getContractFileKey()).isNull();
         assertThat(contract.getContractNumber()).isEqualTo(NUMBER);
-        assertThat(contract.getFileKey()).isEqualTo(KEY);
+        assertNewKey(contract.getFileKey());
+        assertThat(contract.getRevision()).isEqualTo(1);
         assertThat(contract.getSignDate()).isEqualTo(LocalDate.of(2027, 1, 1));
         assertThat(contract.getGeneratedAt()).isEqualTo(LocalDateTime.of(2026, 12, 31, 17, 30));
         InOrder order = inOrder(projectRepository, entityManager, contractRepository, contractPdfService,
@@ -115,7 +119,7 @@ class ContractGenerationTxImplTest {
         order.verify(contractRepository).findByProjectId(ID);
         order.verify(entityManager).refresh(contract);
         order.verify(contractPdfService).render(any());
-        order.verify(storageService).putBytes(KEY, PDF, "application/pdf");
+        order.verify(storageService).putBytes(contract.getFileKey(), PDF, "application/pdf");
         order.verify(contractRepository).save(contract);
         order.verify(projectRepository).save(project);
         ArgumentCaptor<NotificationEvent> captor = ArgumentCaptor.forClass(NotificationEvent.class);
@@ -158,7 +162,8 @@ class ContractGenerationTxImplTest {
 
         assertThat(contract.getContractNumber()).isEqualTo(NUMBER);
         verify(contractPdfService).render(any());
-        verify(storageService).putBytes(KEY, PDF, "application/pdf");
+        verify(storageService).putBytes(contract.getFileKey(), PDF, "application/pdf");
+        assertThat(contract.getRevision()).isEqualTo(1);
         verify(eventPublisher).publishEvent(any(NotificationEvent.class));
     }
 
@@ -175,7 +180,7 @@ class ContractGenerationTxImplTest {
 
         assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
         assertThat(project.getContractFileKey()).isEqualTo("contracts/old/contract.pdf");
-        assertThat(contract.getFileKey()).isEqualTo(KEY);
+        assertNewKey(contract.getFileKey());
         assertThat(contract.getSignDate()).isEqualTo(LocalDate.of(2027, 1, 1));
         verify(contractRepository).save(contract);
         verify(projectRepository, never()).save(any());
@@ -250,7 +255,7 @@ class ContractGenerationTxImplTest {
         Contract contract = record(null);
         RuntimeException cause = new RuntimeException("R2 down");
         when(contractPdfService.render(any())).thenReturn(PDF);
-        when(storageService.putBytes(KEY, PDF, "application/pdf")).thenThrow(cause).thenReturn(KEY);
+        when(storageService.putBytes(anyString(), eq(PDF), eq("application/pdf"))).thenThrow(cause).thenReturn(KEY);
 
         assertThatThrownBy(() -> tx.generateLocked(ID))
                 .isInstanceOf(AppException.class)
@@ -264,7 +269,7 @@ class ContractGenerationTxImplTest {
         tx.generateLocked(ID);
 
         assertThat(contract.getContractNumber()).isEqualTo(NUMBER);
-        assertThat(contract.getFileKey()).isEqualTo(KEY);
+        assertNewKey(contract.getFileKey());
         verify(eventPublisher).publishEvent(any(NotificationEvent.class));
     }
 
@@ -277,7 +282,7 @@ class ContractGenerationTxImplTest {
     }
 
     @Test
-    void regenerate_owner_overwritesPdfAndStoresSnapshotAndProfileWithoutNotifying() {
+    void regenerate_owner_writesNewKeyStoresSnapshotAndAsksAdminsToVerify() {
         Project project = signable();
         Contract contract = record(KEY);
         when(contractPdfService.render(any())).thenReturn(PDF);
@@ -296,21 +301,66 @@ class ContractGenerationTxImplTest {
         assertThat(contract.getGeneratedAt()).isEqualTo(now);
         assertThat(contract.getSignDate()).isEqualTo(vnDate);
         assertThat(contract.getContractNumber()).isEqualTo(NUMBER);
-        assertThat(contract.getFileKey()).isEqualTo(KEY);
-        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
+        assertNewKey(contract.getFileKey());
+        assertThat(contract.getRevision()).isEqualTo(1);
+        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
         assertThat(customer.getEmail()).isEqualTo("c@example.com");
         verify(templateDataBuilder).build(project, contract, contract.getSignerInfo(), vnDate);
         InOrder order = inOrder(entityManager, contractPdfService, storageService, contractRepository,
                 projectActivityService);
         order.verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
         order.verify(contractPdfService).render(any());
-        order.verify(storageService).putBytes(KEY, PDF, "application/pdf");
+        order.verify(storageService).putBytes(contract.getFileKey(), PDF, "application/pdf");
         order.verify(contractRepository).save(contract);
         order.verify(entityManager).merge(customer);
         // exact action text: no submitted value (ID number) may appear in the activity
         order.verify(projectActivityService).record(project, customer, "Signer information submitted");
-        verify(projectRepository, never()).save(any());
-        verifyNoInteractions(eventPublisher);
+        verify(projectRepository).save(project);
+        ArgumentCaptor<NotificationEvent> captor = ArgumentCaptor.forClass(NotificationEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        NotificationEvent event = captor.getValue();
+        assertThat(event.types()).containsExactly(NotificationType.ADMIN_IDENTITY_VERIFICATION_REQUIRED);
+        assertThat(event.actorUserId()).isEqualTo(OWNER_ID);
+        assertThat(event.params()).isEqualTo(Map.of("contractNumber", NUMBER));
+        assertThat(event.dedupKey(NotificationType.ADMIN_IDENTITY_VERIFICATION_REQUIRED))
+                .isEqualTo("ADMIN_IDENTITY_VERIFICATION_REQUIRED:" + ID + ":1");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class,
+            names = {"CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN", "CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION"})
+    void regenerate_clearsAnEarlierVerificationAndRaisesTheRevision(ProjectStep step) {
+        customer.setId(OWNER_ID);
+        Project project = project(ProjectStatus.ACTIVE, step);
+        project.setIdentityVerifiedAt(LocalDateTime.of(2026, 12, 1, 8, 0));
+        project.setIdentityVerifiedBy(User.builder().email("admin@example.com").build());
+        project.setIdentityVerificationMethod(IdentityVerificationMethod.VIDEO_CALL);
+        project.setIdentityVerificationNote("note");
+        Contract contract = record(KEY);
+        contract.setRevision(4);
+        when(contractPdfService.render(any())).thenReturn(PDF);
+
+        tx.regenerate(ID, OWNER_ID, signer());
+
+        assertThat(project.getIdentityVerifiedAt()).isNull();
+        assertThat(project.getIdentityVerifiedBy()).isNull();
+        assertThat(project.getIdentityVerificationMethod()).isNull();
+        assertThat(project.getIdentityVerificationNote()).isNull();
+        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
+        assertThat(contract.getRevision()).isEqualTo(5);
+        assertNewKey(contract.getFileKey());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class,
+            names = {"CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN", "CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION"})
+    void regenerate_customerAlreadySigned_isRejected(ProjectStep step) {
+        customer.setId(OWNER_ID);
+        project(ProjectStatus.ACTIVE, step).setCustomerSignedAt(LocalDateTime.of(2026, 12, 1, 8, 0));
+
+        assertRegenerateError(OWNER_ID, ErrorCode.INVALID_STEP);
+
+        verifyNoInteractions(contractRepository, contractPdfService, storageService, eventPublisher);
     }
 
     @Test
@@ -351,7 +401,7 @@ class ContractGenerationTxImplTest {
     @ParameterizedTest
     @NullSource
     @EnumSource(value = ProjectStep.class, mode = EnumSource.Mode.EXCLUDE,
-            names = "CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN")
+            names = {"CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN", "CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION"})
     void regenerate_wrongStep_isRejected(ProjectStep step) {
         customer.setId(OWNER_ID);
         project(ProjectStatus.ACTIVE, step);
@@ -411,11 +461,14 @@ class ContractGenerationTxImplTest {
         signable();
         Contract contract = record(KEY);
         when(contractPdfService.render(any())).thenReturn(PDF);
-        when(storageService.putBytes(KEY, PDF, "application/pdf")).thenThrow(new RuntimeException("R2 down"));
+        when(storageService.putBytes(anyString(), eq(PDF), eq("application/pdf")))
+                .thenThrow(new RuntimeException("R2 down"));
 
         assertRegenerateError(OWNER_ID, ErrorCode.CONTRACT_GENERATION_FAILED);
 
         assertNothingStored(contract);
+        assertThat(contract.getFileKey()).isEqualTo(KEY);
+        assertThat(contract.getRevision()).isZero();
     }
 
     @Test
@@ -425,6 +478,10 @@ class ContractGenerationTxImplTest {
                 .getAnnotation(Transactional.class);
 
         assertThat(transactional.propagation()).isEqualTo(Propagation.REQUIRES_NEW);
+    }
+
+    private static void assertNewKey(String key) {
+        assertThat(key).isNotEqualTo(KEY).matches("project/" + ID + "/contract/[0-9a-f-]{36}\\.pdf");
     }
 
     private Project signable() {

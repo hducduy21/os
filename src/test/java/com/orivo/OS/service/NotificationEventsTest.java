@@ -83,6 +83,30 @@ class NotificationEventsTest {
     }
 
     @Test
+    void identityEvents_dedupPerDocumentRevisionAndNeverCarryTheNoteOrMethod() {
+        UUID actor = UUID.randomUUID();
+        project.setIdentityVerificationNote("SECRET-NOTE");
+        project.setIdentityVerificationMethod(com.orivo.OS.entity.enums.IdentityVerificationMethod.IN_PERSON);
+        Contract contract = Contract.builder().contractNumber("FP-1").build();
+        contract.setRevision(2);
+
+        NotificationEvent required = NotificationEvents.identityVerificationRequired(project, contract, actor);
+        NotificationEvent verified = NotificationEvents.identityVerified(project, contract, actor);
+
+        assertThat(required.types()).containsExactly(NotificationType.ADMIN_IDENTITY_VERIFICATION_REQUIRED);
+        assertThat(verified.types()).containsExactly(NotificationType.IDENTITY_VERIFIED);
+        assertThat(verified.dedupKey(NotificationType.IDENTITY_VERIFIED))
+                .isEqualTo("IDENTITY_VERIFIED:" + project.getId() + ":2");
+        assertThat(verified.params()).isEqualTo(Map.of("contractNumber", "FP-1"));
+        assertThat(required.params()).isEqualTo(verified.params());
+        assertThat(verified.toString()).doesNotContain("SECRET-NOTE", "IN_PERSON");
+        contract.setRevision(3);
+        assertThat(NotificationEvents.identityVerificationRequired(project, contract, actor)
+                .dedupKey(NotificationType.ADMIN_IDENTITY_VERIFICATION_REQUIRED))
+                .isNotEqualTo(required.dedupKey(NotificationType.ADMIN_IDENTITY_VERIFICATION_REQUIRED));
+    }
+
+    @Test
     void event_copiesCollectionsAndNormalisesNulls() {
         Map<String, String> params = new HashMap<>(Map.of("stage", "BUILD"));
 

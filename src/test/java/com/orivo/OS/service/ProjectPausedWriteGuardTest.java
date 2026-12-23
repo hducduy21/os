@@ -1,5 +1,6 @@
 package com.orivo.OS.service;
 
+import com.orivo.OS.entity.enums.IdentityVerificationMethod;
 import com.orivo.OS.dto.request.ChangeRequestPriceDecisionRequest;
 import com.orivo.OS.dto.request.PriceConfirmationRequest;
 import com.orivo.OS.entity.ProjectLinks;
@@ -81,7 +82,8 @@ class ProjectPausedWriteGuardTest {
         CONTRACT_REGENERATE(f -> f.create(ContractGenerationTxImpl.class).regenerate(f.id, f.userId, null)),
         CONTRACT_CUSTOMER_SIGN(f -> f.create(ContractSigningTxImpl.class)
                 .customerSign(f.id, f.userId, new byte[0], "Hanoi")),
-        CONTRACT_VERIFY_IDENTITY(f -> f.create(ContractSigningTxImpl.class).verifyIdentity(f.id, f.userId)),
+        CONTRACT_VERIFY_IDENTITY(f -> f.create(ContractSigningTxImpl.class).verifyIdentity(f.id, f.userId,
+                new IdentityVerificationInput(IdentityVerificationMethod.OTHER, "n", 1))),
         CONTRACT_ORIVO_SIGN(f -> f.create(ContractSigningTxImpl.class).orivoSign(f.id, f.userId, new byte[0])),
         CR_CREATE_PRECHECK(f -> f.create(ChangeRequestServiceImpl.class)
                 .create(f.id, f.userId, "Title", "Description", List.of())),

@@ -128,9 +128,8 @@ class ProjectStateMachineTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void completeContractSigning_awaitingIdentityVerification_movesToBuild(boolean changeRequest) {
-        StepHolder holder = changeRequest ? ChangeRequest.builder().build() : Project.builder().build();
-        holder.setStep(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
+    void completeContractSigning_signedAndVerifiedInTheOldOrder_movesToBuild(boolean changeRequest) {
+        StepHolder holder = signedAndVerified(changeRequest, true, true);
 
         stateMachine.completeContractSigning(holder);
 
@@ -139,14 +138,46 @@ class ProjectStateMachineTest {
     }
 
     @ParameterizedTest
+    @CsvSource({"false, false, false", "false, true, false", "false, false, true",
+            "true, false, false", "true, true, false", "true, false, true"})
+    void completeContractSigning_identityStepNotSignedAndVerified_invalidStep(boolean changeRequest,
+                                                                             boolean signed, boolean verified) {
+        StepHolder holder = signedAndVerified(changeRequest, signed, verified);
+
+        assertError(() -> stateMachine.completeContractSigning(holder), ErrorCode.INVALID_STEP);
+
+        assertThat(holder.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
+    }
+
+    @Test
+    void completeContractSigning_awaitingOrivoSign_movesToBuild() {
+        Project project = project(ProjectStep.CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN);
+
+        stateMachine.completeContractSigning(project);
+
+        assertThat(project.getStep()).isEqualTo(ProjectStep.BUILD);
+    }
+
+    @ParameterizedTest
     @EnumSource(value = ProjectStep.class, mode = EnumSource.Mode.EXCLUDE,
-            names = "CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION")
+            names = {"CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN", "CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION"})
     void completeContractSigning_otherStep_invalidStepAndUnchanged(ProjectStep step) {
         Project project = project(step);
 
         assertError(() -> stateMachine.completeContractSigning(project), ErrorCode.INVALID_STEP);
 
         assertThat(project.getStep()).isEqualTo(step);
+    }
+
+    private static StepHolder signedAndVerified(boolean changeRequest, boolean signed, boolean verified) {
+        java.time.LocalDateTime at = java.time.LocalDateTime.of(2026, 12, 1, 0, 0);
+        StepHolder holder = changeRequest
+                ? ChangeRequest.builder().customerSignedAt(signed ? at : null)
+                        .identityVerifiedAt(verified ? at : null).build()
+                : Project.builder().customerSignedAt(signed ? at : null)
+                        .identityVerifiedAt(verified ? at : null).build();
+        holder.setStep(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
+        return holder;
     }
 
     @Test

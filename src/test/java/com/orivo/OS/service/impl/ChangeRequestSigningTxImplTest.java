@@ -42,6 +42,8 @@ import static com.orivo.OS.service.impl.ChangeRequestActionFixture.assertError;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.*;
 
 /**
@@ -91,9 +93,11 @@ class ChangeRequestSigningTxImplTest {
         tx.customerSign(cr.getId(), owner.getId(), PNG, "Hue");
 
         InOrder order = inOrder(signedPdfStore, changeRequestRepository);
-        order.verify(signedPdfStore).signAt(KEY, new SignOverlay(PNG, "cus_sign_place",
-                new SignOverlay.TextOverlay("sign_place", "Hue")));
+        ArgumentCaptor<String> signedKey = ArgumentCaptor.forClass(String.class);
+        order.verify(signedPdfStore).signAt(eq(KEY), signedKey.capture(), eq(new SignOverlay(PNG, "cus_sign_place",
+                new SignOverlay.TextOverlay("sign_place", "Hue"))), isNull());
         order.verify(changeRequestRepository).save(cr);
+        assertNewKey(cr, signedKey.getValue());
         assertThat(cr.getSignPlace()).isEqualTo("Hue");
         assertThat(cr.getCustomerSignedAt()).isEqualTo(ChangeRequestActionFixture.NOW);
         assertThat(cr.getStep()).isEqualTo(VERIFY);
@@ -239,8 +243,11 @@ class ChangeRequestSigningTxImplTest {
         tx.orivoSign(cr.getId(), admin.getId(), PNG);
 
         InOrder order = inOrder(signedPdfStore, changeRequestRepository, invoiceRepository, activityService);
-        order.verify(signedPdfStore).signAt(KEY, SignOverlay.image(PNG, "orivo_sign_place"));
+        ArgumentCaptor<String> signedKey = ArgumentCaptor.forClass(String.class);
+        order.verify(signedPdfStore).signAt(eq(KEY), signedKey.capture(),
+                eq(SignOverlay.image(PNG, "orivo_sign_place")), isNull());
         order.verify(changeRequestRepository).save(cr);
+        assertNewKey(cr, signedKey.getValue());
         ArgumentCaptor<Invoice> saved = ArgumentCaptor.forClass(Invoice.class);
         order.verify(invoiceRepository).save(saved.capture());
         order.verify(activityService).record(cr.getProject(), admin, "CR-01 appendix signed by Orivo");
@@ -299,7 +306,7 @@ class ChangeRequestSigningTxImplTest {
         assertError(() -> tx.orivoSign(cr.getId(), admin.getId(), PNG), ErrorCode.INVALID_STEP);
 
         verify(invoiceRepository, times(1)).save(any());
-        verify(signedPdfStore, times(1)).signAt(anyString(), any(SignOverlay.class));
+        verify(signedPdfStore, times(1)).signAt(anyString(), anyString(), any(SignOverlay.class), isNull());
     }
 
     @ParameterizedTest
@@ -364,18 +371,26 @@ class ChangeRequestSigningTxImplTest {
     void orivoSign_signingFailure_writesNothing(ErrorCode thrown, ErrorCode expected) {
         ChangeRequest cr = verifiedCr("500");
         User admin = admin();
-        doThrow(new AppException(thrown)).when(signedPdfStore).signAt(anyString(), any(SignOverlay.class));
+        doThrow(new AppException(thrown)).when(signedPdfStore).signAt(anyString(), anyString(), any(SignOverlay.class), isNull());
 
         assertError(() -> tx.orivoSign(cr.getId(), admin.getId(), PNG), expected);
 
         assertThat(cr.getStep()).isEqualTo(VERIFY);
         assertThat(cr.getOrivoSignedAt()).isNull();
+        assertThat(cr.getAppendixFileKey()).isEqualTo(KEY);
         assertNothingWritten();
         verifyNoInteractions(invoiceRepository, invoiceNumberAllocator);
     }
 
+    private static void assertNewKey(ChangeRequest cr, String signedKey) {
+        assertThat(signedKey).isNotEqualTo(KEY).matches("project/" + cr.getProject().getId()
+                + "/change-requests/" + cr.getId() + "/appendix/[0-9a-f-]{36}\\.pdf");
+        assertThat(cr.getAppendixFileKey()).isEqualTo(signedKey);
+    }
+
     private ChangeRequest verifiedCr(String deposit) {
         ChangeRequest cr = adminCr(VERIFY);
+        cr.setCustomerSignedAt(ChangeRequestActionFixture.NOW.minusHours(2));
         cr.setIdentityVerifiedAt(ChangeRequestActionFixture.NOW.minusHours(1));
         cr.setDeposit(deposit == null ? null : new BigDecimal(deposit));
         return cr;
@@ -394,12 +409,13 @@ class ChangeRequestSigningTxImplTest {
 
     private void assertSigningFailure(RuntimeException failure, ErrorCode expected) {
         ChangeRequest cr = ownerCr(SIGN);
-        doThrow(failure).when(signedPdfStore).signAt(anyString(), any(SignOverlay.class));
+        doThrow(failure).when(signedPdfStore).signAt(anyString(), anyString(), any(SignOverlay.class), isNull());
 
         assertError(() -> tx.customerSign(cr.getId(), owner.getId(), PNG, "Hue"), expected);
 
         assertThat(cr.getStep()).isEqualTo(SIGN);
         assertThat(cr.getCustomerSignedAt()).isNull();
+        assertThat(cr.getAppendixFileKey()).isEqualTo(KEY);
         assertNothingWritten();
     }
 

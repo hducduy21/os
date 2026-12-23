@@ -36,6 +36,8 @@ class NotificationTypeMetadataTest {
             "ADMIN_PROJECT_CREATED;ADMINS;STAGE_CHANGES;GENERAL;ADMIN_PROJECT;''",
             "ADMIN_PRICE_CONFIRMED;ADMINS;STAGE_CHANGES;GENERAL;ADMIN_PROJECT;amount,currency",
             "ADMIN_RE_ESTIMATE_REQUESTED;ADMINS;STAGE_CHANGES;GENERAL;ADMIN_PROJECT;amount,currency",
+            "ADMIN_IDENTITY_VERIFICATION_REQUIRED;ADMINS;STAGE_CHANGES;GENERAL;ADMIN_PROJECT;contractNumber",
+            "IDENTITY_VERIFIED;OWNER;STAGE_CHANGES;GENERAL;CUSTOMER_PROJECT;contractNumber",
             "ADMIN_CUSTOMER_SIGNED;ADMINS;STAGE_CHANGES;GENERAL;ADMIN_PROJECT;contractNumber",
             "ADMIN_PAYMENT_RECEIVED;ADMINS;PAYMENT_RECEIPTS;PAYMENT;ADMIN_PAYMENTS;invoiceNumber,amount,currency",
             "ADMIN_PAYMENT_AFTER_CANCEL;ADMINS;PAYMENT_RECEIPTS;PAYMENT;ADMIN_PAYMENTS;invoiceNumber,amount,currency",
@@ -63,7 +65,7 @@ class NotificationTypeMetadataTest {
 
     @Test
     void catalogueHasNoExtraTypesAndNamesFitTheColumn() {
-        assertThat(NotificationType.values()).hasSize(25);
+        assertThat(NotificationType.values()).hasSize(27);
         assertThat(NotificationType.values()).allSatisfy(t -> assertThat(t.name().length()).isLessThanOrEqualTo(60));
     }
 
