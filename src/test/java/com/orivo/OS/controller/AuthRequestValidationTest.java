@@ -437,4 +437,29 @@ class AuthRequestValidationTest {
     private JsonNode json(MvcResult result) throws Exception {
         return objectMapper.readTree(result.getResponse().getContentAsString());
     }
+
+    // ---------------------------------------------------------------- country and language (US-126)
+
+    @Test
+    void register_unknownCountryAndLanguage_returns400FieldErrors() throws Exception {
+        Map<String, Object> body = register("password1");
+        body.put("country", "US");
+        body.put("language", "fr");
+
+        JsonNode response = registerExpect400(body);
+
+        assertThat(response.at("/data/fieldErrors/country").asText()).isEqualTo("must be one of: VIETNAM, GLOBAL");
+        assertThat(response.at("/data/fieldErrors/language").asText()).isEqualTo("must be one of: vi, en");
+        verifyNoInteractions(authService);
+    }
+
+    @Test
+    void google_unknownCountry_returns400FieldError() throws Exception {
+        mockMvc.perform(postJson("/api/auth/google",
+                        Map.of("code", "c", "redirectUri", "http://localhost/callback", "country", "global")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.data.fieldErrors.country").value("must be one of: VIETNAM, GLOBAL"));
+        verifyNoInteractions(googleAuthService);
+    }
 }

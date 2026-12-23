@@ -1,5 +1,9 @@
 package com.orivo.OS.service.impl;
 
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
+import com.orivo.OS.entity.enums.BudgetCurrency;
+import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.config.LeadProperties;
 import com.orivo.OS.dto.request.WebsiteLeadRequest;
 import com.orivo.OS.entity.ProjectLead;
@@ -103,5 +107,20 @@ class WebsiteLeadServiceImplTest {
         request.setEmail(" Nam@Example.com ");
         request.setPhone(" 0901234567 ");
         return request;
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {"NULL, VIETNAM, VND", "VIETNAM, VIETNAM, VND", "GLOBAL, GLOBAL, USD"})
+    void submit_storesCountryAndItsDefaultCurrency(String country, CustomerCountry expected,
+                                                  BudgetCurrency currency) {
+        ArgumentCaptor<ProjectLead> lead = ArgumentCaptor.forClass(ProjectLead.class);
+        when(leadRepository.save(lead.capture())).thenAnswer(i -> i.getArgument(0));
+        WebsiteLeadRequest request = request();
+        request.setCountry(country);
+
+        service().submit(request, "1.1.1.1");
+
+        assertThat(lead.getValue().getCountry()).isEqualTo(expected);
+        assertThat(lead.getValue().getBudgetCurrency()).isEqualTo(currency);
     }
 }

@@ -1,5 +1,10 @@
 package com.orivo.OS.service;
 
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
+import com.orivo.OS.exception.FieldValidationException;
+import com.orivo.OS.entity.enums.EmailLanguage;
+import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.config.JwtService;
 import com.orivo.OS.dto.request.LoginRequest;
 import com.orivo.OS.dto.request.RefreshTokenRequest;
@@ -687,5 +692,50 @@ class AuthServiceImplTest {
         req.setCompanyName("Test Corp");
         req.setPrivacyPolicyAccepted(true);
         return req;
+    }
+
+    // -------------------------------------------------------------------------
+    // register: country and language (US-126)
+    // -------------------------------------------------------------------------
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+            "NULL,    NULL, VIETNAM, VI",
+            "VIETNAM, NULL, VIETNAM, VI",
+            "GLOBAL,  NULL, GLOBAL,  EN",
+            "GLOBAL,  vi,   GLOBAL,  VI",
+            "VIETNAM, en,   VIETNAM, EN"})
+    void register_countryAndLanguage_areStored(String country, String language,
+                                              CustomerCountry expectedCountry, EmailLanguage expectedLanguage) {
+        RegisterRequest req = registerRequest("bob@example.com", "password1");
+        req.setPrivacyPolicyAccepted(true);
+        req.setCountry(country);
+        req.setLanguage(language);
+        when(passwordEncoder.encode("password1")).thenReturn("hashed");
+        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        AuthResponse response = authService.register(req);
+
+        ArgumentCaptor<NotificationPreference> preference = ArgumentCaptor.forClass(NotificationPreference.class);
+        verify(notificationPreferenceRepository).save(preference.capture());
+        assertThat(preference.getValue().getEmailLanguage()).isEqualTo(expectedLanguage);
+        assertThat(preference.getValue().getUser().getCountry()).isEqualTo(expectedCountry);
+        assertThat(response.getCountry()).isEqualTo(expectedCountry);
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {"global, NULL, country", "'', NULL, country", "GLOBAL, fr, language"})
+    void register_badCountryOrLanguage_savesNothing(String country, String language, String field) {
+        RegisterRequest req = registerRequest("bob@example.com", "password1");
+        req.setPrivacyPolicyAccepted(true);
+        req.setCountry(country);
+        req.setLanguage(language);
+
+        assertThatThrownBy(() -> authService.register(req))
+                .isInstanceOfSatisfying(FieldValidationException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.VALIDATION_ERROR);
+                    assertThat(e.getFieldErrors()).containsOnlyKeys(field);
+                });
+        verifyNoInteractions(userRepository, notificationPreferenceRepository, chatService);
     }
 }

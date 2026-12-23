@@ -1,5 +1,6 @@
 package com.orivo.OS.service;
 
+import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.User;
 import com.orivo.OS.entity.enums.ProjectStatus;
@@ -65,5 +66,17 @@ class ProjectRegistrarTest {
                 .getAnnotation(Transactional.class);
 
         assertThat(tx.propagation()).isEqualTo(Propagation.MANDATORY);
+    }
+
+    @Test
+    void register_copiesTheOwnersCountry_asASnapshot() {
+        User customer = User.builder().country(CustomerCountry.GLOBAL).build();
+        Project project = Project.builder().name("Shop").build();
+        when(projectRepository.save(project)).thenReturn(project);
+
+        Project saved = registrar.register(project, customer);
+        customer.setCountry(CustomerCountry.VIETNAM);
+
+        assertThat(saved.getCountry()).isEqualTo(CustomerCountry.GLOBAL);
     }
 }

@@ -1,5 +1,8 @@
 package com.orivo.OS.service;
 
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
+import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.dto.request.ProjectLeadRequest;
 import com.orivo.OS.entity.FeatureSpec;
 import com.orivo.OS.entity.NonFunctionalRequirement;
@@ -190,5 +193,48 @@ class ProjectLeadFieldsTest {
         request.setType(ProjectType.WEBSITE);
         request.setContactEmail("a@b.com");
         return request;
+    }
+
+    // ---------------------------------------------------------------- country (US-127)
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+            "NULL,    NULL, VIETNAM, VND",
+            "GLOBAL,  NULL, GLOBAL,  USD",
+            "GLOBAL,  VND,  GLOBAL,  VND",
+            "VIETNAM, USD,  VIETNAM, USD"})
+    void apply_currencyDefaultsFromCountry_sentCurrencyWins(String country, String currency,
+                                                           CustomerCountry expectedCountry, BudgetCurrency expected) {
+        ProjectLeadRequest request = minimal();
+        request.setCountry(country);
+        request.setBudgetCurrency(currency);
+        ProjectLead lead = new ProjectLead();
+
+        ProjectLeadFields.apply(request, lead, false);
+
+        assertThat(lead.getCountry()).isEqualTo(expectedCountry);
+        assertThat(lead.getBudgetCurrency()).isEqualTo(expected);
+    }
+
+    @Test
+    void apply_absentCountry_keepsTheLeadsCountry_andUsesItsCurrency() {
+        ProjectLead lead = LeadTestData.draft();
+        lead.setCountry(CustomerCountry.GLOBAL);
+
+        ProjectLeadFields.apply(minimal(), lead, false);
+
+        assertThat(lead.getCountry()).isEqualTo(CustomerCountry.GLOBAL);
+        assertThat(lead.getBudgetCurrency()).isEqualTo(BudgetCurrency.USD);
+    }
+
+    @Test
+    void apply_unknownCountry_isAFieldError() {
+        ProjectLeadRequest request = minimal();
+        request.setCountry("US");
+
+        FieldValidationException e = catchThrowableOfType(FieldValidationException.class,
+                () -> ProjectLeadFields.apply(request, new ProjectLead(), false));
+
+        assertThat(e.getFieldErrors()).containsOnlyKeys("country");
     }
 }

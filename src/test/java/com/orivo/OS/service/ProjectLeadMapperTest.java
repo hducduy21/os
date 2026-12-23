@@ -1,5 +1,6 @@
 package com.orivo.OS.service;
 
+import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.dto.response.ProjectLeadDetail;
 import com.orivo.OS.dto.response.ProjectLeadSummary;
 import com.orivo.OS.entity.Project;
@@ -114,9 +115,19 @@ class ProjectLeadMapperTest {
                 "budgetCurrency", "features", "featureSpecs", "nonFunctional", "currentWebsiteUrl",
                 "styleDescription", "styleReferenceUrl", "expectedUsers", "contractType", "nda", "entityType",
                 "entityName", "designLink", "documentsLink", "contactName", "contactEmailMasked",
-                "contactPhoneMasked");
+                "contactPhoneMasked", "country");
         assertThat(keys).containsEntry("contactEmailMasked", "n***@example.com")
                 .containsEntry("contactPhoneMasked", "***567");
         assertThat(json).doesNotContain("SECRET", "nam@example.com", "0901234567", lead.getId().toString());
+    }
+
+    @Test
+    void everyLeadView_carriesTheCountry() {
+        ProjectLead lead = LeadTestData.shared();
+        lead.setCountry(CustomerCountry.GLOBAL);
+
+        assertThat(mapper.toPublicProject(lead).getCountry()).isEqualTo(CustomerCountry.GLOBAL);
+        assertThat(mapper.toSummary(lead).country()).isEqualTo(CustomerCountry.GLOBAL);
+        assertThat(mapper.toDetail(lead).getCountry()).isEqualTo(CustomerCountry.GLOBAL);
     }
 }

@@ -2752,4 +2752,38 @@ class ProjectServiceImplTest {
         assertThat(project.getLead()).isSameAs(lead);
         assertThat(project.getStatus()).isEqualTo(ProjectStatus.PAUSED);
     }
+
+    // -------------------------------------------------------------------------
+    // customer country (US-127)
+    // -------------------------------------------------------------------------
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+            "GLOBAL,  NULL, USD",
+            "GLOBAL,  VND,  VND",
+            "VIETNAM, NULL, VND",
+            "VIETNAM, USD,  USD"})
+    void createProject_currencyDefaultsFromCountry_sentCurrencyWins(CustomerCountry country, String requested,
+                                                                   BudgetCurrency expected) {
+        customer.setCountry(country);
+        CreateProjectRequest req = buildCreateRequest();
+        req.setBudgetCurrency(requested);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.save(any(Project.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ProjectSummaryResponse result = projectService.createProject(req, null);
+
+        assertThat(result.getCurrency()).isEqualTo(expected);
+        assertThat(result.getCountry()).isEqualTo(country);
+    }
+
+    @Test
+    void getProjectById_returnsTheProjectsCountry_notTheOwnersCurrentOne() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.CONFIRM);
+        project.setCountry(CustomerCountry.GLOBAL);
+        customer.setCountry(CustomerCountry.VIETNAM);
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+
+        assertThat(projectService.getProjectById(PROJECT_ID).getCountry()).isEqualTo(CustomerCountry.GLOBAL);
+    }
 }

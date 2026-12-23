@@ -1,5 +1,6 @@
 package com.orivo.OS.service;
 
+import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.dto.response.AdminDashboardResponse;
 import com.orivo.OS.dto.response.ClientProjectResponse;
 import com.orivo.OS.dto.response.ClientSummaryResponse;
@@ -262,5 +263,14 @@ class AdminServiceImplTest {
         AdminDashboardResponse dashboard = adminService.getDashboard();
 
         assertTotals(dashboard.getByCurrency().get(BudgetCurrency.VND), "1900", "2500", "600");
+    }
+
+    @Test
+    void getAllClients_mapsTheCustomersCountry() {
+        User customer = User.builder().id(UUID.randomUUID()).fullName("Jane").role(Role.CUSTOMER)
+                .country(CustomerCountry.GLOBAL).build();
+        when(userRepository.findByRole(Role.CUSTOMER)).thenReturn(List.of(customer));
+
+        assertThat(adminService.getAllClients().get(0).getCountry()).isEqualTo(CustomerCountry.GLOBAL);
     }
 }
