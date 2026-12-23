@@ -232,6 +232,15 @@ public class Project implements StepHolder {
         return step != null && step.locksContractData();
     }
 
+    /**
+     * Tells whether this project is billed per story point (US-137); a null contract type counts as Fixed Price.
+     *
+     * @return true for a continuous development project
+     */
+    public boolean isContinuous() {
+        return ProjectContractType.orDefault(contractType).isContinuous();
+    }
+
     @PrePersist
     protected void onCreate() {
         createdAt = AppTime.nowUtc();

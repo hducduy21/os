@@ -17,7 +17,8 @@ import java.util.Objects;
  * features, featureSpecs, nonFunctional) is rejected as a whole. A field sent with the stored value is not a change.
  * Clearing a field (blank text, {@code entityType: ""}, BUG-021) is a change unless the stored value is already
  * empty. Price and development days are not part of the admin PATCH; {@code PATCH .../price} keeps its own guard.
- * Non-contract fields (links, status, dueDate, timeline, budget, styleReferenceUrl, contractType, ...) are not checked.
+ * Non-contract fields (links, status, dueDate, timeline, budget, styleReferenceUrl, ...) are not checked;
+ * contractType has its own rule ({@link ContractModelRules#requireChangeable}).
  *
  * @author Claude Code
  */

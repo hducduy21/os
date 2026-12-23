@@ -2,6 +2,7 @@ package com.orivo.OS.dto.response;
 
 import com.orivo.OS.entity.enums.BudgetCurrency;
 import com.orivo.OS.entity.enums.CustomerCountry;
+import com.orivo.OS.entity.enums.ProjectContractType;
 import com.orivo.OS.entity.enums.ProjectFlag;
 import com.orivo.OS.entity.enums.ProjectStep;
 import com.orivo.OS.entity.enums.ProjectStatus;
@@ -46,6 +47,9 @@ public class ProjectSummaryResponse {
 
     /** Owner's country when the project was created (US-127). */
     private CustomerCountry country;
+
+    /** Cooperation model (US-137); null on older projects = Fixed Price. */
+    private ProjectContractType contractType;
 
     /** Admin-quoted price; null until admin reviews and sets it. */
     private BigDecimal price;

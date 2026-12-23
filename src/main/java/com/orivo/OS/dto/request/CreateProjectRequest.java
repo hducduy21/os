@@ -112,7 +112,7 @@ public class CreateProjectRequest {
 
     // ── Step 4: Collab ────────────────────────────────────────────────────────
 
-    /** Required. Preferred commercial arrangement. */
+    /** Cooperation model: FIXED_PRICE (default when null) or CONTINUOUS. */
     private ProjectContractType contractType;
 
     /** When true, the team will send an NDA before discussing the project. */

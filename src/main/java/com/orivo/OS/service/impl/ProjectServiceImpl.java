@@ -25,6 +25,7 @@ import com.orivo.OS.repository.*;
 import com.orivo.OS.service.CallerRole;
 import com.orivo.OS.service.ClearableText;
 import com.orivo.OS.service.ContractDataLock;
+import com.orivo.OS.service.ContractModelRules;
 import com.orivo.OS.service.DevelopmentDays;
 import com.orivo.OS.service.FileNames;
 import com.orivo.OS.service.FileTypeSniffer;
@@ -165,9 +166,7 @@ public class ProjectServiceImpl implements ProjectService {
     @Transactional
     public ProjectSummaryResponse createProject(CreateProjectRequest request, List<MultipartFile> files) {
         log.info("createProject - start");
-        if (request.getContractType() != null && request.getContractType() != ProjectContractType.FIXED_PRICE) {
-            throw new AppException(ErrorCode.INVALID_CONTRACT_TYPE);
-        }
+        ContractModelRules.requireAvailable(request.getContractType());
         Optional<ProjectCurrency> requestedCurrency = ProjectMoney.parseCreateCurrency(request.getBudgetCurrency());
         String userPosition = ProjectEntityFields.positionForType(request.getEntityType(),
                 ProjectEntityFields.normalizeUserPosition(request.getEntityUserPosition()));
@@ -535,9 +534,7 @@ public class ProjectServiceImpl implements ProjectService {
     @Transactional
     public ProjectDetailResponse updateProject(UUID projectId, UpdateProjectRequest request) {
         log.info("updateProject - start");
-        if (request.getContractType() != null && request.getContractType() != ProjectContractType.FIXED_PRICE) {
-            throw new AppException(ErrorCode.INVALID_CONTRACT_TYPE);
-        }
+        ContractModelRules.requireAvailable(request.getContractType());
         String userPosition = ProjectEntityFields.normalizeUserPosition(request.getEntityUserPosition());
         // Validate the spec lists before anything is loaded or changed: on error nothing is saved (US-34)
         ProjectSpecs.Normalized specs = ProjectSpecs.normalize(request.getFeatureSpecs(), request.getNonFunctional());
@@ -554,6 +551,8 @@ public class ProjectServiceImpl implements ProjectService {
             log.warn("updateProject - rejected status change: project={}", projectId);
             throw new AppException(ErrorCode.STATUS_NOT_CHANGEABLE);
         }
+        // the model decides pricing, billing and the contract: fixed after requirement analysis (US-137)
+        ContractModelRules.requireChangeable(project, request.getContractType());
         // contract data is frozen once the price is confirmed (US-40): any differing value rejects the request
         ContractDataLock.requireUnchanged(project, request, userPosition, features, specs);
         Map<String, String> before = ProjectChangeTracker.snapshot(project);
@@ -889,6 +888,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .budget(project.getBudget())
                 .currency(ProjectMoney.currencyOf(project))
                 .country(project.getCountry())
+                .contractType(project.getContractType())
                 .price(project.getPrice())
                 .paid(project.getPaid())
                 .crPaid(crPaidOf(project))

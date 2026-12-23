@@ -41,7 +41,7 @@ public final class ProjectLeadFields {
     /** Reason for a currency other than VND/USD. */
     public static final String CURRENCY_INVALID = "must be VND or USD";
     /** Reason for a contract type other than FIXED_PRICE. */
-    public static final String CONTRACT_TYPE_INVALID = "must be FIXED_PRICE";
+    public static final String CONTRACT_TYPE_INVALID = "must be one of: FIXED_PRICE, CONTINUOUS";
 
     private ProjectLeadFields() {
     }
@@ -212,11 +212,13 @@ public final class ProjectLeadFields {
         if (isBlank(raw)) {
             return null;
         }
-        if (!ProjectContractType.FIXED_PRICE.name().equals(raw)) {
-            errors.put(CONTRACT_TYPE, CONTRACT_TYPE_INVALID);
-            return null;
+        for (ProjectContractType type : ProjectContractType.values()) {
+            if (type.isAvailable() && type.name().equals(raw)) {
+                return type;
+            }
         }
-        return ProjectContractType.FIXED_PRICE;
+        errors.put(CONTRACT_TYPE, CONTRACT_TYPE_INVALID);
+        return null;
     }
 
     private static String withoutNul(String raw) {

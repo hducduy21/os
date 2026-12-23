@@ -95,7 +95,7 @@ public class ProjectLeadRequest {
     @Size(max = ValidationRules.EXPECTED_USERS_MAX, message = ValidationRules.MAX_500)
     private String expectedUsers;
 
-    /** {@code FIXED_PRICE} or none; text for the same reason as {@link #budgetCurrency}. */
+    /** {@code FIXED_PRICE}, {@code CONTINUOUS} or none; text for the same reason as {@link #budgetCurrency}. */
     private String contractType;
 
     private Boolean nda;
