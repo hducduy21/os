@@ -4,7 +4,6 @@ import com.orivo.OS.service.AppTime;
 import com.orivo.OS.entity.Contract;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.User;
-import com.orivo.OS.entity.enums.ProjectStatus;
 import com.orivo.OS.entity.enums.ProjectStep;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
@@ -15,6 +14,7 @@ import com.orivo.OS.service.ContractSigningTx;
 import com.orivo.OS.service.NotificationEvents;
 import com.orivo.OS.service.ProjectActivityService;
 import com.orivo.OS.service.ProjectStateMachine;
+import com.orivo.OS.service.ProjectStatusPolicy;
 import com.orivo.OS.service.SignOverlay;
 import com.orivo.OS.service.SignedPdfStore;
 import jakarta.persistence.EntityManager;
@@ -74,9 +74,7 @@ public class ContractSigningTxImpl implements ContractSigningTx {
             log.warn("customerSign - rejected project={}: caller is not the owner", projectId);
             throw new AppException(ErrorCode.FORBIDDEN_ACCESS);
         }
-        if (project.getStatus() != ProjectStatus.ACTIVE) {
-            throw new AppException(ErrorCode.PROJECT_NOT_ACTIVE);
-        }
+        ProjectStatusPolicy.requireActive(project);
         if (project.getStep() != ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN) {
             log.warn("customerSign - rejected project={} step={}", projectId, project.getStep());
             throw new AppException(ErrorCode.INVALID_STEP);
@@ -119,9 +117,7 @@ public class ContractSigningTxImpl implements ContractSigningTx {
     public boolean verifyIdentity(UUID projectId, UUID adminId) {
         log.info("verifyIdentity - start: project={}", projectId);
         Project project = lockProject(projectId);
-        if (project.getStatus() != ProjectStatus.ACTIVE) {
-            throw new AppException(ErrorCode.PROJECT_NOT_ACTIVE);
-        }
+        ProjectStatusPolicy.requireActive(project);
         if (project.getStep() != ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION) {
             log.warn("verifyIdentity - rejected project={} step={}", projectId, project.getStep());
             throw new AppException(ErrorCode.INVALID_STEP);
@@ -151,9 +147,7 @@ public class ContractSigningTxImpl implements ContractSigningTx {
     public void orivoSign(UUID projectId, UUID adminId, byte[] png) {
         log.info("orivoSign - start: project={}", projectId);
         Project project = lockProject(projectId);
-        if (project.getStatus() != ProjectStatus.ACTIVE) {
-            throw new AppException(ErrorCode.PROJECT_NOT_ACTIVE);
-        }
+        ProjectStatusPolicy.requireActive(project);
         if (project.getStep() != ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION) {
             log.warn("orivoSign - rejected project={} step={}", projectId, project.getStep());
             throw new AppException(ErrorCode.INVALID_STEP);

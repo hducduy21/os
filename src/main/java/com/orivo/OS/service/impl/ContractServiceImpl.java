@@ -5,7 +5,6 @@ import com.orivo.OS.dto.request.OrivoSignRequest;
 import com.orivo.OS.entity.Contract;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.SignerInfo;
-import com.orivo.OS.entity.enums.ProjectStatus;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.repository.ContractRepository;
@@ -16,6 +15,7 @@ import com.orivo.OS.service.ContractService;
 import com.orivo.OS.service.ContractSigningTx;
 import com.orivo.OS.service.CustomerSignValidator;
 import com.orivo.OS.service.CustomerSignValidator.ValidatedSign;
+import com.orivo.OS.service.ProjectStatusPolicy;
 import com.orivo.OS.service.SignatureImageValidator;
 import com.orivo.OS.service.StorageService;
 import lombok.RequiredArgsConstructor;
@@ -135,9 +135,7 @@ public class ContractServiceImpl implements ContractService {
     private void precheck(UUID projectId) {
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new AppException(ErrorCode.PROJECT_NOT_FOUND));
-        if (project.getStatus() != ProjectStatus.ACTIVE) {
-            throw new AppException(ErrorCode.PROJECT_NOT_ACTIVE);
-        }
+        ProjectStatusPolicy.requireActive(project);
         boolean recordHasFile = contractRepository.findByProjectId(projectId)
                 .map(c -> c.getFileKey() != null && !c.getFileKey().isBlank())
                 .orElse(false);

@@ -3,7 +3,6 @@ package com.orivo.OS.service;
 import com.orivo.OS.dto.request.ValidationRules;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.enums.ProjectStep;
-import com.orivo.OS.entity.enums.ProjectStatus;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.exception.FieldValidationException;
@@ -40,8 +39,6 @@ public final class ChangeRequestInput {
             FileTypeSniffer.DetectedType.PNG, FileTypeSniffer.DetectedType.JPEG, FileTypeSniffer.DetectedType.PDF);
     /** Project steps at which a CR may be created (US-67: was stage BUILD/HANDOVER). */
     private static final Set<ProjectStep> CREATABLE_STEPS = EnumSet.of(ProjectStep.BUILD, ProjectStep.HANDOVER);
-    private static final Set<ProjectStatus> CREATABLE_STATUSES =
-            EnumSet.of(ProjectStatus.ACTIVE, ProjectStatus.COMPLETED);
 
     private ChangeRequestInput() {
     }
@@ -114,18 +111,16 @@ public final class ChangeRequestInput {
     }
 
     /**
-     * Checks that a CR may be created on the project: {@code CANCELLED} -> {@code PROJECT_CANCELLED}; project step not
-     * BUILD/HANDOVER (US-67) or status not ACTIVE/COMPLETED -> {@code CHANGE_REQUEST_NOT_ALLOWED}. No contract file is
-     * required (migrated projects).
+     * Checks that a CR may be created on the project: {@code PAUSED} -> {@code PROJECT_PAUSED}, {@code CANCELLED} ->
+     * {@code PROJECT_CANCELLED}; project step not BUILD/HANDOVER (US-67) -> {@code CHANGE_REQUEST_NOT_ALLOWED}. No
+     * contract file is required (migrated projects).
      *
      * @param project the project
      * @throws AppException when creation is not allowed
      */
     public static void requireCreatable(Project project) {
-        if (project.getStatus() == ProjectStatus.CANCELLED) {
-            throw new AppException(ErrorCode.PROJECT_CANCELLED);
-        }
-        if (!CREATABLE_STEPS.contains(project.getStep()) || !CREATABLE_STATUSES.contains(project.getStatus())) {
+        ProjectStatusPolicy.requireEditable(project);
+        if (!CREATABLE_STEPS.contains(project.getStep())) {
             throw new AppException(ErrorCode.CHANGE_REQUEST_NOT_ALLOWED);
         }
     }

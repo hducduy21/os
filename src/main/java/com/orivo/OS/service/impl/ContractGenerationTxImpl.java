@@ -5,7 +5,6 @@ import com.orivo.OS.entity.Contract;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.SignerInfo;
 import com.orivo.OS.entity.User;
-import com.orivo.OS.entity.enums.ProjectStatus;
 import com.orivo.OS.entity.enums.ProjectStep;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
@@ -17,6 +16,7 @@ import com.orivo.OS.service.ContractTemplateDataBuilder;
 import com.orivo.OS.service.NotificationEvents;
 import com.orivo.OS.service.ProjectActivityService;
 import com.orivo.OS.service.ProjectStateMachine;
+import com.orivo.OS.service.ProjectStatusPolicy;
 import com.orivo.OS.service.StorageKeys;
 import com.orivo.OS.service.StorageService;
 import jakarta.persistence.EntityManager;
@@ -69,9 +69,7 @@ public class ContractGenerationTxImpl implements ContractGenerationTx {
     public void generateLocked(UUID projectId) {
         log.info("generateLocked - start: project={}", projectId);
         Project project = lockProject(projectId);
-        if (project.getStatus() != ProjectStatus.ACTIVE) {
-            throw new AppException(ErrorCode.PROJECT_NOT_ACTIVE);
-        }
+        ProjectStatusPolicy.requireActive(project);
         Contract contract = contractRepository.findByProjectId(projectId)
                 .orElseThrow(() -> {
                     log.error("generateLocked - no contract record for project={}", projectId);
@@ -127,9 +125,7 @@ public class ContractGenerationTxImpl implements ContractGenerationTx {
             log.warn("regenerate - rejected project={}: caller is not the owner", projectId);
             throw new AppException(ErrorCode.FORBIDDEN_ACCESS);
         }
-        if (project.getStatus() != ProjectStatus.ACTIVE) {
-            throw new AppException(ErrorCode.PROJECT_NOT_ACTIVE);
-        }
+        ProjectStatusPolicy.requireActive(project);
         if (project.getStep() != ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN) {
             log.warn("regenerate - rejected project={} step={}", projectId, project.getStep());
             throw new AppException(ErrorCode.INVALID_STEP);

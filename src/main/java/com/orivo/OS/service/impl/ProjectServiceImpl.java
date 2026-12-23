@@ -227,6 +227,7 @@ public class ProjectServiceImpl implements ProjectService {
         // BUG-025: lock + reload before the step guards, so a concurrent customer confirmation is either
         // seen here (-> PRICE_ALREADY_CONFIRMED) or waits and then confirms the new price; never both
         Project project = findProjectForUpdate(projectId);
+        ProjectStatusPolicy.requireActive(project);
         BudgetCurrency currency = ProjectMoney.currencyOf(project);
         // whole VND only (US-32): checked on the raw value, before it is rounded to the column scale
         ProjectMoney.requireAllowedDecimals(request.getPrice(), currency);
@@ -305,6 +306,7 @@ public class ProjectServiceImpl implements ProjectService {
         User customer = getCurrentUser();
         // The loser of a race (customer double click, admin re-price) sees the new step -> 409.
         Project project = findProjectForUpdate(projectId);
+        ProjectStatusPolicy.requireActive(project);
         if (project.getStep() != ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION) {
             throw new AppException(ErrorCode.PRICE_NOT_AWAITING_CONFIRMATION);
         }
@@ -375,6 +377,8 @@ public class ProjectServiceImpl implements ProjectService {
         User admin = getCurrentUser();
         // every row write rewrites step/price too: lock + reload so a stale copy never overwrites them (BUG-025)
         Project project = findProjectForUpdate(projectId);
+        // allowed while paused (US-124)
+        ProjectStatusPolicy.requireNotCancelled(project);
         User lead = userRepository.findById(request.getLeadId())
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
         // US-14: only admins may be assigned; checked on assignment only, existing non-admin leads stay as-is
@@ -434,6 +438,9 @@ public class ProjectServiceImpl implements ProjectService {
         rejectEmptyParts(files);
         User user = getCurrentUser();
         Project project = findProjectById(projectId);
+        // the project row is not written: a shared lock is enough to make a pause or cancel wait (US-124)
+        entityManager.refresh(project, LockModeType.PESSIMISTIC_READ);
+        ProjectStatusPolicy.requireEditable(project);
         List<ProjectReference> saved = uploadReferences(project, validateReferences(files));
         projectActivityService.record(project, user, saved.size() + " reference file(s) added");
         List<ProjectReferenceResponse> result = saved.stream()
@@ -488,6 +495,7 @@ public class ProjectServiceImpl implements ProjectService {
         User user = getCurrentUser();
         // every row write rewrites step/price too: lock + reload so a stale copy never overwrites them (BUG-025)
         Project project = findProjectForUpdate(projectId);
+        ProjectStatusPolicy.requireEditable(project);
         applyLinks(project, request);
         Project saved = projectRepository.save(project);
         projectActivityService.record(saved, user, "Project links updated");
@@ -533,6 +541,7 @@ public class ProjectServiceImpl implements ProjectService {
         // Lock the row and reload it so the contract-data lock below sees the current step even when the
         // customer confirms the price concurrently (same pattern as submitPriceDecision).
         Project project = findProjectForUpdate(projectId);
+        ProjectStatusPolicy.requireEditable(project);
         // the currency is fixed at creation (US-32): reject a different value before anything changes
         ProjectMoney.requireUnchangedCurrency(project, request.getBudgetCurrency());
         // only ProjectLifecycleService changes the status (US-123); the stored value may be sent back

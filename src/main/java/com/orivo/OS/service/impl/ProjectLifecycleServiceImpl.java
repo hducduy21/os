@@ -61,6 +61,37 @@ public class ProjectLifecycleServiceImpl implements ProjectLifecycleService {
     }
 
     /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional
+    public void pause(UUID projectId, UUID adminId, String reason) {
+        log.info("pause - start: project={}", projectId);
+        changeStatusWithReason(projectId, ProjectStatus.PAUSED, reason, adminId, "Project paused");
+        log.info("pause - end: project={}", projectId);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional
+    public void resume(UUID projectId, UUID adminId, String reason) {
+        log.info("resume - start: project={}", projectId);
+        changeStatusWithReason(projectId, ProjectStatus.ACTIVE, reason, adminId, "Project resumed");
+        log.info("resume - end: project={}", projectId);
+    }
+
+    /** Checks the reason, then locks the project, checks the transition and writes it. */
+    private void changeStatusWithReason(UUID projectId, ProjectStatus next, String rawReason, UUID adminId,
+                                        String activity) {
+        String reason = ChangeRequestWorkflowServiceImpl.normalizeReason(rawReason);
+        Project project = projectRowLock.lock(projectId);
+        ProjectStatusPolicy.requireTransition(project, next);
+        changeStatus(project, next, reason, adminId, activity);
+    }
+
+    /**
      * Writes a checked status change of the locked project.
      *
      * @param reason   customer-visible reason; null only for COMPLETED; never logged

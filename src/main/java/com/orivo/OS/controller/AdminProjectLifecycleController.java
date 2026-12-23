@@ -1,5 +1,6 @@
 package com.orivo.OS.controller;
 
+import com.orivo.OS.dto.request.ProjectStatusReasonRequest;
 import com.orivo.OS.dto.response.ApiResponse;
 import com.orivo.OS.dto.response.ProjectDetailResponse;
 import com.orivo.OS.entity.User;
@@ -8,6 +9,7 @@ import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.service.ProjectBalanceInvoiceService;
 import com.orivo.OS.service.ProjectLifecycleService;
 import com.orivo.OS.service.ProjectService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
@@ -15,13 +17,15 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 
 /**
- * REST controller for the admin project lifecycle actions (SD-epic-13): balance invoice and completion.
+ * REST controller for the admin project lifecycle actions (SD-epic-13): balance invoice, completion,
+ * pause and resume.
  *
  * @author Claude Code
  */
@@ -76,5 +80,51 @@ public class AdminProjectLifecycleController {
         ProjectDetailResponse project = projectService.getProjectById(id);
         log.info("completeProject - end: project={}", id);
         return ResponseEntity.ok(ApiResponse.success(project, "Project completed successfully"));
+    }
+
+    /**
+     * Pauses an ACTIVE project at any step (US-124). The reason is shown to the customer.
+     *
+     * @param id             the project ID
+     * @param request        the reason (trimmed, 1..1000 characters)
+     * @param authentication the current authentication (principal is the acting admin {@link User})
+     * @return the refreshed project detail (status {@code PAUSED}) wrapped in ApiResponse
+     */
+    @PostMapping("/pause")
+    public ResponseEntity<ApiResponse<ProjectDetailResponse>> pauseProject(
+            @PathVariable UUID id,
+            @Valid @RequestBody ProjectStatusReasonRequest request,
+            Authentication authentication) {
+        log.info("pauseProject - start: project={}", id);
+        if (authentication == null || !(authentication.getPrincipal() instanceof User admin)) {
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+        projectLifecycleService.pause(id, admin.getId(), request.getReason());
+        ProjectDetailResponse project = projectService.getProjectById(id);
+        log.info("pauseProject - end: project={}", id);
+        return ResponseEntity.ok(ApiResponse.success(project, "Project paused successfully"));
+    }
+
+    /**
+     * Resumes a PAUSED project at the same step (US-124). The reason is shown to the customer.
+     *
+     * @param id             the project ID
+     * @param request        the reason (trimmed, 1..1000 characters)
+     * @param authentication the current authentication (principal is the acting admin {@link User})
+     * @return the refreshed project detail (status {@code ACTIVE}) wrapped in ApiResponse
+     */
+    @PostMapping("/resume")
+    public ResponseEntity<ApiResponse<ProjectDetailResponse>> resumeProject(
+            @PathVariable UUID id,
+            @Valid @RequestBody ProjectStatusReasonRequest request,
+            Authentication authentication) {
+        log.info("resumeProject - start: project={}", id);
+        if (authentication == null || !(authentication.getPrincipal() instanceof User admin)) {
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+        projectLifecycleService.resume(id, admin.getId(), request.getReason());
+        ProjectDetailResponse project = projectService.getProjectById(id);
+        log.info("resumeProject - end: project={}", id);
+        return ResponseEntity.ok(ApiResponse.success(project, "Project resumed successfully"));
     }
 }

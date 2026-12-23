@@ -124,14 +124,16 @@ public class ChangeRequestWorkflowServiceImpl implements ChangeRequestWorkflowSe
     }
 
     /**
-     * Normalizes line endings (CRLF/CR -> LF, BUG-091), trims the rejection reason and checks it: not blank, at most {@value #REJECTION_REASON_MAX} code points.
+     * Normalizes line endings (CRLF/CR -> LF, BUG-091), drops NUL characters (not storable in Postgres), trims the
+     * reason and checks it: not blank, at most {@value #REJECTION_REASON_MAX} code points. Shared by the CR and project
+     * lifecycle actions.
      *
      * @param raw the reason as sent
      * @return the trimmed reason
      * @throws FieldValidationException {@code VALIDATION_ERROR} with {@code fieldErrors.reason}
      */
     static String normalizeReason(String raw) {
-        String reason = raw == null ? null : ChangeRequestInput.normalizeLineEndings(raw).strip();
+        String reason = raw == null ? null : ChangeRequestInput.normalizeLineEndings(raw).replace("\u0000", "").strip();
         if (reason == null || reason.isEmpty()) {
             throw new FieldValidationException(REASON_FIELD, ValidationRules.REQUIRED);
         }

@@ -62,6 +62,7 @@ public enum ErrorCode {
     UNSUPPORTED_MEDIA_TYPE("Content type not supported for this resource", HttpStatus.UNSUPPORTED_MEDIA_TYPE),
     INVALID_STEP("This action is not allowed at the project's current step", HttpStatus.BAD_REQUEST),
     PROJECT_NOT_ACTIVE("The project is not active", HttpStatus.BAD_REQUEST),
+    PROJECT_PAUSED("The project is paused", HttpStatus.BAD_REQUEST),
     INVALID_PROJECT_STATUS("This action is not allowed in the project's current status", HttpStatus.BAD_REQUEST),
     STATUS_NOT_CHANGEABLE("The project status cannot be changed here", HttpStatus.BAD_REQUEST),
     PROJECT_PRICE_MISSING("The project has no price", HttpStatus.BAD_REQUEST),

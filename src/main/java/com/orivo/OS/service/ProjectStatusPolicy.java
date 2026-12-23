@@ -9,8 +9,11 @@ import com.orivo.OS.entity.enums.ProjectStep;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
 
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Project status rules (SD-epic-13 §3): pure and static. The server checks and the admin's {@code completion} view use
@@ -20,16 +23,74 @@ import java.util.Optional;
  */
 public final class ProjectStatusPolicy {
 
+    /**
+     * Statuses from which an admin may move a project to the key status (SD-epic-13 §3.1). COMPLETED is not listed:
+     * it has more conditions ({@link #requireCompletable}).
+     */
+    private static final Map<ProjectStatus, Set<ProjectStatus>> ALLOWED_FROM = Map.of(
+            ProjectStatus.PAUSED, EnumSet.of(ProjectStatus.ACTIVE),
+            ProjectStatus.ACTIVE, EnumSet.of(ProjectStatus.PAUSED));
+
     private ProjectStatusPolicy() {
     }
 
     /**
-     * Requires an ACTIVE project.
+     * Requires that the project may be moved to {@code next} (pause, resume).
+     *
+     * @param project the locked project
+     * @param next    the wanted status
+     * @throws AppException {@code INVALID_PROJECT_STATUS} from any other status, also for a double submit
+     */
+    public static void requireTransition(Project project, ProjectStatus next) {
+        if (!ALLOWED_FROM.getOrDefault(next, Set.of()).contains(project.getStatus())) {
+            throw new AppException(ErrorCode.INVALID_PROJECT_STATUS);
+        }
+    }
+
+    /**
+     * Requires a project that is not on hold. Every guard below applies this first.
      *
      * @param project the (locked) project
-     * @throws AppException {@code PROJECT_NOT_ACTIVE} for any other status
+     * @throws AppException {@code PROJECT_PAUSED}
+     */
+    private static void requireNotPaused(Project project) {
+        if (project.getStatus() == ProjectStatus.PAUSED) {
+            throw new AppException(ErrorCode.PROJECT_PAUSED);
+        }
+    }
+
+    /**
+     * Requires a project that is not cancelled (assigning a lead, also while paused).
+     *
+     * @param project the (locked) project
+     * @throws AppException {@code PROJECT_CANCELLED}
+     */
+    public static void requireNotCancelled(Project project) {
+        if (project.getStatus() == ProjectStatus.CANCELLED) {
+            throw new AppException(ErrorCode.PROJECT_CANCELLED);
+        }
+    }
+
+    /**
+     * Requires a project whose data can be changed, ACTIVE or COMPLETED: admin edits, links, references, progress and
+     * every Change Request action.
+     *
+     * @param project the (locked) project
+     * @throws AppException {@code PROJECT_PAUSED} or {@code PROJECT_CANCELLED}
+     */
+    public static void requireEditable(Project project) {
+        requireNotPaused(project);
+        requireNotCancelled(project);
+    }
+
+    /**
+     * Requires an ACTIVE project: price, contract, stage and balance invoice.
+     *
+     * @param project the (locked) project
+     * @throws AppException {@code PROJECT_PAUSED}, or {@code PROJECT_NOT_ACTIVE} for a finished project
      */
     public static void requireActive(Project project) {
+        requireNotPaused(project);
         if (project.getStatus() != ProjectStatus.ACTIVE) {
             throw new AppException(ErrorCode.PROJECT_NOT_ACTIVE);
         }
@@ -66,9 +127,10 @@ public final class ProjectStatusPolicy {
      *
      * @param project  the (locked) project
      * @param invoices the project's invoices, read under the lock
-     * @throws AppException the error of the first {@link ProjectCompletionBlocker}
+     * @throws AppException {@code PROJECT_PAUSED}, else the error of the first {@link ProjectCompletionBlocker}
      */
     public static void requireCompletable(Project project, List<Invoice> invoices) {
+        requireNotPaused(project);
         completionBlocker(project, invoices).ifPresent(blocker -> {
             throw new AppException(blocker.getErrorCode());
         });

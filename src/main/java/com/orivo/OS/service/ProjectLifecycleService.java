@@ -16,9 +16,32 @@ public interface ProjectLifecycleService {
      *
      * @param projectId the project ID
      * @param adminId   the acting admin
-     * @throws com.orivo.OS.exception.AppException {@code PROJECT_NOT_FOUND}, {@code INVALID_PROJECT_STATUS},
-     *         {@code INVALID_STEP}, {@code FINAL_BALANCE_NOT_ISSUED} or {@code PROJECT_INVOICES_NOT_PAID}, checked in
-     *         this order; nothing is changed
+     * @throws com.orivo.OS.exception.AppException {@code PROJECT_NOT_FOUND}, {@code PROJECT_PAUSED},
+     *         {@code INVALID_PROJECT_STATUS}, {@code INVALID_STEP}, {@code FINAL_BALANCE_NOT_ISSUED} or
+     *         {@code PROJECT_INVOICES_NOT_PAID}, checked in this order; nothing is changed
      */
     void complete(UUID projectId, UUID adminId);
+
+    /**
+     * Pauses an ACTIVE project at any step (US-124). Writes are then refused with {@code PROJECT_PAUSED}; issued
+     * invoices can still be paid and no reminders are sent.
+     *
+     * @param projectId the project ID
+     * @param adminId   the acting admin
+     * @param reason    the raw reason, shown to the customer; trimmed, 1..1000 code points
+     * @throws com.orivo.OS.exception.FieldValidationException {@code fieldErrors.reason}, checked before the lock
+     * @throws com.orivo.OS.exception.AppException {@code PROJECT_NOT_FOUND} or {@code INVALID_PROJECT_STATUS}
+     */
+    void pause(UUID projectId, UUID adminId, String reason);
+
+    /**
+     * Resumes a PAUSED project at the same step (US-124). Invoice due dates are unchanged.
+     *
+     * @param projectId the project ID
+     * @param adminId   the acting admin
+     * @param reason    the raw reason, shown to the customer; trimmed, 1..1000 code points
+     * @throws com.orivo.OS.exception.FieldValidationException {@code fieldErrors.reason}, checked before the lock
+     * @throws com.orivo.OS.exception.AppException {@code PROJECT_NOT_FOUND} or {@code INVALID_PROJECT_STATUS}
+     */
+    void resume(UUID projectId, UUID adminId, String reason);
 }
