@@ -114,6 +114,9 @@ public class ProjectDetailResponse {
      */
     private Instant identityVerifiedAt;
 
+    /** Final balance to bill (US-122); admins only, null for customers. */
+    private ProjectBalanceResponse projectBalance;
+
     // ── Extended: style & detail ──────────────────────────────────────────────
 
     private String styleDescription;

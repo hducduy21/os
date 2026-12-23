@@ -10,6 +10,7 @@ import com.orivo.OS.dto.request.SetPriceRequest;
 import com.orivo.OS.dto.request.UpdateProjectRequest;
 import com.orivo.OS.dto.response.ProjectActivityResponse;
 import com.orivo.OS.dto.response.ContractInfoResponse;
+import com.orivo.OS.dto.response.ProjectBalanceResponse;
 import com.orivo.OS.dto.response.ProjectDetailResponse;
 import com.orivo.OS.dto.response.ProjectReferenceResponse;
 import com.orivo.OS.dto.response.ProjectSummaryResponse;
@@ -26,6 +27,8 @@ import com.orivo.OS.service.FileTypeSniffer;
 import com.orivo.OS.service.MoneyFormatter;
 import com.orivo.OS.service.NotificationEvents;
 import com.orivo.OS.service.ProjectActivityService;
+import com.orivo.OS.service.ProjectBalance;
+import com.orivo.OS.service.ProjectBalanceInvoiceService;
 import com.orivo.OS.service.ProjectEntityFields;
 import com.orivo.OS.service.ProjectMoney;
 import com.orivo.OS.service.InvoiceNumberAllocator;
@@ -34,6 +37,7 @@ import com.orivo.OS.service.ProjectRegistrar;
 import com.orivo.OS.service.ProjectService;
 import com.orivo.OS.service.ProjectSpecs;
 import com.orivo.OS.service.ProjectStateMachine;
+import com.orivo.OS.service.ProjectStatusPolicy;
 import com.orivo.OS.service.StorageKeys;
 import com.orivo.OS.service.StorageService;
 import jakarta.persistence.EntityManager;
@@ -41,6 +45,7 @@ import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -96,6 +101,7 @@ public class ProjectServiceImpl implements ProjectService {
     private final ContractRepository contractRepository;
     private final InvoiceNumberAllocator invoiceNumberAllocator;
     private final ProjectRegistrar projectRegistrar;
+    private final ProjectBalanceInvoiceService projectBalanceInvoiceService;
     private final Clock clock;
 
     /**
@@ -327,7 +333,8 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     /**
-     * Advances the project to the next stage (admin only).
+     * Advances an ACTIVE project to the next stage (admin only). BUILD -> HANDOVER also issues the final balance
+     * invoice in the same transaction when a balance is due (US-122).
      *
      * @param projectId the project ID
      * @return updated project summary
@@ -338,6 +345,7 @@ public class ProjectServiceImpl implements ProjectService {
         log.info("advanceStage - start");
         User admin = getCurrentUser();
         Project project = findProjectForUpdate(projectId);
+        ProjectStatusPolicy.requireActive(project);
         ProjectStep next = projectStateMachine.advanceStage(project);
         Project saved = projectRepository.save(project);
         // text keeps the stage name (US-67): the feed and stored rows stay consistent
@@ -345,6 +353,7 @@ public class ProjectServiceImpl implements ProjectService {
         // only HANDOVER is notified; BUILD is covered by the Orivo-signed event (US-46)
         if (next == ProjectStep.HANDOVER) {
             eventPublisher.publishEvent(NotificationEvents.stageAdvanced(saved, next, admin.getId()));
+            projectBalanceInvoiceService.issueAtHandover(saved);
         }
         log.info("advanceStage - end");
         return toSummary(saved);
@@ -950,6 +959,9 @@ public class ProjectServiceImpl implements ProjectService {
                 ? contractRepository.findByProjectId(project.getId()).orElse(null) : null;
         boolean contractAvailable = contract != null && contract.getFileKey() != null
                 && !contract.getFileKey().isBlank();
+        // admin-only fields (US-122): customers get null and cost no extra query
+        List<Invoice> ownInvoices = isCurrentUserAdmin()
+                ? invoiceRepository.findByProjectIdAndChangeRequestIsNull(project.getId()) : null;
         return ProjectDetailResponse.builder()
                 .id(project.getId())
                 .code(project.getCode())
@@ -989,6 +1001,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .contractDataLocked(project.isContractDataLocked())
                 .identityVerifiedAt(AppTime.toInstant(project.getIdentityVerifiedAt()))
                 .contract(ContractInfoResponse.from(contract))
+                .projectBalance(ownInvoices != null ? toBalance(project, ownInvoices) : null)
                 .styleDescription(project.getStyleDescription())
                 .styleReferenceUrl(project.getStyleReferenceUrl())
                 .expectedUsers(project.getExpectedUsers())
@@ -998,6 +1011,18 @@ public class ProjectServiceImpl implements ProjectService {
                 .references(references)
                 .recentActivity(activities)
                 .build();
+    }
+
+    private static ProjectBalanceResponse toBalance(Project project, List<Invoice> ownInvoices) {
+        ProjectBalance balance = ProjectBalance.of(project.getPrice(), ownInvoices);
+        return new ProjectBalanceResponse(balance.amount(), balance.issued());
+    }
+
+    /** True when the caller holds the admin role (read from the security context, no query). */
+    private static boolean isCurrentUserAdmin() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(authority -> ("ROLE_" + Role.ADMIN.name()).equals(authority.getAuthority()));
     }
 
     private ProjectReferenceResponse toReferenceContentResponse(ProjectReference ref) {

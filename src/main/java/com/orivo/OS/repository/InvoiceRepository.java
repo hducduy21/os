@@ -44,6 +44,14 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
     List<Invoice> findByProject(Project project);
 
     /**
+     * Finds the project's own invoices (deposit, final balance), without Change Request invoices (US-122, US-123).
+     *
+     * @param projectId the project ID
+     * @return the project invoices
+     */
+    List<Invoice> findByProjectIdAndChangeRequestIsNull(UUID projectId);
+
+    /**
      * Finds all invoices for projects owned by the given customer, newest first.
      *
      * @param customer the customer user
