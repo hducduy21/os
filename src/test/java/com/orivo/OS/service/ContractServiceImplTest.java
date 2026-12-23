@@ -1,5 +1,7 @@
 package com.orivo.OS.service;
 
+import com.orivo.OS.exception.FieldValidationException;
+import com.orivo.OS.exception.SignCodeInvalidException;
 import com.orivo.OS.dto.request.CustomerSignRequest;
 import com.orivo.OS.dto.request.OrivoSignRequest;
 import com.orivo.OS.entity.enums.IdentityVerificationMethod;
@@ -58,6 +60,8 @@ class ContractServiceImplTest {
     private CustomerSignValidator customerSignValidator;
     @Mock
     private ContractSigningTx contractSigningTx;
+    @Mock
+    private SignCodeService signCodeService;
     @InjectMocks
     private ContractServiceImpl contractService;
 
@@ -229,18 +233,27 @@ class ContractServiceImplTest {
                 .isEqualTo(code);
     }
 
+    private static final ClientInfo CLIENT = ClientInfo.of("203.0.113.9", "JUnit");
+
+    private CustomerSignRequest validRequest(String code) {
+        CustomerSignRequest request = new CustomerSignRequest();
+        request.setOtpCode(code);
+        when(customerSignValidator.validate(request))
+                .thenReturn(new CustomerSignValidator.ValidatedSign(new byte[]{1}, "Hue"));
+        return request;
+    }
+
     @Test
-    void customerSign_validatesThenRunsTransaction() {
+    void customerSign_validatesThenChecksCodeThenRunsTransaction() {
         UUID projectId = UUID.randomUUID();
         UUID actorId = UUID.randomUUID();
-        CustomerSignRequest request = new CustomerSignRequest();
-        byte[] png = {1};
-        when(customerSignValidator.validate(request))
-                .thenReturn(new CustomerSignValidator.ValidatedSign(png, "Hue"));
 
-        contractService.customerSign(projectId, actorId, request);
+        contractService.customerSign(projectId, actorId, validRequest(" 012345 "), CLIENT);
 
-        verify(contractSigningTx).customerSign(projectId, actorId, png, "Hue");
+        InOrder order = inOrder(customerSignValidator, signCodeService, contractSigningTx);
+        order.verify(customerSignValidator).validate(any());
+        order.verify(signCodeService).verifyForContract(projectId, actorId, "012345");
+        order.verify(contractSigningTx).customerSign(projectId, actorId, new byte[]{1}, "Hue", "012345", CLIENT);
     }
 
     @Test
@@ -249,10 +262,59 @@ class ContractServiceImplTest {
         when(customerSignValidator.validate(request))
                 .thenThrow(new AppException(ErrorCode.INVALID_SIGNATURE));
 
-        assertThatThrownBy(() -> contractService.customerSign(UUID.randomUUID(), UUID.randomUUID(), request))
+        assertThatThrownBy(() -> contractService.customerSign(UUID.randomUUID(), UUID.randomUUID(), request, CLIENT))
                 .isInstanceOf(AppException.class);
 
-        verifyNoInteractions(contractSigningTx, projectRepository, contractRepository, storageService);
+        verifyNoInteractions(signCodeService, contractSigningTx, projectRepository, contractRepository, storageService);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", " ", "12345", "1234567", "12345a", "12 456"})
+    void customerSign_malformedCode_fieldErrorWithoutUsingATry(String code) {
+        CustomerSignRequest request = validRequest(code);
+
+        assertThatThrownBy(() -> contractService.customerSign(UUID.randomUUID(), UUID.randomUUID(), request, CLIENT))
+                .isInstanceOfSatisfying(FieldValidationException.class,
+                        e -> assertThat(e.getFieldErrors()).containsKey("otpCode"));
+
+        verifyNoInteractions(signCodeService, contractSigningTx);
+    }
+
+    @Test
+    void customerSign_wrongCode_signingNeverStarts() {
+        CustomerSignRequest request = validRequest("123456");
+        doThrow(new SignCodeInvalidException(3)).when(signCodeService).verifyForContract(any(), any(), any());
+
+        assertThatThrownBy(() -> contractService.customerSign(UUID.randomUUID(), UUID.randomUUID(), request, CLIENT))
+                .isInstanceOf(SignCodeInvalidException.class);
+
+        verifyNoInteractions(contractSigningTx);
+    }
+
+    @Test
+    void customerSign_documentChangedWhileSigning_voidsCodeAndReportsVoid() {
+        UUID projectId = UUID.randomUUID();
+        CustomerSignRequest request = validRequest("123456");
+        AppException changed = new AppException(ErrorCode.DOCUMENT_CHANGED);
+        doThrow(changed).when(contractSigningTx).customerSign(any(), any(), any(), any(), any(), any());
+        AppException voided = new AppException(ErrorCode.SIGN_CODE_VOID);
+        when(signCodeService.documentChanged(projectId, changed)).thenReturn(voided);
+
+        assertThatThrownBy(() -> contractService.customerSign(projectId, UUID.randomUUID(), request, CLIENT))
+                .isSameAs(voided);
+    }
+
+    @Test
+    void customerSign_otherSigningError_codeKeptForRetry() {
+        CustomerSignRequest request = validRequest("123456");
+        AppException failed = new AppException(ErrorCode.CONTRACT_SIGNING_FAILED);
+        doThrow(failed).when(contractSigningTx).customerSign(any(), any(), any(), any(), any(), any());
+
+        assertThatThrownBy(() -> contractService.customerSign(UUID.randomUUID(), UUID.randomUUID(), request, CLIENT))
+                .isSameAs(failed);
+
+        verify(signCodeService, never()).documentChanged(any(), any());
     }
 
     @Test

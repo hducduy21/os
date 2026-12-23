@@ -1,5 +1,12 @@
 package com.orivo.OS.config;
 
+import com.orivo.OS.dto.response.SignCodeResponse;
+import com.orivo.OS.exception.RateLimitedException;
+import com.orivo.OS.exception.SignCodeInvalidException;
+import com.orivo.OS.service.ClientInfo;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import java.time.Instant;
 import com.orivo.OS.controller.AdminController;
 import com.orivo.OS.controller.ContractController;
 import com.orivo.OS.dto.response.ProjectDetailResponse;
@@ -278,7 +285,7 @@ class ContractSecurityTest {
 
         verify(contractService).customerSign(eq(ID), eq(owner.getId()), argThat(request ->
                 "abc".equals(request.getSignatureImage()) && Boolean.TRUE.equals(request.getAgreed())
-                        && "Hue".equals(request.getSignPlace())));
+                        && "Hue".equals(request.getSignPlace()) && "123456".equals(request.getOtpCode())), any());
     }
 
     @Test
@@ -300,13 +307,86 @@ class ContractSecurityTest {
     @Test
     void customerSign_missingPlaceholder_returns422() throws Exception {
         doThrow(new AppException(ErrorCode.SIGN_PLACEHOLDER_NOT_FOUND))
-                .when(contractService).customerSign(any(), any(), any());
+                .when(contractService).customerSign(any(), any(), any(), any());
 
         mockMvc.perform(customerSign().with(as(owner)))
                 .andExpect(status().is(422))
                 .andExpect(jsonPath("$.message").value(ErrorCode.SIGN_PLACEHOLDER_NOT_FOUND.getMessage()));
 
         verifyNoInteractions(projectService);
+    }
+
+    @Test
+    void customerSign_evidenceUsesRemoteAddressAndUserAgent_neverForwardedHeader() throws Exception {
+        when(projectService.getProjectById(ID)).thenReturn(ProjectDetailResponse.builder().id(ID).build());
+
+        mockMvc.perform(customerSign().header(HttpHeaders.USER_AGENT, "Browser/1.0")
+                        .header("X-Forwarded-For", "9.9.9.9").with(remoteAddress("203.0.113.7")).with(as(owner)))
+                .andExpect(status().isOk());
+
+        verify(contractService).customerSign(eq(ID), eq(owner.getId()), any(),
+                eq(ClientInfo.of("203.0.113.7", "Browser/1.0")));
+    }
+
+    @Test
+    void customerSign_wrongCode_returns400WithAttemptsLeft() throws Exception {
+        doThrow(new SignCodeInvalidException(4)).when(contractService).customerSign(any(), any(), any(), any());
+
+        mockMvc.perform(customerSign().with(as(owner)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("SIGN_CODE_INVALID"))
+                .andExpect(jsonPath("$.data.attemptsLeft").value(4));
+    }
+
+    @Test
+    void signCode_owner_returnsMaskedAddressAndTimesOnly() throws Exception {
+        when(contractService.requestSignCode(ID, owner.getId(), "203.0.113.7")).thenReturn(new SignCodeResponse(
+                "o***@example.com", Instant.parse("2026-12-23T10:10:00Z"), Instant.parse("2026-12-23T10:01:00Z")));
+
+        mockMvc.perform(post(URL + "/sign-code").with(remoteAddress("203.0.113.7")).with(as(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.maskedEmail").value("o***@example.com"))
+                .andExpect(jsonPath("$.data.expiresAt").value("2026-12-23T10:10:00Z"))
+                .andExpect(jsonPath("$.data.resendAvailableAt").value("2026-12-23T10:01:00Z"))
+                .andExpect(jsonPath("$.data.code").doesNotExist());
+    }
+
+    @Test
+    void signCode_adminAndOtherCustomer403_anonymous401() throws Exception {
+        for (User caller : new User[]{admin, other}) {
+            mockMvc.perform(post(URL + "/sign-code").with(as(caller))).andExpect(status().isForbidden());
+        }
+        mockMvc.perform(post(URL + "/sign-code")).andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(contractService);
+    }
+
+    @Test
+    void signCode_cooldown_returns429WithRetryAfter() throws Exception {
+        when(contractService.requestSignCode(any(), any(), any()))
+                .thenThrow(new RateLimitedException(ErrorCode.SIGN_CODE_COOLDOWN, 42));
+
+        mockMvc.perform(post(URL + "/sign-code").with(as(owner)))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string(HttpHeaders.RETRY_AFTER, "42"))
+                .andExpect(jsonPath("$.code").value("SIGN_CODE_COOLDOWN"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"MAIL_NOT_AVAILABLE, 409", "SIGN_CODE_SEND_FAILED, 503"})
+    void signCode_mailErrors_mapped(ErrorCode code, int httpStatus) throws Exception {
+        when(contractService.requestSignCode(any(), any(), any())).thenThrow(new AppException(code));
+
+        mockMvc.perform(post(URL + "/sign-code").with(as(owner)))
+                .andExpect(status().is(httpStatus))
+                .andExpect(jsonPath("$.code").value(code.name()));
+    }
+
+    private static RequestPostProcessor remoteAddress(String address) {
+        return request -> {
+            request.setRemoteAddr(address);
+            return request;
+        };
     }
 
     private static final String VERIFY = "/api/admin/projects/" + ID + "/contract/identity-verification";
@@ -375,7 +455,7 @@ class ContractSecurityTest {
 
     private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder customerSign() {
         return post(URL + "/customer-sign").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"signatureImage\":\"abc\",\"agreed\":true,\"signPlace\":\"Hue\"}");
+                .content("{\"signatureImage\":\"abc\",\"agreed\":true,\"signPlace\":\"Hue\",\"otpCode\":\"123456\"}");
     }
 
     private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder regenerate(

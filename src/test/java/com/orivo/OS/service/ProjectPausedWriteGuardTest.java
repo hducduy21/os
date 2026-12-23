@@ -81,7 +81,8 @@ class ProjectPausedWriteGuardTest {
         CONTRACT_GENERATE_LOCKED(f -> f.create(ContractGenerationTxImpl.class).generateLocked(f.id)),
         CONTRACT_REGENERATE(f -> f.create(ContractGenerationTxImpl.class).regenerate(f.id, f.userId, null)),
         CONTRACT_CUSTOMER_SIGN(f -> f.create(ContractSigningTxImpl.class)
-                .customerSign(f.id, f.userId, new byte[0], "Hanoi")),
+                .customerSign(f.id, f.userId, new byte[0], "Hanoi", "123456",
+                        com.orivo.OS.service.ClientInfo.of("127.0.0.1", null))),
         CONTRACT_VERIFY_IDENTITY(f -> f.create(ContractSigningTxImpl.class).verifyIdentity(f.id, f.userId,
                 new IdentityVerificationInput(IdentityVerificationMethod.OTHER, "n", 1))),
         CONTRACT_ORIVO_SIGN(f -> f.create(ContractSigningTxImpl.class).orivoSign(f.id, f.userId, new byte[0])),

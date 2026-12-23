@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -25,6 +26,9 @@ class ApplicationYmlNoSecretsTest {
 
     private static final Pattern PLACEHOLDER_NO_DEFAULT = Pattern.compile("^\\$\\{[A-Z0-9_]+}$");
 
+    /** Optional secrets: an empty default (no literal) means the key is derived from JWT_SECRET (US-119). */
+    private static final Set<String> OPTIONAL_SECRETS = Set.of("${APP_SIGN_CODE_SECRET:}");
+
     private static List<String> lines() throws IOException {
         try (InputStream in = ApplicationYmlNoSecretsTest.class.getResourceAsStream("/application.yml")) {
             assertThat(in).as("application.yml on classpath").isNotNull();
@@ -41,6 +45,9 @@ class ApplicationYmlNoSecretsTest {
             }
             Matcher m = SECRET_KEY.matcher(line);
             if (m.matches()) {
+                if (OPTIONAL_SECRETS.contains(m.group(2))) {
+                    continue;
+                }
                 checked++;
                 assertThat(m.group(2)).as("value of line: %s", line.trim()).matches(PLACEHOLDER_NO_DEFAULT);
             }

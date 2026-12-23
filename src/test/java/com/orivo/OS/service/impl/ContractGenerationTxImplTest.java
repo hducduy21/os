@@ -1,5 +1,7 @@
 package com.orivo.OS.service.impl;
 
+import com.orivo.OS.entity.enums.SigningOtpVoidReason;
+import com.orivo.OS.service.SigningCodeTx;
 import com.orivo.OS.entity.enums.IdentityVerificationMethod;
 import com.orivo.OS.entity.Contract;
 import com.orivo.OS.entity.Project;
@@ -68,6 +70,8 @@ class ContractGenerationTxImplTest {
     private static final UUID OWNER_ID = UUID.randomUUID();
 
     @Mock
+    private SigningCodeTx signingCodeTx;
+    @Mock
     private ProjectRepository projectRepository;
     @Mock
     private ContractRepository contractRepository;
@@ -93,7 +97,7 @@ class ContractGenerationTxImplTest {
         Clock clock = Clock.fixed(Instant.parse("2026-12-31T17:30:00Z"), ZoneOffset.UTC);
         tx = new ContractGenerationTxImpl(projectRepository, contractRepository, new ProjectStateMachine(),
                 contractPdfService, templateDataBuilder, storageService, eventPublisher, entityManager, clock,
-                projectActivityService);
+                projectActivityService, signingCodeTx);
     }
 
     @ParameterizedTest
@@ -140,7 +144,7 @@ class ContractGenerationTxImplTest {
         Clock boundary = Clock.fixed(Instant.parse(instant), ZoneOffset.UTC);
         tx = new ContractGenerationTxImpl(projectRepository, contractRepository, new ProjectStateMachine(),
                 contractPdfService, templateDataBuilder, storageService, eventPublisher, entityManager,
-                boundary, projectActivityService);
+                boundary, projectActivityService, signingCodeTx);
         project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_PRICE_CONFIRMED);
         Contract contract = record(null);
         when(contractPdfService.render(any())).thenReturn(PDF);
@@ -289,6 +293,8 @@ class ContractGenerationTxImplTest {
         SignerInfo input = signer();
 
         tx.regenerate(ID, OWNER_ID, input);
+
+        verify(signingCodeTx).voidOpen(ID, SigningOtpVoidReason.DOCUMENT_CHANGED);
 
         LocalDateTime now = LocalDateTime.of(2026, 12, 31, 17, 30);
         // business date is the Vietnam one, not the date of the stored UTC time

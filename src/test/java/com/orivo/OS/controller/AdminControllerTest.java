@@ -307,8 +307,10 @@ class AdminControllerTest {
                 contractRecordService, new ContractGenerationTxImpl(projectRepository, contractRepository,
                 new ProjectStateMachine(), contractPdfService, mock(ContractTemplateDataBuilder.class),
                 storageService, eventPublisher,
-                mock(EntityManager.class), Clock.systemUTC(), mock(ProjectActivityService.class)),
-                storageService, mock(CustomerSignValidator.class), mock(ContractSigningTx.class));
+                mock(EntityManager.class), Clock.systemUTC(), mock(ProjectActivityService.class),
+                mock(com.orivo.OS.service.SigningCodeTx.class)),
+                storageService, mock(CustomerSignValidator.class), mock(ContractSigningTx.class),
+                mock(com.orivo.OS.service.SignCodeService.class));
         Project project = Project.builder().id(PROJECT_ID).name("Shop")
                 .customer(User.builder().email("c@example.com").build())
                 .status(ProjectStatus.ACTIVE).step(ProjectStep.CONFIRM_CONTRACT_GENERATING).build();

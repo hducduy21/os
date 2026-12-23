@@ -1,5 +1,10 @@
 package com.orivo.OS.service.impl;
 
+import com.orivo.OS.entity.SigningOtp;
+import com.orivo.OS.service.ClientInfo;
+import com.orivo.OS.service.SigningCodeTx;
+import com.orivo.OS.service.SignatureEvidenceRecorder;
+import com.orivo.OS.service.SigningDocument;
 import com.orivo.OS.entity.Contract;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.User;
@@ -80,6 +85,15 @@ class ContractSigningTxImplTest {
     private ProjectActivityService projectActivityService;
     @Mock
     private EntityManager entityManager;
+    @Mock
+    private SigningCodeTx signingCodeTx;
+    @Mock
+    private SignatureEvidenceRecorder evidenceRecorder;
+
+    private static final String CODE = "123456";
+    private static final String SOURCE_SHA = "a".repeat(64);
+    private static final ClientInfo CLIENT = ClientInfo.of("203.0.113.9", "JUnit");
+    private final SigningOtp otp = SigningOtp.builder().id(UUID.randomUUID()).sourceSha256(SOURCE_SHA).build();
 
     private final User owner = user();
     private ContractSigningTxImpl tx;
@@ -87,9 +101,8 @@ class ContractSigningTxImplTest {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(Instant.parse("2026-12-31T17:30:00Z"), ZoneOffset.UTC);
-        tx = new ContractSigningTxImpl(projectRepository, contractRepository, userRepository,
-                new ProjectStateMachine(), signedPdfStore, eventPublisher, projectActivityService,
-                entityManager, clock);
+        tx = newTx(clock);
+        lenient().when(signingCodeTx.requireUsable(any(), any(), any())).thenReturn(otp);
     }
 
     @Test
@@ -98,7 +111,7 @@ class ContractSigningTxImplTest {
         Contract contract = record(KEY, LocalDateTime.now());
         contract.setContractNumber("FP-2026-0001");
 
-        tx.customerSign(ID, owner.getId(), PNG, PLACE);
+        tx.customerSign(ID, owner.getId(), PNG, PLACE, CODE, CLIENT);
 
         assertThat(contract.getSignPlace()).isEqualTo(PLACE);
         assertThat(project.getCustomerSignedAt()).isEqualTo(LocalDateTime.of(2026, 12, 31, 17, 30));
@@ -109,7 +122,7 @@ class ContractSigningTxImplTest {
         order.verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
         order.verify(entityManager).refresh(contract);
         order.verify(signedPdfStore).signAt(eq(KEY), signedKey.capture(), eq(new SignOverlay(PNG, "cus_sign_place",
-                new SignOverlay.TextOverlay("sign_place", PLACE))), isNull());
+                new SignOverlay.TextOverlay("sign_place", PLACE))), eq(SOURCE_SHA));
         order.verify(contractRepository).save(contract);
         order.verify(projectRepository).save(project);
         ArgumentCaptor<NotificationEvent> captor = ArgumentCaptor.forClass(NotificationEvent.class);
@@ -136,7 +149,7 @@ class ContractSigningTxImplTest {
         record(KEY, LocalDateTime.now());
         when(projectRepository.save(any())).thenThrow(new IllegalStateException("db down"));
 
-        assertThatThrownBy(() -> tx.customerSign(ID, owner.getId(), PNG, PLACE))
+        assertThatThrownBy(() -> tx.customerSign(ID, owner.getId(), PNG, PLACE, CODE, CLIENT))
                 .isInstanceOf(IllegalStateException.class);
 
         Mockito.verify(signedPdfStore, never()).signAt(anyString(), eq(KEY), any(), any());
@@ -147,13 +160,13 @@ class ContractSigningTxImplTest {
     void customerSign_twoSignings_useDifferentKeys() {
         verified(AWAITING);
         record(KEY, LocalDateTime.now());
-        tx.customerSign(ID, owner.getId(), PNG, PLACE);
+        tx.customerSign(ID, owner.getId(), PNG, PLACE, CODE, CLIENT);
         verified(AWAITING);
         record(KEY, LocalDateTime.now());
-        tx.customerSign(ID, owner.getId(), PNG, PLACE);
+        tx.customerSign(ID, owner.getId(), PNG, PLACE, CODE, CLIENT);
 
         ArgumentCaptor<String> keys = ArgumentCaptor.forClass(String.class);
-        Mockito.verify(signedPdfStore, times(2)).signAt(eq(KEY), keys.capture(), any(), isNull());
+        Mockito.verify(signedPdfStore, times(2)).signAt(eq(KEY), keys.capture(), any(), eq(SOURCE_SHA));
         assertThat(keys.getAllValues()).doesNotHaveDuplicates();
     }
 
@@ -182,7 +195,7 @@ class ContractSigningTxImplTest {
         verified(AWAITING);
         record(KEY, LocalDateTime.now());
 
-        tx.customerSign(ID, owner.getId(), PNG, PLACE);
+        tx.customerSign(ID, owner.getId(), PNG, PLACE, CODE, CLIENT);
         assertError(owner.getId(), ErrorCode.INVALID_STEP);
 
         Mockito.verify(signedPdfStore).signAt(any(), any(), any(), any());
@@ -340,9 +353,7 @@ class ContractSigningTxImplTest {
     void verifyIdentity_nanosecondClock_storesMicrosecondValueReturnedAsIs() {
         // BUG-083: the first response must carry the same microsecond value Postgres stores
         Clock nanoClock = Clock.fixed(Instant.parse("2026-12-16T02:34:46.368336680Z"), ZoneOffset.UTC);
-        tx = new ContractSigningTxImpl(projectRepository, contractRepository, userRepository,
-                new ProjectStateMachine(), signedPdfStore, eventPublisher, projectActivityService,
-                entityManager, nanoClock);
+        tx = newTx(nanoClock);
         Project project = project(ProjectStatus.ACTIVE, VERIFYING);
         submitted();
         when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.of(user()));
@@ -715,14 +726,21 @@ class ContractSigningTxImplTest {
         verifyNothingWritten();
     }
 
+    private ContractSigningTxImpl newTx(Clock clock) {
+        return new ContractSigningTxImpl(projectRepository, contractRepository, userRepository,
+                new ProjectStateMachine(), signedPdfStore, eventPublisher, projectActivityService,
+                entityManager, clock, signingCodeTx, evidenceRecorder);
+    }
+
     private void verifyNothingWritten() {
+        verifyNoInteractions(evidenceRecorder);
         Mockito.verify(contractRepository, never()).save(any());
         Mockito.verify(projectRepository, never()).save(any());
         verifyNoInteractions(signedPdfStore, userRepository, eventPublisher, projectActivityService);
     }
 
     private void assertError(UUID actor, ErrorCode code) {
-        assertThatThrownBy(() -> tx.customerSign(ID, actor, PNG, PLACE))
+        assertThatThrownBy(() -> tx.customerSign(ID, actor, PNG, PLACE, CODE, CLIENT))
                 .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.getErrorCode()).isEqualTo(code));
     }
 
@@ -797,5 +815,53 @@ class ContractSigningTxImplTest {
         assertError(owner.getId(), ErrorCode.PROJECT_NOT_ACTIVE);
 
         verifyNoInteractions(signedPdfStore, eventPublisher, projectActivityService);
+    }
+
+    @Test
+    void customerSign_success_checksCodeForThisVersionThenRecordsEvidence() {
+        Project project = verified(AWAITING);
+        User verifier = user();
+        project.setIdentityVerifiedBy(verifier);
+        project.setIdentityVerificationMethod(IdentityVerificationMethod.VIDEO_CALL);
+        Contract contract = record(KEY, LocalDateTime.now());
+        contract.setRevision(4);
+        SignedPdfStore.SignedPdf hashes = new SignedPdfStore.SignedPdf(SOURCE_SHA, "b".repeat(64));
+        when(signedPdfStore.signAt(any(), any(), any(), any())).thenReturn(hashes);
+
+        tx.customerSign(ID, owner.getId(), PNG, PLACE, CODE, CLIENT);
+
+        SigningDocument document = new SigningDocument(ID, null, 4, KEY);
+        InOrder order = inOrder(entityManager, signingCodeTx, signedPdfStore, projectRepository, evidenceRecorder);
+        order.verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
+        order.verify(signingCodeTx).requireUsable(document, owner.getId(), CODE);
+        order.verify(signedPdfStore).signAt(eq(KEY), anyString(), any(), eq(SOURCE_SHA));
+        order.verify(projectRepository).save(project);
+        order.verify(evidenceRecorder).record(otp, owner, CLIENT, LocalDateTime.of(2026, 12, 31, 17, 30), document,
+                contract.getFileKey(), hashes, new SignatureEvidenceRecorder.Verification(
+                        IdentityVerificationMethod.VIDEO_CALL, project.getIdentityVerifiedAt(), verifier.getId()));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ErrorCode.class, names = {"SIGN_CODE_VOID", "SIGN_CODE_EXPIRED"})
+    void customerSign_codeNoLongerUsableUnderTheLock_nothingSigned(ErrorCode code) {
+        Project project = verified(AWAITING);
+        record(KEY, LocalDateTime.now());
+        when(signingCodeTx.requireUsable(any(), any(), any())).thenThrow(new AppException(code));
+
+        assertError(owner.getId(), code);
+        assertUnchanged(project, AWAITING);
+    }
+
+    @Test
+    void customerSign_pdfDiffersFromTheCodes_documentChangedAndNothingRecorded() {
+        Project project = verified(AWAITING);
+        record(KEY, LocalDateTime.now());
+        when(signedPdfStore.signAt(any(), any(), any(), eq(SOURCE_SHA)))
+                .thenThrow(new AppException(ErrorCode.DOCUMENT_CHANGED));
+
+        assertError(owner.getId(), ErrorCode.DOCUMENT_CHANGED);
+
+        verifyNoInteractions(evidenceRecorder, eventPublisher);
+        assertThat(project.getCustomerSignedAt()).isNull();
     }
 }
