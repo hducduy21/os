@@ -14,8 +14,8 @@ import java.util.UUID;
 public interface InvoiceReminderTx {
 
     /**
-     * Re-reads the invoice and, when it is still PENDING with a due date on an ACTIVE project and the stage was not
-     * processed yet, records the stage and publishes the reminder event (delivered after commit). The invoice status
+     * Re-reads the invoice and, when it is still remindable ({@link ReminderStagePolicy#isRemindable}) and the stage
+     * was not processed yet, records the stage and publishes the reminder event (delivered after commit). The invoice status
      * is never changed.
      *
      * @param invoiceId the invoice id

@@ -112,6 +112,6 @@ public class ProjectLifecycleServiceImpl implements ProjectLifecycleService {
                 .changedAt(AppTime.nowUtc(clock))
                 .build());
         projectActivityService.record(saved, admin, activity);
-        eventPublisher.publishEvent(NotificationEvents.projectStatusChanged(saved, next, admin.getId()));
+        eventPublisher.publishEvent(NotificationEvents.projectStatusChanged(saved, next, reason, admin.getId()));
     }
 }

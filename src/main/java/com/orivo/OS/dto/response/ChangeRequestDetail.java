@@ -1,5 +1,6 @@
 package com.orivo.OS.dto.response;
 
+import com.orivo.OS.entity.enums.ProjectStatus;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
@@ -44,5 +45,7 @@ public class ChangeRequestDetail extends ChangeRequestSummary {
     private ChangeRequestDepositInvoiceResponse balanceInvoice;
     /** True when the project is cancelled: the CR is frozen (viewable, every action refused). */
     private boolean projectCancelled;
+    /** Status of the project (US-124): every CR action is refused while it is PAUSED or CANCELLED. */
+    private ProjectStatus projectStatus;
     private Instant updatedAt;
 }

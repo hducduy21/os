@@ -30,6 +30,11 @@ public class ProjectDetailResponse {
     private String name;
     private ProjectType type;
     private ProjectStatus status;
+    /**
+     * Reason and date of the current status (US-124), for the owner and admins; null when no change to it was recorded
+     * (never paused, or finished before the history existed). After a resume it holds the resume reason.
+     */
+    private ProjectStatusInfoResponse statusInfo;
 
     /** Overall progress percentage derived from the step's stage. */
     private int progress;

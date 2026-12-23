@@ -57,8 +57,10 @@ public final class ReminderStagePolicy {
     }
 
     /**
-     * Whether an invoice may (still) get a reminder: PENDING, with a due date, on an ACTIVE project. Used by the job
-     * before recording a stage and by the outbox send-time guard (US-54).
+     * Whether an invoice may (still) get a reminder: PENDING, with a due date, on an ACTIVE project, or a Change
+     * Request invoice of a COMPLETED project; never while the project is PAUSED (US-124, SD-epic-13 §3.6). Used by the
+     * job before recording a stage and by the outbox send-time guard (US-54). Keep
+     * {@code InvoiceRepository.findReminderCandidates} in step with this rule.
      *
      * @param invoice the invoice with its project; null gives false
      * @return true when remindable
@@ -72,7 +74,9 @@ public final class ReminderStagePolicy {
         return invoice.getStatus() == InvoiceStatus.PENDING
                 && invoice.getDueAt() != null
                 && project != null
-                && project.getStatus() == ProjectStatus.ACTIVE;
+                && (project.getStatus() == ProjectStatus.ACTIVE
+                || (project.getStatus() == ProjectStatus.COMPLETED
+                && NotificationEvents.isChangeRequestInvoice(invoice)));
     }
 
     /**

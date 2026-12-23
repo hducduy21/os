@@ -39,6 +39,7 @@ public final class NotificationEvents {
     static final String P_REVISION = "revision";
     static final String P_STAGE = "stage";
     static final String P_STATUS = "status";
+    static final String P_REASON = "reason";
     static final String P_INVOICE_KIND = "invoiceKind";
     static final String P_DUE_DATE = "dueDate";
     static final String P_DAYS_LEFT = "daysLeft";
@@ -175,16 +176,19 @@ public final class NotificationEvents {
 
     /**
      * C4 {@code PROJECT_STATUS_CHANGED}: an admin changed the project status ({@code ProjectLifecycleService},
-     * US-123: only COMPLETED for now, once per change). Dedup per event.
+     * US-123, US-124: COMPLETED, PAUSED, or ACTIVE = resumed), once per change. Dedup per event.
      *
      * @param project     the project
      * @param status      the new status
+     * @param reason      the admin's customer-visible reason; null when the change has none
      * @param actorUserId the user who caused the change
      * @return the event
      */
-    public static NotificationEvent projectStatusChanged(Project project, ProjectStatus status, UUID actorUserId) {
+    public static NotificationEvent projectStatusChanged(Project project, ProjectStatus status, String reason,
+                                                         UUID actorUserId) {
         Map<String, String> params = new LinkedHashMap<>();
         params.put(P_STATUS, status.name());
+        params.put(P_REASON, reason);
         return eventScopedById(List.of(NotificationType.PROJECT_STATUS_CHANGED), project.getId(), null, actorUserId,
                 params);
     }

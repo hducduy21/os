@@ -23,9 +23,9 @@ public enum NotificationType {
     /** C4: project advanced to HANDOVER. */
     STAGE_ADVANCED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.BUILD,
             NotificationLinkTarget.CUSTOMER_PROJECT, List.of("stage")),
-    /** C4: project status changed to COMPLETED or CANCELLED. */
+    /** C4: project completed, paused, resumed (status ACTIVE) or cancelled; {@code reason} is absent for COMPLETED. */
     PROJECT_STATUS_CHANGED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
-            NotificationLinkTarget.CUSTOMER_PROJECT, List.of("status")),
+            NotificationLinkTarget.CUSTOMER_PROJECT, List.of("status", "reason")),
     /** C5: invoice issued to the customer. */
     INVOICE_CREATED(NotificationAudience.OWNER, NotificationCategory.PAYMENT_RECEIPTS, NotificationKind.PAYMENT,
             NotificationLinkTarget.CUSTOMER_PAYMENTS,

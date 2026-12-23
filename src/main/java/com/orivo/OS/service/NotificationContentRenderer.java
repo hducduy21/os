@@ -61,7 +61,8 @@ public class NotificationContentRenderer {
     /**
      * Returns the text variant of a notification, tried before the base key ({@code <TYPE>.<variant><part>}):
      * {@code revised.} when {@code revision=true} (C1), {@code today.} when {@code daysLeft=0} and {@code one.} when
-     * {@code daysLeft=1} or {@code daysOverdue=1} (C7, singular wording); otherwise none.
+     * {@code daysLeft=1} or {@code daysOverdue=1} (C7, singular wording); {@code reason.} when the event carries a {@code reason}
+     * (project status change); otherwise none.
      *
      * @param params the event params; never null
      * @return the variant prefix ending with a dot, or an empty string
@@ -76,6 +77,9 @@ public class NotificationContentRenderer {
         }
         if ("1".equals(trimmed(params.get("daysLeft"))) || "1".equals(trimmed(params.get("daysOverdue")))) {
             return "one.";
+        }
+        if (trimmed(params.get("reason")) != null) {
+            return "reason.";
         }
         return "";
     }

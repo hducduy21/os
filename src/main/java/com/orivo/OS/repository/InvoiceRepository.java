@@ -5,7 +5,6 @@ import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.User;
 import com.orivo.OS.entity.enums.InvoiceKind;
 import com.orivo.OS.entity.enums.InvoiceStatus;
-import com.orivo.OS.entity.enums.ProjectStatus;
 import com.orivo.OS.service.ProjectAmount;
 import com.orivo.OS.service.ReminderCandidate;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -98,18 +97,19 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
 
     /**
      * Invoices the reminder job considers (US-54, SD-epic-5 §4.3): PENDING, with a due date before {@code dueBefore},
-     * on a project with the given status. Oldest due date first.
+     * on an ACTIVE project, or a Change Request invoice of a COMPLETED project (US-124; the same rule as
+     * {@code ReminderStagePolicy.isRemindable}). Oldest due date first.
      *
-     * @param status        the invoice status (PENDING)
-     * @param projectStatus the project status (ACTIVE)
-     * @param dueBefore     exclusive upper bound of {@code due_at} (UTC wall time)
+     * @param status    the invoice status (PENDING)
+     * @param dueBefore exclusive upper bound of {@code due_at} (UTC wall time)
      * @return id and due date of each candidate
      */
     @Query("select new com.orivo.OS.service.ReminderCandidate(i.id, i.dueAt) from Invoice i "
             + "where i.status = :status and i.dueAt is not null and i.dueAt < :dueBefore "
-            + "and i.project.status = :projectStatus order by i.dueAt asc")
+            + "and (i.project.status = com.orivo.OS.entity.enums.ProjectStatus.ACTIVE "
+            + "or (i.project.status = com.orivo.OS.entity.enums.ProjectStatus.COMPLETED "
+            + "and i.changeRequest is not null)) order by i.dueAt asc")
     List<ReminderCandidate> findReminderCandidates(@Param("status") InvoiceStatus status,
-                                                   @Param("projectStatus") ProjectStatus projectStatus,
                                                    @Param("dueBefore") LocalDateTime dueBefore);
 
     /**

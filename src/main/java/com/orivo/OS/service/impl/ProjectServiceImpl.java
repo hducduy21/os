@@ -14,6 +14,7 @@ import com.orivo.OS.dto.response.ProjectBalanceResponse;
 import com.orivo.OS.dto.response.ProjectCompletionResponse;
 import com.orivo.OS.dto.response.ProjectDetailResponse;
 import com.orivo.OS.dto.response.ProjectReferenceResponse;
+import com.orivo.OS.dto.response.ProjectStatusInfoResponse;
 import com.orivo.OS.dto.response.ProjectSummaryResponse;
 import com.orivo.OS.entity.*;
 import com.orivo.OS.entity.enums.*;
@@ -103,6 +104,7 @@ public class ProjectServiceImpl implements ProjectService {
     private final InvoiceNumberAllocator invoiceNumberAllocator;
     private final ProjectRegistrar projectRegistrar;
     private final ProjectBalanceInvoiceService projectBalanceInvoiceService;
+    private final ProjectStatusChangeRepository projectStatusChangeRepository;
     private final Clock clock;
 
     /**
@@ -971,6 +973,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .name(project.getName())
                 .type(project.getType())
                 .status(project.getStatus())
+                .statusInfo(toStatusInfo(project))
                 .progress(project.getStep().getStage().getProgress())
                 .budget(project.getBudget())
                 .price(project.getPrice())
@@ -1015,6 +1018,14 @@ public class ProjectServiceImpl implements ProjectService {
                 .references(references)
                 .recentActivity(activities)
                 .build();
+    }
+
+    private ProjectStatusInfoResponse toStatusInfo(Project project) {
+        return projectStatusChangeRepository
+                .findFirstByProjectIdAndToStatusOrderByChangedAtDesc(project.getId(), project.getStatus())
+                .map(change -> new ProjectStatusInfoResponse(change.getReason(),
+                        AppTime.toInstant(change.getChangedAt())))
+                .orElse(null);
     }
 
     private static ProjectCompletionResponse toCompletion(Project project, List<Invoice> ownInvoices) {

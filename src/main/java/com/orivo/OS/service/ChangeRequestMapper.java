@@ -98,6 +98,7 @@ public class ChangeRequestMapper {
                 .completedAt(AppTime.toInstant(cr.getCompletedAt()))
                 .balanceInvoice(toInvoice(balanceInvoice))
                 .projectCancelled(project != null && project.getStatus() == ProjectStatus.CANCELLED)
+                .projectStatus(project != null ? project.getStatus() : null)
                 .updatedAt(AppTime.toInstant(cr.getUpdatedAt()))
                 .build();
     }
