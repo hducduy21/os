@@ -3,6 +3,7 @@ package com.orivo.OS.service.impl;
 import com.orivo.OS.service.AppTime;
 import com.orivo.OS.config.PayOsProperties;
 import com.orivo.OS.dto.event.InvoiceMarkedPaidEvent;
+import com.orivo.OS.dto.event.PayosLinkClosedEvent;
 import com.orivo.OS.dto.response.InvoiceCurrencyTotalsResponse;
 import com.orivo.OS.dto.response.InvoiceResponse;
 import com.orivo.OS.dto.response.InvoiceStatsResponse;
@@ -93,11 +94,11 @@ public class InvoiceServiceImpl implements InvoiceService {
                 CurrencyTotals.groupByCurrency(invoices, i -> i.getProject().getBudgetCurrency()),
                 group -> InvoiceCurrencyTotalsResponse.builder()
                         .totalPaid(CurrencyTotals.sum(group, i -> i.getStatus() == InvoiceStatus.PAID, Invoice::getAmount))
-                        .upcomingAmount(CurrencyTotals.sum(group, i -> i.getStatus() != InvoiceStatus.PAID, Invoice::getAmount))
+                        .upcomingAmount(CurrencyTotals.sum(group, i -> i.getStatus().isUnpaid(), Invoice::getAmount))
                         .build());
         InvoiceCurrencyTotalsResponse vnd = byCurrency.get(BudgetCurrency.VND);
         int upcomingCount = (int) invoices.stream()
-                .filter(i -> i.getStatus() != InvoiceStatus.PAID)
+                .filter(i -> i.getStatus().isUnpaid())
                 .count();
         InvoiceStatsResponse response = InvoiceStatsResponse.builder()
                 .totalPaid(vnd != null ? vnd.getTotalPaid() : BigDecimal.ZERO)
@@ -130,6 +131,7 @@ public class InvoiceServiceImpl implements InvoiceService {
      * Admin marks an invoice as paid for a payment made outside the app (US-68, SD-epic-6 §7.2): PAID, {@code paidAt},
      * {@code paymentMethod = MANUAL}, payment applied to the project, activity and {@code PAYMENT_RECEIVED}; when the
      * invoice still has an open PayOS link, {@link InvoiceMarkedPaidEvent} cancels it after commit (best effort).
+     * PAID -> {@code PAYMENT_ALREADY_PROCESSED}, CANCELLED -> {@code INVOICE_CANCELLED} (US-125).
      *
      * @param invoiceId the invoice ID
      * @return the updated invoice response
@@ -141,9 +143,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         User admin = getCurrentUser();
         Invoice invoice = findInvoiceById(invoiceId);
         Project project = lockProjectAndReload(invoice);
-        if (invoice.getStatus() == InvoiceStatus.PAID) {
-            throw new AppException(ErrorCode.PAYMENT_ALREADY_PROCESSED);
-        }
+        requirePayable(invoice);
         invoice.setStatus(InvoiceStatus.PAID);
         invoice.setPaymentMethod(PaymentMethods.MANUAL);
         invoice.setPaidAt(AppTime.nowUtc());
@@ -167,7 +167,8 @@ public class InvoiceServiceImpl implements InvoiceService {
 
     /**
      * Creates (or reuses a still-valid) PayOS QR payment link for the given invoice, so the
-     * currently authenticated customer can scan it to pay.
+     * currently authenticated customer can scan it to pay. Runs under the project lock, so no link can be created
+     * after a concurrent cancel (US-125, SD-epic-13 §3.5); a replaced open link is cancelled after commit.
      *
      * @param invoiceId the invoice ID
      * @return the PayOS payment link details, including the QR content to render
@@ -177,13 +178,12 @@ public class InvoiceServiceImpl implements InvoiceService {
     public PayOsPaymentResponse createPayosPayment(UUID invoiceId) {
         log.info("createPayosPayment - start");
         Invoice invoice = findInvoiceById(invoiceId);
+        lockProjectAndReload(invoice);
         // PayOS settles VND only (US-32): reject other currencies before any PayOS call or stored link is used
         if (ProjectMoney.currencyOf(invoice.getProject()) != BudgetCurrency.VND) {
             throw new AppException(ErrorCode.PAYMENT_CURRENCY_NOT_SUPPORTED);
         }
-        if (invoice.getStatus() == InvoiceStatus.PAID) {
-            throw new AppException(ErrorCode.PAYMENT_ALREADY_PROCESSED);
-        }
+        requirePayable(invoice);
 
         if (invoice.getPayosOrderCode() != null
                 && invoice.getPayosExpiredAt() != null
@@ -214,6 +214,10 @@ public class InvoiceServiceImpl implements InvoiceService {
             throw new AppException(ErrorCode.PAYOS_REQUEST_FAILED);
         }
 
+        if (hasOpenPayosLink(invoice)) {
+            eventPublisher.publishEvent(new PayosLinkClosedEvent(invoice.getId(), invoice.getPayosOrderCode(),
+                    PayosLinkClosedEvent.LINK_REPLACED));
+        }
         invoice.setPayosOrderCode(response.getOrderCode());
         invoice.setPayosPaymentLinkId(response.getPaymentLinkId());
         invoice.setPayosCheckoutUrl(response.getCheckoutUrl());
@@ -231,7 +235,9 @@ public class InvoiceServiceImpl implements InvoiceService {
      * Verifies and processes a PayOS webhook callback, marking the matching invoice as paid.
      * Order (US-2): signature (bad -> {@code INVALID_WEBHOOK_PAYLOAD}) -> success code (else ignored) ->
      * unknown order code (ignored) -> project lock + reload -> already PAID (ignored) -> amount match
-     * (else logged, invoice stays PENDING) -> PAID. Every ignored case returns normally (HTTP 200).
+     * (else logged, invoice status unchanged) -> PAID. Every ignored case returns normally (HTTP 200).
+     * A payment on a CANCELLED invoice (US-125) is recorded the same way, but {@code cancelledAt} and the project
+     * status stay and only the admins are notified, because the refund is manual.
      *
      * @param payload the raw webhook payload as sent by PayOS
      */
@@ -270,7 +276,7 @@ public class InvoiceServiceImpl implements InvoiceService {
 
         Invoice invoice = invoiceRepository.findByPayosOrderCode(data.getOrderCode()).orElse(null);
         if (invoice == null) {
-            log.info("handlePayosWebhook - end: no invoice for orderCode={}", data.getOrderCode());
+            log.warn("handlePayosWebhook - end: no invoice for orderCode={}", data.getOrderCode());
             return;
         }
         Project project = lockProjectAndReload(invoice);
@@ -291,6 +297,7 @@ public class InvoiceServiceImpl implements InvoiceService {
             return;
         }
 
+        boolean paidAfterCancel = invoice.getStatus() == InvoiceStatus.CANCELLED;
         invoice.setStatus(InvoiceStatus.PAID);
         invoice.setPaymentMethod(PaymentMethods.PAYOS_QR);
         invoice.setPaidAt(AppTime.nowUtc());
@@ -300,10 +307,17 @@ public class InvoiceServiceImpl implements InvoiceService {
         projectRepository.save(project);
 
         User customer = project.getCustomer();
-        projectActivityService.record(project, customer, "Invoice " + invoiceLabel(invoice) + " paid via PayOS QR");
+        projectActivityService.record(project, customer, "Invoice " + invoiceLabel(invoice) + " paid via PayOS QR"
+                + (paidAfterCancel ? " after the project was cancelled" : ""));
 
         // delivered after commit (preferences, dedup per invoice); no admin actor for the webhook (US-45)
-        eventPublisher.publishEvent(NotificationEvents.paymentReceived(invoice, project, null));
+        if (paidAfterCancel) {
+            log.warn("handlePayosWebhook - payment on cancelled invoice {}, manual refund needed",
+                    invoice.getInvoiceNumber());
+            eventPublisher.publishEvent(NotificationEvents.paymentAfterCancel(invoice, project));
+        } else {
+            eventPublisher.publishEvent(NotificationEvents.paymentReceived(invoice, project, null));
+        }
 
         log.info("handlePayosWebhook - end");
     }
@@ -353,6 +367,16 @@ public class InvoiceServiceImpl implements InvoiceService {
                 && (invoice.getPayosExpiredAt() == null || invoice.getPayosExpiredAt().isAfter(AppTime.nowUtc()));
     }
 
+    /** Requires an invoice, read under the project lock, that can still be paid. */
+    private static void requirePayable(Invoice invoice) {
+        if (invoice.getStatus() == InvoiceStatus.PAID) {
+            throw new AppException(ErrorCode.PAYMENT_ALREADY_PROCESSED);
+        }
+        if (invoice.getStatus() == InvoiceStatus.CANCELLED) {
+            throw new AppException(ErrorCode.INVOICE_CANCELLED);
+        }
+    }
+
     private Invoice findInvoiceById(UUID id) {
         return invoiceRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.INVOICE_NOT_FOUND));
@@ -373,6 +397,7 @@ public class InvoiceServiceImpl implements InvoiceService {
                 .paymentMethod(invoice.getPaymentMethod())
                 .paidAt(AppTime.toInstant(invoice.getPaidAt()))
                 .dueAt(AppTime.toInstant(invoice.getDueAt()))
+                .cancelledAt(AppTime.toInstant(invoice.getCancelledAt()))
                 .createdAt(AppTime.toInstant(invoice.getCreatedAt()))
                 .orderCode(invoice.getPayosOrderCode())
                 .changeRequestId(invoice.getChangeRequest() != null ? invoice.getChangeRequest().getId() : null)

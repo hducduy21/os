@@ -35,7 +35,7 @@ public class EmailSendGuard {
 
     /** Cancel reason stored in {@code last_error} when the recipient is gone or not ACTIVE. */
     public static final String RECIPIENT_NOT_ACTIVE = "RecipientNotActive";
-    /** Cancel reason when a reminder's invoice was paid, or its project paused or finished, before sending. */
+    /** Cancel reason when a reminder's invoice was paid, or its project paused, cancelled or finished, before sending. */
     public static final String REMINDER_NO_LONGER_DUE = "ReminderNoLongerDue";
 
     /** Cancel reason when the recipient of a chat email is no longer a member of its channel (US-58). */

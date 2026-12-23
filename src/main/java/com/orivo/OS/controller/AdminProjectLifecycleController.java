@@ -25,7 +25,7 @@ import java.util.UUID;
 
 /**
  * REST controller for the admin project lifecycle actions (SD-epic-13): balance invoice, completion,
- * pause and resume.
+ * pause, resume and cancel.
  *
  * @author Claude Code
  */
@@ -126,5 +126,29 @@ public class AdminProjectLifecycleController {
         ProjectDetailResponse project = projectService.getProjectById(id);
         log.info("resumeProject - end: project={}", id);
         return ResponseEntity.ok(ApiResponse.success(project, "Project resumed successfully"));
+    }
+
+    /**
+     * Cancels an ACTIVE or PAUSED project at any step (US-125); final. Unpaid invoices are cancelled, paid money is
+     * not refunded. The reason is shown to the customer.
+     *
+     * @param id             the project ID
+     * @param request        the reason (trimmed, 1..1000 characters)
+     * @param authentication the current authentication (principal is the acting admin {@link User})
+     * @return the refreshed project detail (status {@code CANCELLED}) wrapped in ApiResponse
+     */
+    @PostMapping("/cancel")
+    public ResponseEntity<ApiResponse<ProjectDetailResponse>> cancelProject(
+            @PathVariable UUID id,
+            @Valid @RequestBody ProjectStatusReasonRequest request,
+            Authentication authentication) {
+        log.info("cancelProject - start: project={}", id);
+        if (authentication == null || !(authentication.getPrincipal() instanceof User admin)) {
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+        projectLifecycleService.cancel(id, admin.getId(), request.getReason());
+        ProjectDetailResponse project = projectService.getProjectById(id);
+        log.info("cancelProject - end: project={}", id);
+        return ResponseEntity.ok(ApiResponse.success(project, "Project cancelled successfully"));
     }
 }

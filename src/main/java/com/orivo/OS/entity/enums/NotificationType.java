@@ -57,6 +57,10 @@ public enum NotificationType {
     ADMIN_PAYMENT_RECEIVED(NotificationAudience.ADMINS, NotificationCategory.PAYMENT_RECEIPTS,
             NotificationKind.PAYMENT, NotificationLinkTarget.ADMIN_PAYMENTS,
             List.of("invoiceNumber", "amount", "currency")),
+    /** US-125: a PayOS payment arrived for an invoice cancelled with its project; the refund is manual. */
+    ADMIN_PAYMENT_AFTER_CANCEL(NotificationAudience.ADMINS, NotificationCategory.PAYMENT_RECEIPTS,
+            NotificationKind.PAYMENT, NotificationLinkTarget.ADMIN_PAYMENTS,
+            List.of("invoiceNumber", "amount", "currency")),
     /** Epic-4 (US-24): a customer created a Change Request. In-app only (no email). */
     ADMIN_CR_CREATED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
             NotificationLinkTarget.ADMIN_CHANGE_REQUEST, List.of("crCode", "changeRequestId"), false),

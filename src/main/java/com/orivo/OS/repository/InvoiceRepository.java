@@ -123,22 +123,26 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
 
     /**
      * Sums the issued Change Request invoices of the given kind per project (US-30 dashboard, SD-epic-4 §2.1 Q4):
-     * every CR invoice that exists was issued at the Orivo signature, whatever its status. One grouped query.
+     * every CR invoice that exists was issued at the Orivo signature, except CANCELLED ones (US-125). One grouped
+     * query.
      *
      * @param kind the invoice kind (DEPOSIT)
      * @return one row per project that has such invoices
      */
     @Query("select new com.orivo.OS.service.ProjectAmount(i.project.id, sum(i.amount)) from Invoice i "
-            + "where i.changeRequest is not null and i.kind = :kind group by i.project.id")
+            + "where i.changeRequest is not null and i.kind = :kind "
+            + "and i.status <> com.orivo.OS.entity.enums.InvoiceStatus.CANCELLED group by i.project.id")
     List<ProjectAmount> sumChangeRequestInvoicesByProject(@Param("kind") InvoiceKind kind);
 
     /**
      * Sums all issued Change Request invoices per project, whatever their kind (deposit + balance, US-65,
-     * SD-epic-4 §15.3) and status. One grouped query; used by the admin dashboard {@code totalValue}.
+     * SD-epic-4 §15.3), except CANCELLED ones (US-125). One grouped query; used by the admin dashboard
+     * {@code totalValue}.
      *
      * @return one row per project that has CR invoices
      */
     @Query("select new com.orivo.OS.service.ProjectAmount(i.project.id, sum(i.amount)) from Invoice i "
-            + "where i.changeRequest is not null group by i.project.id")
+            + "where i.changeRequest is not null "
+            + "and i.status <> com.orivo.OS.entity.enums.InvoiceStatus.CANCELLED group by i.project.id")
     List<ProjectAmount> sumChangeRequestInvoicesByProject();
 }

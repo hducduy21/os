@@ -44,4 +44,17 @@ public interface ProjectLifecycleService {
      * @throws com.orivo.OS.exception.AppException {@code PROJECT_NOT_FOUND} or {@code INVALID_PROJECT_STATUS}
      */
     void resume(UUID projectId, UUID adminId, String reason);
+
+    /**
+     * Cancels an ACTIVE or PAUSED project at any step (US-125, SD-epic-13 §3.5); final. In the same transaction every
+     * unpaid project and Change Request invoice becomes CANCELLED; paid invoices, paid amounts and Change Request
+     * statuses are unchanged. Open PayOS links are cancelled after commit, best effort.
+     *
+     * @param projectId the project ID
+     * @param adminId   the acting admin
+     * @param reason    the raw reason, shown to the customer; trimmed, 1..1000 code points
+     * @throws com.orivo.OS.exception.FieldValidationException {@code fieldErrors.reason}, checked before the lock
+     * @throws com.orivo.OS.exception.AppException {@code PROJECT_NOT_FOUND} or {@code INVALID_PROJECT_STATUS}
+     */
+    void cancel(UUID projectId, UUID adminId, String reason);
 }

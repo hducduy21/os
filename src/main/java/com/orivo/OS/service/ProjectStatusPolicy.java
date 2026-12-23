@@ -29,13 +29,14 @@ public final class ProjectStatusPolicy {
      */
     private static final Map<ProjectStatus, Set<ProjectStatus>> ALLOWED_FROM = Map.of(
             ProjectStatus.PAUSED, EnumSet.of(ProjectStatus.ACTIVE),
-            ProjectStatus.ACTIVE, EnumSet.of(ProjectStatus.PAUSED));
+            ProjectStatus.ACTIVE, EnumSet.of(ProjectStatus.PAUSED),
+            ProjectStatus.CANCELLED, EnumSet.of(ProjectStatus.ACTIVE, ProjectStatus.PAUSED));
 
     private ProjectStatusPolicy() {
     }
 
     /**
-     * Requires that the project may be moved to {@code next} (pause, resume).
+     * Requires that the project may be moved to {@code next} (pause, resume, cancel).
      *
      * @param project the locked project
      * @param next    the wanted status

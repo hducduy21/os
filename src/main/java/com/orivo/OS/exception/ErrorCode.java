@@ -26,6 +26,7 @@ public enum ErrorCode {
     FORBIDDEN_ACCESS("You do not have access to this resource", HttpStatus.FORBIDDEN),
     INVALID_STAGE_TRANSITION("Invalid project stage transition", HttpStatus.BAD_REQUEST),
     PAYMENT_ALREADY_PROCESSED("This invoice has already been paid", HttpStatus.CONFLICT),
+    INVOICE_CANCELLED("This invoice has been cancelled", HttpStatus.CONFLICT),
     PROJECT_REFERENCE_NOT_FOUND("Reference not found", HttpStatus.NOT_FOUND),
     FILE_UPLOAD_FAILED("Failed to upload file", HttpStatus.INTERNAL_SERVER_ERROR),
     STORAGE_OBJECT_NOT_FOUND("The requested file no longer exists", HttpStatus.NOT_FOUND),

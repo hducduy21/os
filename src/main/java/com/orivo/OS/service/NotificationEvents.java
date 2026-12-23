@@ -104,6 +104,23 @@ public final class NotificationEvents {
     }
 
     /**
+     * {@code ADMIN_PAYMENT_AFTER_CANCEL} (US-125): a PayOS payment arrived for a cancelled invoice, a manual refund is
+     * needed. Published instead of {@link #paymentReceived}, so the customer gets no "payment received". All ACTIVE
+     * admins, in-app and email, also for a Change Request invoice. Dedup per invoice.
+     *
+     * @param invoice the invoice, now PAID
+     * @param project the cancelled project
+     * @return the event
+     */
+    public static NotificationEvent paymentAfterCancel(Invoice invoice, Project project) {
+        Map<String, String> params = new LinkedHashMap<>();
+        params.put(P_INVOICE_NUMBER, invoice.getInvoiceNumber());
+        putMoney(params, invoice.getAmount(), project);
+        return event(List.of(NotificationType.ADMIN_PAYMENT_AFTER_CANCEL), project.getId(), invoice.getId(), null,
+                String.valueOf(invoice.getId()), params);
+    }
+
+    /**
      * C1 {@code PRICE_ESTIMATED}: an admin set or revised the price; it waits for the customer's confirmation.
      * Dedup per event (every estimate is a new fact).
      *
@@ -176,7 +193,7 @@ public final class NotificationEvents {
 
     /**
      * C4 {@code PROJECT_STATUS_CHANGED}: an admin changed the project status ({@code ProjectLifecycleService},
-     * US-123, US-124: COMPLETED, PAUSED, or ACTIVE = resumed), once per change. Dedup per event.
+     * US-123..US-125: COMPLETED, PAUSED, CANCELLED, or ACTIVE = resumed), once per change. Dedup per event.
      *
      * @param project     the project
      * @param status      the new status

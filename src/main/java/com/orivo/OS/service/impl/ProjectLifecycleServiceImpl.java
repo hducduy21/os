@@ -1,8 +1,11 @@
 package com.orivo.OS.service.impl;
 
+import com.orivo.OS.dto.event.PayosLinkClosedEvent;
+import com.orivo.OS.entity.Invoice;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.ProjectStatusChange;
 import com.orivo.OS.entity.User;
+import com.orivo.OS.entity.enums.InvoiceStatus;
 import com.orivo.OS.entity.enums.ProjectStatus;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
@@ -23,6 +26,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -82,13 +87,51 @@ public class ProjectLifecycleServiceImpl implements ProjectLifecycleService {
         log.info("resume - end: project={}", projectId);
     }
 
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional
+    public void cancel(UUID projectId, UUID adminId, String reason) {
+        log.info("cancel - start: project={}", projectId);
+        Project project = changeStatusWithReason(projectId, ProjectStatus.CANCELLED, reason, adminId,
+                "Project cancelled");
+        int cancelledInvoices = cancelUnpaidInvoices(project);
+        log.info("cancel - end: project={} cancelledInvoices={}", projectId, cancelledInvoices);
+    }
+
+    /**
+     * Cancels every unpaid invoice of the locked project, Change Request invoices included. Payments and link creation
+     * take the same lock, so the statuses and order codes read here are final for this transaction.
+     *
+     * @return the number of cancelled invoices
+     */
+    private int cancelUnpaidInvoices(Project project) {
+        List<Invoice> unpaid = invoiceRepository.findByProject(project).stream()
+                .filter(invoice -> invoice.getStatus().isUnpaid())
+                .toList();
+        LocalDateTime now = AppTime.nowUtc(clock);
+        for (Invoice invoice : unpaid) {
+            invoice.setStatus(InvoiceStatus.CANCELLED);
+            invoice.setCancelledAt(now);
+            // the link fields are kept so that a late webhook still finds the invoice
+            if (InvoiceServiceImpl.hasOpenPayosLink(invoice)) {
+                eventPublisher.publishEvent(new PayosLinkClosedEvent(invoice.getId(), invoice.getPayosOrderCode(),
+                        PayosLinkClosedEvent.PROJECT_CANCELLED));
+            }
+        }
+        invoiceRepository.saveAll(unpaid);
+        return unpaid.size();
+    }
+
     /** Checks the reason, then locks the project, checks the transition and writes it. */
-    private void changeStatusWithReason(UUID projectId, ProjectStatus next, String rawReason, UUID adminId,
-                                        String activity) {
+    private Project changeStatusWithReason(UUID projectId, ProjectStatus next, String rawReason, UUID adminId,
+                                           String activity) {
         String reason = ChangeRequestWorkflowServiceImpl.normalizeReason(rawReason);
         Project project = projectRowLock.lock(projectId);
         ProjectStatusPolicy.requireTransition(project, next);
         changeStatus(project, next, reason, adminId, activity);
+        return project;
     }
 
     /**

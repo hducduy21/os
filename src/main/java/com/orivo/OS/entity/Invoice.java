@@ -64,6 +64,13 @@ public class Invoice {
     @Column(name = "due_at")
     private LocalDateTime dueAt;
 
+    /**
+     * When the invoice was cancelled with its project (US-125, UTC). Kept when a late payment makes the invoice PAID:
+     * PAID with this set means "paid after cancel, refund needed".
+     */
+    @Column(name = "cancelled_at")
+    private LocalDateTime cancelledAt;
+
     /** Unique order code sent to PayOS when a QR payment link is created for this invoice. */
     @Column(name = "payos_order_code", unique = true)
     private Long payosOrderCode;

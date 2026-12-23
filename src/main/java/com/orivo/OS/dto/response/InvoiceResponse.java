@@ -38,6 +38,9 @@ public class InvoiceResponse {
     private String paymentMethod;
     private Instant paidAt;
     private Instant dueAt;
+
+    /** When the invoice was cancelled with its project (US-125); with status PAID it means "paid after cancel". */
+    private Instant cancelledAt;
     private Instant createdAt;
 
     /** Current PayOS order code (US-42); null if no payment link was ever created. */
