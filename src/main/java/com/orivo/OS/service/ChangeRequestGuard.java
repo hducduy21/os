@@ -64,25 +64,49 @@ public class ChangeRequestGuard {
         return lock(crId, ownerId, true);
     }
 
+    /**
+     * Checks an owner action without locking anything, with the same rules as {@link #lockForOwner}. Only a precheck:
+     * the action itself must lock.
+     *
+     * @param crId    the CR id
+     * @param ownerId the caller's user id
+     * @return the CR as stored, or as already loaded in the caller's persistence context
+     * @throws AppException as {@link #lockForOwner}
+     */
+    public ChangeRequest readForOwner(UUID crId, UUID ownerId) {
+        ChangeRequest cr = load(crId);
+        requireAllowed(cr, ownerId, true);
+        return cr;
+    }
+
+    private ChangeRequest load(UUID crId) {
+        return changeRequestRepository.findById(crId)
+                .orElseThrow(() -> new AppException(ErrorCode.CHANGE_REQUEST_NOT_FOUND));
+    }
+
     private ChangeRequest lock(UUID crId, UUID ownerId, boolean ownerAction) {
         log.info("lock - start");
-        ChangeRequest cr = changeRequestRepository.findById(crId)
-                .orElseThrow(() -> new AppException(ErrorCode.CHANGE_REQUEST_NOT_FOUND));
+        ChangeRequest cr = load(crId);
         Project project = cr.getProject();
         // shared: CRs of one project work in parallel, but a pause, cancel or payment (exclusive lock) waits
         entityManager.refresh(project, LockModeType.PESSIMISTIC_READ);
         entityManager.refresh(cr, LockModeType.PESSIMISTIC_WRITE);
+        requireAllowed(cr, ownerId, ownerAction);
+        log.info("lock - end");
+        return cr;
+    }
+
+    private static void requireAllowed(ChangeRequest cr, UUID ownerId, boolean ownerAction) {
+        Project project = cr.getProject();
         if (ownerAction && !isOwner(project, ownerId)) {
-            log.warn("lock - rejected cr={}: caller is not the owner", crId);
+            log.warn("requireAllowed - rejected cr={}: caller is not the owner", cr.getId());
             throw new AppException(ErrorCode.FORBIDDEN_ACCESS);
         }
         ProjectStatusPolicy.requireEditable(project);
         if (cr.getStatus() != ChangeRequestStatus.ACTIVE) {
-            log.warn("lock - rejected cr={}: status {}", crId, cr.getStatus());
+            log.warn("requireAllowed - rejected cr={}: status {}", cr.getId(), cr.getStatus());
             throw new AppException(ErrorCode.CHANGE_REQUEST_CLOSED);
         }
-        log.info("lock - end");
-        return cr;
     }
 
     private static boolean isOwner(Project project, UUID userId) {

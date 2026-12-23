@@ -15,12 +15,15 @@ import java.util.UUID;
  * @param language          the user's email language
  * @param projectId         the project
  * @param projectName       the project name
+ * @param changeRequestId   the Change Request of an appendix, or null for the main contract
+ * @param crCode            its code (e.g. {@code CR-01}), or null for the main contract
  * @param expiresAt         UTC wall time
  * @param resendAvailableAt UTC wall time
  * @author Claude Code
  */
 public record IssuedSignCode(UUID otpId, String code, String email, EmailLanguage language, UUID projectId,
-                             String projectName, LocalDateTime expiresAt, LocalDateTime resendAvailableAt) {
+                             String projectName, UUID changeRequestId, String crCode, LocalDateTime expiresAt,
+                             LocalDateTime resendAvailableAt) {
 
     /**
      * Returns ids only.

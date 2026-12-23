@@ -3,6 +3,7 @@ package com.orivo.OS.service.impl;
 import com.orivo.OS.entity.ChangeRequest;
 import com.orivo.OS.entity.Invoice;
 import com.orivo.OS.entity.Project;
+import com.orivo.OS.entity.SigningOtp;
 import com.orivo.OS.entity.User;
 import com.orivo.OS.entity.enums.InvoiceKind;
 import com.orivo.OS.entity.enums.InvoiceStatus;
@@ -13,9 +14,11 @@ import com.orivo.OS.repository.ChangeRequestRepository;
 import com.orivo.OS.repository.InvoiceRepository;
 import com.orivo.OS.repository.UserRepository;
 import com.orivo.OS.service.AppTime;
+import com.orivo.OS.service.AppendixSignGuard;
 import com.orivo.OS.service.ChangeRequestGuard;
 import com.orivo.OS.service.ChangeRequestMapper;
 import com.orivo.OS.service.ChangeRequestSigningTx;
+import com.orivo.OS.service.ClientInfo;
 import com.orivo.OS.service.ContractSigningTx;
 import com.orivo.OS.service.IdentityVerificationInput;
 import com.orivo.OS.service.InvoiceNumberAllocator;
@@ -24,7 +27,12 @@ import com.orivo.OS.service.NotificationEvents;
 import com.orivo.OS.service.ProjectActivityService;
 import com.orivo.OS.service.ProjectStateMachine;
 import com.orivo.OS.service.SignOverlay;
+import com.orivo.OS.service.SignatureEvidenceRecorder;
+import com.orivo.OS.service.SignatureEvidenceRecorder.Verification;
 import com.orivo.OS.service.SignedPdfStore;
+import com.orivo.OS.service.SignedPdfStore.SignedPdf;
+import com.orivo.OS.service.SigningCodeTx;
+import com.orivo.OS.service.SigningDocument;
 import com.orivo.OS.service.StorageKeys;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,6 +42,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
@@ -66,40 +75,39 @@ public class ChangeRequestSigningTxImpl implements ChangeRequestSigningTx {
     private final ProjectActivityService projectActivityService;
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
+    private final SigningCodeTx signingCodeTx;
+    private final SignatureEvidenceRecorder evidenceRecorder;
 
     /**
      * {@inheritDoc}
      */
     @Override
     @Transactional
-    public void customerSign(UUID crId, UUID ownerId, byte[] png, String signPlace) {
+    public void customerSign(UUID crId, UUID ownerId, byte[] png, String signPlace, String otpCode,
+                             ClientInfo client) {
         log.info("customerSign - start: cr={}", crId);
         ChangeRequest cr = guard.lockForOwner(crId, ownerId);
-        boolean waitingForVerification = cr.getIdentityVerifiedAt() == null
-                && cr.getStep() == ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION;
-        if (cr.getCustomerSignedAt() != null || !(waitingForVerification
-                || cr.getStep() == ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN)) {
-            log.warn("customerSign - rejected cr={} step={}", crId, cr.getStep());
-            throw new AppException(ErrorCode.INVALID_STEP);
-        }
-        String key = appendixKey(cr);
-        if (cr.getIdentityVerifiedAt() == null) {
-            log.warn("customerSign - rejected cr={}: identity not verified", crId);
-            throw new AppException(ErrorCode.IDENTITY_NOT_VERIFIED);
-        }
+        SigningDocument document = AppendixSignGuard.requireDocument(cr);
+        SigningOtp otp = signingCodeTx.requireUsable(document, ownerId, otpCode);
 
         // a new object per signature: until the key is committed the unsigned PDF stays the current one
         String signedKey = StorageKeys.changeRequestAppendix(cr.getProject().getId(), crId);
-        signPdf(key, signedKey, new SignOverlay(png, ContractSigningTx.CUSTOMER_SIGN_TOKEN,
-                new SignOverlay.TextOverlay(ContractSigningTx.SIGN_PLACE_TOKEN, signPlace)), crId);
+        SignedPdf hashes = signPdf(document.fileKey(), signedKey, new SignOverlay(png, ContractSigningTx.CUSTOMER_SIGN_TOKEN,
+                new SignOverlay.TextOverlay(ContractSigningTx.SIGN_PLACE_TOKEN, signPlace)), otp.getSourceSha256(),
+                crId);
 
+        LocalDateTime now = AppTime.nowUtc(clock);
         Project project = cr.getProject();
         cr.setAppendixFileKey(signedKey);
         cr.setSignPlace(signPlace);
-        cr.setCustomerSignedAt(AppTime.nowUtc(clock));
+        cr.setCustomerSignedAt(now);
         stateMachine.transition(cr, ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN,
                 ProjectStep.CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN);
         changeRequestRepository.save(cr);
+        User verifier = cr.getIdentityVerifiedBy();
+        evidenceRecorder.record(otp, project.getCustomer(), client, now, document, signedKey, hashes,
+                new Verification(cr.getIdentityVerificationMethod(), cr.getIdentityVerifiedAt(),
+                        verifier == null ? null : verifier.getId()));
         projectActivityService.record(project, project.getCustomer(),
                 ChangeRequestMapper.code(cr.getSeq()) + CUSTOMER_SIGNED_ACTION);
         eventPublisher.publishEvent(NotificationEvents.crCustomerSigned(cr, project, ownerId));
@@ -183,7 +191,7 @@ public class ChangeRequestSigningTxImpl implements ChangeRequestSigningTx {
 
         // a new object per signature: until the key is committed the unsigned PDF stays the current one
         String signedKey = StorageKeys.changeRequestAppendix(cr.getProject().getId(), crId);
-        signPdf(key, signedKey, SignOverlay.image(png, ContractSigningTx.ORIVO_SIGN_TOKEN), crId);
+        signPdf(key, signedKey, SignOverlay.image(png, ContractSigningTx.ORIVO_SIGN_TOKEN), null, crId);
 
         Project project = cr.getProject();
         cr.setAppendixFileKey(signedKey);
@@ -237,9 +245,9 @@ public class ChangeRequestSigningTxImpl implements ChangeRequestSigningTx {
         return key;
     }
 
-    private void signPdf(String key, String signedKey, SignOverlay overlay, UUID crId) {
+    private SignedPdf signPdf(String key, String signedKey, SignOverlay overlay, String expectedSha256, UUID crId) {
         try {
-            signedPdfStore.signAt(key, signedKey, overlay, null);
+            return signedPdfStore.signAt(key, signedKey, overlay, expectedSha256);
         } catch (AppException e) {
             if (e.getErrorCode() == ErrorCode.STORAGE_OBJECT_NOT_FOUND) {
                 log.warn("signPdf - appendix object missing in storage for cr={}", crId);

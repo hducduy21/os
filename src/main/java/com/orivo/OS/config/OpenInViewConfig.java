@@ -19,7 +19,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class OpenInViewConfig {
 
     /** Requests without open-in-view. */
-    static final String[] EXCLUDED_PATHS = {"/api/projects/*/contract/sign-code"};
+    static final String[] EXCLUDED_PATHS = {"/api/projects/*/contract/sign-code",
+            "/api/change-requests/*/appendix/sign-code"};
 
     /**
      * Creates the interceptor.

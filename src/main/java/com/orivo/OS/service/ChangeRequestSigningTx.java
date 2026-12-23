@@ -13,20 +13,21 @@ import java.util.UUID;
 public interface ChangeRequestSigningTx {
 
     /**
-     * Customer sign (US-28): {@link ChangeRequestGuard#lockForOwner} -> not signed yet and step
-     * {@code CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN}, or {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION}
-     * when unverified (else {@code INVALID_STEP}) -> {@code appendix_file_key} (else 404 {@code APPENDIX_NOT_FOUND}) ->
-     * identity verified for this appendix (else 400 {@code IDENTITY_NOT_VERIFIED}, nothing changed) ->
-     * {@link SignedPdfStore#signAt} (PNG at {@code cus_sign_place}, place at
+     * Customer sign (US-28): {@link ChangeRequestGuard#lockForOwner} -> {@link AppendixSignGuard} ({@code INVALID_STEP},
+     * {@code APPENDIX_NOT_FOUND}, {@code IDENTITY_NOT_VERIFIED}, nothing changed) -> the emailed code checked again and
+     * locked (US-120: {@code SIGN_CODE_EXPIRED}, {@code SIGN_CODE_VOID}) ->
+     * {@link SignedPdfStore#signAt} on exactly the PDF the code was issued for (else {@code DOCUMENT_CHANGED}; PNG at {@code cus_sign_place}, place at
      * {@code sign_place}; nothing written before) -> {@code sign_place}, {@code customer_signed_at} -> step
-     * {@code CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN} -> activity -> {@code ADMIN_CR_CUSTOMER_SIGNED} event.
+     * {@code CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN} -> code consumed and evidence stored -> activity -> {@code ADMIN_CR_CUSTOMER_SIGNED} event.
      *
      * @param crId      the CR ID
      * @param ownerId   the calling customer
      * @param png       the validated signature PNG
      * @param signPlace the validated place of signing
+     * @param otpCode   the emailed code, already accepted by {@link SignCodeService#verifyForAppendix}
+     * @param client    where the request came from (evidence)
      */
-    void customerSign(UUID crId, UUID ownerId, byte[] png, String signPlace);
+    void customerSign(UUID crId, UUID ownerId, byte[] png, String signPlace, String otpCode, ClientInfo client);
 
     /**
      * Identity verification by Orivo before the customer signs (US-117, SD-epic-4 §16):

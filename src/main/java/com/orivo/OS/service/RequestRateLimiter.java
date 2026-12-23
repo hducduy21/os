@@ -64,9 +64,25 @@ public class RequestRateLimiter {
             return allowed[0] ? new Window(open.end(), open.count() + 1) : open;
         });
         if (!allowed[0]) {
-            long millis = Duration.between(now, current.end()).toMillis();
-            log.warn("acquire - limit reached: bucket={}", bucket);
-            throw new RateLimitedException(ErrorCode.TOO_MANY_REQUESTS, (millis + 999) / 1000);
+            throw limitReached(bucket, now, current);
+        }
+    }
+
+    /**
+     * Rejects a request whose key already used up its window, without counting it. For an action with several limits:
+     * check one limit here before counting another, so a request refused by one does not use up the other. Not atomic
+     * with a following {@link #acquire}, which stays the binding check.
+     *
+     * @param bucket the limited action
+     * @param key    who is limited
+     * @param max    requests allowed per window
+     * @throws RateLimitedException {@code TOO_MANY_REQUESTS} with the seconds until the window ends
+     */
+    public void requireAvailable(String bucket, String key, int max) {
+        Instant now = clock.instant();
+        Window current = windows.get(new Key(bucket, key));
+        if (current != null && now.isBefore(current.end()) && current.count() >= max) {
+            throw limitReached(bucket, now, current);
         }
     }
 
@@ -86,6 +102,12 @@ public class RequestRateLimiter {
      */
     int size() {
         return windows.size();
+    }
+
+    private static RateLimitedException limitReached(String bucket, Instant now, Window window) {
+        log.warn("limitReached - bucket={}", bucket);
+        long millis = Duration.between(now, window.end()).toMillis();
+        return new RateLimitedException(ErrorCode.TOO_MANY_REQUESTS, (millis + 999) / 1000);
     }
 
     private void enforceCap() {

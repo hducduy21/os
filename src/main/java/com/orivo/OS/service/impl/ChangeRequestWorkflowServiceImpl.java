@@ -5,6 +5,7 @@ import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.User;
 import com.orivo.OS.entity.enums.ChangeRequestStatus;
 import com.orivo.OS.entity.enums.ProjectStep;
+import com.orivo.OS.entity.enums.SigningOtpVoidReason;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.exception.FieldValidationException;
@@ -18,6 +19,7 @@ import com.orivo.OS.service.NotificationEvents;
 import com.orivo.OS.service.ProjectActivityService;
 import com.orivo.OS.service.ProjectStateMachine;
 import com.orivo.OS.service.ReasonText;
+import com.orivo.OS.service.SigningCodeTx;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -54,6 +56,7 @@ public class ChangeRequestWorkflowServiceImpl implements ChangeRequestWorkflowSe
     private final ProjectActivityService projectActivityService;
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
+    private final SigningCodeTx signingCodeTx;
 
     /**
      * {@inheritDoc}
@@ -114,6 +117,7 @@ public class ChangeRequestWorkflowServiceImpl implements ChangeRequestWorkflowSe
         cr.setCancelReason(WITHDRAWN_BY_CUSTOMER);
         cr.setCancelledAt(AppTime.nowUtc(clock));
         changeRequestRepository.save(cr);
+        signingCodeTx.voidOpen(crId, SigningOtpVoidReason.CR_CLOSED);
         Project project = cr.getProject();
         // the guard checked that the caller is the project owner
         projectActivityService.record(project, project.getCustomer(),

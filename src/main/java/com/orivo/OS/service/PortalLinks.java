@@ -66,6 +66,18 @@ public class PortalLinks {
     }
 
     /**
+     * Returns the owner's page of one Change Request (US-120).
+     *
+     * @param projectId the project id
+     * @param crId      the CR id
+     * @return the absolute URL
+     * @author Claude Code
+     */
+    public String customerChangeRequest(UUID projectId, UUID crId) {
+        return baseUrl + CUSTOMER_PROJECT + projectId + "/change-requests/" + crId;
+    }
+
+    /**
      * Returns the notification-preferences page of the audience.
      *
      * @param audience the recipient audience

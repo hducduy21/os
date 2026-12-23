@@ -1,6 +1,7 @@
 package com.orivo.OS.service;
 
 import com.orivo.OS.config.SignCodeProperties;
+import com.orivo.OS.entity.ChangeRequest;
 import com.orivo.OS.entity.Contract;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.SigningOtp;
@@ -28,7 +29,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Database side of the emailed signing codes (US-119, SD-epic-3 §24.4). Lock order: project row, then code row. The code
+ * Database side of the emailed signing codes (US-119, US-120, SD-epic-3 §24.4). Lock order: project row, CR row (appendix), code row. The code
  * is never logged. {@code REQUIRES_NEW} methods also keep their entities out of the request's open-in-view persistence
  * context, where the signing transaction must load fresh, writable ones.
  *
@@ -51,6 +52,7 @@ public class SigningCodeTx {
 
     private final ProjectRepository projectRepository;
     private final ContractRepository contractRepository;
+    private final ChangeRequestGuard changeRequestGuard;
     private final SigningOtpRepository otpRepository;
     private final NotificationPreferencePolicy preferencePolicy;
     private final SignCodes signCodes;
@@ -84,6 +86,19 @@ public class SigningCodeTx {
                 .orElseThrow(() -> new AppException(ErrorCode.PROJECT_NOT_FOUND));
         ContractSignGuard.requireOwnerAtStep(project, actorId);
         return ContractSignGuard.requireDocument(project, contractOf(projectId));
+    }
+
+    /**
+     * Checks without a lock whether the owner may sign the CR appendix now (US-120), as {@link #openContract}.
+     *
+     * @param crId    the CR ID
+     * @param actorId the caller
+     * @return the current document version
+     * @throws AppException the errors of {@link ChangeRequestGuard#lockForOwner} and {@link AppendixSignGuard}
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    public SigningDocument openAppendix(UUID crId, UUID actorId) {
+        return AppendixSignGuard.requireDocument(changeRequestGuard.readForOwner(crId, actorId));
     }
 
     /**
@@ -121,12 +136,35 @@ public class SigningCodeTx {
         User owner = ContractSignGuard.requireOwnerAtStep(project, actorId);
         Contract contract = contractOf(projectId);
         entityManager.refresh(contract);
-        if (!document.equals(ContractSignGuard.requireDocument(project, contract))) {
-            log.warn("issueForContract - rejected project={}: document changed", projectId);
-            throw new AppException(ErrorCode.DOCUMENT_CHANGED);
-        }
-        IssuedSignCode issued = issue(document, project, owner, sourceSha256, clientIp);
+        requireUnchanged(document, ContractSignGuard.requireDocument(project, contract));
+        IssuedSignCode issued = issue(document, project, owner, null, sourceSha256, clientIp);
         log.info("issueForContract - end: project={} otp={}", projectId, issued.otpId());
+        return issued;
+    }
+
+    /**
+     * Stores a new code for a CR appendix and voids the previous one (Tx1, US-120), as {@link #issueForContract} but
+     * under the CR locks (project shared, CR exclusive).
+     *
+     * @param document     the version the PDF was hashed for
+     * @param actorId      the caller
+     * @param sourceSha256 SHA-256 of that PDF
+     * @param clientIp     {@code request.getRemoteAddr()}
+     * @return the code to email
+     * @throws AppException as {@link #openAppendix}, {@code DOCUMENT_CHANGED}, {@code SIGN_CODE_COOLDOWN},
+     *                      {@code TOO_MANY_REQUESTS}
+     */
+    @Transactional
+    public IssuedSignCode issueForAppendix(SigningDocument document, UUID actorId, String sourceSha256,
+                                           String clientIp) {
+        UUID crId = document.changeRequestId();
+        log.info("issueForAppendix - start: cr={}", crId);
+        ChangeRequest cr = changeRequestGuard.lockForOwner(crId, actorId);
+        requireUnchanged(document, AppendixSignGuard.requireDocument(cr));
+        Project project = cr.getProject();
+        IssuedSignCode issued = issue(document, project, project.getCustomer(), ChangeRequestMapper.code(cr.getSeq()),
+                sourceSha256, clientIp);
+        log.info("issueForAppendix - end: cr={} otp={}", crId, issued.otpId());
         return issued;
     }
 
@@ -183,7 +221,7 @@ public class SigningCodeTx {
     }
 
     /**
-     * Locks the code accepted by {@link #check} inside the signing transaction (Tx B, project row already locked) and
+     * Locks the code accepted by {@link #check} inside the signing transaction (Tx B, document rows already locked) and
      * checks it again.
      *
      * @param document the document version found under the lock
@@ -207,7 +245,8 @@ public class SigningCodeTx {
     }
 
     /**
-     * Voids the open code of a document in the caller's transaction (regeneration; the caller holds the project lock).
+     * Voids the open code of a document in the caller's transaction (regeneration, or CR withdrawal; the caller
+     * holds the document's row lock).
      *
      * @param documentId the Change Request id of an appendix, or the project id of the contract
      * @param reason     why
@@ -228,12 +267,15 @@ public class SigningCodeTx {
         voidOpen(documentId, SigningOtpVoidReason.DOCUMENT_CHANGED);
     }
 
-    private IssuedSignCode issue(SigningDocument document, Project project, User owner, String sourceSha256,
-                                 String clientIp) {
+    private IssuedSignCode issue(SigningDocument document, Project project, User owner, String crCode,
+                                 String sourceSha256, String clientIp) {
         LocalDateTime now = AppTime.nowUtc(clock);
         checkCooldown(document, owner.getId(), now);
-        rateLimiter.acquire(USER_BUCKET, owner.getId().toString(), properties.getMaxPerUser(), properties.getWindow());
+        String userKey = owner.getId().toString();
+        // neither limit is used up by a request that the other one refuses
+        rateLimiter.requireAvailable(USER_BUCKET, userKey, properties.getMaxPerUser());
         rateLimiter.acquire(IP_BUCKET, ClientIps.keyOf(clientIp), properties.getMaxPerIp(), properties.getWindow());
+        rateLimiter.acquire(USER_BUCKET, userKey, properties.getMaxPerUser(), properties.getWindow());
         voidOpen(document.documentId(), SigningOtpVoidReason.REPLACED);
         UUID id = UUID.randomUUID();
         String code = signCodes.generate();
@@ -249,7 +291,15 @@ public class SigningCodeTx {
                 .expiresAt(now.plus(TTL))
                 .build());
         return new IssuedSignCode(id, code, owner.getEmail(), preferencePolicy.of(owner.getId()).language(),
-                project.getId(), project.getName(), now.plus(TTL), now.plus(RESEND_COOLDOWN));
+                project.getId(), project.getName(), document.changeRequestId(), crCode, now.plus(TTL),
+                now.plus(RESEND_COOLDOWN));
+    }
+
+    private static void requireUnchanged(SigningDocument expected, SigningDocument current) {
+        if (!expected.equals(current)) {
+            log.warn("requireUnchanged - rejected {}: document changed", expected);
+            throw new AppException(ErrorCode.DOCUMENT_CHANGED);
+        }
     }
 
     /** A code still being sent counts, so two parallel requests give one email. */

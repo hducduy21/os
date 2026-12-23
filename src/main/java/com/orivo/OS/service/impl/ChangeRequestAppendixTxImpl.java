@@ -6,6 +6,7 @@ import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.SignerInfo;
 import com.orivo.OS.entity.User;
 import com.orivo.OS.entity.enums.ProjectStep;
+import com.orivo.OS.entity.enums.SigningOtpVoidReason;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.repository.ChangeRequestRepository;
@@ -20,6 +21,7 @@ import com.orivo.OS.service.ChangeRequestMapper;
 import com.orivo.OS.service.NotificationEvents;
 import com.orivo.OS.service.ProjectActivityService;
 import com.orivo.OS.service.ProjectStateMachine;
+import com.orivo.OS.service.SigningCodeTx;
 import com.orivo.OS.service.StorageKeys;
 import com.orivo.OS.service.StorageService;
 import lombok.RequiredArgsConstructor;
@@ -67,6 +69,7 @@ public class ChangeRequestAppendixTxImpl implements ChangeRequestAppendixTx {
     private final ProjectActivityService projectActivityService;
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
+    private final SigningCodeTx signingCodeTx;
 
     /**
      * {@inheritDoc}
@@ -105,6 +108,7 @@ public class ChangeRequestAppendixTxImpl implements ChangeRequestAppendixTx {
         cr.setIdentityVerificationNote(null);
         stateMachine.transition(cr, GENERATED_FROM, ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
         changeRequestRepository.save(cr);
+        signingCodeTx.voidOpen(crId, SigningOtpVoidReason.DOCUMENT_CHANGED);
         projectActivityService.record(project, actor(actorId, project),
                 ChangeRequestMapper.code(cr.getSeq()) + APPENDIX_GENERATED_ACTION);
         eventPublisher.publishEvent(NotificationEvents.crAppendixReady(cr, project));

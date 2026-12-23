@@ -32,6 +32,15 @@ public interface ChangeRequestRepository extends JpaRepository<ChangeRequest, UU
     List<ChangeRequest> findByProjectIdOrderBySeqAsc(UUID projectId);
 
     /**
+     * Tells whether a CR belongs to a project of the given customer.
+     *
+     * @param id         the CR id
+     * @param customerId the customer's user id
+     * @return true when the CR exists and the customer owns its project
+     */
+    boolean existsByIdAndProjectCustomerId(UUID id, UUID customerId);
+
+    /**
      * Returns the highest CR number of a project, or 0 when it has none. Callers hold the project row lock so
      * {@code max + 1} is unique ({@code uk_change_requests_project_seq} is the safety net).
      *

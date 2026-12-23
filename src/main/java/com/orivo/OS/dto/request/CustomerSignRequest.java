@@ -27,17 +27,6 @@ public class CustomerSignRequest {
     private Boolean agreed;
     /** Place of signing (a city name), 1..30 characters after NFC normalisation and trimming. */
     private String signPlace;
-    /** Emailed 6-digit code (US-119); used for the contract only until US-120. */
+    /** Code emailed for this document (6 digits; US-119, US-120). */
     private String otpCode;
-
-    /**
-     * Creates a request without a code (CR appendix until US-120).
-     *
-     * @param signatureImage the signature image
-     * @param agreed         the agreement flag
-     * @param signPlace      the place of signing
-     */
-    public CustomerSignRequest(String signatureImage, Boolean agreed, String signPlace) {
-        this(signatureImage, agreed, signPlace, null);
-    }
 }

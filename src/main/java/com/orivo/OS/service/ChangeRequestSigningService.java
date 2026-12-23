@@ -3,6 +3,7 @@ package com.orivo.OS.service;
 import com.orivo.OS.dto.request.CustomerSignRequest;
 import com.orivo.OS.dto.request.IdentityVerificationRequest;
 import com.orivo.OS.dto.request.OrivoSignRequest;
+import com.orivo.OS.dto.response.SignCodeResponse;
 
 import java.util.UUID;
 
@@ -17,20 +18,34 @@ import java.util.UUID;
 public interface ChangeRequestSigningService {
 
     /**
+     * Emails the owner a 6-digit code for signing the current appendix PDF (US-120).
+     *
+     * @param crId     the CR ID
+     * @param actorId  the calling customer
+     * @param clientIp {@code request.getRemoteAddr()}
+     * @return masked address and times, never the code
+     * @throws com.orivo.OS.exception.AppException see {@link SignCodeService#sendForAppendix}
+     */
+    SignCodeResponse requestSignCode(UUID crId, UUID actorId, String clientIp);
+
+    /**
      * Signs the CR appendix as the project owner: signature PNG at {@code cus_sign_place}, place of signing at
      * {@code sign_place}, step -> {@code CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN}, ACTIVE admins notified. Needs
-     * an identity verified for this appendix.
+     * an identity verified for this appendix and the code emailed for it (US-120).
      * No {@code SIGNER_INFO_REQUIRED}: the signer is reused from the project contract.
      *
      * @param crId    the CR ID
      * @param actorId the calling customer
-     * @param request signature image, agreement flag, place of signing
+     * @param request signature image, agreement flag, place of signing, emailed code
+     * @param client  address and User-Agent of the request, kept as evidence
      * @throws com.orivo.OS.exception.AppException {@code INVALID_SIGNATURE}, {@code INVALID_SIGN_PLACE},
      *         {@code CHANGE_REQUEST_NOT_FOUND}, {@code FORBIDDEN_ACCESS}, {@code PROJECT_CANCELLED},
      *         {@code CHANGE_REQUEST_CLOSED}, {@code INVALID_STEP}, {@code APPENDIX_NOT_FOUND},
-     *         {@code IDENTITY_NOT_VERIFIED}, {@code SIGN_PLACEHOLDER_NOT_FOUND}, {@code CONTRACT_SIGNING_FAILED}
+     *         {@code IDENTITY_NOT_VERIFIED}, {@code VALIDATION_ERROR} ({@code otpCode}), {@code SIGN_CODE_INVALID},
+     *         {@code SIGN_CODE_EXPIRED}, {@code SIGN_CODE_VOID}, {@code SIGN_PLACEHOLDER_NOT_FOUND},
+     *         {@code CONTRACT_SIGNING_FAILED}
      */
-    void customerSign(UUID crId, UUID actorId, CustomerSignRequest request);
+    void customerSign(UUID crId, UUID actorId, CustomerSignRequest request, ClientInfo client);
 
     /**
      * Records how Orivo verified the owner's identity outside the system, before the owner signs this appendix
