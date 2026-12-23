@@ -1,5 +1,6 @@
 package com.orivo.OS.entity;
 
+import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.service.AppTime;
 import com.orivo.OS.entity.enums.*;
 import jakarta.persistence.*;
@@ -89,6 +90,12 @@ public class Project implements StepHolder {
     @Column(name = "budget_currency", length = 10)
     @Builder.Default
     private BudgetCurrency budgetCurrency = BudgetCurrency.VND;
+
+    /** Owner's country when the project was created (074, US-127); never changes afterwards. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, updatable = false, length = 20)
+    @Builder.Default
+    private CustomerCountry country = CustomerCountry.DEFAULT;
 
     // ── Style & detail ────────────────────────────────────────────────────────
 

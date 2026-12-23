@@ -4,6 +4,7 @@ import com.orivo.OS.entity.FeatureSpec;
 import com.orivo.OS.entity.NonFunctionalRequirement;
 import com.orivo.OS.entity.ProjectLinks;
 import com.orivo.OS.entity.enums.*;
+import com.orivo.OS.entity.enums.CustomerCountry;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -100,6 +101,9 @@ public class ProjectDetailResponse {
 
     /** Effective project currency (US-32): {@code budgetCurrency}, null -> VND. */
     private BudgetCurrency currency;
+
+    /** Owner's country when the project was created (US-127). */
+    private CustomerCountry country;
 
     /** Lifecycle step, never null; the stage is its prefix (US-67). */
     private ProjectStep step;

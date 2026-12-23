@@ -40,6 +40,14 @@ public class RegisterRequest {
     @Size(max = ValidationRules.NAME_MAX, message = ValidationRules.MAX_255)
     private String companyName;
 
+    /** {@code VIETNAM} or {@code GLOBAL} (US-126); absent counts as VIETNAM. */
+    @Pattern(regexp = ValidationRules.COUNTRY_REGEX, message = ValidationRules.INVALID_COUNTRY)
+    private String country;
+
+    /** {@code vi} or {@code en}; sent only when the visitor chose a language, else the country decides. */
+    @Pattern(regexp = ValidationRules.LANGUAGE_REGEX, message = ValidationRules.INVALID_LANGUAGE)
+    private String language;
+
     /**
      * Must be {@code true} — the user explicitly agrees to the Personal Data Processing Policy
      * (Nghị định 13/2023/NĐ-CP) before an account can be created. Absent, {@code null}, {@code false} or a non-boolean value (strict, BUG-081/082) -> 400

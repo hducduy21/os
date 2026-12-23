@@ -1,5 +1,7 @@
 package com.orivo.OS.service.impl;
 
+import com.orivo.OS.entity.enums.CustomerCountry;
+import com.orivo.OS.entity.enums.EmailLanguage;
 import com.orivo.OS.service.AppTime;
 import com.orivo.OS.config.JwtService;
 import com.orivo.OS.dto.request.GoogleAuthRequest;
@@ -12,6 +14,7 @@ import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.repository.NotificationPreferenceRepository;
 import com.orivo.OS.repository.UserRepository;
+import com.orivo.OS.service.CustomerCountries;
 import com.orivo.OS.service.EmailNormalizer;
 import com.orivo.OS.service.ChatService;
 import com.orivo.OS.service.GoogleAuthService;
@@ -68,7 +71,8 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
      * Exchanges the Google authorization code for user info, then issues our own JWT tokens.
      * New users are registered with CUSTOMER role on first login, but only with privacy-policy consent
      * ({@code privacyPolicyAccepted=true}, US-13); otherwise 400 {@code PRIVACY_POLICY_NOT_ACCEPTED} and
-     * nothing is created. Existing users sign in whatever the flag.
+     * nothing is created. Existing users sign in whatever the flag, and
+     * their country and email language are never changed (US-126).
      *
      * @param request the authorization code and redirect URI sent by the frontend
      * @return access and refresh tokens along with user details
@@ -77,6 +81,9 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
     @Transactional
     public AuthResponse googleAuth(GoogleAuthRequest request) {
         log.info("googleAuth - start");
+        // before the exchange: a bad value must not use up the one-time code
+        CustomerCountry country = CustomerCountries.parse(request.getCountry(), CustomerCountry.DEFAULT);
+        EmailLanguage emailLanguage = CustomerCountries.emailLanguage(request.getLanguage(), country);
 
         ClientRegistration registration = clientRegistrationRepository.findByRegistrationId("google");
 
@@ -130,12 +137,16 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
                     .fullName(name != null ? name : email)
                     .password(passwordEncoder.encode(UUID.randomUUID().toString()))
                     .role(Role.CUSTOMER)
+                    .country(country)
                     .status(UserStatus.ACTIVE)
                     .privacyPolicyAccepted(true)
                     .privacyPolicyAcceptedAt(now)
                     .build();
             user = userRepository.save(newUser);
-            notificationPreferenceRepository.save(NotificationPreference.builder().user(user).build());
+            notificationPreferenceRepository.save(NotificationPreference.builder()
+                    .user(user)
+                    .emailLanguage(emailLanguage)
+                    .build());
             chatService.createSupportChannel(user);
         } else {
             user = existingUser.get();
@@ -155,6 +166,7 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
                 .email(user.getEmail())
                 .fullName(user.getFullName())
                 .role(user.getRole().name())
+                .country(user.getCountry())
                 .build();
     }
 }

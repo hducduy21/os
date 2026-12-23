@@ -163,6 +163,7 @@ public class AdminServiceImpl implements AdminService {
                 .fullName(customer.getFullName())
                 .companyName(customer.getCompanyName())
                 .email(customer.getEmail())
+                .country(customer.getCountry())
                 .avatarHue(customer.getAvatarHue() != null ? customer.getAvatarHue() : 0)
                 .status(customer.getStatus())
                 .createdAt(AppTime.toInstant(customer.getCreatedAt()))

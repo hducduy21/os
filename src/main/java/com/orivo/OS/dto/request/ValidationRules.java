@@ -159,6 +159,18 @@ public final class ValidationRules {
     /** Message for a budget with more than 2 decimals (or too many integer digits). */
     public static final String BUDGET_DIGITS = "must have at most 10 integer digits and 2 decimals";
 
+    /** Names of {@code CustomerCountry} (US-126). */
+    public static final String COUNTRY_REGEX = "VIETNAM|GLOBAL";
+
+    /** Message for an unknown country. */
+    public static final String INVALID_COUNTRY = "must be one of: VIETNAM, GLOBAL";
+
+    /** Codes of {@code EmailLanguage}. */
+    public static final String LANGUAGE_REGEX = "vi|en";
+
+    /** Message for an unknown language. */
+    public static final String INVALID_LANGUAGE = "must be one of: vi, en";
+
     private ValidationRules() {
     }
 }

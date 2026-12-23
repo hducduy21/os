@@ -1,5 +1,6 @@
 package com.orivo.OS.entity;
 
+import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.service.AppTime;
 import com.orivo.OS.entity.converter.UserStatusConverter;
 import com.orivo.OS.entity.enums.Role;
@@ -49,6 +50,12 @@ public class User implements UserDetails {
     /** Business name — relevant for CUSTOMER accounts. */
     @Column(name = "company_name")
     private String companyName;
+
+    /** Where the customer is based (074, US-126); has no effect for admins. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    @Builder.Default
+    private CustomerCountry country = CustomerCountry.DEFAULT;
 
     /** Optional professional title or headline shown on the profile. */
     @Column(name = "display_title")

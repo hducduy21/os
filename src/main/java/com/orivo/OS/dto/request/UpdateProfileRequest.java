@@ -32,4 +32,8 @@ public class UpdateProfileRequest {
 
     @Size(max = ValidationRules.NAME_MAX, message = ValidationRules.MAX_255)
     private String displayTitle;
+
+    /** {@code VIETNAM} or {@code GLOBAL} (US-126). Affects new projects only. */
+    @Pattern(regexp = ValidationRules.COUNTRY_REGEX, message = ValidationRules.INVALID_COUNTRY)
+    private String country;
 }

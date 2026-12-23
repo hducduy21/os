@@ -62,6 +62,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -167,13 +168,14 @@ public class ProjectServiceImpl implements ProjectService {
         if (request.getContractType() != null && request.getContractType() != ProjectContractType.FIXED_PRICE) {
             throw new AppException(ErrorCode.INVALID_CONTRACT_TYPE);
         }
-        ProjectCurrency currency = ProjectMoney.parseCreateCurrency(request.getBudgetCurrency());
+        Optional<ProjectCurrency> requestedCurrency = ProjectMoney.parseCreateCurrency(request.getBudgetCurrency());
         String userPosition = ProjectEntityFields.positionForType(request.getEntityType(),
                 ProjectEntityFields.normalizeUserPosition(request.getEntityUserPosition()));
         ProjectEntityFields.requireAddressForType(request.getEntityType(), request.getEntityAddress());
         // US-12: every reference is checked by content before the insert, so a bad file stores nothing
         List<ValidatedReference> references = validateReferences(files);
         User customer = getCurrentUser();
+        ProjectCurrency currency = requestedCurrency.orElse(customer.getCountry().defaultCurrency());
         Project project = Project.builder()
                 .name(request.getName() != null ? request.getName().trim() : null)
                 .type(request.getType())
@@ -886,6 +888,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .progress(project.getStep().getStage().getProgress())
                 .budget(project.getBudget())
                 .currency(ProjectMoney.currencyOf(project))
+                .country(project.getCountry())
                 .price(project.getPrice())
                 .paid(project.getPaid())
                 .crPaid(crPaidOf(project))
@@ -1004,6 +1007,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .timeline(project.getTimeline())
                 .budgetCurrency(project.getBudgetCurrency())
                 .currency(ProjectMoney.currencyOf(project))
+                .country(project.getCountry())
                 .step(project.getStep())
                 .contractAvailable(contractAvailable)
                 .contractDataLocked(project.isContractDataLocked())

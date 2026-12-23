@@ -73,5 +73,6 @@
     <include file="migrations/071-create-signature-evidence.xml" relativeToChangelogFile="true"/>
     <include file="migrations/072-create-project-status-changes.xml" relativeToChangelogFile="true"/>
     <include file="migrations/073-invoice-cancellation-and-project-balance.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/074-add-country.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

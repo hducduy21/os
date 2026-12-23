@@ -1,6 +1,7 @@
 package com.orivo.OS.entity;
 
 import com.orivo.OS.entity.enums.BudgetCurrency;
+import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.entity.enums.ProjectContractType;
 import com.orivo.OS.entity.enums.ProjectLeadLinkState;
 import com.orivo.OS.entity.enums.ProjectLeadSource;
@@ -103,6 +104,12 @@ public class ProjectLead {
     @Column(name = "budget_currency", nullable = false, length = 10)
     @Builder.Default
     private BudgetCurrency budgetCurrency = BudgetCurrency.VND;
+
+    /** Country of the prospect (074, US-127); a claimed project takes the claimer's country instead. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    @Builder.Default
+    private CustomerCountry country = CustomerCountry.DEFAULT;
 
     @Column(name = "current_website_url", length = 2048)
     private String currentWebsiteUrl;

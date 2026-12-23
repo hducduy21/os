@@ -14,6 +14,7 @@ import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.repository.NotificationPreferenceRepository;
 import com.orivo.OS.repository.UserRepository;
+import com.orivo.OS.service.CustomerCountries;
 import com.orivo.OS.service.FileTypeSniffer;
 import com.orivo.OS.service.StorageService;
 import com.orivo.OS.service.StorageService.StoredObject;
@@ -87,6 +88,8 @@ public class UserServiceImpl implements UserService {
         if (request.getDisplayTitle() != null) {
             user.setDisplayTitle(request.getDisplayTitle());
         }
+        // new projects only (US-126): language, projects, invoices and documents stay as they are
+        user.setCountry(CustomerCountries.parse(request.getCountry(), user.getCountry()));
         User saved = userRepository.save(user);
         log.info("updateProfile - end");
         return toProfileResponse(saved);
@@ -274,6 +277,7 @@ public class UserServiceImpl implements UserService {
                 .companyName(user.getCompanyName())
                 .displayTitle(user.getDisplayTitle())
                 .role(user.getRole())
+                .country(user.getCountry())
                 .avatarHue(hue)
                 .avatarUrl(avatarUrl)
                 .privacyPolicyAccepted(user.isPrivacyPolicyAccepted())

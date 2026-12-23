@@ -2,6 +2,7 @@ package com.orivo.OS.dto.request;
 
 import com.fasterxml.jackson.annotation.JsonSetter;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
@@ -24,6 +25,17 @@ public class GoogleAuthRequest {
     @NotBlank(message = ValidationRules.REQUIRED)
     @Size(max = ValidationRules.OAUTH_VALUE_MAX, message = ValidationRules.MAX_2048)
     private String redirectUri;
+
+    /** {@code VIETNAM} or {@code GLOBAL} (US-126); absent counts as VIETNAM. Ignored for returning users. */
+    @Pattern(regexp = ValidationRules.COUNTRY_REGEX, message = ValidationRules.INVALID_COUNTRY)
+    private String country;
+
+    /**
+     * {@code vi} or {@code en}; sent only when the visitor chose a language, else the country decides.
+     * Ignored for returning users.
+     */
+    @Pattern(regexp = ValidationRules.LANGUAGE_REGEX, message = ValidationRules.INVALID_LANGUAGE)
+    private String language;
 
     /**
      * Required for first-time Google sign-ups. Must be {@code true} — the user agrees to the

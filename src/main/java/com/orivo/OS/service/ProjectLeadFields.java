@@ -7,6 +7,7 @@ import com.orivo.OS.entity.NonFunctionalRequirement;
 import com.orivo.OS.entity.ProjectEntityInfo;
 import com.orivo.OS.entity.ProjectLead;
 import com.orivo.OS.entity.ProjectLinks;
+import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.entity.enums.EntityType;
 import com.orivo.OS.entity.enums.ProjectContractType;
 import com.orivo.OS.entity.enums.ProjectCurrency;
@@ -46,7 +47,8 @@ public final class ProjectLeadFields {
     }
 
     /**
-     * Validates the request and copies every field onto the lead (full replace: absent, null or blank clears).
+     * Validates the request and copies every field onto the lead (full replace: absent, null or blank clears;
+     * an absent country keeps the lead's, an absent currency becomes the default of the country).
      *
      * @param request             the request, already checked by Bean Validation
      * @param lead                the lead to fill; unchanged when an exception is thrown
@@ -59,6 +61,7 @@ public final class ProjectLeadFields {
         String phone = clean(request.getContactPhone());
         String description = multiline(request.getDescription());
         String address = clean(request.getEntityAddress());
+        CustomerCountry country = CustomerCountries.parse(request.getCountry(), lead.getCountry());
         Map<String, String> errors = new LinkedHashMap<>();
         if (email == null && phone == null) {
             errors.put(CONTACT_EMAIL, CONTACT_REQUIRED);
@@ -66,7 +69,7 @@ public final class ProjectLeadFields {
         if (descriptionRequired && description == null) {
             errors.put(DESCRIPTION, ValidationRules.REQUIRED);
         }
-        ProjectCurrency currency = parseCurrency(request.getBudgetCurrency(), errors);
+        ProjectCurrency currency = parseCurrency(request.getBudgetCurrency(), country, errors);
         ProjectContractType contractType = parseContractType(request.getContractType(), errors);
         try {
             ProjectEntityFields.requireAddressForType(request.getEntityType(), address);
@@ -89,6 +92,7 @@ public final class ProjectLeadFields {
         lead.setDescription(description);
         lead.setTimeline(request.getTimeline());
         lead.setBudget(request.getBudget());
+        lead.setCountry(country);
         lead.setBudgetCurrency(currency.toBudgetCurrency());
         lead.setCurrentWebsiteUrl(clean(request.getCurrentWebsiteUrl()));
         lead.setStyleDescription(multiline(request.getStyleDescription()));
@@ -195,9 +199,9 @@ public final class ProjectLeadFields {
         return entity.isEmpty() ? null : entity;
     }
 
-    private static ProjectCurrency parseCurrency(String raw, Map<String, String> errors) {
+    private static ProjectCurrency parseCurrency(String raw, CustomerCountry country, Map<String, String> errors) {
         try {
-            return ProjectMoney.parseCreateCurrency(raw);
+            return ProjectMoney.parseCreateCurrency(raw).orElse(country.defaultCurrency());
         } catch (AppException e) {
             errors.put(BUDGET_CURRENCY, CURRENCY_INVALID);
             return null;
