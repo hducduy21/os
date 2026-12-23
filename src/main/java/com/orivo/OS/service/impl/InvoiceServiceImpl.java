@@ -9,9 +9,7 @@ import com.orivo.OS.dto.response.InvoiceStatsResponse;
 import com.orivo.OS.dto.response.PayOsPaymentResponse;
 import com.orivo.OS.entity.*;
 import com.orivo.OS.entity.enums.BudgetCurrency;
-import com.orivo.OS.entity.enums.InvoiceKind;
 import com.orivo.OS.entity.enums.InvoiceStatus;
-import com.orivo.OS.entity.enums.ProjectStatus;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.repository.*;
@@ -151,7 +149,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         invoice.setPaidAt(AppTime.nowUtc());
         Invoice saved = invoiceRepository.save(invoice);
 
-        boolean completed = applyPayment(invoice, project);
+        applyPayment(invoice, project);
         projectRepository.save(project);
 
         projectActivityService.record(project, admin,
@@ -159,10 +157,6 @@ public class InvoiceServiceImpl implements InvoiceService {
 
         // delivered after commit (preferences, dedup per invoice); the confirming admin is the actor (US-45)
         eventPublisher.publishEvent(NotificationEvents.paymentReceived(saved, project, admin.getId()));
-        if (completed) {
-            eventPublisher.publishEvent(NotificationEvents.projectStatusChanged(project, ProjectStatus.COMPLETED,
-                    admin.getId()));
-        }
         if (hasOpenPayosLink(saved)) {
             eventPublisher.publishEvent(new InvoiceMarkedPaidEvent(saved.getId(), saved.getPayosOrderCode()));
         }
@@ -302,7 +296,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         invoice.setPaidAt(AppTime.nowUtc());
         invoiceRepository.save(invoice);
 
-        boolean completed = applyPayment(invoice, project);
+        applyPayment(invoice, project);
         projectRepository.save(project);
 
         User customer = project.getCustomer();
@@ -310,10 +304,6 @@ public class InvoiceServiceImpl implements InvoiceService {
 
         // delivered after commit (preferences, dedup per invoice); no admin actor for the webhook (US-45)
         eventPublisher.publishEvent(NotificationEvents.paymentReceived(invoice, project, null));
-        if (completed) {
-            eventPublisher.publishEvent(NotificationEvents.projectStatusChanged(project, ProjectStatus.COMPLETED,
-                    null));
-        }
 
         log.info("handlePayosWebhook - end");
     }
@@ -324,19 +314,16 @@ public class InvoiceServiceImpl implements InvoiceService {
 
     /**
      * Applies a payment to the (locked) project, shared by the admin confirmation and the PayOS webhook (US-30,
-     * SD-epic-4 §4.5): {@code paid += amount}; a Change Request invoice also adds to {@code crPaid}; only a project
-     * FINAL_BALANCE completes the project (a CR invoice never does, whatever its kind). Callers checked PAID first, so
-     * an invoice is applied once.
-     *
-     * @return true when the project status changed to COMPLETED
+     * SD-epic-4 §4.5): {@code paid += amount}; a Change Request invoice also adds to {@code crPaid}. A payment never
+     * changes the project status: an admin completes the project (US-123). Callers checked PAID first, so an invoice
+     * is applied once.
      */
-    private static boolean applyPayment(Invoice invoice, Project project) {
+    private static void applyPayment(Invoice invoice, Project project) {
         BigDecimal amount = invoice.getAmount() != null ? invoice.getAmount() : BigDecimal.ZERO;
         project.setPaid(orZero(project.getPaid()).add(amount));
         if (NotificationEvents.isChangeRequestInvoice(invoice)) {
             project.setCrPaid(orZero(project.getCrPaid()).add(amount));
         }
-        return completeOnFinalBalance(invoice, project);
     }
 
     private static BigDecimal orZero(BigDecimal value) {
@@ -354,20 +341,6 @@ public class InvoiceServiceImpl implements InvoiceService {
     private static String changeRequestCodeOf(Invoice invoice) {
         ChangeRequest cr = invoice.getChangeRequest();
         return cr == null ? null : ChangeRequestMapper.code(cr.getSeq());
-    }
-
-    /**
-     * A paid project FINAL_BALANCE invoice completes the project. A Change Request invoice (incl. a CR
-     * FINAL_BALANCE, US-65/US-68) never does. Returns true only when the status really changed, so
-     * {@code PROJECT_STATUS_CHANGED} is published once (US-46).
-     */
-    static boolean completeOnFinalBalance(Invoice invoice, Project project) {
-        if (invoice.getKind() != InvoiceKind.FINAL_BALANCE || invoice.getChangeRequest() != null) {
-            return false;
-        }
-        boolean changed = project.getStatus() != ProjectStatus.COMPLETED;
-        project.setStatus(ProjectStatus.COMPLETED);
-        return changed;
     }
 
     /**

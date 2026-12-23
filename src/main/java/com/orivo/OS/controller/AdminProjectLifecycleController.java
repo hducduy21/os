@@ -6,6 +6,7 @@ import com.orivo.OS.entity.User;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.service.ProjectBalanceInvoiceService;
+import com.orivo.OS.service.ProjectLifecycleService;
 import com.orivo.OS.service.ProjectService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.UUID;
 
 /**
- * REST controller for the admin project lifecycle actions (SD-epic-13): balance invoice.
+ * REST controller for the admin project lifecycle actions (SD-epic-13): balance invoice and completion.
  *
  * @author Claude Code
  */
@@ -33,6 +34,7 @@ public class AdminProjectLifecycleController {
 
     private final ProjectService projectService;
     private final ProjectBalanceInvoiceService projectBalanceInvoiceService;
+    private final ProjectLifecycleService projectLifecycleService;
 
     /**
      * Issues the final balance invoice of an ACTIVE project already at HANDOVER (US-122). No request body.
@@ -55,4 +57,24 @@ public class AdminProjectLifecycleController {
         return ResponseEntity.ok(ApiResponse.success(project, "Balance invoice issued successfully"));
     }
 
+    /**
+     * Completes an ACTIVE project at HANDOVER whose own invoices are all paid (US-123). No request body.
+     *
+     * @param id             the project ID
+     * @param authentication the current authentication (principal is the acting admin {@link User})
+     * @return the refreshed project detail (status {@code COMPLETED}) wrapped in ApiResponse
+     */
+    @PostMapping("/complete")
+    public ResponseEntity<ApiResponse<ProjectDetailResponse>> completeProject(
+            @PathVariable UUID id,
+            Authentication authentication) {
+        log.info("completeProject - start: project={}", id);
+        if (authentication == null || !(authentication.getPrincipal() instanceof User admin)) {
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+        projectLifecycleService.complete(id, admin.getId());
+        ProjectDetailResponse project = projectService.getProjectById(id);
+        log.info("completeProject - end: project={}", id);
+        return ResponseEntity.ok(ApiResponse.success(project, "Project completed successfully"));
+    }
 }

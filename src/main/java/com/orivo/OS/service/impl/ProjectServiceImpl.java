@@ -11,6 +11,7 @@ import com.orivo.OS.dto.request.UpdateProjectRequest;
 import com.orivo.OS.dto.response.ProjectActivityResponse;
 import com.orivo.OS.dto.response.ContractInfoResponse;
 import com.orivo.OS.dto.response.ProjectBalanceResponse;
+import com.orivo.OS.dto.response.ProjectCompletionResponse;
 import com.orivo.OS.dto.response.ProjectDetailResponse;
 import com.orivo.OS.dto.response.ProjectReferenceResponse;
 import com.orivo.OS.dto.response.ProjectSummaryResponse;
@@ -510,6 +511,8 @@ public class ProjectServiceImpl implements ProjectService {
      * blank value clears an optional field (BUG-021, see {@link UpdateProjectRequest}).
      * Once the contract data is locked (US-40) a differing contract field rejects the whole request with
      * {@code CONTRACT_DATA_LOCKED}; values equal to the stored ones and non-contract fields are accepted.
+     * The status is not changed here (US-123): a different value rejects the request with
+     * {@code STATUS_NOT_CHANGEABLE}.
      *
      * @param projectId the project ID
      * @param request   the fields to change
@@ -532,13 +535,17 @@ public class ProjectServiceImpl implements ProjectService {
         Project project = findProjectForUpdate(projectId);
         // the currency is fixed at creation (US-32): reject a different value before anything changes
         ProjectMoney.requireUnchangedCurrency(project, request.getBudgetCurrency());
+        // only ProjectLifecycleService changes the status (US-123); the stored value may be sent back
+        if (request.getStatus() != null && request.getStatus() != project.getStatus()) {
+            log.warn("updateProject - rejected status change: project={}", projectId);
+            throw new AppException(ErrorCode.STATUS_NOT_CHANGEABLE);
+        }
         // contract data is frozen once the price is confirmed (US-40): any differing value rejects the request
         ContractDataLock.requireUnchanged(project, request, userPosition, features, specs);
         Map<String, String> before = ProjectChangeTracker.snapshot(project);
-        ProjectStatus statusBefore = project.getStatus();
         applyEntityInfo(project, request, userPosition);
         applyProjectInfo(project, request, features);
-        applyLinksAndLifecycle(project, request);
+        applyLinksAndDueDate(project, request);
         List<ActivityFieldChange> specChanges = applySpecs(project, specs);
         Project saved = projectRepository.save(project);
         List<ActivityFieldChange> changes = new ArrayList<>(ProjectChangeTracker.changesSince(before, saved));
@@ -546,7 +553,6 @@ public class ProjectServiceImpl implements ProjectService {
         if (!changes.isEmpty()) {
             projectActivityService.record(saved, admin, "Project details updated", changes);
         }
-        publishStatusChange(saved, statusBefore, admin);
         ProjectDetailResponse response = buildDetail(saved);
         log.info("updateProject - end");
         return response;
@@ -676,20 +682,8 @@ public class ProjectServiceImpl implements ProjectService {
         project.setLinks(current.merge(changes));
     }
 
-    /**
-     * Publishes {@code PROJECT_STATUS_CHANGED} when the status really changed to COMPLETED or CANCELLED (US-46);
-     * saving the same status or any other status creates nothing.
-     */
-    private void publishStatusChange(Project project, ProjectStatus before, User admin) {
-        ProjectStatus after = project.getStatus();
-        if (after != before && (after == ProjectStatus.COMPLETED || after == ProjectStatus.CANCELLED)) {
-            eventPublisher.publishEvent(NotificationEvents.projectStatusChanged(project, after, admin.getId()));
-        }
-    }
-
-    private void applyLinksAndLifecycle(Project project, UpdateProjectRequest request) {
+    private void applyLinksAndDueDate(Project project, UpdateProjectRequest request) {
         applyLinks(project, request.getLinks());
-        if (request.getStatus() != null) project.setStatus(request.getStatus());
         if (request.isDueDateCleared()) {
             project.setDueDate(null);
         } else if (request.getDueDate() != null) {
@@ -959,7 +953,7 @@ public class ProjectServiceImpl implements ProjectService {
                 ? contractRepository.findByProjectId(project.getId()).orElse(null) : null;
         boolean contractAvailable = contract != null && contract.getFileKey() != null
                 && !contract.getFileKey().isBlank();
-        // admin-only fields (US-122): customers get null and cost no extra query
+        // admin-only fields (US-122, US-123): customers get null and cost no extra query
         List<Invoice> ownInvoices = isCurrentUserAdmin()
                 ? invoiceRepository.findByProjectIdAndChangeRequestIsNull(project.getId()) : null;
         return ProjectDetailResponse.builder()
@@ -1001,6 +995,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .contractDataLocked(project.isContractDataLocked())
                 .identityVerifiedAt(AppTime.toInstant(project.getIdentityVerifiedAt()))
                 .contract(ContractInfoResponse.from(contract))
+                .completion(ownInvoices != null ? toCompletion(project, ownInvoices) : null)
                 .projectBalance(ownInvoices != null ? toBalance(project, ownInvoices) : null)
                 .styleDescription(project.getStyleDescription())
                 .styleReferenceUrl(project.getStyleReferenceUrl())
@@ -1011,6 +1006,11 @@ public class ProjectServiceImpl implements ProjectService {
                 .references(references)
                 .recentActivity(activities)
                 .build();
+    }
+
+    private static ProjectCompletionResponse toCompletion(Project project, List<Invoice> ownInvoices) {
+        ProjectCompletionBlocker blocker = ProjectStatusPolicy.completionBlocker(project, ownInvoices).orElse(null);
+        return new ProjectCompletionResponse(blocker == null, blocker);
     }
 
     private static ProjectBalanceResponse toBalance(Project project, List<Invoice> ownInvoices) {

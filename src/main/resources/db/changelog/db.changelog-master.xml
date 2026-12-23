@@ -68,6 +68,7 @@
     <include file="migrations/066-change-request-completion.xml" relativeToChangelogFile="true"/>
     <include file="migrations/067-create-project-leads.xml" relativeToChangelogFile="true"/>
     <include file="migrations/068-email-outbox-lead-recipient.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/072-create-project-status-changes.xml" relativeToChangelogFile="true"/>
     <include file="migrations/073-invoice-cancellation-and-project-balance.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

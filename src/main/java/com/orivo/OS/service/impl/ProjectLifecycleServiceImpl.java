@@ -1,0 +1,86 @@
+package com.orivo.OS.service.impl;
+
+import com.orivo.OS.entity.Project;
+import com.orivo.OS.entity.ProjectStatusChange;
+import com.orivo.OS.entity.User;
+import com.orivo.OS.entity.enums.ProjectStatus;
+import com.orivo.OS.exception.AppException;
+import com.orivo.OS.exception.ErrorCode;
+import com.orivo.OS.repository.InvoiceRepository;
+import com.orivo.OS.repository.ProjectRepository;
+import com.orivo.OS.repository.ProjectStatusChangeRepository;
+import com.orivo.OS.repository.UserRepository;
+import com.orivo.OS.service.AppTime;
+import com.orivo.OS.service.NotificationEvents;
+import com.orivo.OS.service.ProjectActivityService;
+import com.orivo.OS.service.ProjectLifecycleService;
+import com.orivo.OS.service.ProjectRowLock;
+import com.orivo.OS.service.ProjectStatusPolicy;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.util.UUID;
+
+/**
+ * Implementation of {@link ProjectLifecycleService}: project row lock first, then the policy, then the status, the
+ * history row, the activity and one {@code PROJECT_STATUS_CHANGED} event (delivered after commit).
+ *
+ * @author Claude Code
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class ProjectLifecycleServiceImpl implements ProjectLifecycleService {
+
+    private final ProjectRowLock projectRowLock;
+    private final ProjectRepository projectRepository;
+    private final ProjectStatusChangeRepository projectStatusChangeRepository;
+    private final InvoiceRepository invoiceRepository;
+    private final UserRepository userRepository;
+    private final ProjectActivityService projectActivityService;
+    private final ApplicationEventPublisher eventPublisher;
+    private final Clock clock;
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional
+    public void complete(UUID projectId, UUID adminId) {
+        log.info("complete - start: project={}", projectId);
+        Project project = projectRowLock.lock(projectId);
+        // payments take the same lock, so the invoice statuses read here are final for this transaction
+        ProjectStatusPolicy.requireCompletable(project,
+                invoiceRepository.findByProjectIdAndChangeRequestIsNull(projectId));
+        changeStatus(project, ProjectStatus.COMPLETED, null, adminId, "Project completed");
+        log.info("complete - end: project={}", projectId);
+    }
+
+    /**
+     * Writes a checked status change of the locked project.
+     *
+     * @param reason   customer-visible reason; null only for COMPLETED; never logged
+     * @param activity activity text; never contains the reason
+     */
+    private void changeStatus(Project project, ProjectStatus next, String reason, UUID adminId, String activity) {
+        User admin = userRepository.findById(adminId)
+                .orElseThrow(() -> new AppException(ErrorCode.UNAUTHORIZED));
+        ProjectStatus previous = project.getStatus();
+        project.setStatus(next);
+        Project saved = projectRepository.save(project);
+        projectStatusChangeRepository.save(ProjectStatusChange.builder()
+                .projectId(project.getId())
+                .fromStatus(previous)
+                .toStatus(next)
+                .reason(reason)
+                .changedBy(admin.getId())
+                .changedAt(AppTime.nowUtc(clock))
+                .build());
+        projectActivityService.record(saved, admin, activity);
+        eventPublisher.publishEvent(NotificationEvents.projectStatusChanged(saved, next, admin.getId()));
+    }
+}

@@ -145,6 +145,7 @@ public class UpdateProjectRequest {
 
     // ── Lifecycle ─────────────────────────────────────────────────────────────
 
+    /** Null or the stored status; any other value -> 400 {@code STATUS_NOT_CHANGEABLE} (US-123). */
     private ProjectStatus status;
     /** Null/absent = keep; {@code ""} clears; otherwise an ISO date {@code yyyy-MM-dd}. */
     @Setter(lombok.AccessLevel.NONE)

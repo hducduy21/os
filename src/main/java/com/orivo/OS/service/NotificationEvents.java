@@ -174,12 +174,12 @@ public final class NotificationEvents {
     }
 
     /**
-     * C4 {@code PROJECT_STATUS_CHANGED}: the project status changed (producers publish it only for COMPLETED and
-     * CANCELLED, and only when the status really changed). Dedup per event.
+     * C4 {@code PROJECT_STATUS_CHANGED}: an admin changed the project status ({@code ProjectLifecycleService},
+     * US-123: only COMPLETED for now, once per change). Dedup per event.
      *
      * @param project     the project
      * @param status      the new status
-     * @param actorUserId the user who caused the change; null for the PayOS webhook
+     * @param actorUserId the user who caused the change
      * @return the event
      */
     public static NotificationEvent projectStatusChanged(Project project, ProjectStatus status, UUID actorUserId) {

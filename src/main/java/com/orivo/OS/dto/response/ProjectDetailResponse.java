@@ -114,6 +114,8 @@ public class ProjectDetailResponse {
      */
     private Instant identityVerifiedAt;
 
+    /** Whether the project can be completed (US-123); admins only, null for customers. */
+    private ProjectCompletionResponse completion;
     /** Final balance to bill (US-122); admins only, null for customers. */
     private ProjectBalanceResponse projectBalance;
 
