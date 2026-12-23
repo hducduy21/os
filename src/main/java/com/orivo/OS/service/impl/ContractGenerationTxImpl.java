@@ -5,6 +5,7 @@ import com.orivo.OS.entity.Contract;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.SignerInfo;
 import com.orivo.OS.entity.User;
+import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.entity.enums.ProjectStep;
 import com.orivo.OS.entity.enums.SigningOtpVoidReason;
 import com.orivo.OS.exception.AppException;
@@ -18,6 +19,7 @@ import com.orivo.OS.service.NotificationEvents;
 import com.orivo.OS.service.ProjectActivityService;
 import com.orivo.OS.service.ProjectStateMachine;
 import com.orivo.OS.service.ProjectStatusPolicy;
+import com.orivo.OS.service.SignerInfoPrintCheck;
 import com.orivo.OS.service.SigningCodeTx;
 import com.orivo.OS.service.StorageKeys;
 import com.orivo.OS.service.StorageService;
@@ -63,6 +65,7 @@ public class ContractGenerationTxImpl implements ContractGenerationTx {
     private final Clock clock;
     private final ProjectActivityService projectActivityService;
     private final SigningCodeTx signingCodeTx;
+    private final SignerInfoPrintCheck signerInfoPrintCheck;
 
     /**
      * {@inheritDoc}
@@ -94,7 +97,7 @@ public class ContractGenerationTxImpl implements ContractGenerationTx {
 
         // generation never sends signer info (US-37): only the customer's regenerate (US-38) passes a snapshot
         LocalDate signDate = AppTime.businessToday(clock);
-        byte[] pdf = contractPdfService.render(templateDataBuilder.build(project, contract, null, signDate));
+        byte[] pdf = render(project, contract, null, signDate);
         String key = StorageKeys.projectContract(projectId);
         uploadContract(key, pdf, projectId);
 
@@ -141,6 +144,9 @@ public class ContractGenerationTxImpl implements ContractGenerationTx {
             log.warn("regenerate - record of project={} has no file", projectId);
             throw new AppException(ErrorCode.CONTRACT_NOT_FOUND);
         }
+        if (project.getCountry() == CustomerCountry.GLOBAL) {
+            signerInfoPrintCheck.requirePrintable(signerInfo);
+        }
 
         LocalDateTime now = AppTime.nowUtc(clock);
         // VN calendar date, never now.toLocalDate(): now is UTC and lags VN by 7 h (SD-epic-3 §21.2)
@@ -182,10 +188,16 @@ public class ContractGenerationTxImpl implements ContractGenerationTx {
         log.info("regenerate - end: project={} number={}", projectId, contract.getContractNumber());
     }
 
+    /** The only render call: first generation, regeneration and retry all choose the template here (US-135). */
+    private byte[] render(Project project, Contract contract, SignerInfo signer, LocalDate signDate) {
+        return contractPdfService.render(templateDataBuilder.build(project, contract, signer, signDate),
+                contract.getContractType(), project.getCountry());
+    }
+
     private byte[] renderWithSigner(Project project, Contract contract, SignerInfo snapshot, LocalDate signDate,
                                     UUID projectId) {
         try {
-            return contractPdfService.render(templateDataBuilder.build(project, contract, snapshot, signDate));
+            return render(project, contract, snapshot, signDate);
         } catch (AppException e) {
             throw e;
         } catch (RuntimeException e) {

@@ -5,7 +5,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 
 /**
- * JSON root passed to the contract template {@code reports/contract.jrxml} through a {@code JsonDataSource}
+ * JSON root passed to the contract templates {@code reports/contract.jrxml} (Vietnamese) and
+ * {@code reports/contract-en.jrxml} (English, US-135) through a {@code JsonDataSource}
  * (US-37, SD-epic-3 §10). It carries both the template paths ({@code contract}, {@code customer},
  * {@code provider}, {@code project}, {@code invoice}, {@code features}, {@code nonFunctional}) and the sample
  * paths of {@code input-contract.json} ({@code entity}, {@code user}). Missing values are JSON {@code null}
@@ -21,6 +22,7 @@ import java.util.List;
  * @param nonFunctional non-functional requirements in saved order
  * @param entity        entity values in sample paths
  * @param user          signer values in sample paths (all null on first generation)
+ * @param payment       payment currency and conversion rate
  * @author Claude Code
  */
 @JsonInclude(JsonInclude.Include.ALWAYS)
@@ -33,7 +35,8 @@ public record ContractTemplateData(
         List<Feature> features,
         List<NonFunctional> nonFunctional,
         Entity entity,
-        User user) {
+        User user,
+        Payment payment) {
 
     /**
      * Canonical constructor: copies the lists (null -> empty).
@@ -47,7 +50,7 @@ public record ContractTemplateData(
      * Contract values.
      *
      * @param number   contract number, e.g. {@code FP-2026-0001}
-     * @param signDate sign date {@code dd/MM/yyyy}
+     * @param signDate sign date in the document language: {@code dd/MM/yyyy}, or {@code 24 December 2026} in English
      */
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record Contract(String number, String signDate) {
@@ -96,7 +99,7 @@ public record ContractTemplateData(
      *
      * @param code              project code
      * @param name              project name
-     * @param type              project type label in Vietnamese
+     * @param type              project type label in the document language
      * @param description       description
      * @param currentWebsiteUrl current website URL
      * @param styleDescription  style description
@@ -120,6 +123,16 @@ public record ContractTemplateData(
      */
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record Invoice(String depositAmount, String finalBalanceAmount) {
+    }
+
+    /**
+     * How the customer pays (SD-epic-16 §3).
+     *
+     * @param currency     payment currency: VND for VIETNAM projects, USD for GLOBAL projects
+     * @param exchangeRate formatted VND per 1 USD, null when the project currency is the payment currency
+     */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record Payment(String currency, String exchangeRate) {
     }
 
     /**

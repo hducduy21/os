@@ -42,6 +42,16 @@ public enum CustomerCountry {
     }
 
     /**
+     * Returns the language of the contract documents of a project in this country (US-135, SD-epic-16 §2). It does not
+     * depend on the language the customer reads emails or the UI in.
+     *
+     * @return English for GLOBAL, Vietnamese for VIETNAM
+     */
+    public EmailLanguage documentLanguage() {
+        return this == GLOBAL ? EmailLanguage.EN : EmailLanguage.VI;
+    }
+
+    /**
      * Finds the country with the given name (exact, case-sensitive match).
      *
      * @param name the name, may be null

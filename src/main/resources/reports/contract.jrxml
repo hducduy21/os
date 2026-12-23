@@ -140,6 +140,10 @@
 		<description><![CDATA[true nếu áp dụng bảo mật mở rộng (NDA)]]></description>
 		<property name="net.sf.jasperreports.json.field.expression" value="project.nda"/>
 	</field>
+	<field name="payment_exchangeRate" class="java.lang.String">
+		<description><![CDATA[VND per 1 USD, only for a USD project; null prints no line]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="payment.exchangeRate"/>
+	</field>
 	<variable name="customerKind" class="java.lang.String">
 		<description><![CDATA[Groups the stored entity type: company = sole, small, medium, large; household = household, shop, store, restaurant; anything else (individual, null, unknown) = individual]]></description>
 		<expression><![CDATA[java.util.Arrays.asList("sole", "small", "medium", "large").contains($F{entity_type}) ? "company" : (java.util.Arrays.asList("household", "shop", "store", "restaurant").contains($F{entity_type}) ? "household" : "individual")]]></expression>
@@ -937,6 +941,13 @@
 			<element kind="textField" uuid="bd59bde4-efa3-4d60-99b1-394e2a652b25" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
 				<expression><![CDATA["b) Thanh toán qua cổng thanh toán trên Hệ thống Orivo."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[$F{payment_exchangeRate} != null]]></printWhenExpression>
+			<element kind="textField" uuid="5f0a7c52-3b1e-4c56-9d0e-2a6f1b7c8d11" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["Đối với các khoản tiền tính bằng USD, Bên A thanh toán bằng VND theo tỷ giá quy đổi " + $F{payment_exchangeRate} + " VND cho 1 USD, làm tròn đến đồng."]]></expression>
 			</element>
 		</band>
 		<band height="15" splitType="Stretch">
