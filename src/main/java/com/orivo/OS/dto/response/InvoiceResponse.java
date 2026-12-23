@@ -43,6 +43,9 @@ public class InvoiceResponse {
     private Instant cancelledAt;
     private Instant createdAt;
 
+    /** When the customer reported the SWIFT transfer (US-132); null without a current claim. */
+    private Instant transferReportedAt;
+
     /** Current PayOS order code (US-42); null if no payment link was ever created. */
     private Long orderCode;
 
@@ -54,7 +57,7 @@ public class InvoiceResponse {
 
     /**
      * What the customer pays or paid (US-131): stored values, or a live quote while unpaid. Null when the invoice
-     * cannot be paid online, is cancelled, or was paid before the values were stored.
+     * cannot be paid online, was cancelled without a reported transfer, or was paid before the values were stored.
      */
     private InvoiceSettlement settlement;
 }

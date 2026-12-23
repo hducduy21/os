@@ -74,6 +74,14 @@ public enum NotificationType {
     ADMIN_PAYMENT_AFTER_CANCEL(NotificationAudience.ADMINS, NotificationCategory.PAYMENT_RECEIPTS,
             NotificationKind.PAYMENT, NotificationLinkTarget.ADMIN_PAYMENTS,
             List.of("invoiceNumber", "amount", "currency")),
+    /**
+     * US-132: a customer reported a SWIFT transfer; an admin checks the bank account. In-app and email, also for a
+     * Change Request invoice.
+     */
+    ADMIN_TRANSFER_REPORTED(NotificationAudience.ADMINS, NotificationCategory.PAYMENT_RECEIPTS,
+            NotificationKind.PAYMENT, NotificationLinkTarget.ADMIN_PAYMENTS,
+            List.of("customerName", "projectName", "invoiceNumber", "amount", "currency", "paymentAmount",
+                    "paymentCurrency")),
     /** Epic-4 (US-24): a customer created a Change Request. In-app only (no email). */
     ADMIN_CR_CREATED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
             NotificationLinkTarget.ADMIN_CHANGE_REQUEST, List.of("crCode", "changeRequestId"), false),

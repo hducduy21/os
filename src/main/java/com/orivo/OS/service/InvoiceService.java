@@ -55,6 +55,15 @@ public interface InvoiceService {
     PayOsPaymentResponse createPayosPayment(UUID invoiceId);
 
     /**
+     * The customer reports the SWIFT transfer of an invoice ("I have transferred", US-132): the invoice waits for an
+     * admin and stays unpaid. Repeating it changes nothing.
+     *
+     * @param invoiceId the invoice ID
+     * @return the invoice response
+     */
+    InvoiceResponse reportTransfer(UUID invoiceId);
+
+    /**
      * Verifies and processes a PayOS webhook callback, marking the matching invoice as paid.
      *
      * @param payload the raw webhook payload as sent by PayOS

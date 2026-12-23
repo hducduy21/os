@@ -59,12 +59,12 @@ public class Invoice {
     @Column(name = "payment_method")
     private String paymentMethod;
 
-    /** Currency really paid (076, US-131); null while unpaid and on rows paid before 076. */
+    /** Currency really paid or claimed (076, US-131); null while unpaid and on rows paid before 076. */
     @Enumerated(EnumType.STRING)
     @Column(name = "payment_currency", length = 10)
     private BudgetCurrency paymentCurrency;
 
-    /** Amount really paid, in {@link #paymentCurrency}; {@link #amount} and the project totals are never converted. */
+    /** Amount really paid or claimed, in {@link #paymentCurrency}; {@link #amount} and the project totals are never converted. */
     @Column(name = "payment_amount", precision = 18, scale = 2)
     private BigDecimal paymentAmount;
 
@@ -109,6 +109,18 @@ public class Invoice {
     /** VND per USD used for {@link #payosAmount}; null for a VND invoice. */
     @Column(name = "payos_exchange_rate", precision = 12, scale = 4)
     private BigDecimal payosExchangeRate;
+
+    /** When the customer reported the SWIFT transfer (076, US-132, UTC); null = no current claim. Kept on cancel. */
+    @Column(name = "transfer_reported_at")
+    private LocalDateTime transferReportedAt;
+
+    /** When an admin last returned a claim as not received (076, US-133, UTC); cleared by a new claim. */
+    @Column(name = "transfer_rejected_at")
+    private LocalDateTime transferRejectedAt;
+
+    /** Reason of {@link #transferRejectedAt}; shown to the customer, never logged. */
+    @Column(name = "transfer_rejection_reason", length = 1000)
+    private String transferRejectionReason;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

@@ -66,6 +66,7 @@ public class InvoiceServiceImpl implements InvoiceService {
     private final PayOsProperties payOsProperties;
     private final PaymentProperties paymentProperties;
     private final EntityManager entityManager;
+    private final SwiftSettingsRepository swiftSettingsRepository;
 
     /**
      * Returns all invoices belonging to the currently authenticated customer.
@@ -189,6 +190,9 @@ public class InvoiceServiceImpl implements InvoiceService {
         Invoice invoice = findInvoiceById(invoiceId);
         Project project = lockProjectAndReload(invoice);
         requirePayable(invoice);
+        if (invoice.getStatus() == InvoiceStatus.AWAITING_CONFIRMATION) {
+            throw new AppException(ErrorCode.TRANSFER_AWAITING_CONFIRMATION);
+        }
         PaymentQuote quote = requirePayosQuote(invoice, project);
         long amount = quote.amount().longValueExact();
 
@@ -238,6 +242,45 @@ public class InvoiceServiceImpl implements InvoiceService {
 
         log.info("createPayosPayment - end");
         return toPayosResponse(saved);
+    }
+
+    /**
+     * Stores the customer's claim of a SWIFT transfer (US-132, SD-epic-15 §3) under the project lock, so a double
+     * submit or a concurrent cancel has one winner. The claim proves nothing: never PAID, {@code paid} unchanged.
+     * Checks in order: invoice state (a waiting invoice is returned as is), project country, currency, SWIFT
+     * configured, amount. The project status is not checked: an issued invoice of a paused project can be paid.
+     *
+     * @param invoiceId the invoice ID
+     * @return the invoice response
+     */
+    @Override
+    @Transactional
+    public InvoiceResponse reportTransfer(UUID invoiceId) {
+        log.info("reportTransfer - start");
+        User customer = getCurrentUser();
+        Invoice invoice = findInvoiceById(invoiceId);
+        Project project = lockProjectAndReload(invoice);
+        requirePayable(invoice);
+        if (invoice.getStatus() == InvoiceStatus.AWAITING_CONFIRMATION) {
+            log.info("reportTransfer - end: already reported, invoice={}", invoice.getInvoiceNumber());
+            return toResponse(invoice);
+        }
+        PaymentQuote quote = requireSwiftQuote(invoice, project);
+
+        invoice.setStatus(InvoiceStatus.AWAITING_CONFIRMATION);
+        invoice.setPaymentMethod(quote.method());
+        storePayment(invoice, quote.currency(), quote.amount(), quote.exchangeRate());
+        invoice.setTransferReportedAt(AppTime.nowUtc());
+        invoice.setTransferRejectedAt(null);
+        invoice.setTransferRejectionReason(null);
+        Invoice saved = invoiceRepository.save(invoice);
+
+        projectActivityService.record(project, customer,
+                "SWIFT transfer reported for invoice " + invoiceLabel(invoice));
+        eventPublisher.publishEvent(NotificationEvents.transferReported(saved, project, customer.getId()));
+
+        log.info("reportTransfer - end: invoice={}", invoice.getInvoiceNumber());
+        return toResponse(saved);
     }
 
     /**
@@ -404,6 +447,22 @@ public class InvoiceServiceImpl implements InvoiceService {
         return quote;
     }
 
+    /** USD amount to pay by SWIFT, after the country, currency, configuration and amount checks (US-132). */
+    private PaymentQuote requireSwiftQuote(Invoice invoice, Project project) {
+        if (!PaymentMethods.SWIFT.equals(PaymentConversion.methodFor(project.getCountry()))) {
+            throw new AppException(ErrorCode.PAYMENT_METHOD_NOT_AVAILABLE);
+        }
+        PaymentQuote quote = quoteOf(invoice, project)
+                .orElseThrow(() -> new AppException(ErrorCode.PAYMENT_CURRENCY_NOT_SUPPORTED));
+        if (!swiftSettingsRepository.existsById(SwiftSettings.SINGLETON_ID)) {
+            throw new AppException(ErrorCode.SWIFT_NOT_CONFIGURED);
+        }
+        if (quote.amount().signum() <= 0) {
+            throw new AppException(ErrorCode.PAYMENT_AMOUNT_OUT_OF_RANGE);
+        }
+        return quote;
+    }
+
     private Optional<PaymentQuote> quoteOf(Invoice invoice, Project project) {
         return PaymentConversion.quote(project.getCountry(), ProjectMoney.currencyOf(project), invoice.getAmount(),
                 paymentProperties.usdVndRate());
@@ -424,7 +483,7 @@ public class InvoiceServiceImpl implements InvoiceService {
                 .orElse(null);
     }
 
-    /** Requires an invoice, read under the project lock, that can still be paid. */
+    /** Requires an invoice, read under the project lock, that is neither PAID nor CANCELLED. */
     private static void requirePayable(Invoice invoice) {
         if (invoice.getStatus() == InvoiceStatus.PAID) {
             throw new AppException(ErrorCode.PAYMENT_ALREADY_PROCESSED);
@@ -456,6 +515,7 @@ public class InvoiceServiceImpl implements InvoiceService {
                 .dueAt(AppTime.toInstant(invoice.getDueAt()))
                 .cancelledAt(AppTime.toInstant(invoice.getCancelledAt()))
                 .createdAt(AppTime.toInstant(invoice.getCreatedAt()))
+                .transferReportedAt(AppTime.toInstant(invoice.getTransferReportedAt()))
                 .orderCode(invoice.getPayosOrderCode())
                 .changeRequestId(invoice.getChangeRequest() != null ? invoice.getChangeRequest().getId() : null)
                 .changeRequestCode(changeRequestCodeOf(invoice))

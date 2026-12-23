@@ -49,6 +49,10 @@ public final class NotificationEvents {
     static final String P_DEPOSIT = "deposit";
     static final String P_LEAD_ID = "leadId";
     static final String P_PROJECT_TYPE = "projectType";
+    static final String P_CUSTOMER_NAME = "customerName";
+    static final String P_PROJECT_NAME = "projectName";
+    static final String P_PAYMENT_AMOUNT = "paymentAmount";
+    static final String P_PAYMENT_CURRENCY = "paymentCurrency";
 
     private NotificationEvents() {
     }
@@ -118,6 +122,32 @@ public final class NotificationEvents {
         putMoney(params, invoice.getAmount(), project);
         return event(List.of(NotificationType.ADMIN_PAYMENT_AFTER_CANCEL), project.getId(), invoice.getId(), null,
                 String.valueOf(invoice.getId()), params);
+    }
+
+    /**
+     * {@code ADMIN_TRANSFER_REPORTED} (US-132): the customer reported a SWIFT transfer. All ACTIVE admins, in-app and
+     * email, also for a Change Request invoice because money waits on them. Dedup per claim: an invoice can be
+     * returned and claimed again.
+     *
+     * @param invoice    the waiting invoice, carrying the claim
+     * @param project    the project
+     * @param customerId the reporting customer (actor)
+     * @return the event
+     */
+    public static NotificationEvent transferReported(Invoice invoice, Project project, UUID customerId) {
+        Map<String, String> params = new LinkedHashMap<>();
+        params.put(P_CUSTOMER_NAME, project.getCustomer().getFullName());
+        params.put(P_PROJECT_NAME, project.getName());
+        params.put(P_INVOICE_NUMBER, invoice.getInvoiceNumber());
+        putMoney(params, invoice.getAmount(), project);
+        params.put(P_PAYMENT_AMOUNT, invoice.getPaymentAmount().toPlainString());
+        params.put(P_PAYMENT_CURRENCY, invoice.getPaymentCurrency().name());
+        return event(List.of(NotificationType.ADMIN_TRANSFER_REPORTED), project.getId(), invoice.getId(), customerId,
+                claimScope(invoice), params);
+    }
+
+    private static String claimScope(Invoice invoice) {
+        return invoice.getId() + ":" + invoice.getTransferReportedAt();
     }
 
     /**
