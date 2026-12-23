@@ -1,5 +1,8 @@
 package com.orivo.OS.controller;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verify;
 import static org.mockito.ArgumentMatchers.startsWith;
 import com.orivo.OS.dto.request.IdentityVerificationRequest;
 import com.orivo.OS.dto.event.NotificationEvent;
@@ -35,6 +38,7 @@ import jakarta.persistence.EntityManager;
 import com.orivo.OS.service.InvoiceService;
 import com.orivo.OS.service.ProjectService;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -575,5 +579,63 @@ class AdminControllerTest {
                 .amount(new BigDecimal("495"))
                 .status(InvoiceStatus.PAID)
                 .build();
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /api/admin/invoices/{id}/transfer-rejection, status filter (US-133)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void rejectTransfer_passesReasonToServiceAndReturns200() throws Exception {
+        when(invoiceService.rejectTransfer(INVOICE_ID, "No money")).thenReturn(buildInvoiceResponse(INVOICE_ID));
+
+        mockMvc.perform(post("/api/admin/invoices/" + INVOICE_ID + "/transfer-rejection")
+                        .contentType("application/json").content("{\"reason\":\"No money\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(INVOICE_ID.toString()));
+    }
+
+    @Test
+    void rejectTransfer_notWaiting_returns409() throws Exception {
+        when(invoiceService.rejectTransfer(INVOICE_ID, "x"))
+                .thenThrow(new AppException(ErrorCode.TRANSFER_NOT_REPORTED));
+
+        mockMvc.perform(post("/api/admin/invoices/" + INVOICE_ID + "/transfer-rejection")
+                        .contentType("application/json").content("{\"reason\":\"x\"}"))
+                .andExpect(status().isConflict());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"reason\":\"   \"}"})
+    void rejectTransfer_missingReason_returns400WithoutCallingService(String body) throws Exception {
+        mockMvc.perform(post("/api/admin/invoices/" + INVOICE_ID + "/transfer-rejection")
+                        .contentType("application/json").content(body))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(invoiceService);
+    }
+
+    @Test
+    void getAllInvoices_withStatus_passesItToService() throws Exception {
+        when(invoiceService.getAllInvoices(InvoiceStatus.AWAITING_CONFIRMATION)).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/admin/invoices").param("status", "AWAITING_CONFIRMATION"))
+                .andExpect(status().isOk());
+
+        verify(invoiceService).getAllInvoices(InvoiceStatus.AWAITING_CONFIRMATION);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "WAITING", "paid"})
+    void getAllInvoices_invalidStatus_returns400(String value) throws Exception {
+        mockMvc.perform(get("/api/admin/invoices").param("status", value))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(invoiceService);
+    }
+
+    @Test
+    void invoiceAdminEndpoints_areAdminOnly() {
+        assertThat(AdminController.class.getAnnotation(PreAuthorize.class).value()).contains("ADMIN");
     }
 }

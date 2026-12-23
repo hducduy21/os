@@ -205,4 +205,27 @@ class NotificationContentRendererTest {
         assertThat(text.title()).isEqualTo(title);
         assertThat(text.body()).contains("Shop", verb, reasonLabel + " Waiting for <assets>");
     }
+
+    @Test
+    void transferReported_formatsThePaymentAmountInItsOwnCurrency() {
+        Map<String, String> params = new HashMap<>(ALL_PARAMS);
+        params.put("paymentAmount", "1923.08");
+        params.put("paymentCurrency", "USD");
+
+        RenderedNotification text = renderer.render(NotificationType.ADMIN_TRANSFER_REPORTED, EmailLanguage.EN,
+                params, subject);
+
+        assertThat(text.body()).contains("1,923.08", "USD", "INV-1", "An").doesNotContain("50,000,000");
+    }
+
+    @Test
+    void transferNotReceived_showsTheReason() {
+        Map<String, String> params = new HashMap<>(ALL_PARAMS);
+        params.put("reason", "No money arrived");
+
+        for (EmailLanguage language : EmailLanguage.values()) {
+            assertThat(renderer.render(NotificationType.TRANSFER_NOT_RECEIVED, language, params, subject).body())
+                    .contains("No money arrived", "INV-1");
+        }
+    }
 }

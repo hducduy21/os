@@ -25,6 +25,7 @@ import com.orivo.OS.entity.*;
 import com.orivo.OS.entity.enums.*;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
+import com.orivo.OS.exception.FieldValidationException;
 import com.orivo.OS.repository.*;
 import com.orivo.OS.service.ProjectActivityService;
 import com.orivo.OS.service.impl.InvoiceServiceImpl;
@@ -95,6 +96,8 @@ class InvoiceServiceImplTest {
     private WebhooksService webhooksService;
     @Mock
     private EntityManager entityManager;
+    @Mock
+    private SwiftSettingsRepository swiftSettingsRepository;
 
     @Spy
     private PaymentProperties paymentProperties = paymentProperties("26000", 1L, 9_999_999_999_999L);
@@ -1805,5 +1808,350 @@ class InvoiceServiceImplTest {
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode())
                 .isEqualTo(ErrorCode.INVOICE_CANCELLED);
+    }
+
+    // -------------------------------------------------------------------------
+    // report a SWIFT transfer (US-132)
+    // -------------------------------------------------------------------------
+
+    private static final LocalDateTime REPORTED_AT = LocalDateTime.of(2026, 12, 23, 3, 0);
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "-", value = {
+            "USD, PENDING, 19.99,  19.99, -",
+            "USD, OVERDUE, 19.99,  19.99, -",
+            "VND, PENDING, 100000, 3.85,  26000"
+    })
+    void reportTransfer_unpaidInvoiceOfGlobalProject_storesTheClaimAndStaysUnpaid(BudgetCurrency invoiceCurrency,
+            InvoiceStatus status, String amount, String usd, String rate) {
+        Invoice invoice = globalInvoice(invoiceCurrency, status, amount);
+        invoice.setTransferRejectedAt(REPORTED_AT);
+        invoice.setTransferRejectionReason("old");
+        stubReport(invoice, true);
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+        LocalDateTime before = JvmZone.utcNow().minusSeconds(1);
+
+        InvoiceResponse response = invoiceService.reportTransfer(INVOICE_ID);
+
+        assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.AWAITING_CONFIRMATION);
+        assertThat(invoice.getPaymentMethod()).isEqualTo("SWIFT");
+        assertThat(invoice.getPaymentCurrency()).isEqualTo(BudgetCurrency.USD);
+        assertThat(invoice.getPaymentAmount()).isEqualByComparingTo(usd);
+        if (rate == null) {
+            assertThat(invoice.getExchangeRate()).isNull();
+        } else {
+            assertThat(invoice.getExchangeRate()).isEqualByComparingTo(rate);
+        }
+        assertThat(invoice.getTransferReportedAt()).isBetween(before, JvmZone.utcNow().plusSeconds(1));
+        assertThat(invoice.getTransferRejectedAt()).isNull();
+        assertThat(invoice.getTransferRejectionReason()).isNull();
+        assertThat(invoice.getPaidAt()).isNull();
+        assertThat(project.getPaid()).isEqualByComparingTo("0");
+        verifyNoInteractions(projectRepository, payOsClient);
+        assertThat(response.getStatus()).isEqualTo(InvoiceStatus.AWAITING_CONFIRMATION);
+        assertThat(response.getTransferReportedAt()).isNotNull();
+        assertSettlement(response.getSettlement(), "SWIFT", BudgetCurrency.USD, usd, rate, true);
+        NotificationEvent event = publishedEvent();
+        assertThat(event.types()).containsExactly(NotificationType.ADMIN_TRANSFER_REPORTED);
+        assertThat(event.actorUserId()).isEqualTo(customer.getId());
+        verify(projectActivityService).record(project, customer,
+                "SWIFT transfer reported for invoice INV-2025-0001");
+        InOrder order = inOrder(entityManager, invoiceRepository);
+        order.verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
+        order.verify(entityManager).refresh(invoice);
+        order.verify(invoiceRepository).save(invoice);
+    }
+
+    @Test
+    void reportTransfer_pausedProject_isAccepted() {
+        project.setStatus(ProjectStatus.PAUSED);
+        Invoice invoice = globalInvoice(BudgetCurrency.USD, InvoiceStatus.PENDING, "10");
+        stubReport(invoice, true);
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+
+        assertThat(invoiceService.reportTransfer(INVOICE_ID).getStatus())
+                .isEqualTo(InvoiceStatus.AWAITING_CONFIRMATION);
+    }
+
+    @Test
+    void reportTransfer_alreadyWaiting_returnsItWithoutWritingOrNotifying() {
+        Invoice invoice = waitingInvoice();
+        stubActorAndInvoice(invoice);
+
+        InvoiceResponse response = invoiceService.reportTransfer(INVOICE_ID);
+
+        assertThat(response.getStatus()).isEqualTo(InvoiceStatus.AWAITING_CONFIRMATION);
+        assertThat(invoice.getTransferReportedAt()).isEqualTo(REPORTED_AT);
+        assertNothingWritten();
+        verifyNoInteractions(swiftSettingsRepository);
+    }
+
+    @Test
+    void reportTransfer_secondSubmitLosingTheLock_writesNothing() {
+        Invoice invoice = globalInvoice(BudgetCurrency.USD, InvoiceStatus.PENDING, "10");
+        stubActorAndInvoice(invoice);
+        afterReload(invoice, () -> invoice.setStatus(InvoiceStatus.AWAITING_CONFIRMATION));
+
+        invoiceService.reportTransfer(INVOICE_ID);
+
+        assertNothingWritten();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"PAID, PAYMENT_ALREADY_PROCESSED", "CANCELLED, INVOICE_CANCELLED"})
+    void reportTransfer_closedInvoice_isRejected(InvoiceStatus status, ErrorCode expected) {
+        stubActorAndInvoice(globalInvoice(BudgetCurrency.USD, status, "10"));
+
+        assertError(() -> invoiceService.reportTransfer(INVOICE_ID), expected);
+
+        assertNothingWritten();
+    }
+
+    @Test
+    void reportTransfer_cancelledWhileWaitingForTheLock_isRejected() {
+        Invoice invoice = globalInvoice(BudgetCurrency.USD, InvoiceStatus.PENDING, "10");
+        stubActorAndInvoice(invoice);
+        cancelledByConcurrentRequest(invoice);
+
+        assertInvoiceCancelled(() -> invoiceService.reportTransfer(INVOICE_ID));
+
+        assertThat(invoice.getTransferReportedAt()).isNull();
+        assertNothingWritten();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "VIETNAM, USD, 10, true,  PAYMENT_METHOD_NOT_AVAILABLE",
+            "VIETNAM, EUR, 10, false, PAYMENT_METHOD_NOT_AVAILABLE",
+            "GLOBAL,  EUR, 10, false, PAYMENT_CURRENCY_NOT_SUPPORTED",
+            "GLOBAL,  USD, 10, false, SWIFT_NOT_CONFIGURED",
+            "GLOBAL,  VND, 1,  false, SWIFT_NOT_CONFIGURED",
+            "GLOBAL,  VND, 1,  true,  PAYMENT_AMOUNT_OUT_OF_RANGE"
+    })
+    void reportTransfer_failedCheck_isRejectedInOrderAndWritesNothing(CustomerCountry country,
+            BudgetCurrency currency, String amount, boolean configured, ErrorCode expected) {
+        Invoice invoice = globalInvoice(currency, InvoiceStatus.PENDING, amount);
+        project.setCountry(country);
+        stubActorAndInvoice(invoice);
+        lenient().when(swiftSettingsRepository.existsById(SwiftSettings.SINGLETON_ID)).thenReturn(configured);
+
+        assertError(() -> invoiceService.reportTransfer(INVOICE_ID), expected);
+
+        assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.PENDING);
+        assertNothingWritten();
+    }
+
+    @Test
+    void reportTransfer_unknownInvoice_throwsNotFound() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(invoiceRepository.findById(INVOICE_ID_NOT_FOUND)).thenReturn(Optional.empty());
+
+        assertError(() -> invoiceService.reportTransfer(INVOICE_ID_NOT_FOUND), ErrorCode.INVOICE_NOT_FOUND);
+    }
+
+    @Test
+    void createPayosPayment_waitingInvoice_isRefused() {
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(waitingInvoice()));
+
+        assertPayosRefused(ErrorCode.TRANSFER_AWAITING_CONFIRMATION);
+    }
+
+    // -------------------------------------------------------------------------
+    // confirm or return a reported transfer (US-133)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void confirmPayment_waitingInvoice_keepsTheClaimedValuesWhateverTheRateIsNow() {
+        useProperties("30000", 1L, 9_999_999_999_999L);
+        Invoice invoice = waitingInvoice();
+        stubActorAndInvoice(invoice);
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+
+        invoiceService.confirmPayment(INVOICE_ID);
+
+        assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.PAID);
+        assertThat(invoice.getPaymentMethod()).isEqualTo("SWIFT");
+        assertThat(invoice.getPaymentCurrency()).isEqualTo(BudgetCurrency.USD);
+        assertThat(invoice.getPaymentAmount()).isEqualByComparingTo("3.85");
+        assertThat(invoice.getExchangeRate()).isEqualByComparingTo("26000");
+        assertThat(invoice.getTransferReportedAt()).isEqualTo(REPORTED_AT);
+        assertThat(invoice.getPaidAt()).isNotNull();
+        assertThat(project.getPaid()).isEqualByComparingTo("100000");
+        verify(projectRepository).save(project);
+        verify(projectActivityService).record(project, customer,
+                "SWIFT transfer confirmed for invoice INV-2025-0001");
+        assertPaymentReceived(publishedEvent(), customer.getId(), "100000", "VND");
+    }
+
+    @Test
+    void rejectTransfer_waitingInvoice_reopensItAndClearsTheClaim() {
+        Invoice invoice = waitingInvoice();
+        stubActorAndInvoice(invoice);
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+        LocalDateTime before = JvmZone.utcNow().minusSeconds(1);
+
+        InvoiceResponse response = invoiceService.rejectTransfer(INVOICE_ID, "  No money arrived  ");
+
+        assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.PENDING);
+        assertThat(invoice.getPaymentMethod()).isNull();
+        assertThat(invoice.getPaymentCurrency()).isNull();
+        assertThat(invoice.getPaymentAmount()).isNull();
+        assertThat(invoice.getExchangeRate()).isNull();
+        assertThat(invoice.getTransferReportedAt()).isNull();
+        assertThat(invoice.getTransferRejectedAt()).isBetween(before, JvmZone.utcNow().plusSeconds(1));
+        assertThat(invoice.getTransferRejectionReason()).isEqualTo("No money arrived");
+        assertThat(project.getPaid()).isEqualByComparingTo("0");
+        verifyNoInteractions(projectRepository);
+        assertThat(response.getTransferRejectionReason()).isEqualTo("No money arrived");
+        assertThat(response.getTransferRejectedAt()).isNotNull();
+        assertSettlement(response.getSettlement(), "SWIFT", BudgetCurrency.USD, "3.85", "26000", false);
+        NotificationEvent event = publishedEvent();
+        assertThat(event.types()).containsExactly(NotificationType.TRANSFER_NOT_RECEIVED);
+        assertThat(event.params()).containsEntry("reason", "No money arrived");
+        assertThat(event.dedupKey(NotificationType.TRANSFER_NOT_RECEIVED))
+                .isEqualTo("TRANSFER_NOT_RECEIVED:" + INVOICE_ID + ":" + REPORTED_AT);
+        verify(projectActivityService).record(project, customer,
+                "SWIFT transfer not received for invoice INV-2025-0001");
+        InOrder order = inOrder(entityManager, invoiceRepository);
+        order.verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
+        order.verify(entityManager).refresh(invoice);
+        order.verify(invoiceRepository).save(invoice);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = InvoiceStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "AWAITING_CONFIRMATION")
+    void rejectTransfer_notWaiting_isRejected(InvoiceStatus status) {
+        stubActorAndInvoice(globalInvoice(BudgetCurrency.USD, status, "10"));
+
+        assertError(() -> invoiceService.rejectTransfer(INVOICE_ID, "reason"), ErrorCode.TRANSFER_NOT_REPORTED);
+
+        assertNothingWritten();
+    }
+
+    @Test
+    void rejectTransfer_confirmedWhileWaitingForTheLock_isRejected() {
+        Invoice invoice = waitingInvoice();
+        stubActorAndInvoice(invoice);
+        paidByConcurrentRequest(invoice);
+
+        assertError(() -> invoiceService.rejectTransfer(INVOICE_ID, "reason"), ErrorCode.TRANSFER_NOT_REPORTED);
+
+        assertNothingWritten();
+    }
+
+    @Test
+    void confirmPayment_returnedWhileWaitingForTheLock_isRecordedAsManual() {
+        Invoice invoice = waitingInvoice();
+        stubActorAndInvoice(invoice);
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+        afterReload(invoice, () -> {
+            invoice.setStatus(InvoiceStatus.PENDING);
+            invoice.setPaymentCurrency(null);
+            invoice.setPaymentMethod(null);
+            invoice.setExchangeRate(null);
+            invoice.setTransferReportedAt(null);
+        });
+
+        invoiceService.confirmPayment(INVOICE_ID);
+
+        assertThat(invoice.getPaymentMethod()).isEqualTo("MANUAL");
+        assertThat(invoice.getPaymentCurrency()).isEqualTo(BudgetCurrency.VND);
+        assertThat(invoice.getPaymentAmount()).isEqualByComparingTo("100000");
+        assertThat(invoice.getExchangeRate()).isNull();
+    }
+
+    @Test
+    void rejectTransfer_reasonAtTheLimitAfterTrimming_isAccepted() {
+        Invoice invoice = waitingInvoice();
+        stubActorAndInvoice(invoice);
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+
+        invoiceService.rejectTransfer(INVOICE_ID, "  " + "a".repeat(1000) + "  ");
+
+        assertThat(invoice.getTransferRejectionReason()).hasSize(1000);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, ' '", "1001, ''"})
+    void rejectTransfer_blankOrTooLongReason_isRejectedBeforeAnyRead(int length, String padding) {
+        String reason = "a".repeat(length) + padding;
+
+        assertThatThrownBy(() -> invoiceService.rejectTransfer(INVOICE_ID, reason))
+                .isInstanceOf(FieldValidationException.class);
+
+        verifyNoInteractions(invoiceRepository, entityManager, eventPublisher);
+    }
+
+    @Test
+    void claimReturnClaim_publishesTwoAdminAlertsWithDifferentDedupKeys() throws InterruptedException {
+        Invoice invoice = globalInvoice(BudgetCurrency.USD, InvoiceStatus.PENDING, "10");
+        stubReport(invoice, true);
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+
+        invoiceService.reportTransfer(INVOICE_ID);
+        invoiceService.rejectTransfer(INVOICE_ID, "not found");
+        Thread.sleep(5);
+        invoiceService.reportTransfer(INVOICE_ID);
+
+        ArgumentCaptor<NotificationEvent> events = ArgumentCaptor.forClass(NotificationEvent.class);
+        verify(eventPublisher, times(3)).publishEvent(events.capture());
+        NotificationEvent first = events.getAllValues().get(0);
+        NotificationEvent second = events.getAllValues().get(2);
+        assertThat(second.types()).containsExactly(NotificationType.ADMIN_TRANSFER_REPORTED);
+        assertThat(second.dedupKey(NotificationType.ADMIN_TRANSFER_REPORTED))
+                .isNotEqualTo(first.dedupKey(NotificationType.ADMIN_TRANSFER_REPORTED));
+    }
+
+    @Test
+    void getAllInvoices_withStatus_queriesOnlyThatStatus() {
+        when(invoiceRepository.findByStatus(InvoiceStatus.AWAITING_CONFIRMATION))
+                .thenReturn(List.of(waitingInvoice()));
+
+        List<InvoiceResponse> result = invoiceService.getAllInvoices(InvoiceStatus.AWAITING_CONFIRMATION);
+
+        assertThat(result).singleElement()
+                .satisfies(r -> assertThat(r.getTransferReportedAt()).isEqualTo(Instant.parse("2026-12-23T03:00:00Z")));
+        verify(invoiceRepository, never()).findAll();
+    }
+
+    private Invoice globalInvoice(BudgetCurrency currency, InvoiceStatus status, String amount) {
+        project.setCountry(CustomerCountry.GLOBAL);
+        project.setBudgetCurrency(currency);
+        return buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, status, new BigDecimal(amount));
+    }
+
+    private Invoice waitingInvoice() {
+        Invoice invoice = globalInvoice(BudgetCurrency.VND, InvoiceStatus.AWAITING_CONFIRMATION, "100000");
+        invoice.setPaymentMethod("SWIFT");
+        invoice.setPaymentCurrency(BudgetCurrency.USD);
+        invoice.setPaymentAmount(new BigDecimal("3.85"));
+        invoice.setExchangeRate(new BigDecimal("26000"));
+        invoice.setTransferReportedAt(REPORTED_AT);
+        return invoice;
+    }
+
+    private void stubActorAndInvoice(Invoice invoice) {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+    }
+
+    private void stubReport(Invoice invoice, boolean configured) {
+        stubActorAndInvoice(invoice);
+        when(swiftSettingsRepository.existsById(SwiftSettings.SINGLETON_ID)).thenReturn(configured);
+    }
+
+    /** Simulates another request committing before the locked reload of the invoice returns. */
+    private void afterReload(Invoice invoice, Runnable change) {
+        lenient().doAnswer(invocation -> {
+            change.run();
+            return null;
+        }).when(entityManager).refresh(invoice);
+    }
+
+    private static void assertError(Runnable call, ErrorCode expected) {
+        assertThatThrownBy(call::run)
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(expected);
     }
 }

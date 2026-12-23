@@ -176,8 +176,9 @@ class ProjectStatusPolicyTest {
     }
 
     @Test
-    void invoiceStatus_onlyPendingAndOverdueAreUnpaid() {
+    void invoiceStatus_pendingOverdueAndAwaitingConfirmationAreUnpaid() {
         assertThat(java.util.Arrays.stream(InvoiceStatus.values()).filter(InvoiceStatus::isUnpaid))
-                .containsExactly(InvoiceStatus.PENDING, InvoiceStatus.OVERDUE);
+                .containsExactly(InvoiceStatus.PENDING, InvoiceStatus.OVERDUE,
+                        InvoiceStatus.AWAITING_CONFIRMATION);
     }
 }

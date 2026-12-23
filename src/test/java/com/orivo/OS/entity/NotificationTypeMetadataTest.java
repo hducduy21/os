@@ -34,6 +34,8 @@ class NotificationTypeMetadataTest {
             "PAYMENT_RECEIVED;OWNER;PAYMENT_RECEIPTS;PAYMENT;CUSTOMER_PAYMENTS;invoiceNumber,amount,currency",
             "INVOICE_DUE_SOON;OWNER;PAYMENT_RECEIPTS;PAYMENT;CUSTOMER_PAYMENTS;invoiceNumber,amount,currency,dueDate,daysLeft",
             "INVOICE_OVERDUE;OWNER;PAYMENT_RECEIPTS;PAYMENT;CUSTOMER_PAYMENTS;invoiceNumber,amount,currency,dueDate,daysOverdue",
+            "TRANSFER_NOT_RECEIVED;OWNER;PAYMENT_RECEIPTS;PAYMENT;CUSTOMER_PAYMENTS;invoiceNumber,amount,currency,reason",
+            "ADMIN_TRANSFER_REPORTED;ADMINS;PAYMENT_RECEIPTS;PAYMENT;ADMIN_PAYMENTS;customerName,projectName,invoiceNumber,amount,currency,paymentAmount,paymentCurrency",
             "ADMIN_PROJECT_CREATED;ADMINS;STAGE_CHANGES;GENERAL;ADMIN_PROJECT;''",
             "ADMIN_PRICE_CONFIRMED;ADMINS;STAGE_CHANGES;GENERAL;ADMIN_PROJECT;amount,currency",
             "ADMIN_RE_ESTIMATE_REQUESTED;ADMINS;STAGE_CHANGES;GENERAL;ADMIN_PROJECT;amount,currency",
@@ -68,7 +70,7 @@ class NotificationTypeMetadataTest {
 
     @Test
     void catalogueHasNoExtraTypesAndNamesFitTheColumn() {
-        assertThat(NotificationType.values()).hasSize(30);
+        assertThat(NotificationType.values()).hasSize(32);
         assertThat(NotificationType.values()).allSatisfy(t -> assertThat(t.name().length()).isLessThanOrEqualTo(60));
     }
 

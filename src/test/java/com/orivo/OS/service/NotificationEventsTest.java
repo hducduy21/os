@@ -10,6 +10,7 @@ import com.orivo.OS.entity.ChangeRequest;
 import com.orivo.OS.entity.Contract;
 import com.orivo.OS.entity.Invoice;
 import com.orivo.OS.entity.Project;
+import com.orivo.OS.entity.User;
 import com.orivo.OS.entity.enums.BudgetCurrency;
 import com.orivo.OS.entity.enums.NotificationType;
 import com.orivo.OS.entity.enums.ReminderStage;
@@ -370,5 +371,35 @@ class NotificationEventsTest {
         assertThat(event.params()).containsEntry("invoiceNumber", "INV-2026-0009").containsKeys("amount", "currency");
         assertThat(event.dedupKey(NotificationType.ADMIN_PAYMENT_AFTER_CANCEL))
                 .isEqualTo("ADMIN_PAYMENT_AFTER_CANCEL:" + invoice.getId());
+    }
+
+    @Test
+    void transferEvents_emailAlsoForCrInvoicesAndDedupPerClaim() {
+        UUID invoiceId = UUID.randomUUID();
+        UUID actor = UUID.randomUUID();
+        LocalDateTime claimedAt = LocalDateTime.of(2026, 12, 23, 3, 0);
+        project.setCustomer(User.builder().fullName("An").build());
+        Invoice invoice = Invoice.builder().id(invoiceId).invoiceNumber("INV-1").amount(new BigDecimal("100000"))
+                .paymentAmount(new BigDecimal("3.85")).paymentCurrency(BudgetCurrency.USD)
+                .transferReportedAt(claimedAt)
+                .changeRequest(ChangeRequest.builder().id(UUID.randomUUID()).seq(1).build()).build();
+
+        NotificationEvent reported = NotificationEvents.transferReported(invoice, project, actor);
+        NotificationEvent returned = NotificationEvents.transferNotReceived(invoice, project, "why", actor);
+
+        assertThat(reported.types()).containsExactly(NotificationType.ADMIN_TRANSFER_REPORTED);
+        assertThat(reported.params()).isEqualTo(Map.of("customerName", "An", "projectName", "Shop",
+                "invoiceNumber", "INV-1", "amount", "100000", "currency", "USD",
+                "paymentAmount", "3.85", "paymentCurrency", "USD"));
+        assertThat(returned.types()).containsExactly(NotificationType.TRANSFER_NOT_RECEIVED);
+        assertThat(returned.params()).isEqualTo(Map.of("invoiceNumber", "INV-1", "amount", "100000",
+                "currency", "USD", "reason", "why"));
+        for (NotificationEvent event : List.of(reported, returned)) {
+            NotificationType type = event.types().get(0);
+            assertThat(event.inAppOnly()).isFalse();
+            assertThat(event.invoiceId()).isEqualTo(invoiceId);
+            assertThat(event.actorUserId()).isEqualTo(actor);
+            assertThat(event.dedupKey(type)).isEqualTo(type + ":" + invoiceId + ":" + claimedAt);
+        }
     }
 }
