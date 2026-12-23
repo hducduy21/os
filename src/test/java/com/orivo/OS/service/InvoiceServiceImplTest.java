@@ -2114,6 +2114,116 @@ class InvoiceServiceImplTest {
         verify(invoiceRepository, never()).findAll();
     }
 
+    // -------------------------------------------------------------------------
+    // confirm on a cancelled invoice with a reported transfer (US-134)
+    // -------------------------------------------------------------------------
+
+    @ParameterizedTest
+    @CsvSource({"false", "true"})
+    void confirmPayment_cancelledWithReportedTransfer_marksPaidAndAlertsAdminsOnly(boolean changeRequest) {
+        Invoice invoice = cancelledWaitingInvoice(changeRequest);
+        stubActorAndInvoice(invoice);
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+
+        invoiceService.confirmPayment(INVOICE_ID);
+
+        assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.PAID);
+        assertThat(invoice.getPaidAt()).isNotNull();
+        assertThat(invoice.getCancelledAt()).isEqualTo(CANCELLED_AT);
+        assertThat(invoice.getPaymentMethod()).isEqualTo("SWIFT");
+        assertThat(invoice.getPaymentAmount()).isEqualByComparingTo("3.85");
+        assertThat(invoice.getExchangeRate()).isEqualByComparingTo("26000");
+        assertThat(invoice.getTransferReportedAt()).isEqualTo(REPORTED_AT);
+        assertThat(project.getStatus()).isEqualTo(ProjectStatus.CANCELLED);
+        assertThat(project.getPaid()).isEqualByComparingTo("100000");
+        if (changeRequest) {
+            assertThat(project.getCrPaid()).isEqualByComparingTo("100000");
+        }
+        verify(projectActivityService).record(project, customer, "SWIFT transfer confirmed for invoice INV-2025-0001"
+                + (changeRequest ? " (CR-03)" : "") + " after the project was cancelled");
+        NotificationEvent event = publishedEvent();
+        assertThat(event.types()).containsExactly(NotificationType.ADMIN_PAYMENT_AFTER_CANCEL);
+        assertThat(event.actorUserId()).isNull();
+        assertThat(event.inAppOnly()).isFalse();
+    }
+
+    @Test
+    void confirmPayment_cancelledWithReportedTransfer_secondConfirmIsRejectedAndCountsOnce() {
+        Invoice invoice = cancelledWaitingInvoice(false);
+        stubActorAndInvoice(invoice);
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+
+        invoiceService.confirmPayment(INVOICE_ID);
+
+        assertAlreadyProcessed(() -> invoiceService.confirmPayment(INVOICE_ID));
+        assertThat(project.getPaid()).isEqualByComparingTo("100000");
+        verify(invoiceRepository).save(invoice);
+        publishedEvent();
+    }
+
+    @Test
+    void confirmPayment_waitingInvoiceCancelledWhileWaitingForTheLock_isPaidAfterCancel() {
+        Invoice invoice = waitingInvoice();
+        stubActorAndInvoice(invoice);
+        cancelledByConcurrentRequest(invoice);
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+
+        invoiceService.confirmPayment(INVOICE_ID);
+
+        assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.PAID);
+        assertThat(invoice.getPaymentMethod()).isEqualTo("SWIFT");
+        assertThat(invoice.getCancelledAt()).isEqualTo(CANCELLED_AT);
+        assertThat(publishedEvent().types()).containsExactly(NotificationType.ADMIN_PAYMENT_AFTER_CANCEL);
+    }
+
+    @Test
+    void confirmPayment_cancelledChangeRequestInvoiceWithoutReportedTransfer_isRejected() {
+        Invoice invoice = cancelledInvoice();
+        invoice.setChangeRequest(ChangeRequest.builder().id(UUID.randomUUID()).seq(3).build());
+        stubActorAndInvoice(invoice);
+
+        assertInvoiceCancelled(() -> invoiceService.confirmPayment(INVOICE_ID));
+
+        assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.CANCELLED);
+        assertNothingWritten();
+    }
+
+    @Test
+    void reportTransfer_cancelledInvoiceWithEarlierClaim_staysRejected() {
+        Invoice invoice = cancelledWaitingInvoice(false);
+        stubActorAndInvoice(invoice);
+
+        assertInvoiceCancelled(() -> invoiceService.reportTransfer(INVOICE_ID));
+        assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.CANCELLED);
+    }
+
+    @Test
+    void getMyInvoiceStats_awaitingConfirmationIsOutstandingNotPaid() {
+        Invoice paid = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PAID, new BigDecimal("495"));
+        Invoice waiting = buildInvoice(INVOICE_ID_2, InvoiceKind.FINAL_BALANCE,
+                InvoiceStatus.AWAITING_CONFIRMATION, new BigDecimal("995"));
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(invoiceRepository.findByProjectCustomer(customer)).thenReturn(List.of(paid, waiting));
+
+        InvoiceStatsResponse stats = invoiceService.getMyInvoiceStats();
+
+        assertThat(stats.getTotalPaid()).isEqualByComparingTo("495");
+        assertThat(stats.getUpcomingAmount()).isEqualByComparingTo("995");
+        assertThat(stats.getUpcomingCount()).isEqualTo(1);
+        assertCurrencyStats(stats, BudgetCurrency.VND, "495", "995");
+    }
+
+    private Invoice cancelledWaitingInvoice(boolean changeRequest) {
+        Invoice invoice = waitingInvoice();
+        invoice.setStatus(InvoiceStatus.CANCELLED);
+        invoice.setCancelledAt(CANCELLED_AT);
+        if (changeRequest) {
+            invoice.setChangeRequest(ChangeRequest.builder().id(UUID.randomUUID()).seq(3).build());
+        }
+        project.setStatus(ProjectStatus.CANCELLED);
+        return invoice;
+    }
+
     private Invoice globalInvoice(BudgetCurrency currency, InvoiceStatus status, String amount) {
         project.setCountry(CustomerCountry.GLOBAL);
         project.setBudgetCurrency(currency);

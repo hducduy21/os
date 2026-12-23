@@ -63,8 +63,11 @@ class InvoiceReminderCandidatesDbTest {
             jdbc.update("INSERT INTO change_requests (id, project_id, seq, title, description, "
                     + "created_at, updated_at) VALUES (?, ?, 1, 't', 'd', ?, ?)",
                     changeRequest, project, now, now);
-            UUID own = invoice(project, null, now);
-            UUID ofChangeRequest = invoice(project, changeRequest, now);
+            UUID own = invoice(project, null, "DEPOSIT", "PENDING", now);
+            UUID ofChangeRequest = invoice(project, changeRequest, "DEPOSIT", "PENDING", now);
+            // a reported transfer is never reminded (US-134)
+            all.add(invoice(project, null, "FINAL_BALANCE", "AWAITING_CONFIRMATION", now));
+            all.add(invoice(project, changeRequest, "FINAL_BALANCE", "AWAITING_CONFIRMATION", now));
             all.add(own);
             all.add(ofChangeRequest);
             if (status.equals("ACTIVE")) {
@@ -84,11 +87,12 @@ class InvoiceReminderCandidatesDbTest {
         assertThat(remindable).containsExactlyInAnyOrderElementsOf(expected);
     }
 
-    private UUID invoice(UUID project, UUID changeRequest, LocalDateTime now) {
+    private UUID invoice(UUID project, UUID changeRequest, String kind, String status,
+                         LocalDateTime now) {
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO invoices (id, project_id, change_request_id, kind, amount, status, due_at, "
-                + "created_at) VALUES (?, ?, ?, 'DEPOSIT', 100, 'PENDING', ?, ?)",
-                id, project, changeRequest, now.minusDays(1), now);
+                + "created_at) VALUES (?, ?, ?, ?, 100, ?, ?, ?)",
+                id, project, changeRequest, kind, status, now.minusDays(1), now);
         return id;
     }
 }

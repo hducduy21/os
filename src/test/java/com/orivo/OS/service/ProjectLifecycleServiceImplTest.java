@@ -143,6 +143,16 @@ class ProjectLifecycleServiceImplTest {
     }
 
     @Test
+    void complete_reportedTransfer_changesNothing() {
+        when(invoiceRepository.findByProjectIdAndChangeRequestIsNull(projectId)).thenReturn(List.of(
+                invoice(InvoiceKind.FINAL_BALANCE, InvoiceStatus.AWAITING_CONFIRMATION, "3000")));
+
+        assertRejected(ErrorCode.TRANSFER_NOT_CONFIRMED);
+
+        assertNothingWritten();
+    }
+
+    @Test
     void complete_balanceNotIssued_changesNothing() {
         when(invoiceRepository.findByProjectIdAndChangeRequestIsNull(projectId)).thenReturn(List.of());
 
@@ -334,6 +344,32 @@ class ProjectLifecycleServiceImplTest {
         assertThat(project.getPaid()).isEqualByComparingTo("1200");
         assertThat(project.getCrPaid()).isEqualByComparingTo("300");
         assertThat(cr.getStatus()).isEqualTo(ChangeRequestStatus.ACTIVE);
+    }
+
+    @Test
+    void cancel_reportedTransfers_areCancelledKeepingTheClaim() {
+        stubWrite();
+        LocalDateTime reportedAt = NOW.minusDays(1);
+        Invoice own = invoice(InvoiceKind.FINAL_BALANCE, InvoiceStatus.AWAITING_CONFIRMATION, "2100");
+        Invoice ofCr = invoice(InvoiceKind.DEPOSIT, InvoiceStatus.AWAITING_CONFIRMATION, "500");
+        ofCr.setChangeRequest(ChangeRequest.builder().id(UUID.randomUUID()).build());
+        for (Invoice invoice : List.of(own, ofCr)) {
+            invoice.setPaymentMethod("SWIFT");
+            invoice.setPaymentAmount(new BigDecimal("19.99"));
+            invoice.setTransferReportedAt(reportedAt);
+        }
+        when(invoiceRepository.findByProject(project)).thenReturn(List.of(own, ofCr));
+
+        service.cancel(projectId, admin.getId(), "why");
+
+        assertThat(List.of(own, ofCr)).allSatisfy(i -> {
+            assertThat(i.getStatus()).isEqualTo(InvoiceStatus.CANCELLED);
+            assertThat(i.getCancelledAt()).isEqualTo(NOW);
+            assertThat(i.getTransferReportedAt()).isEqualTo(reportedAt);
+            assertThat(i.getPaymentMethod()).isEqualTo("SWIFT");
+            assertThat(i.getPaymentAmount()).isEqualByComparingTo("19.99");
+        });
+        verify(invoiceRepository).saveAll(List.of(own, ofCr));
     }
 
     @Test

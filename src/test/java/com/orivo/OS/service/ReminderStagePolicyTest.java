@@ -51,6 +51,8 @@ class ReminderStagePolicyTest {
         assertThat(ReminderStagePolicy.isRemindable(null)).isFalse();
         invoice.setStatus(InvoiceStatus.PAID);
         assertThat(ReminderStagePolicy.isRemindable(invoice)).isFalse();
+        invoice.setStatus(InvoiceStatus.AWAITING_CONFIRMATION);
+        assertThat(ReminderStagePolicy.isRemindable(invoice)).isFalse();
         invoice.setStatus(InvoiceStatus.PENDING);
         invoice.setDueAt(null);
         assertThat(ReminderStagePolicy.isRemindable(invoice)).isFalse();

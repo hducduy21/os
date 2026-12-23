@@ -16,6 +16,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -90,6 +91,37 @@ class ProjectStatusPolicyTest {
 
         assertThat(ProjectStatusPolicy.completionBlocker(project(ProjectStatus.ACTIVE, ProjectStep.HANDOVER),
                 List.of(paidInFull.get(0), paidInFull.get(1), cr))).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"AWAITING_CONFIRMATION, PAID", "PAID, AWAITING_CONFIRMATION", "PENDING, AWAITING_CONFIRMATION",
+            "AWAITING_CONFIRMATION, OVERDUE"})
+    void completion_reportedTransfer_isBlockedBeforeUnpaidInvoices(InvoiceStatus deposit, InvoiceStatus balance) {
+        List<Invoice> invoices = List.of(
+                invoice(InvoiceKind.DEPOSIT, deposit, "900"),
+                invoice(InvoiceKind.FINAL_BALANCE, balance, "2100"));
+
+        assertBlocked(project(ProjectStatus.ACTIVE, ProjectStep.HANDOVER), invoices,
+                ProjectCompletionBlocker.TRANSFER_NOT_CONFIRMED, ErrorCode.TRANSFER_NOT_CONFIRMED);
+    }
+
+    @Test
+    void completion_balanceNotIssuedComesBeforeReportedTransfer() {
+        List<Invoice> invoices = List.of(invoice(InvoiceKind.DEPOSIT, InvoiceStatus.AWAITING_CONFIRMATION, "900"));
+
+        assertBlocked(project(ProjectStatus.ACTIVE, ProjectStep.HANDOVER), invoices,
+                ProjectCompletionBlocker.BALANCE_NOT_ISSUED, ErrorCode.FINAL_BALANCE_NOT_ISSUED);
+    }
+
+    @Test
+    void completion_reportedChangeRequestTransfer_doesNotBlock() {
+        Invoice cr = invoice(InvoiceKind.DEPOSIT, InvoiceStatus.AWAITING_CONFIRMATION, "500");
+        cr.setChangeRequest(new ChangeRequest());
+        List<Invoice> invoices = new ArrayList<>(paidInFull);
+        invoices.add(cr);
+
+        assertThat(ProjectStatusPolicy.completionBlocker(project(ProjectStatus.ACTIVE, ProjectStep.HANDOVER),
+                invoices)).isEmpty();
     }
 
     @Test
