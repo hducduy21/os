@@ -13,6 +13,11 @@ import com.orivo.OS.dto.event.NotificationEvent;
 import com.orivo.OS.dto.event.PayosLinkClosedEvent;
 import com.orivo.OS.entity.enums.NotificationType;
 import com.orivo.OS.config.PayOsProperties;
+import com.orivo.OS.config.PaymentProperties;
+import com.orivo.OS.dto.response.InvoiceSettlement;
+import org.mockito.Spy;
+import org.springframework.test.util.ReflectionTestUtils;
+import vn.payos.model.v2.paymentRequests.CreatePaymentLinkRequest;
 import com.orivo.OS.dto.response.InvoiceResponse;
 import com.orivo.OS.dto.response.InvoiceStatsResponse;
 import com.orivo.OS.dto.response.PayOsPaymentResponse;
@@ -90,6 +95,9 @@ class InvoiceServiceImplTest {
     private WebhooksService webhooksService;
     @Mock
     private EntityManager entityManager;
+
+    @Spy
+    private PaymentProperties paymentProperties = paymentProperties("26000", 1L, 9_999_999_999_999L);
 
     @InjectMocks
     private InvoiceServiceImpl invoiceService;
@@ -561,8 +569,8 @@ class InvoiceServiceImplTest {
     // -------------------------------------------------------------------------
 
     @ParameterizedTest
-    @EnumSource(value = BudgetCurrency.class, names = {"USD", "EUR", "SGD", "AUD"})
-    void createPayosPayment_nonVnd_isRejectedWithoutPayOsCall(BudgetCurrency currency) {
+    @EnumSource(value = BudgetCurrency.class, names = {"EUR", "SGD", "AUD"})
+    void createPayosPayment_legacyCurrency_isRejectedWithoutPayOsCall(BudgetCurrency currency) {
         project.setBudgetCurrency(currency);
         Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("495"));
         // a still valid stored link must not be handed out either
@@ -1237,6 +1245,282 @@ class InvoiceServiceImplTest {
         verify(eventPublisher).publishEvent(captor.capture());
         assertThat(captor.getValue().types()).contains(NotificationType.PAYMENT_RECEIVED)
                 .doesNotContain(NotificationType.PROJECT_STATUS_CHANGED);
+    }
+
+    // -------------------------------------------------------------------------
+    // conversion, PayOS link and settlement (US-131)
+    // -------------------------------------------------------------------------
+
+    @ParameterizedTest
+    @CsvSource({
+            "19.99, 26000, 519740",
+            "0.01, 25450, 255",
+            "1.01, 25450.5, 25705",
+            "1.23, 25999.9999, 31980"
+    })
+    void createPayosPayment_usdInvoice_sendsRoundedVndAndStoresAmountAndRate(
+            String usd, String rate, long vnd) {
+        useProperties(rate, 1L, 9_999_999_999_999L);
+        Invoice invoice = usdInvoice(usd);
+        stubNewLink(invoice, 222L);
+
+        PayOsPaymentResponse result = invoiceService.createPayosPayment(INVOICE_ID);
+
+        assertThat(sentRequest().getAmount()).isEqualTo(vnd);
+        assertThat(invoice.getPayosAmount()).isEqualTo(vnd);
+        assertThat(invoice.getPayosExchangeRate()).isEqualByComparingTo(rate);
+        assertThat(invoice.getAmount()).isEqualByComparingTo(usd);
+        assertThat(invoice.getPaymentCurrency()).isNull();
+        assertThat(result.getAmount()).isEqualByComparingTo(BigDecimal.valueOf(vnd));
+        assertThat(result.getInvoiceAmount()).isEqualByComparingTo(usd);
+        assertThat(result.getInvoiceCurrency()).isEqualTo(BudgetCurrency.USD);
+        assertThat(result.getExchangeRate()).isEqualByComparingTo(rate);
+    }
+
+    @Test
+    void createPayosPayment_vndInvoice_storesAmountWithoutRate() {
+        Invoice invoice = pendingInvoice();
+        stubNewLink(invoice, 222L);
+
+        PayOsPaymentResponse result = invoiceService.createPayosPayment(INVOICE_ID);
+
+        assertThat(invoice.getPayosAmount()).isEqualTo(495L);
+        assertThat(invoice.getPayosExchangeRate()).isNull();
+        assertThat(result.getExchangeRate()).isNull();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = BudgetCurrency.class, names = {"VND", "USD", "EUR"})
+    void createPayosPayment_globalProject_isRefusedBeforeTheCurrencyCheck(BudgetCurrency currency) {
+        project.setCountry(CustomerCountry.GLOBAL);
+        project.setBudgetCurrency(currency);
+        when(invoiceRepository.findById(INVOICE_ID))
+                .thenReturn(Optional.of(buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING,
+                        new BigDecimal("495"))));
+
+        assertPayosRefused(ErrorCode.PAYMENT_METHOD_NOT_AVAILABLE);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"99", "1001", "0"})
+    void createPayosPayment_amountOutsideLimits_isRejectedAndInvoiceUnchanged(String amount) {
+        useProperties("26000", 100L, 1000L);
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING,
+                new BigDecimal(amount));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+
+        assertPayosRefused(ErrorCode.PAYMENT_AMOUNT_OUT_OF_RANGE);
+
+        assertThat(invoice.getPayosOrderCode()).isNull();
+        assertThat(invoice.getPayosAmount()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"100", "1000"})
+    void createPayosPayment_amountOnALimit_isAccepted(String amount) {
+        useProperties("26000", 100L, 1000L);
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING,
+                new BigDecimal(amount));
+        stubNewLink(invoice, 222L);
+
+        invoiceService.createPayosPayment(INVOICE_ID);
+
+        assertThat(invoice.getPayosAmount()).isEqualTo(Long.parseLong(amount));
+    }
+
+    @Test
+    void createPayosPayment_usdLinkWithCurrentAmount_isReused() {
+        Invoice invoice = usdInvoiceWithOpenLink(519_740L, "26000");
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+
+        PayOsPaymentResponse result = invoiceService.createPayosPayment(INVOICE_ID);
+
+        assertThat(result.getOrderCode()).isEqualTo(111L);
+        assertThat(result.getAmount()).isEqualByComparingTo("519740");
+        assertThat(result.getExchangeRate()).isEqualByComparingTo("26000");
+        verifyNoInteractions(payOsClient, eventPublisher);
+    }
+
+    @Test
+    void createPayosPayment_rateChangedWithOpenLink_replacesItAndClosesTheOldOne() {
+        useProperties("27000", 1L, 9_999_999_999_999L);
+        Invoice invoice = usdInvoiceWithOpenLink(519_740L, "26000");
+        stubNewLink(invoice, 222L);
+
+        invoiceService.createPayosPayment(INVOICE_ID);
+
+        assertThat(sentRequest().getAmount()).isEqualTo(539_730L);
+        assertThat(invoice.getPayosAmount()).isEqualTo(539_730L);
+        assertThat(invoice.getPayosExchangeRate()).isEqualByComparingTo("27000");
+        verify(eventPublisher).publishEvent(
+                new PayosLinkClosedEvent(INVOICE_ID, 111L, PayosLinkClosedEvent.LINK_REPLACED));
+    }
+
+    @Test
+    void handlePayosWebhook_usdInvoice_matchesLinkAmountAndStoresVndWithLinkRate() {
+        // the configured rate changed after the link was created
+        useProperties("27000", 1L, 9_999_999_999_999L);
+        Invoice invoice = usdInvoiceWithOpenLink(519_740L, "26000");
+        Map<String, Object> payload = stubWebhook(invoice, 519_740L);
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+        when(projectRepository.save(project)).thenReturn(project);
+
+        invoiceService.handlePayosWebhook(payload);
+
+        assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.PAID);
+        assertThat(invoice.getPaymentCurrency()).isEqualTo(BudgetCurrency.VND);
+        assertThat(invoice.getPaymentAmount()).isEqualByComparingTo("519740");
+        assertThat(invoice.getExchangeRate()).isEqualByComparingTo("26000");
+        assertThat(invoice.getAmount()).isEqualByComparingTo("19.99");
+        assertThat(project.getPaid()).isEqualByComparingTo("19.99");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"20", "519739", "539730"})
+    void handlePayosWebhook_usdInvoiceAmountMismatch_writesNothing(long received) {
+        Invoice invoice = usdInvoiceWithOpenLink(519_740L, "26000");
+        Map<String, Object> payload = stubWebhook(invoice, received);
+
+        invoiceService.handlePayosWebhook(payload);
+
+        assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.PENDING);
+        assertThat(invoice.getPaymentCurrency()).isNull();
+        assertThat(invoice.getPaymentAmount()).isNull();
+        assertThat(invoice.getExchangeRate()).isNull();
+        assertNothingWritten();
+    }
+
+    @Test
+    void handlePayosWebhook_linkWithoutStoredAmount_fallsBackToTheInvoiceAmount() {
+        Invoice invoice = pendingInvoice();
+        Map<String, Object> payload = stubWebhook(invoice, 495L);
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+        when(projectRepository.save(project)).thenReturn(project);
+
+        invoiceService.handlePayosWebhook(payload);
+
+        assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.PAID);
+        assertThat(invoice.getPaymentCurrency()).isEqualTo(BudgetCurrency.VND);
+        assertThat(invoice.getPaymentAmount()).isEqualByComparingTo("495");
+        assertThat(invoice.getExchangeRate()).isNull();
+    }
+
+    @Test
+    void confirmPayment_manual_storesInvoiceCurrencyAndAmountWithoutRate() {
+        Invoice invoice = usdInvoice("19.99");
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+
+        InvoiceResponse result = invoiceService.confirmPayment(INVOICE_ID);
+
+        assertThat(invoice.getPaymentCurrency()).isEqualTo(BudgetCurrency.USD);
+        assertThat(invoice.getPaymentAmount()).isEqualByComparingTo("19.99");
+        assertThat(invoice.getExchangeRate()).isNull();
+        assertSettlement(result.getSettlement(), "MANUAL", BudgetCurrency.USD, "19.99", null, true);
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "-", value = {
+            "VIETNAM, VND, 495,    PAYOS_QR, VND, 495,    -",
+            "VIETNAM, USD, 19.99,  PAYOS_QR, VND, 519740, 26000",
+            "GLOBAL,  USD, 19.99,  SWIFT,    USD, 19.99,  -",
+            "GLOBAL,  VND, 100000, SWIFT,    USD, 3.85,   26000"
+    })
+    void getAllInvoices_unpaidInvoice_returnsLiveQuote(CustomerCountry country, BudgetCurrency invoiceCurrency,
+            String amount, String method, BudgetCurrency currency, String toPay, String rate) {
+        project.setCountry(country);
+        project.setBudgetCurrency(invoiceCurrency);
+        when(invoiceRepository.findAll()).thenReturn(List.of(
+                buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal(amount))));
+
+        InvoiceSettlement settlement = invoiceService.getAllInvoices().get(0).getSettlement();
+
+        assertSettlement(settlement, method, currency, toPay, rate, false);
+    }
+
+    @Test
+    void getAllInvoices_paidInvoice_returnsStoredValuesNotTheCurrentRate() {
+        useProperties("27000", 1L, 9_999_999_999_999L);
+        Invoice invoice = usdInvoice("19.99");
+        invoice.setStatus(InvoiceStatus.PAID);
+        invoice.setPaymentMethod("PAYOS_QR");
+        invoice.setPaymentCurrency(BudgetCurrency.VND);
+        invoice.setPaymentAmount(new BigDecimal("519740"));
+        invoice.setExchangeRate(new BigDecimal("26000"));
+        when(invoiceRepository.findAll()).thenReturn(List.of(invoice));
+
+        InvoiceSettlement settlement = invoiceService.getAllInvoices().get(0).getSettlement();
+
+        assertSettlement(settlement, "PAYOS_QR", BudgetCurrency.VND, "519740", "26000", true);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"PAID, VND", "CANCELLED, VND", "PENDING, EUR"})
+    void getAllInvoices_notPayableOnline_hasNoSettlement(InvoiceStatus status, BudgetCurrency currency) {
+        project.setBudgetCurrency(currency);
+        when(invoiceRepository.findAll()).thenReturn(List.of(
+                buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, status, new BigDecimal("495"))));
+
+        assertThat(invoiceService.getAllInvoices().get(0).getSettlement()).isNull();
+    }
+
+    private static PaymentProperties paymentProperties(String rate, long min, long max) {
+        return new PaymentProperties(new BigDecimal(rate), new PaymentProperties.Payos(min, max));
+    }
+
+    private void useProperties(String rate, long min, long max) {
+        ReflectionTestUtils.setField(invoiceService, "paymentProperties", paymentProperties(rate, min, max));
+    }
+
+    private Invoice usdInvoice(String amount) {
+        project.setBudgetCurrency(BudgetCurrency.USD);
+        return buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal(amount));
+    }
+
+    private Invoice usdInvoiceWithOpenLink(long vnd, String rate) {
+        Invoice invoice = usdInvoice("19.99");
+        invoice.setPayosOrderCode(111L);
+        invoice.setPayosAmount(vnd);
+        invoice.setPayosExchangeRate(new BigDecimal(rate));
+        invoice.setPayosExpiredAt(JvmZone.utcNow().plusMinutes(10));
+        return invoice;
+    }
+
+    private Map<String, Object> stubWebhook(Invoice invoice, long received) {
+        Map<String, Object> payload = successPayload(111L);
+        when(payOsClient.webhooks()).thenReturn(webhooksService);
+        when(webhooksService.verify(payload)).thenReturn(buildWebhookData(111L, received));
+        when(invoiceRepository.findByPayosOrderCode(111L)).thenReturn(Optional.of(invoice));
+        return payload;
+    }
+
+    private CreatePaymentLinkRequest sentRequest() {
+        ArgumentCaptor<CreatePaymentLinkRequest> captor = ArgumentCaptor.forClass(CreatePaymentLinkRequest.class);
+        verify(paymentRequestsService).create(captor.capture());
+        return captor.getValue();
+    }
+
+    private void assertPayosRefused(ErrorCode code) {
+        assertThatThrownBy(() -> invoiceService.createPayosPayment(INVOICE_ID))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(code);
+        verifyNoInteractions(payOsClient, paymentRequestsService, eventPublisher);
+        verify(invoiceRepository, never()).save(any());
+    }
+
+    private static void assertSettlement(InvoiceSettlement settlement, String method, BudgetCurrency currency,
+            String amount, String rate, boolean fixed) {
+        assertThat(settlement.method()).isEqualTo(method);
+        assertThat(settlement.currency()).isEqualTo(currency);
+        assertThat(settlement.amount()).isEqualByComparingTo(amount);
+        if (rate == null) {
+            assertThat(settlement.exchangeRate()).isNull();
+        } else {
+            assertThat(settlement.exchangeRate()).isEqualByComparingTo(rate);
+        }
+        assertThat(settlement.fixed()).isEqualTo(fixed);
     }
 
     // -------------------------------------------------------------------------
