@@ -1,5 +1,6 @@
 package com.orivo.OS.service;
 
+import org.junit.jupiter.params.provider.EnumSource;
 import com.orivo.OS.dto.response.ChangeRequestDetail;
 import com.orivo.OS.dto.response.ChangeRequestSummary;
 import com.orivo.OS.entity.ChangeRequest;
@@ -109,5 +110,14 @@ class ChangeRequestMapperTest {
         assertThat(detail.isProjectCancelled()).isFalse();
         assertThat(detail.isAppendixAvailable()).isFalse();
         assertThat(detail.getCreatedAt()).isNull();
+    }
+
+    @ParameterizedTest
+    @EnumSource(ProjectStatus.class)
+    void toDetail_exposesTheProjectStatus(ProjectStatus status) {
+        ChangeRequest cr = ChangeRequest.builder().id(UUID.randomUUID()).seq(1)
+                .project(Project.builder().id(UUID.randomUUID()).status(status).build()).build();
+
+        assertThat(mapper.toDetail(cr, List.of(), null, null).getProjectStatus()).isEqualTo(status);
     }
 }

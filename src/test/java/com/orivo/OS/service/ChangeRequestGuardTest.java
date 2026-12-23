@@ -27,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -58,7 +59,7 @@ class ChangeRequestGuardTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ProjectStatus.class, names = "CANCELLED", mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(value = ProjectStatus.class, names = {"ACTIVE", "COMPLETED"})
     void lockForOwner_activeCr_returnsLockedCr(ProjectStatus status) {
         ChangeRequest cr = stored(status, ChangeRequestStatus.ACTIVE);
 
@@ -66,6 +67,7 @@ class ChangeRequestGuardTest {
 
         InOrder order = inOrder(repository, entityManager);
         order.verify(repository).findById(crId);
+        order.verify(entityManager).refresh(cr.getProject(), LockModeType.PESSIMISTIC_READ);
         order.verify(entityManager).refresh(cr, LockModeType.PESSIMISTIC_WRITE);
     }
 
@@ -112,7 +114,7 @@ class ChangeRequestGuardTest {
     @Test
     void lock_checksTheStateReadUnderTheLock() {
         ChangeRequest cr = stored(ProjectStatus.ACTIVE, ChangeRequestStatus.ACTIVE);
-        doAnswer(i -> {
+        lenient().doAnswer(i -> {
             cr.setStatus(ChangeRequestStatus.CANCELLED);
             return null;
         }).when(entityManager).refresh(cr, LockModeType.PESSIMISTIC_WRITE);
@@ -132,5 +134,25 @@ class ChangeRequestGuardTest {
     private static void assertError(ThrowingCallable call, ErrorCode expected) {
         assertThatThrownBy(call).isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode()).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @EnumSource(ChangeRequestStatus.class)
+    void lock_pausedProject_isRefusedWhateverTheCrStatus(ChangeRequestStatus status) {
+        stored(ProjectStatus.PAUSED, status);
+
+        assertError(() -> guard.lockForAdmin(crId), ErrorCode.PROJECT_PAUSED);
+        assertError(() -> guard.lockForOwner(crId, ownerId), ErrorCode.PROJECT_PAUSED);
+    }
+
+    @Test
+    void lock_pauseCommittedMeanwhile_isSeenAfterTheProjectLock() {
+        ChangeRequest cr = stored(ProjectStatus.ACTIVE, ChangeRequestStatus.ACTIVE);
+        doAnswer(i -> {
+            cr.getProject().setStatus(ProjectStatus.PAUSED);
+            return null;
+        }).when(entityManager).refresh(cr.getProject(), LockModeType.PESSIMISTIC_READ);
+
+        assertError(() -> guard.lockForAdmin(crId), ErrorCode.PROJECT_PAUSED);
     }
 }

@@ -170,4 +170,27 @@ class NotificationContentRendererTest {
         assertThat(created.title() + claimed.title()).doesNotContain("notification.");
         assertThat(claimed.body()).contains(subject.projectName(), subject.projectCode()).doesNotContain("{");
     }
+
+    @Test
+    void variant_reasonParamPicksTheReasonText() {
+        assertThat(NotificationContentRenderer.variant(Map.of("status", "PAUSED", "reason", "why")))
+                .isEqualTo("reason.");
+        assertThat(NotificationContentRenderer.variant(Map.of("status", "COMPLETED"))).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "PAUSED, EN, Project paused, paused, Reason:",
+            "ACTIVE, EN, Project resumed, resumed, Reason:",
+            "PAUSED, VI, Dự án đã tạm dừng, đã tạm dừng, Lý do:",
+            "ACTIVE, VI, Dự án đã hoạt động trở lại, đã hoạt động trở lại, Lý do:"
+    })
+    void pauseAndResume_inAppTextCarriesTheReason(String status, EmailLanguage language, String title,
+                                                  String verb, String reasonLabel) {
+        RenderedNotification text = renderer.render(NotificationType.PROJECT_STATUS_CHANGED, language,
+                Map.of("status", status, "reason", "Waiting for <assets>"), subject);
+
+        assertThat(text.title()).isEqualTo(title);
+        assertThat(text.body()).contains("Shop", verb, reasonLabel + " Waiting for <assets>");
+    }
 }

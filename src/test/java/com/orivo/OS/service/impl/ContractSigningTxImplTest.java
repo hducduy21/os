@@ -160,7 +160,7 @@ class ContractSigningTxImplTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "ACTIVE")
+    @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = {"ACTIVE", "PAUSED"})
     void customerSign_notActive_rejected(ProjectStatus status) {
         Project project = project(status, AWAITING);
 
@@ -296,7 +296,7 @@ class ContractSigningTxImplTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "ACTIVE")
+    @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = {"ACTIVE", "PAUSED"})
     void verifyIdentity_notActive_projectNotActive(ProjectStatus status) {
         Project project = project(status, VERIFYING);
 
@@ -419,7 +419,7 @@ class ContractSigningTxImplTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "ACTIVE")
+    @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = {"ACTIVE", "PAUSED"})
     void orivoSign_notActive_rejected(ProjectStatus status) {
         Project project = project(status, VERIFYING);
         project.setIdentityVerifiedAt(LocalDateTime.now());

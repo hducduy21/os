@@ -1,5 +1,10 @@
 package com.orivo.OS.service;
 
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
+import com.orivo.OS.exception.FieldValidationException;
 import com.orivo.OS.dto.event.NotificationEvent;
 import com.orivo.OS.entity.Invoice;
 import com.orivo.OS.entity.Project;
@@ -42,7 +47,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 /**
- * Unit tests for {@link ProjectLifecycleServiceImpl} (US-123).
+ * Unit tests for {@link ProjectLifecycleServiceImpl} (US-123, US-124).
  *
  * @author Claude Code
  */
@@ -78,7 +83,7 @@ class ProjectLifecycleServiceImplTest {
         lenient().when(clock.instant()).thenReturn(Instant.parse("2026-12-23T02:00:00Z"));
         project = Project.builder().id(projectId).status(ProjectStatus.ACTIVE).step(ProjectStep.HANDOVER)
                 .price(new BigDecimal("3000")).build();
-        when(projectRowLock.lock(projectId)).thenReturn(project);
+        lenient().when(projectRowLock.lock(projectId)).thenReturn(project);
     }
 
     @Test
@@ -178,5 +183,87 @@ class ProjectLifecycleServiceImplTest {
 
     private static Invoice invoice(InvoiceKind kind, InvoiceStatus status, String amount) {
         return Invoice.builder().kind(kind).status(status).amount(new BigDecimal(amount)).build();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ACTIVE, PAUSED, Project paused", "PAUSED, ACTIVE, Project resumed"})
+    void pauseAndResume_writeStatusHistoryActivityWithoutReasonAndNotification(ProjectStatus from,
+            ProjectStatus to, String activity) {
+        project.setStatus(from);
+        project.setStep(ProjectStep.BUILD);
+        stubWrite();
+
+        reasonAction(to, "  Waiting\r\nfor assets\u0000  ");
+
+        assertThat(project.getStatus()).isEqualTo(to);
+        assertThat(project.getStep()).isEqualTo(ProjectStep.BUILD);
+        ArgumentCaptor<ProjectStatusChange> history = ArgumentCaptor.forClass(ProjectStatusChange.class);
+        verify(projectStatusChangeRepository).save(history.capture());
+        assertThat(history.getValue().getFromStatus()).isEqualTo(from);
+        assertThat(history.getValue().getToStatus()).isEqualTo(to);
+        assertThat(history.getValue().getReason()).isEqualTo("Waiting\nfor assets");
+        assertThat(history.getValue().getChangedBy()).isEqualTo(admin.getId());
+        assertThat(history.getValue().getChangedAt()).isEqualTo(LocalDateTime.of(2026, 12, 23, 2, 0));
+        verify(projectActivityService).record(project, admin, activity);
+        ArgumentCaptor<Object> event = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher).publishEvent(event.capture());
+        assertThat(((NotificationEvent) event.getValue()).params())
+                .isEqualTo(Map.of("status", to.name(), "reason", "Waiting\nfor assets"));
+        verifyNoInteractions(invoiceRepository);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"PAUSED, PAUSED", "COMPLETED, PAUSED", "CANCELLED, PAUSED", "ACTIVE, ACTIVE", "COMPLETED, ACTIVE",
+            "CANCELLED, ACTIVE"})
+    void pauseAndResume_wrongStatus_changesNothing(ProjectStatus from, ProjectStatus to) {
+        project.setStatus(from);
+
+        assertThatThrownBy(() -> reasonAction(to, "why"))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.INVALID_PROJECT_STATUS);
+
+        assertThat(project.getStatus()).isEqualTo(from);
+        verifyNoInteractions(projectRepository, projectStatusChangeRepository, projectActivityService,
+                eventPublisher);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   ", "\n\t", "\u0000"})
+    void pauseAndResume_blankReason_isAFieldErrorBeforeTheLock(String reason) {
+        assertReasonRejected(reason);
+    }
+
+    @Test
+    void pauseAndResume_tooLongReason_isAFieldErrorBeforeTheLock() {
+        assertReasonRejected("x".repeat(1001));
+    }
+
+    @Test
+    void pause_reasonOf1000CodePointsAfterStripping_isAccepted() {
+        stubWrite();
+        String reason = "\uD83D\uDE00".repeat(1000);
+
+        service.pause(projectId, admin.getId(), "  " + reason + "  ");
+
+        assertThat(project.getStatus()).isEqualTo(ProjectStatus.PAUSED);
+    }
+
+    private void assertReasonRejected(String reason) {
+        for (ProjectStatus to : new ProjectStatus[]{ProjectStatus.PAUSED, ProjectStatus.ACTIVE}) {
+            assertThatThrownBy(() -> reasonAction(to, reason))
+                    .isInstanceOfSatisfying(FieldValidationException.class,
+                            e -> assertThat(e.getFieldErrors()).containsOnlyKeys("reason"));
+        }
+        verifyNoInteractions(projectRowLock, projectRepository, projectStatusChangeRepository, eventPublisher);
+    }
+
+    private void reasonAction(ProjectStatus to, String reason) {
+        if (to == ProjectStatus.PAUSED) {
+            service.pause(projectId, admin.getId(), reason);
+        } else {
+            service.resume(projectId, admin.getId(), reason);
+        }
     }
 }

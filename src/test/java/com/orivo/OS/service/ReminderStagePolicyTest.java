@@ -1,5 +1,6 @@
 package com.orivo.OS.service;
 
+import com.orivo.OS.entity.ChangeRequest;
 import com.orivo.OS.entity.Invoice;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.enums.InvoiceStatus;
@@ -58,5 +59,17 @@ class ReminderStagePolicyTest {
         assertThat(ReminderStagePolicy.isRemindable(invoice)).isFalse();
         invoice.setProject(null);
         assertThat(ReminderStagePolicy.isRemindable(invoice)).isFalse();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ACTIVE, false, true", "ACTIVE, true, true", "COMPLETED, false, false", "COMPLETED, true, true",
+            "PAUSED, false, false", "PAUSED, true, false", "CANCELLED, false, false", "CANCELLED, true, false"})
+    void isRemindable_byProjectStatusAndInvoiceOrigin(ProjectStatus status, boolean changeRequest,
+                                                      boolean expected) {
+        Invoice invoice = Invoice.builder().status(InvoiceStatus.PENDING).dueAt(LocalDateTime.now())
+                .project(Project.builder().status(status).build())
+                .changeRequest(changeRequest ? new ChangeRequest() : null).build();
+
+        assertThat(ReminderStagePolicy.isRemindable(invoice)).isEqualTo(expected);
     }
 }

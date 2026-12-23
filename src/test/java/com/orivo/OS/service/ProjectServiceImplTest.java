@@ -108,6 +108,8 @@ class ProjectServiceImplTest {
     @Mock
     private ProjectBalanceInvoiceService projectBalanceInvoiceService;
     @Mock
+    private ProjectStatusChangeRepository projectStatusChangeRepository;
+    @Mock
     private Clock clock;
 
     @Spy
@@ -372,7 +374,7 @@ class ProjectServiceImplTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ProjectStatus.class, names = "ACTIVE", mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(value = ProjectStatus.class, names = {"ACTIVE", "PAUSED"}, mode = EnumSource.Mode.EXCLUDE)
     void advanceStage_notActive_isRejectedAndNothingChanges(ProjectStatus status) {
         Project project = buildProjectAt(ProjectStep.BUILD);
         project.setStatus(status);
@@ -2502,8 +2504,7 @@ class ProjectServiceImplTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"ACTIVE, COMPLETED", "ACTIVE, CANCELLED", "CANCELLED, ACTIVE", "CANCELLED, COMPLETED",
-            "COMPLETED, ACTIVE"})
+    @CsvSource({"ACTIVE, COMPLETED", "ACTIVE, CANCELLED", "ACTIVE, PAUSED", "COMPLETED, ACTIVE"})
     void updateProject_differentStatus_isRejectedAndNothingSaved(ProjectStatus from, ProjectStatus to) {
         Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
         project.setStatus(from);
@@ -2521,7 +2522,7 @@ class ProjectServiceImplTest {
 
     @ParameterizedTest
     @CsvSource(nullValues = "NULL", value = {
-            "ACTIVE, NULL", "ACTIVE, ACTIVE", "COMPLETED, COMPLETED", "CANCELLED, CANCELLED"
+            "ACTIVE, NULL", "ACTIVE, ACTIVE", "COMPLETED, COMPLETED"
     })
     void updateProject_statusAbsentOrUnchanged_isAcceptedAndPublishesNothing(ProjectStatus from, ProjectStatus to) {
         Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
@@ -2628,5 +2629,49 @@ class ProjectServiceImplTest {
         assertThat(events).hasSize(1);
         assertThat(events.get(0).types()).containsExactly(type);
         return events.get(0);
+    }
+
+    // -------------------------------------------------------------------------
+    // pause (US-124)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void getProjectById_mapsStatusInfoFromTheLatestChangeToTheCurrentStatus() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        project.setStatus(ProjectStatus.PAUSED);
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        when(projectStatusChangeRepository.findFirstByProjectIdAndToStatusOrderByChangedAtDesc(PROJECT_ID,
+                ProjectStatus.PAUSED)).thenReturn(Optional.of(ProjectStatusChange.builder().reason("On hold")
+                .changedBy(UUID.randomUUID()).changedAt(LocalDateTime.of(2026, 12, 12, 8, 0)).build()));
+
+        ProjectDetailResponse result = projectService.getProjectById(PROJECT_ID);
+
+        assertThat(result.getStatusInfo().reason()).isEqualTo("On hold");
+        assertThat(result.getStatusInfo().changedAt()).isEqualTo(Instant.parse("2026-12-12T08:00:00Z"));
+    }
+
+    @Test
+    void getProjectById_noRecordedChange_hasNoStatusInfo() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+
+        assertThat(projectService.getProjectById(PROJECT_ID).getStatusInfo()).isNull();
+    }
+
+    @Test
+    void assignLead_pausedProject_isStillAllowed() {
+        User lead = User.builder().id(LEAD_ID).fullName("Lead Person").role(Role.ADMIN)
+                .status(UserStatus.ACTIVE).build();
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        project.setStatus(ProjectStatus.PAUSED);
+        stubAdvance(project);
+        when(userRepository.findById(LEAD_ID)).thenReturn(Optional.of(lead));
+        AssignLeadRequest req = new AssignLeadRequest();
+        req.setLeadId(LEAD_ID);
+
+        projectService.assignLead(PROJECT_ID, req);
+
+        assertThat(project.getLead()).isSameAs(lead);
+        assertThat(project.getStatus()).isEqualTo(ProjectStatus.PAUSED);
     }
 }

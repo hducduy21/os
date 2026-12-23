@@ -296,4 +296,26 @@ class EmailTemplateRendererTest {
         properties.setBaseUrl("https://portal.example.com/");
         return properties;
     }
+
+    @ParameterizedTest
+    @CsvSource({
+            "PAUSED, EN, Project paused: Shop, Project \"Shop\" has been paused., Reason:",
+            "ACTIVE, EN, Project resumed: Shop, Project \"Shop\" has been resumed., Reason:",
+            "PAUSED, VI, Dự án đã tạm dừng: Shop, Dự án \"Shop\" đã tạm dừng., Lý do:",
+            "ACTIVE, VI, Dự án đã hoạt động trở lại: Shop, Dự án \"Shop\" đã hoạt động trở lại., Lý do:"
+    })
+    void render_pauseAndResume_showTheReasonEscapedInHtml(String status, EmailLanguage language,
+            String expectedSubject, String sentence, String reasonLabel) {
+        String reason = "<script>alert(1)</script> \"A&B\"\nsecond {projectName}";
+
+        RenderedEmail email = renderer.render(NotificationType.PROJECT_STATUS_CHANGED, language,
+                Map.of("status", status, "reason", reason), subject("Shop"), "An",
+                new RenderedNotification("in-app title", "in-app body"));
+
+        assertThat(email.subject()).isEqualTo(expectedSubject);
+        assertThat(email.bodyText()).contains(sentence + "\n" + reasonLabel + " " + reason);
+        assertThat(email.bodyHtml()).doesNotContain("<script")
+                .contains("<br>" + reasonLabel,
+                        "&lt;script&gt;alert(1)&lt;/script&gt; &quot;A&amp;B&quot;<br>second {projectName}");
+    }
 }

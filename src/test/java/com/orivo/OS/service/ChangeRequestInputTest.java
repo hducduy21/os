@@ -210,4 +210,11 @@ class ChangeRequestInputTest {
         assertThatThrownBy(call).isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode()).isEqualTo(expected);
     }
+
+    @ParameterizedTest
+    @EnumSource(ProjectStage.class)
+    void requireCreatable_pausedProject_anyStage(ProjectStage stage) {
+        assertError(() -> ChangeRequestInput.requireCreatable(project(stage, ProjectStatus.PAUSED)),
+                ErrorCode.PROJECT_PAUSED);
+    }
 }

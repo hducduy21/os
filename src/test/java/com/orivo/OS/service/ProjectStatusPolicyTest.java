@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Unit tests for {@link ProjectStatusPolicy} (US-122, US-123).
+ * Unit tests for {@link ProjectStatusPolicy} (US-122, US-123, US-124).
  *
  * @author Claude Code
  */
@@ -40,8 +40,8 @@ class ProjectStatusPolicyTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ProjectStatus.class, names = "ACTIVE", mode = EnumSource.Mode.EXCLUDE)
-    void requireActive_otherStatus_throws(ProjectStatus status) {
+    @EnumSource(value = ProjectStatus.class, names = {"COMPLETED", "CANCELLED"})
+    void requireActive_finishedProject_throws(ProjectStatus status) {
         assertError(() -> ProjectStatusPolicy.requireActive(project(status, ProjectStep.BUILD)),
                 ErrorCode.PROJECT_NOT_ACTIVE);
     }
@@ -55,7 +55,7 @@ class ProjectStatusPolicyTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ProjectStatus.class, names = "ACTIVE", mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(value = ProjectStatus.class, names = {"COMPLETED", "CANCELLED"})
     void completion_notActive_isBlockedBeforeAnyOtherRule(ProjectStatus status) {
         assertBlocked(project(status, ProjectStep.BUILD), List.of(), ProjectCompletionBlocker.NOT_ACTIVE,
                 ErrorCode.INVALID_PROJECT_STATUS);
@@ -121,5 +121,56 @@ class ProjectStatusPolicyTest {
 
     private static Invoice invoice(InvoiceKind kind, InvoiceStatus status, String amount) {
         return Invoice.builder().kind(kind).status(status).amount(new BigDecimal(amount)).build();
+    }
+
+    @ParameterizedTest(name = "{0} -> {1} allowed={2}")
+    @CsvSource({
+            "ACTIVE, PAUSED, true", "PAUSED, ACTIVE, true",
+            "PAUSED, PAUSED, false", "ACTIVE, ACTIVE, false",
+            "COMPLETED, PAUSED, false", "COMPLETED, ACTIVE, false",
+            "CANCELLED, PAUSED, false", "CANCELLED, ACTIVE, false",
+            "ACTIVE, COMPLETED, false", "PAUSED, COMPLETED, false",
+            "ACTIVE, CANCELLED, false", "PAUSED, CANCELLED, false"
+    })
+    void requireTransition_matrix(ProjectStatus from, ProjectStatus to, boolean allowed) {
+        Project project = project(from, ProjectStep.BUILD);
+
+        if (allowed) {
+            assertThatCode(() -> ProjectStatusPolicy.requireTransition(project, to)).doesNotThrowAnyException();
+        } else {
+            assertError(() -> ProjectStatusPolicy.requireTransition(project, to), ErrorCode.INVALID_PROJECT_STATUS);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NONE", value = {
+            "ACTIVE, NONE, NONE, NONE",
+            "COMPLETED, NONE, NONE, PROJECT_NOT_ACTIVE",
+            "PAUSED, PROJECT_PAUSED, NONE, PROJECT_PAUSED",
+            "CANCELLED, PROJECT_CANCELLED, PROJECT_CANCELLED, PROJECT_NOT_ACTIVE"
+    })
+    void guards_perStatus(ProjectStatus status, ErrorCode editable, ErrorCode notCancelled, ErrorCode active) {
+        Project project = project(status, ProjectStep.BUILD);
+
+        assertGuard(() -> ProjectStatusPolicy.requireEditable(project), editable);
+        assertGuard(() -> ProjectStatusPolicy.requireNotCancelled(project), notCancelled);
+        assertGuard(() -> ProjectStatusPolicy.requireActive(project), active);
+    }
+
+    @Test
+    void requireCompletable_pausedProject_reportsPausedWhileTheViewStaysNotActive() {
+        Project project = project(ProjectStatus.PAUSED, ProjectStep.HANDOVER);
+
+        assertError(() -> ProjectStatusPolicy.requireCompletable(project, paidInFull), ErrorCode.PROJECT_PAUSED);
+        assertThat(ProjectStatusPolicy.completionBlocker(project, paidInFull))
+                .contains(ProjectCompletionBlocker.NOT_ACTIVE);
+    }
+
+    private static void assertGuard(Runnable call, ErrorCode expected) {
+        if (expected == null) {
+            assertThatCode(call::run).doesNotThrowAnyException();
+        } else {
+            assertError(call, expected);
+        }
     }
 }

@@ -145,7 +145,7 @@ class ProjectBalanceInvoiceServiceImplTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ProjectStatus.class, names = "ACTIVE", mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(value = ProjectStatus.class, names = {"ACTIVE", "PAUSED"}, mode = EnumSource.Mode.EXCLUDE)
     void issue_notActive_isRejected(ProjectStatus status) {
         project.setStatus(status);
         when(projectRowLock.lock(projectId)).thenReturn(project);

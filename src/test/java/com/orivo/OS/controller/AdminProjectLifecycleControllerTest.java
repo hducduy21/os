@@ -1,5 +1,6 @@
 package com.orivo.OS.controller;
 
+import com.orivo.OS.dto.request.ProjectStatusReasonRequest;
 import com.orivo.OS.dto.response.ProjectDetailResponse;
 import com.orivo.OS.entity.User;
 import com.orivo.OS.exception.AppException;
@@ -25,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 /**
- * Unit tests for {@link AdminProjectLifecycleController} (US-122, US-123).
+ * Unit tests for {@link AdminProjectLifecycleController} (US-122, US-123, US-124).
  *
  * @author Claude Code
  */
@@ -85,6 +86,8 @@ class AdminProjectLifecycleControllerTest {
         for (Authentication caller : new Authentication[]{null, anonymous}) {
             assertUnauthorized(() -> controller.issueBalanceInvoice(projectId, caller));
             assertUnauthorized(() -> controller.completeProject(projectId, caller));
+            assertUnauthorized(() -> controller.pauseProject(projectId, new ProjectStatusReasonRequest("r"), caller));
+            assertUnauthorized(() -> controller.resumeProject(projectId, new ProjectStatusReasonRequest("r"), caller));
         }
 
         verifyNoInteractions(projectService, projectBalanceInvoiceService, projectLifecycleService);
@@ -95,5 +98,22 @@ class AdminProjectLifecycleControllerTest {
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode())
                 .isEqualTo(ErrorCode.UNAUTHORIZED);
+    }
+
+    @Test
+    void pauseAndResume_passTheReasonThenReturnTheRefreshedDetail() {
+        ProjectDetailResponse detail = ProjectDetailResponse.builder().id(projectId).build();
+        when(projectService.getProjectById(projectId)).thenReturn(detail);
+
+        var paused = controller.pauseProject(projectId, new ProjectStatusReasonRequest("stop"), authentication);
+        var resumed = controller.resumeProject(projectId, new ProjectStatusReasonRequest("go"), authentication);
+
+        assertThat(paused.getBody().getData()).isSameAs(detail);
+        assertThat(resumed.getBody().getData()).isSameAs(detail);
+        InOrder order = inOrder(projectLifecycleService, projectService);
+        order.verify(projectLifecycleService).pause(projectId, admin.getId(), "stop");
+        order.verify(projectService).getProjectById(projectId);
+        order.verify(projectLifecycleService).resume(projectId, admin.getId(), "go");
+        order.verify(projectService).getProjectById(projectId);
     }
 }

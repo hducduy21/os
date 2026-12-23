@@ -119,7 +119,7 @@ class ContractServiceImplTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "ACTIVE")
+    @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = {"ACTIVE", "PAUSED"})
     void generate_inactiveProject_isRejected(ProjectStatus status) {
         project(status, ProjectStep.CONFIRM_CONTRACT_GENERATING);
 

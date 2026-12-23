@@ -74,7 +74,7 @@ class EmailSendGuardTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"PAID, ACTIVE", "OVERDUE, ACTIVE", "PENDING, COMPLETED", "PENDING, CANCELLED"})
+    @CsvSource({"PAID, ACTIVE", "OVERDUE, ACTIVE", "PENDING, COMPLETED", "PENDING, CANCELLED", "PENDING, PAUSED"})
     void cancelReason_reminderNoLongerDue_cancels(InvoiceStatus invoiceStatus, ProjectStatus projectStatus) {
         UUID invoiceId = activeRecipientWithInvoice(invoiceStatus, projectStatus);
 
@@ -209,5 +209,15 @@ class EmailSendGuardTest {
     private ClaimedEmail email() {
         return new ClaimedEmail(UUID.randomUUID(), userId, "PAYMENT_RECEIVED", null, null, "c@example.com", "s",
                 "t", "h", 1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"COMPLETED, true", "PAUSED, false", "CANCELLED, false"})
+    void cancelReason_queuedChangeRequestReminder(ProjectStatus projectStatus, boolean sent) {
+        UUID invoiceId = activeRecipientWithInvoice(InvoiceStatus.PENDING, projectStatus);
+        invoiceRepository.findWithProjectById(invoiceId).orElseThrow()
+                .setChangeRequest(new com.orivo.OS.entity.ChangeRequest());
+
+        assertThat(guard.cancelReason(email("INVOICE_OVERDUE", invoiceId)).isEmpty()).isEqualTo(sent);
     }
 }

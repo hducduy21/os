@@ -76,6 +76,8 @@ class ProjectContractDataLockServiceTest {
     private ProjectStateMachine projectStateMachine;
 
     @Mock
+    private ProjectStatusChangeRepository projectStatusChangeRepository;
+    @Mock
     private Clock clock;
 
     @InjectMocks

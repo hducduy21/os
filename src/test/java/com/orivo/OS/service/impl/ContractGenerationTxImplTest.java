@@ -206,7 +206,7 @@ class ContractGenerationTxImplTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "ACTIVE")
+    @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = {"ACTIVE", "PAUSED"})
     void generateLocked_inactiveProject_isRejected(ProjectStatus status) {
         project(status, ProjectStep.CONFIRM_CONTRACT_GENERATING);
 
@@ -338,7 +338,7 @@ class ContractGenerationTxImplTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "ACTIVE")
+    @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = {"ACTIVE", "PAUSED"})
     void regenerate_inactiveProject_isRejected(ProjectStatus status) {
         customer.setId(OWNER_ID);
         project(status, ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);

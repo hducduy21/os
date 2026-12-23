@@ -114,8 +114,8 @@ class NotificationEventsTest {
 
     @Test
     void perEventTypes_dedupByEventIdSoRepeatedFactsAreNotCollapsed() {
-        NotificationEvent first = NotificationEvents.projectStatusChanged(project, ProjectStatus.CANCELLED, null);
-        NotificationEvent second = NotificationEvents.projectStatusChanged(project, ProjectStatus.CANCELLED, null);
+        NotificationEvent first = NotificationEvents.projectStatusChanged(project, ProjectStatus.CANCELLED, null, null);
+        NotificationEvent second = NotificationEvents.projectStatusChanged(project, ProjectStatus.CANCELLED, null, null);
 
         assertThat(first.dedupKey(NotificationType.PROJECT_STATUS_CHANGED))
                 .isNotEqualTo(second.dedupKey(NotificationType.PROJECT_STATUS_CHANGED));
@@ -286,5 +286,24 @@ class NotificationEventsTest {
         assertThat(claimed.types()).containsExactly(NotificationType.ADMIN_LEAD_CLAIMED);
         assertThat(claimed.projectId()).isEqualTo(project.getId());
         assertThat(claimed.params()).containsOnly(Map.entry("leadId", lead.getId().toString()));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"PAUSED", "ACTIVE"})
+    void projectStatusChanged_pauseAndResume_carryStatusAndReason(ProjectStatus status) {
+        UUID admin = UUID.randomUUID();
+
+        NotificationEvent event = NotificationEvents.projectStatusChanged(project, status, "Waiting <b>", admin);
+
+        assertThat(event.types()).containsExactly(NotificationType.PROJECT_STATUS_CHANGED);
+        assertThat(event.projectId()).isEqualTo(project.getId());
+        assertThat(event.actorUserId()).isEqualTo(admin);
+        assertThat(event.params()).isEqualTo(Map.of("status", status.name(), "reason", "Waiting <b>"));
+    }
+
+    @Test
+    void projectStatusChanged_withoutReason_omitsTheParam() {
+        assertThat(NotificationEvents.projectStatusChanged(project, ProjectStatus.COMPLETED, null, null).params())
+                .isEqualTo(Map.of("status", "COMPLETED"));
     }
 }
