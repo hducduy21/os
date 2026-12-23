@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 /**
- * Unit tests for {@link AdminProjectLifecycleController} (US-122, US-123, US-124).
+ * Unit tests for {@link AdminProjectLifecycleController} (US-122..US-125).
  *
  * @author Claude Code
  */
@@ -88,6 +88,7 @@ class AdminProjectLifecycleControllerTest {
             assertUnauthorized(() -> controller.completeProject(projectId, caller));
             assertUnauthorized(() -> controller.pauseProject(projectId, new ProjectStatusReasonRequest("r"), caller));
             assertUnauthorized(() -> controller.resumeProject(projectId, new ProjectStatusReasonRequest("r"), caller));
+            assertUnauthorized(() -> controller.cancelProject(projectId, new ProjectStatusReasonRequest("r"), caller));
         }
 
         verifyNoInteractions(projectService, projectBalanceInvoiceService, projectLifecycleService);
@@ -114,6 +115,19 @@ class AdminProjectLifecycleControllerTest {
         order.verify(projectLifecycleService).pause(projectId, admin.getId(), "stop");
         order.verify(projectService).getProjectById(projectId);
         order.verify(projectLifecycleService).resume(projectId, admin.getId(), "go");
+        order.verify(projectService).getProjectById(projectId);
+    }
+
+    @Test
+    void cancelProject_passesTheReasonThenReturnsTheRefreshedDetail() {
+        ProjectDetailResponse detail = ProjectDetailResponse.builder().id(projectId).build();
+        when(projectService.getProjectById(projectId)).thenReturn(detail);
+
+        var response = controller.cancelProject(projectId, new ProjectStatusReasonRequest("stop"), authentication);
+
+        assertThat(response.getBody().getData()).isSameAs(detail);
+        InOrder order = inOrder(projectLifecycleService, projectService);
+        order.verify(projectLifecycleService).cancel(projectId, admin.getId(), "stop");
         order.verify(projectService).getProjectById(projectId);
     }
 }

@@ -183,7 +183,8 @@ class EmailTemplateRendererTest {
             "ADMIN_PRICE_CONFIRMED, /admin/projects/",
             "ADMIN_RE_ESTIMATE_REQUESTED, /admin/projects/",
             "ADMIN_CUSTOMER_SIGNED, /admin/projects/",
-            "ADMIN_PAYMENT_RECEIVED, /admin/payments"
+            "ADMIN_PAYMENT_RECEIVED, /admin/payments",
+            "ADMIN_PAYMENT_AFTER_CANCEL, /admin/payments"
     })
     void everyType_linksToItsPageWithTheAudienceFooter(NotificationType type, String path) {
         RenderedEmail email = render(type, EmailLanguage.EN, allParams(), subject("Shop"), "An");

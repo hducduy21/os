@@ -289,7 +289,7 @@ class NotificationEventsTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"PAUSED", "ACTIVE"})
+    @CsvSource({"PAUSED", "ACTIVE", "CANCELLED"})
     void projectStatusChanged_pauseAndResume_carryStatusAndReason(ProjectStatus status) {
         UUID admin = UUID.randomUUID();
 
@@ -305,5 +305,23 @@ class NotificationEventsTest {
     void projectStatusChanged_withoutReason_omitsTheParam() {
         assertThat(NotificationEvents.projectStatusChanged(project, ProjectStatus.COMPLETED, null, null).params())
                 .isEqualTo(Map.of("status", "COMPLETED"));
+    }
+
+    @Test
+    void paymentAfterCancel_targetsAdminsByEmailTooAndDedupsPerInvoice() {
+        ChangeRequest cr = ChangeRequest.builder().id(UUID.randomUUID()).seq(1).build();
+        Invoice invoice = Invoice.builder().id(UUID.randomUUID()).invoiceNumber("INV-2026-0009")
+                .amount(new java.math.BigDecimal("500")).changeRequest(cr).build();
+
+        var event = NotificationEvents.paymentAfterCancel(invoice, project);
+
+        assertThat(event.types()).containsExactly(NotificationType.ADMIN_PAYMENT_AFTER_CANCEL);
+        assertThat(event.projectId()).isEqualTo(project.getId());
+        assertThat(event.invoiceId()).isEqualTo(invoice.getId());
+        assertThat(event.actorUserId()).isNull();
+        assertThat(event.inAppOnly()).isFalse();
+        assertThat(event.params()).containsEntry("invoiceNumber", "INV-2026-0009").containsKeys("amount", "currency");
+        assertThat(event.dedupKey(NotificationType.ADMIN_PAYMENT_AFTER_CANCEL))
+                .isEqualTo("ADMIN_PAYMENT_AFTER_CANCEL:" + invoice.getId());
     }
 }

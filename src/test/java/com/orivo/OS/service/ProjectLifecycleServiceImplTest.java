@@ -6,6 +6,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.ParameterizedTest;
 import com.orivo.OS.exception.FieldValidationException;
 import com.orivo.OS.dto.event.NotificationEvent;
+import com.orivo.OS.dto.event.PayosLinkClosedEvent;
+import com.orivo.OS.entity.ChangeRequest;
+import com.orivo.OS.entity.enums.ChangeRequestStatus;
 import com.orivo.OS.entity.Invoice;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.ProjectStatusChange;
@@ -47,7 +50,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 /**
- * Unit tests for {@link ProjectLifecycleServiceImpl} (US-123, US-124).
+ * Unit tests for {@link ProjectLifecycleServiceImpl} (US-123..US-125).
  *
  * @author Claude Code
  */
@@ -265,5 +268,155 @@ class ProjectLifecycleServiceImplTest {
         } else {
             service.resume(projectId, admin.getId(), reason);
         }
+    }
+
+    // ---- cancel (US-125)
+
+    private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 23, 2, 0);
+
+    @ParameterizedTest
+    @CsvSource({"ACTIVE, REQUIREMENT_ANALYSIS", "ACTIVE, HANDOVER", "PAUSED, BUILD"})
+    void cancel_fromActiveOrPaused_writesStatusHistoryActivityAndNotificationWithReason(ProjectStatus from,
+            ProjectStep step) {
+        project.setStatus(from);
+        project.setStep(step);
+        stubWrite();
+
+        service.cancel(projectId, admin.getId(), "  Out of budget  ");
+
+        assertThat(project.getStatus()).isEqualTo(ProjectStatus.CANCELLED);
+        assertThat(project.getStep()).isEqualTo(step);
+        ArgumentCaptor<ProjectStatusChange> history = ArgumentCaptor.forClass(ProjectStatusChange.class);
+        verify(projectStatusChangeRepository).save(history.capture());
+        assertThat(history.getValue().getFromStatus()).isEqualTo(from);
+        assertThat(history.getValue().getToStatus()).isEqualTo(ProjectStatus.CANCELLED);
+        assertThat(history.getValue().getReason()).isEqualTo("Out of budget");
+        assertThat(history.getValue().getChangedBy()).isEqualTo(admin.getId());
+        assertThat(history.getValue().getChangedAt()).isEqualTo(NOW);
+        verify(projectActivityService).record(project, admin, "Project cancelled");
+        ArgumentCaptor<Object> event = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher).publishEvent(event.capture());
+        NotificationEvent notification = (NotificationEvent) event.getValue();
+        assertThat(notification.types()).containsExactly(NotificationType.PROJECT_STATUS_CHANGED);
+        assertThat(notification.params()).isEqualTo(Map.of("status", "CANCELLED", "reason", "Out of budget"));
+        InOrder order = inOrder(projectRowLock, projectRepository, invoiceRepository);
+        order.verify(projectRowLock).lock(projectId);
+        order.verify(projectRepository).save(project);
+        order.verify(invoiceRepository).findByProject(project);
+    }
+
+    @Test
+    void cancel_cancelsEveryUnpaidProjectAndCrInvoiceAndLeavesPaidMoneyAndCrStatusAlone() {
+        stubWrite();
+        project.setPaid(new BigDecimal("1200"));
+        project.setCrPaid(new BigDecimal("300"));
+        ChangeRequest cr = ChangeRequest.builder().id(UUID.randomUUID()).status(ChangeRequestStatus.ACTIVE).build();
+        Invoice paid = invoice(InvoiceKind.DEPOSIT, InvoiceStatus.PAID, "900");
+        Invoice pending = invoice(InvoiceKind.FINAL_BALANCE, InvoiceStatus.PENDING, "2100");
+        Invoice overdueCr = invoice(InvoiceKind.DEPOSIT, InvoiceStatus.OVERDUE, "500");
+        overdueCr.setChangeRequest(cr);
+        LocalDateTime earlier = NOW.minusDays(3);
+        Invoice alreadyCancelled = invoice(InvoiceKind.DEPOSIT, InvoiceStatus.CANCELLED, "100");
+        alreadyCancelled.setCancelledAt(earlier);
+        when(invoiceRepository.findByProject(project))
+                .thenReturn(List.of(paid, pending, overdueCr, alreadyCancelled));
+
+        service.cancel(projectId, admin.getId(), "why");
+
+        assertThat(List.of(pending, overdueCr)).allSatisfy(i -> {
+            assertThat(i.getStatus()).isEqualTo(InvoiceStatus.CANCELLED);
+            assertThat(i.getCancelledAt()).isEqualTo(NOW);
+        });
+        assertThat(paid.getStatus()).isEqualTo(InvoiceStatus.PAID);
+        assertThat(paid.getCancelledAt()).isNull();
+        assertThat(alreadyCancelled.getCancelledAt()).isEqualTo(earlier);
+        verify(invoiceRepository).saveAll(List.of(pending, overdueCr));
+        assertThat(project.getPaid()).isEqualByComparingTo("1200");
+        assertThat(project.getCrPaid()).isEqualByComparingTo("300");
+        assertThat(cr.getStatus()).isEqualTo(ChangeRequestStatus.ACTIVE);
+    }
+
+    @Test
+    void cancel_closesOnlyTheOpenLinksOfUnpaidInvoicesAndKeepsLinkFields() {
+        stubWrite();
+        Invoice noExpiry = linked(InvoiceStatus.PENDING, 1L, null);
+        Invoice notExpired = linked(InvoiceStatus.OVERDUE, 2L, LocalDateTime.of(2999, 1, 1, 0, 0));
+        Invoice expired = linked(InvoiceStatus.PENDING, 3L, LocalDateTime.of(2000, 1, 1, 0, 0));
+        Invoice paid = linked(InvoiceStatus.PAID, 4L, null);
+        Invoice noLink = invoice(InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, "1");
+        when(invoiceRepository.findByProject(project))
+                .thenReturn(List.of(noExpiry, notExpired, expired, paid, noLink));
+
+        service.cancel(projectId, admin.getId(), "why");
+
+        ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher, times(3)).publishEvent(events.capture());
+        assertThat(events.getAllValues()).filteredOn(PayosLinkClosedEvent.class::isInstance).containsExactly(
+                new PayosLinkClosedEvent(noExpiry.getId(), 1L, PayosLinkClosedEvent.PROJECT_CANCELLED),
+                new PayosLinkClosedEvent(notExpired.getId(), 2L, PayosLinkClosedEvent.PROJECT_CANCELLED));
+        assertThat(noExpiry.getPayosOrderCode()).isEqualTo(1L);
+        assertThat(expired.getStatus()).isEqualTo(InvoiceStatus.CANCELLED);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"COMPLETED", "CANCELLED"})
+    void cancel_finishedProject_isRejectedAndNothingChanges(ProjectStatus status) {
+        project.setStatus(status);
+
+        assertCancelRejected();
+
+        assertThat(project.getStatus()).isEqualTo(status);
+        verifyNoInteractions(invoiceRepository, projectRepository, projectStatusChangeRepository,
+                projectActivityService, eventPublisher);
+    }
+
+    @Test
+    void cancel_doubleSubmit_cancelsAndNotifiesOnce() {
+        stubWrite();
+        service.cancel(projectId, admin.getId(), "why");
+
+        assertCancelRejected();
+
+        verify(invoiceRepository).findByProject(project);
+        verify(eventPublisher).publishEvent(any(Object.class));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   "})
+    void cancel_blankReason_isAFieldErrorBeforeTheLock(String reason) {
+        assertCancelReasonRejected(reason);
+    }
+
+    @Test
+    void cancel_reasonLength_limitIsAThousandCodePoints() {
+        assertCancelReasonRejected("a".repeat(1001));
+        stubWrite();
+
+        service.cancel(projectId, admin.getId(), "a".repeat(1000));
+
+        assertThat(project.getStatus()).isEqualTo(ProjectStatus.CANCELLED);
+    }
+
+    private void assertCancelReasonRejected(String reason) {
+        assertThatThrownBy(() -> service.cancel(projectId, admin.getId(), reason))
+                .isInstanceOfSatisfying(FieldValidationException.class,
+                        e -> assertThat(e.getFieldErrors()).containsOnlyKeys("reason"));
+        verifyNoInteractions(projectRowLock, invoiceRepository, projectRepository, eventPublisher);
+    }
+
+    private void assertCancelRejected() {
+        assertThatThrownBy(() -> service.cancel(projectId, admin.getId(), "why"))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.INVALID_PROJECT_STATUS);
+    }
+
+    private static Invoice linked(InvoiceStatus status, long orderCode, LocalDateTime expiredAt) {
+        Invoice invoice = invoice(InvoiceKind.DEPOSIT, status, "1");
+        invoice.setId(UUID.randomUUID());
+        invoice.setPayosOrderCode(orderCode);
+        invoice.setPayosExpiredAt(expiredAt);
+        return invoice;
     }
 }

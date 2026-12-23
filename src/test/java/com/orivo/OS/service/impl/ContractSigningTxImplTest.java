@@ -602,4 +602,17 @@ class ContractSigningTxImplTest {
         user.setId(UUID.randomUUID());
         return user;
     }
+
+    @Test
+    void customerSign_projectCancelledWhileWaitingForTheLock_nothingSigned() {
+        Project project = project(ProjectStatus.ACTIVE, AWAITING);
+        doAnswer(invocation -> {
+            project.setStatus(ProjectStatus.CANCELLED);
+            return null;
+        }).when(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
+
+        assertError(owner.getId(), ErrorCode.PROJECT_NOT_ACTIVE);
+
+        verifyNoInteractions(signedPdfStore, eventPublisher, projectActivityService);
+    }
 }

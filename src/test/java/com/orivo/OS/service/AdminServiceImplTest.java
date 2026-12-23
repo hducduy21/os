@@ -248,4 +248,19 @@ class AdminServiceImplTest {
                 .paid(BigDecimal.ZERO)
                 .build();
     }
+
+    @Test
+    void getDashboard_cancelledProject_countsOnlyWhatWasCollected() {
+        ProjectSummaryResponse active = summary(BudgetCurrency.VND, "1000", "400");
+        ProjectSummaryResponse cancelled = summary(BudgetCurrency.VND, "5000", "1500");
+        ReflectionTestUtils.setField(cancelled, "status", ProjectStatus.CANCELLED);
+        ReflectionTestUtils.setField(cancelled, "id", UUID.randomUUID());
+        when(projectService.getAllProjects()).thenReturn(List.of(active, cancelled));
+        when(invoiceRepository.sumChangeRequestInvoicesByProject())
+                .thenReturn(List.of(new ProjectAmount(cancelled.getId(), new BigDecimal("300"))));
+
+        AdminDashboardResponse dashboard = adminService.getDashboard();
+
+        assertTotals(dashboard.getByCurrency().get(BudgetCurrency.VND), "1900", "2500", "600");
+    }
 }

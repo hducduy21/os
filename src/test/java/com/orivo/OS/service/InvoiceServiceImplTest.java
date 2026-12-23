@@ -10,6 +10,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
 import com.orivo.OS.dto.event.InvoiceMarkedPaidEvent;
 import com.orivo.OS.dto.event.NotificationEvent;
+import com.orivo.OS.dto.event.PayosLinkClosedEvent;
 import com.orivo.OS.entity.enums.NotificationType;
 import com.orivo.OS.config.PayOsProperties;
 import com.orivo.OS.dto.response.InvoiceResponse;
@@ -1317,5 +1318,208 @@ class InvoiceServiceImplTest {
         assertThat(project.getCrPaid()).isEqualByComparingTo(crPaid);
         assertThat(project.getStatus()).isEqualTo(ProjectStatus.ACTIVE);
         assertThat(publishedEvent().inAppOnly()).isTrue();
+    }
+
+    // -------------------------------------------------------------------------
+    // cancelled invoices and link closing (US-125)
+    // -------------------------------------------------------------------------
+
+    private static final LocalDateTime CANCELLED_AT = LocalDateTime.of(2026, 12, 23, 2, 0);
+
+    @Test
+    void confirmPayment_cancelledInvoice_isRejectedAndNothingWritten() {
+        Invoice invoice = cancelledInvoice();
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+
+        assertInvoiceCancelled(() -> invoiceService.confirmPayment(INVOICE_ID));
+
+        assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.CANCELLED);
+        assertNothingWritten();
+    }
+
+    @Test
+    void confirmPayment_cancelledMeanwhile_isRejectedAfterTheLock() {
+        Invoice invoice = pendingInvoice();
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+        cancelledByConcurrentRequest(invoice);
+
+        assertInvoiceCancelled(() -> invoiceService.confirmPayment(INVOICE_ID));
+
+        assertNothingWritten();
+    }
+
+    @Test
+    void createPayosPayment_cancelledMeanwhile_isRejectedAfterTheLockWithoutPayOsCall() {
+        Invoice invoice = pendingInvoice();
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+        cancelledByConcurrentRequest(invoice);
+
+        assertInvoiceCancelled(() -> invoiceService.createPayosPayment(INVOICE_ID));
+
+        verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
+        verifyNoInteractions(payOsClient);
+        assertNothingWritten();
+    }
+
+    @Test
+    void createPayosPayment_replacedOpenLink_publishesCloseEventForTheOldCode() {
+        Invoice invoice = pendingInvoice();
+        invoice.setPayosOrderCode(111L);
+        stubNewLink(invoice, 222L);
+
+        invoiceService.createPayosPayment(INVOICE_ID);
+
+        verify(eventPublisher).publishEvent(
+                new PayosLinkClosedEvent(INVOICE_ID, 111L, PayosLinkClosedEvent.LINK_REPLACED));
+        assertThat(invoice.getPayosOrderCode()).isEqualTo(222L);
+    }
+
+    @Test
+    void createPayosPayment_expiredOldLink_publishesNoCloseEvent() {
+        Invoice invoice = pendingInvoice();
+        invoice.setPayosOrderCode(111L);
+        invoice.setPayosExpiredAt(JvmZone.utcNow().minusMinutes(1));
+        stubNewLink(invoice, 222L);
+
+        invoiceService.createPayosPayment(INVOICE_ID);
+
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    void createPayosPayment_payOsFailure_keepsTheOldLinkOpen() {
+        Invoice invoice = pendingInvoice();
+        invoice.setPayosOrderCode(111L);
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+        when(payOsProperties.getReturnUrl()).thenReturn("http://localhost/success");
+        when(payOsProperties.getCancelUrl()).thenReturn("http://localhost/cancel");
+        when(payOsClient.paymentRequests()).thenReturn(paymentRequestsService);
+        when(paymentRequestsService.create(any())).thenThrow(new vn.payos.exception.PayOSException("down"));
+
+        assertThatThrownBy(() -> invoiceService.createPayosPayment(INVOICE_ID)).isInstanceOf(AppException.class);
+
+        assertThat(invoice.getPayosOrderCode()).isEqualTo(111L);
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false", "true"})
+    void handlePayosWebhook_cancelledInvoice_recordsPaymentAndAlertsAdminsOnly(boolean changeRequest) {
+        Invoice invoice = cancelledInvoice();
+        if (changeRequest) {
+            invoice.setChangeRequest(ChangeRequest.builder().id(UUID.randomUUID()).seq(3).build());
+        }
+        project.setStatus(ProjectStatus.CANCELLED);
+        Map<String, Object> payload = stubWebhookFor(invoice);
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+        when(projectRepository.save(project)).thenReturn(project);
+
+        invoiceService.handlePayosWebhook(payload);
+        invoiceService.handlePayosWebhook(payload);
+
+        assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.PAID);
+        assertThat(invoice.getPaymentMethod()).isEqualTo("PAYOS_QR");
+        assertThat(invoice.getPaidAt()).isNotNull();
+        assertThat(invoice.getCancelledAt()).isEqualTo(CANCELLED_AT);
+        assertThat(project.getStatus()).isEqualTo(ProjectStatus.CANCELLED);
+        assertThat(project.getPaid()).isEqualByComparingTo("495");
+        if (changeRequest) {
+            assertThat(project.getCrPaid()).isEqualByComparingTo("495");
+        }
+        verify(projectActivityService).record(project, customer, "Invoice INV-2025-0001"
+                + (changeRequest ? " (CR-03)" : "") + " paid via PayOS QR after the project was cancelled");
+        NotificationEvent event = publishedEvent();
+        assertThat(event.types()).containsExactly(NotificationType.ADMIN_PAYMENT_AFTER_CANCEL);
+        assertThat(event.inAppOnly()).isFalse();
+        verify(invoiceRepository).save(invoice);
+    }
+
+    @Test
+    void handlePayosWebhook_cancelledWhileWaitingForTheLock_isTreatedAsPaidAfterCancel() {
+        Invoice invoice = pendingInvoice();
+        Map<String, Object> payload = stubWebhookFor(invoice);
+        cancelledByConcurrentRequest(invoice);
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+        when(projectRepository.save(project)).thenReturn(project);
+
+        invoiceService.handlePayosWebhook(payload);
+
+        assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.PAID);
+        assertThat(publishedEvent().types()).containsExactly(NotificationType.ADMIN_PAYMENT_AFTER_CANCEL);
+    }
+
+    @Test
+    void handlePayosWebhook_cancelledInvoiceWrongAmount_staysCancelled() {
+        Invoice invoice = cancelledInvoice();
+        Map<String, Object> payload = successPayload(ORDER_CODE);
+        when(payOsClient.webhooks()).thenReturn(webhooksService);
+        when(webhooksService.verify(payload)).thenReturn(buildWebhookData(ORDER_CODE, 1L));
+        when(invoiceRepository.findByPayosOrderCode(ORDER_CODE)).thenReturn(Optional.of(invoice));
+
+        invoiceService.handlePayosWebhook(payload);
+
+        assertThat(invoice.getStatus()).isEqualTo(InvoiceStatus.CANCELLED);
+        assertNothingWritten();
+    }
+
+    @Test
+    void getMyInvoiceStats_cancelledInvoicesAreNotDue() {
+        Invoice paid = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PAID, new BigDecimal("495"));
+        Invoice overdue = buildInvoice(INVOICE_ID_2, InvoiceKind.FINAL_BALANCE, InvoiceStatus.OVERDUE,
+                new BigDecimal("100"));
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(invoiceRepository.findByProjectCustomer(customer))
+                .thenReturn(List.of(paid, overdue, cancelledInvoice()));
+
+        InvoiceStatsResponse stats = invoiceService.getMyInvoiceStats();
+
+        assertThat(stats.getTotalPaid()).isEqualByComparingTo("495");
+        assertThat(stats.getUpcomingAmount()).isEqualByComparingTo("100");
+        assertThat(stats.getUpcomingCount()).isEqualTo(1);
+        assertThat(stats.getTotalInvoices()).isEqualTo(3);
+    }
+
+    @Test
+    void getMyInvoices_exposesCancelledAt() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(invoiceRepository.findByProjectCustomerOrderByCreatedAtDesc(customer))
+                .thenReturn(List.of(cancelledInvoice()));
+
+        assertThat(invoiceService.getMyInvoices().get(0).getCancelledAt())
+                .isEqualTo(Instant.parse("2026-12-23T02:00:00Z"));
+    }
+
+    private Invoice cancelledInvoice() {
+        Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.CANCELLED,
+                new BigDecimal("495"));
+        invoice.setCancelledAt(CANCELLED_AT);
+        return invoice;
+    }
+
+    private void cancelledByConcurrentRequest(Invoice invoice) {
+        lenient().doAnswer(invocation -> {
+            invoice.setStatus(InvoiceStatus.CANCELLED);
+            invoice.setCancelledAt(CANCELLED_AT);
+            return null;
+        }).when(entityManager).refresh(invoice);
+    }
+
+    private void stubNewLink(Invoice invoice, long orderCode) {
+        when(invoiceRepository.findById(INVOICE_ID)).thenReturn(Optional.of(invoice));
+        when(payOsProperties.getReturnUrl()).thenReturn("http://localhost/success");
+        when(payOsProperties.getCancelUrl()).thenReturn("http://localhost/cancel");
+        when(payOsClient.paymentRequests()).thenReturn(paymentRequestsService);
+        when(paymentRequestsService.create(any()))
+                .thenReturn(buildPayosResponse(orderCode, "link", "https://pay", "qr"));
+        when(invoiceRepository.save(invoice)).thenReturn(invoice);
+    }
+
+    private void assertInvoiceCancelled(Runnable call) {
+        assertThatThrownBy(call::run)
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.INVOICE_CANCELLED);
     }
 }

@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Unit tests for {@link ProjectStatusPolicy} (US-122, US-123, US-124).
+ * Unit tests for {@link ProjectStatusPolicy} (US-122..US-125).
  *
  * @author Claude Code
  */
@@ -130,7 +130,8 @@ class ProjectStatusPolicyTest {
             "COMPLETED, PAUSED, false", "COMPLETED, ACTIVE, false",
             "CANCELLED, PAUSED, false", "CANCELLED, ACTIVE, false",
             "ACTIVE, COMPLETED, false", "PAUSED, COMPLETED, false",
-            "ACTIVE, CANCELLED, false", "PAUSED, CANCELLED, false"
+            "ACTIVE, CANCELLED, true", "PAUSED, CANCELLED, true",
+            "COMPLETED, CANCELLED, false", "CANCELLED, CANCELLED, false"
     })
     void requireTransition_matrix(ProjectStatus from, ProjectStatus to, boolean allowed) {
         Project project = project(from, ProjectStep.BUILD);
@@ -172,5 +173,11 @@ class ProjectStatusPolicyTest {
         } else {
             assertError(call, expected);
         }
+    }
+
+    @Test
+    void invoiceStatus_onlyPendingAndOverdueAreUnpaid() {
+        assertThat(java.util.Arrays.stream(InvoiceStatus.values()).filter(InvoiceStatus::isUnpaid))
+                .containsExactly(InvoiceStatus.PENDING, InvoiceStatus.OVERDUE);
     }
 }

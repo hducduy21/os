@@ -1,6 +1,7 @@
 package com.orivo.OS.service.impl;
 
 import com.orivo.OS.dto.event.InvoiceMarkedPaidEvent;
+import com.orivo.OS.dto.event.PayosLinkClosedEvent;
 import com.orivo.OS.service.PayosLinkCanceller;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,7 +19,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for {@link PayosLinkCancelListener} (US-68).
+ * Unit tests for {@link PayosLinkCancelListener} (US-68, US-125).
  *
  * @author Claude Code
  */
@@ -59,6 +60,39 @@ class PayosLinkCancelListenerTest {
     void runsOnlyAfterCommit() throws Exception {
         TransactionalEventListener annotation = PayosLinkCancelListener.class
                 .getMethod("onInvoiceMarkedPaid", InvoiceMarkedPaidEvent.class)
+                .getAnnotation(TransactionalEventListener.class);
+
+        assertThat(annotation.phase()).isEqualTo(TransactionPhase.AFTER_COMMIT);
+        assertThat(annotation.fallbackExecution()).isFalse();
+    }
+
+    private final PayosLinkClosedEvent closed =
+            new PayosLinkClosedEvent(UUID.randomUUID(), 456L, PayosLinkClosedEvent.PROJECT_CANCELLED);
+
+    @Test
+    void closedLink_isCancelledWithTheReasonOfTheEvent() {
+        when(canceller.cancel(456L, "Project cancelled")).thenReturn(true);
+
+        listener.onPayosLinkClosed(closed);
+
+        verify(canceller).cancel(456L, "Project cancelled");
+    }
+
+    @Test
+    void closedLink_refusalOrFailureIsNeverRethrown() {
+        when(canceller.cancel(456L, "Project cancelled")).thenReturn(false)
+                .thenThrow(new IllegalStateException("down"));
+
+        assertThatCode(() -> {
+            listener.onPayosLinkClosed(closed);
+            listener.onPayosLinkClosed(closed);
+        }).doesNotThrowAnyException();
+    }
+
+    @Test
+    void closedLink_isHandledOnlyAfterCommit() throws Exception {
+        TransactionalEventListener annotation = PayosLinkCancelListener.class
+                .getMethod("onPayosLinkClosed", PayosLinkClosedEvent.class)
                 .getAnnotation(TransactionalEventListener.class);
 
         assertThat(annotation.phase()).isEqualTo(TransactionPhase.AFTER_COMMIT);

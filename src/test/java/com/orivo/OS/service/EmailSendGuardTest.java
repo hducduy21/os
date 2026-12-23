@@ -74,7 +74,8 @@ class EmailSendGuardTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"PAID, ACTIVE", "OVERDUE, ACTIVE", "PENDING, COMPLETED", "PENDING, CANCELLED", "PENDING, PAUSED"})
+    @CsvSource({"PAID, ACTIVE", "OVERDUE, ACTIVE", "PENDING, COMPLETED", "PENDING, CANCELLED", "PENDING, PAUSED",
+            "CANCELLED, ACTIVE", "CANCELLED, CANCELLED"})
     void cancelReason_reminderNoLongerDue_cancels(InvoiceStatus invoiceStatus, ProjectStatus projectStatus) {
         UUID invoiceId = activeRecipientWithInvoice(invoiceStatus, projectStatus);
 
