@@ -16,10 +16,10 @@ class NotificationFormatTest {
     @Test
     void money_usesParamCurrencyThenProjectCurrencyThenVnd() {
         assertThat(NotificationFormat.money("2000", "USD", BudgetCurrency.VND, EmailLanguage.EN))
-                .isEqualTo("2,000.00 USD");
+                .isEqualTo("USD 2,000.00");
         assertThat(NotificationFormat.money("2000", "USD", null, EmailLanguage.VI)).isEqualTo("2.000,00 USD");
         assertThat(NotificationFormat.money("2000", null, BudgetCurrency.EUR, EmailLanguage.EN))
-                .isEqualTo("2,000.00 EUR");
+                .isEqualTo("EUR 2,000.00");
         assertThat(NotificationFormat.money("2000", "XXX", null, EmailLanguage.VI)).isEqualTo("2.000 VND");
     }
 

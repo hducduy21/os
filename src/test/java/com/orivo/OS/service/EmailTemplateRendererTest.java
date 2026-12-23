@@ -200,11 +200,11 @@ class EmailTemplateRendererTest {
                 "amount", "50000000.00", "currency", "VND", "dueDate", "2026-12-31");
 
         assertThat(render(NotificationType.INVOICE_CREATED, EmailLanguage.EN, vnd, subject("Shop"), "An").bodyText())
-                .contains("50,000,000 VND", "31 Dec 2026", "Invoice type: deposit");
+                .contains("VND 50,000,000", "31 Dec 2026", "Invoice type: deposit");
         assertThat(render(NotificationType.INVOICE_CREATED, EmailLanguage.VI, vnd, subject("Shop"), "An").bodyText())
                 .contains("50.000.000 VND", "31/12/2026", "đặt cọc");
         assertThat(render(NotificationType.PAYMENT_RECEIVED, EmailLanguage.EN, payment(), subject("Shop"), "An")
-                .bodyText()).contains("2,000.00 USD");
+                .bodyText()).contains("USD 2,000.00");
     }
 
     @Test

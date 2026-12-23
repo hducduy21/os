@@ -54,7 +54,9 @@ class MoneyFormatterTest {
     @Test
     void formatWithCodeByLanguage_usesLanguageSeparators() {
         assertThat(MoneyFormatter.formatWithCode(new BigDecimal("50000000"), BudgetCurrency.VND, EmailLanguage.EN))
-                .isEqualTo("50,000,000 VND");
+                .isEqualTo("VND 50,000,000");
+        assertThat(MoneyFormatter.formatWithCode(new BigDecimal("2000"), BudgetCurrency.USD, EmailLanguage.EN))
+                .isEqualTo("USD 2,000.00");
         assertThat(MoneyFormatter.formatWithCode(new BigDecimal("2000"), BudgetCurrency.USD, EmailLanguage.VI))
                 .isEqualTo("2.000,00 USD");
         assertThat(MoneyFormatter.formatWithCode(new BigDecimal("2000"), null, null)).isEqualTo("2.000 VND");

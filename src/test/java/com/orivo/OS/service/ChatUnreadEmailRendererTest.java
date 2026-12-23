@@ -34,9 +34,9 @@ class ChatUnreadEmailRendererTest {
 
         assertThat(email.subject()).isEqualTo("You have 2 new messages - Shop (ORV-2026-0001)");
         assertThat(email.bodyText()).contains("Linh", "Hello", "Minh", "Hi", "Shop (ORV-2026-0001)",
-                "10:05 18/12/2026", "10:06 18/12/2026", BASE + "/app/messages?channel=" + channelId,
+                "18 Dec 2026, 10:05", "18 Dec 2026, 10:06", BASE + "/app/messages?channel=" + channelId,
                 BASE + "/app/settings?tab=notifications");
-        assertThat(email.bodyHtml()).contains(BASE + "/app/messages?channel=" + channelId, "Hello", "10:05 18/12/2026");
+        assertThat(email.bodyHtml()).contains(BASE + "/app/messages?channel=" + channelId, "Hello", "18 Dec 2026, 10:05");
         assertThat(email.bodyText().indexOf("Linh")).isLessThan(email.bodyText().indexOf("Minh"));
     }
 
@@ -191,6 +191,14 @@ class ChatUnreadEmailRendererTest {
         assertThat(ChatUnreadEmailRenderer.formatTime(LocalDateTime.of(2026, 12, 31, 20, 30), EmailLanguage.VI))
                 .isEqualTo("03:30 01/01/2027");
         assertThat(ChatUnreadEmailRenderer.formatTime(null, EmailLanguage.VI)).isEmpty();
+    }
+
+    @Test
+    void formatTime_english_usesMonthNameInHoChiMinhTime() {
+        // 20:30 UTC is 03:30 of the next day (and year) in Asia/Ho_Chi_Minh; no leading zero on the day
+        assertThat(ChatUnreadEmailRenderer.formatTime(LocalDateTime.of(2026, 12, 31, 20, 30), EmailLanguage.EN))
+                .isEqualTo("1 Jan 2027, 03:30");
+        assertThat(ChatUnreadEmailRenderer.formatTime(null, EmailLanguage.EN)).isEmpty();
     }
 
     @Test

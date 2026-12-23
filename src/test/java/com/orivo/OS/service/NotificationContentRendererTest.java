@@ -58,7 +58,7 @@ class NotificationContentRendererTest {
                 subject);
         RenderedNotification vi = renderer.render(NotificationType.INVOICE_CREATED, null, ALL_PARAMS, subject);
 
-        assertThat(en.body()).contains("50,000,000 VND", "31 Dec 2026", "deposit", "INV-1", "Shop")
+        assertThat(en.body()).contains("VND 50,000,000", "31 Dec 2026", "deposit", "INV-1", "Shop")
                 .doesNotContain("$");
         assertThat(vi.title()).isEqualTo("Hóa đơn mới INV-1");
         assertThat(vi.body()).contains("50.000.000 VND", "31/12/2026", "đặt cọc");
@@ -101,9 +101,9 @@ class NotificationContentRendererTest {
                 revised, subject);
 
         assertThat(first.title()).isEqualTo("Change request CR-01 priced");
-        assertThat(first.body()).contains("50,000,000 VND", "10,000,000 VND");
+        assertThat(first.body()).contains("VND 50,000,000", "VND 10,000,000");
         assertThat(again.title()).isEqualTo("Change request CR-01 re-priced");
-        assertThat(again.body()).contains("new price of 50,000,000 VND");
+        assertThat(again.body()).contains("new price of VND 50,000,000");
     }
 
     @Test

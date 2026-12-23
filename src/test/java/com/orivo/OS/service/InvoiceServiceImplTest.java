@@ -602,7 +602,7 @@ class InvoiceServiceImplTest {
 
         NotificationEvent event = publishedEvent();
         assertPaymentReceived(event, customer.getId(), "50000000.00", "USD");
-        assertNotificationText(event, BudgetCurrency.USD, "50,000,000.00 USD");
+        assertNotificationText(event, BudgetCurrency.USD, "USD 50,000,000.00");
     }
 
     @Test
@@ -621,7 +621,7 @@ class InvoiceServiceImplTest {
 
         NotificationEvent event = publishedEvent();
         assertPaymentReceived(event, null, "50000000.00", "VND");
-        assertNotificationText(event, BudgetCurrency.VND, "50,000,000 VND");
+        assertNotificationText(event, BudgetCurrency.VND, "VND 50,000,000");
     }
 
     // -------------------------------------------------------------------------
