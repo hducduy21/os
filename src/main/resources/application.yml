@@ -90,6 +90,8 @@ app:
   payment:
     # VND per 1 USD, the only source of the rate. Signed contracts state it: change it only with an amendment.
     usd-vnd-rate: ${APP_PAYMENT_USD_VND_RATE:26000}
+    # Suggested rate per story point of a continuous project, USD (US-137, SD-epic-17 §2); VND projects get it converted.
+    default-point-rate-usd: ${APP_PAYMENT_DEFAULT_POINT_RATE_USD:2}
     payos:
       # Whole VND, inclusive. PayOS publishes no limits for payment links: the maximum is the 13 digits an EMVCo QR
       # amount can hold. Set the real limits of the PayOS/bank account here.

@@ -62,6 +62,22 @@ public final class PaymentConversion {
     }
 
     /**
+     * Converts a USD setting into a project currency.
+     *
+     * @param currency the target currency, null counts as VND
+     * @param usd      the USD amount, not null
+     * @param rate     VND per 1 USD, positive
+     * @return whole VND or USD with 2 decimals; empty for a legacy currency (EUR, SGD, AUD)
+     */
+    public static Optional<BigDecimal> fromUsd(BudgetCurrency currency, BigDecimal usd, BigDecimal rate) {
+        return switch (ProjectMoney.orDefault(currency)) {
+            case VND -> Optional.of(wholeVnd(usd.multiply(rate)));
+            case USD -> Optional.of(usd.setScale(USD_SCALE, RoundingMode.HALF_UP));
+            default -> Optional.empty();
+        };
+    }
+
+    /**
      * Rounds a VND amount to whole VND.
      *
      * @param amount the amount, not null

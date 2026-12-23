@@ -16,6 +16,7 @@ import java.math.BigDecimal;
  * of range.
  *
  * @param usdVndRate VND per 1 USD, the only source of the rate; at most 4 decimals, as stored with a payment
+ * @param defaultPointRateUsd suggested USD rate per story point of a continuous project (US-137); admins may send another
  * @param payos      amount limits of one PayOS payment
  * @author Claude Code
  */
@@ -23,6 +24,7 @@ import java.math.BigDecimal;
 @ConfigurationProperties(prefix = "app.payment")
 public record PaymentProperties(
         @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 8, fraction = 4) BigDecimal usdVndRate,
+        @NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 6, fraction = 2) BigDecimal defaultPointRateUsd,
         @NotNull @Valid Payos payos) {
 
     /**

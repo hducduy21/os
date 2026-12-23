@@ -66,7 +66,7 @@ class ContractTemplateRenderTest {
     @BeforeAll
     static void setUp() {
         builder = new ContractTemplateDataBuilder(mock(InvoiceRepository.class),
-                new NotificationMessages(), new PaymentProperties(new BigDecimal("26000"),
+                new NotificationMessages(), new PaymentProperties(new BigDecimal("26000"), new BigDecimal("2"),
                 new PaymentProperties.Payos(1L, 10_000_000_000L)));
         // shared: the template is compiled only once for all cases
         service = new JasperContractPdfService(new DefaultResourceLoader(), new PdfPlaceholderLocator(),

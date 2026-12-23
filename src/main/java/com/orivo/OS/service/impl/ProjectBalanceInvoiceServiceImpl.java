@@ -11,6 +11,7 @@ import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.repository.InvoiceRepository;
 import com.orivo.OS.repository.UserRepository;
 import com.orivo.OS.service.AppTime;
+import com.orivo.OS.service.ContractModelRules;
 import com.orivo.OS.service.InvoiceNumberAllocator;
 import com.orivo.OS.service.InvoiceTerms;
 import com.orivo.OS.service.NotificationEvents;
@@ -74,6 +75,7 @@ public class ProjectBalanceInvoiceServiceImpl implements ProjectBalanceInvoiceSe
         log.info("issue - start: project={}", projectId);
         Project project = projectRowLock.lock(projectId);
         ProjectStatusPolicy.requireActive(project);
+        ContractModelRules.requireFixedPrice(project);
         if (project.getStep() != ProjectStep.HANDOVER) {
             log.warn("issue - rejected project={}: step {}", projectId, project.getStep());
             throw new AppException(ErrorCode.INVALID_STEP);

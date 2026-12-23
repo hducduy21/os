@@ -1469,7 +1469,7 @@ class InvoiceServiceImplTest {
     }
 
     private static PaymentProperties paymentProperties(String rate, long min, long max) {
-        return new PaymentProperties(new BigDecimal(rate), new PaymentProperties.Payos(min, max));
+        return new PaymentProperties(new BigDecimal(rate), new BigDecimal("2"), new PaymentProperties.Payos(min, max));
     }
 
     private void useProperties(String rate, long min, long max) {

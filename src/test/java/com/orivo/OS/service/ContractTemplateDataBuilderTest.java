@@ -62,7 +62,7 @@ class ContractTemplateDataBuilderTest {
 
     private ContractTemplateDataBuilder builderWithRate(String rate) {
         return new ContractTemplateDataBuilder(invoiceRepository, messages,
-                new PaymentProperties(new BigDecimal(rate), new PaymentProperties.Payos(1L, 10_000_000_000L)));
+                new PaymentProperties(new BigDecimal(rate), new BigDecimal("2"), new PaymentProperties.Payos(1L, 10_000_000_000L)));
     }
 
     private final Contract contract = Contract.builder().contractNumber("FP-2026-0001").build();

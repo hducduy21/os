@@ -193,6 +193,41 @@ public final class NotificationEvents {
     }
 
     /**
+     * {@code POINT_RATE_PROPOSED} (US-137): an admin set or revised the rate per story point; it waits for the
+     * customer's confirmation. Dedup per event.
+     *
+     * @param project      the project, already carrying the new rate
+     * @param revision     true when a previous rate was replaced
+     * @param actorAdminId the admin who set the rate
+     * @return the event
+     */
+    public static NotificationEvent pointRateProposed(Project project, boolean revision, UUID actorAdminId) {
+        Map<String, String> params = new LinkedHashMap<>();
+        putMoney(params, project.getPointRate(), project);
+        params.put(P_REVISION, String.valueOf(revision));
+        return eventScopedById(List.of(NotificationType.POINT_RATE_PROPOSED), project.getId(), null, actorAdminId,
+                params);
+    }
+
+    /**
+     * {@code ADMIN_POINT_RATE_CONFIRMED} / {@code ADMIN_POINT_RATE_RE_ESTIMATE_REQUESTED} (US-137): the customer
+     * answered the rate per story point; ACTIVE admins are notified. Dedup per event.
+     *
+     * @param project    the project
+     * @param confirmed  true for a confirmation, false for a re-estimate request
+     * @param customerId the deciding customer (actor)
+     * @return the event
+     */
+    public static NotificationEvent pointRateDecision(Project project, boolean confirmed, UUID customerId) {
+        Map<String, String> params = new LinkedHashMap<>();
+        putMoney(params, project.getPointRate(), project);
+        NotificationType type = confirmed
+                ? NotificationType.ADMIN_POINT_RATE_CONFIRMED
+                : NotificationType.ADMIN_POINT_RATE_RE_ESTIMATE_REQUESTED;
+        return eventScopedById(List.of(type), project.getId(), null, customerId, params);
+    }
+
+    /**
      * C5 {@code INVOICE_CREATED}: a new invoice was issued. Dedup per invoice. A Change Request invoice (US-30)
      * produces an in-app-only event (SD-epic-4 §8: no CR email).
      *

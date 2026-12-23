@@ -29,6 +29,30 @@ public final class ContractModelRules {
     }
 
     /**
+     * Requires a project with a total price, before a fixed-price action (price, balance invoice).
+     *
+     * @param project the project
+     * @throws AppException {@code WRONG_CONTRACT_MODEL} for a continuous project
+     */
+    public static void requireFixedPrice(Project project) {
+        if (project.isContinuous()) {
+            throw new AppException(ErrorCode.WRONG_CONTRACT_MODEL);
+        }
+    }
+
+    /**
+     * Requires a project billed per story point, before a continuous action (point rate, period invoice).
+     *
+     * @param project the project
+     * @throws AppException {@code WRONG_CONTRACT_MODEL} for any other project
+     */
+    public static void requireContinuous(Project project) {
+        if (!project.isContinuous()) {
+            throw new AppException(ErrorCode.WRONG_CONTRACT_MODEL);
+        }
+    }
+
+    /**
      * Allows a different type only while the requirements are analysed: later a price or rate may have been sent, and
      * the contract number depends on the type. Sending the stored type back always passes (null = Fixed Price).
      *

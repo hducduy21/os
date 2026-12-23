@@ -3,7 +3,11 @@ package com.orivo.OS.dto.request;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.orivo.OS.entity.enums.PriceDecision;
 import jakarta.validation.constraints.NotNull;
+import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+import java.math.BigDecimal;
 
 /**
  * Request payload for a customer confirming the admin's price estimate or asking for a re-estimate.
@@ -19,6 +23,14 @@ public class PriceConfirmationRequest {
     /** Raw status as sent; null only when missing or JSON null. */
     @NotNull(message = ValidationRules.REQUIRED)
     private String status;
+
+    /**
+     * The rate per story point the customer saw (US-137). Required to confirm a continuous project, checked in the
+     * service; ignored for a re-estimate and on Fixed Price projects.
+     */
+    @Getter
+    @Setter
+    private BigDecimal pointRate;
 
     /**
      * Returns the parsed decision.

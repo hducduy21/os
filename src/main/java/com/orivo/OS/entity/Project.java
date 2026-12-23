@@ -136,6 +136,13 @@ public class Project implements StepHolder {
     @Column(precision = 12, scale = 2)
     private BigDecimal price;
 
+    /**
+     * Agreed rate per story point in the project currency (077, US-137); null for Fixed Price and until the first rate.
+     * {@link #price} and {@link #developmentDays} stay null on a continuous project.
+     */
+    @Column(name = "point_rate", precision = 12, scale = 2)
+    private BigDecimal pointRate;
+
     /** Development time in days, entered by the admin with the price (US-40); null until then. */
     @Column(name = "development_days")
     private Integer developmentDays;

@@ -14,6 +14,9 @@ public enum NotificationType {
     /** C1: price estimated (or re-estimated) by Orivo, awaiting the customer's decision. */
     PRICE_ESTIMATED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
             NotificationLinkTarget.CUSTOMER_PROJECT, List.of("amount", "currency", "developmentDays", "revision")),
+    /** US-137: rate per story point sent (or revised) by Orivo, awaiting the customer's decision. */
+    POINT_RATE_PROPOSED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.CUSTOMER_PROJECT, List.of("amount", "currency", "revision")),
     /** C2: contract generated; the customer reviews it and submits the signer information. */
     CONTRACT_READY(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
             NotificationLinkTarget.CUSTOMER_PROJECT, List.of("contractNumber")),
@@ -52,6 +55,12 @@ public enum NotificationType {
             NotificationLinkTarget.ADMIN_PROJECT, List.of("amount", "currency")),
     /** A2: customer asked for a re-estimate. */
     ADMIN_RE_ESTIMATE_REQUESTED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES,
+            NotificationKind.GENERAL, NotificationLinkTarget.ADMIN_PROJECT, List.of("amount", "currency")),
+    /** US-137: customer confirmed the rate per story point. */
+    ADMIN_POINT_RATE_CONFIRMED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES,
+            NotificationKind.GENERAL, NotificationLinkTarget.ADMIN_PROJECT, List.of("amount", "currency")),
+    /** US-137: customer asked for another rate per story point. */
+    ADMIN_POINT_RATE_RE_ESTIMATE_REQUESTED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES,
             NotificationKind.GENERAL, NotificationLinkTarget.ADMIN_PROJECT, List.of("amount", "currency")),
     /** US-116: signer information submitted or changed; admins verify the identity before the customer can sign. */
     ADMIN_IDENTITY_VERIFICATION_REQUIRED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES,

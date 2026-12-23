@@ -62,7 +62,7 @@ class PaymentPropertiesTest {
     }
 
     private static PaymentProperties properties(String rate, Long min, Long max) {
-        return new PaymentProperties(rate == null ? null : new BigDecimal(rate),
+        return new PaymentProperties(rate == null ? null : new BigDecimal(rate), new BigDecimal("2"),
                 new PaymentProperties.Payos(min, max));
     }
 }

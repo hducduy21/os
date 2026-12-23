@@ -104,6 +104,8 @@ public enum ErrorCode {
     PROJECT_CANCELLED("The project has been cancelled", HttpStatus.BAD_REQUEST),
     TOO_MANY_FILES("At most 10 files can be attached", HttpStatus.BAD_REQUEST),
     INVALID_DEPOSIT("The deposit must be between 0 and the price", HttpStatus.BAD_REQUEST),
+    WRONG_CONTRACT_MODEL("This action is not available for the cooperation model of the project", HttpStatus.BAD_REQUEST),
+    POINT_RATE_CHANGED("The rate per point has changed, please review it again", HttpStatus.CONFLICT),
     PRICE_CHANGED("The price has changed, please review it again", HttpStatus.CONFLICT),
     APPENDIX_TEMPLATE_MISSING("The appendix template (reports/appendix.jrxml) is missing", HttpStatus.INTERNAL_SERVER_ERROR),
     APPENDIX_NOT_FOUND("Appendix not found", HttpStatus.NOT_FOUND),

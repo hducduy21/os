@@ -45,6 +45,10 @@ public class ProjectDetailResponse {
 
     /** Admin-quoted price; null until admin reviews and sets it. */
     private BigDecimal price;
+    /** Rate per story point (US-137); null for Fixed Price and until the first rate. */
+    private BigDecimal pointRate;
+    /** Suggested first rate; admins only, on continuous projects without a rate. */
+    private BigDecimal defaultPointRate;
     /** Development time in days set with the price (US-40); null until set (old rows stay null). */
     private Integer developmentDays;
     private BigDecimal paid;

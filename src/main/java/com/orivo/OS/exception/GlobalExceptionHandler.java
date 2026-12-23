@@ -2,6 +2,7 @@ package com.orivo.OS.exception;
 
 import com.orivo.OS.dto.response.ApiResponse;
 import com.orivo.OS.dto.response.ChangeRequestPriceChangedData;
+import com.orivo.OS.dto.response.PointRateChangedData;
 import com.orivo.OS.dto.response.ProgressValidationErrorResponse;
 import com.orivo.OS.dto.response.SignCodeInvalidData;
 import com.orivo.OS.dto.response.ValidationErrorResponse;
@@ -72,6 +73,21 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(PriceChangedException.class)
     public ResponseEntity<ApiResponse<ChangeRequestPriceChangedData>> handlePriceChanged(PriceChangedException ex) {
         log.warn("handlePriceChanged - {}", ex.getErrorCode());
+        return ResponseEntity
+                .status(ex.getErrorCode().getStatus())
+                .body(ApiResponse.error(ex.getErrorCode(), ex.getMessage(), ex.getCurrent()));
+    }
+
+    /**
+     * Maps a stale rate confirmation (US-137) to 409 {@code POINT_RATE_CHANGED} with the current rate as {@code data}.
+     * More specific than {@link #handleAppException}.
+     *
+     * @param ex the stale-rate exception
+     * @return a 409 error response carrying the current rate and currency
+     */
+    @ExceptionHandler(PointRateChangedException.class)
+    public ResponseEntity<ApiResponse<PointRateChangedData>> handlePointRateChanged(PointRateChangedException ex) {
+        log.warn("handlePointRateChanged - {}", ex.getErrorCode());
         return ResponseEntity
                 .status(ex.getErrorCode().getStatus())
                 .body(ApiResponse.error(ex.getErrorCode(), ex.getMessage(), ex.getCurrent()));

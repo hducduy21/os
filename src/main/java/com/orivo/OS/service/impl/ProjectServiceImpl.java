@@ -2,6 +2,7 @@ package com.orivo.OS.service.impl;
 
 import com.orivo.OS.service.AppTime;
 import java.time.Clock;
+import com.orivo.OS.config.PaymentProperties;
 import com.orivo.OS.dto.event.ContractGenerationRequestedEvent;
 import com.orivo.OS.dto.request.AssignLeadRequest;
 import com.orivo.OS.dto.request.CreateProjectRequest;
@@ -31,6 +32,8 @@ import com.orivo.OS.service.FileNames;
 import com.orivo.OS.service.FileTypeSniffer;
 import com.orivo.OS.service.MoneyFormatter;
 import com.orivo.OS.service.NotificationEvents;
+import com.orivo.OS.service.PaymentConversion;
+import com.orivo.OS.service.PointRates;
 import com.orivo.OS.service.ProjectActivityService;
 import com.orivo.OS.service.ProjectBalance;
 import com.orivo.OS.service.ProjectBalanceInvoiceService;
@@ -87,8 +90,8 @@ public class ProjectServiceImpl implements ProjectService {
     /** Days until the deposit invoice is due; shared with the CR deposit ({@link InvoiceTerms}, US-30). */
     static final int DEPOSIT_DUE_DAYS = InvoiceTerms.DEPOSIT_DUE_DAYS;
 
-    /** Steps at which the admin may set or revise the price. */
-    private static final Set<ProjectStep> PRICE_EDITABLE_STEPS = EnumSet.of(
+    /** Steps at which the admin may set or revise the price, or the point rate (US-137). */
+    static final Set<ProjectStep> PRICE_EDITABLE_STEPS = EnumSet.of(
             ProjectStep.CONFIRM_PRICE_ESTIMATING,
             ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION,
             ProjectStep.CONFIRM_PRICE_RE_ESTIMATE);
@@ -108,6 +111,7 @@ public class ProjectServiceImpl implements ProjectService {
     private final ProjectRegistrar projectRegistrar;
     private final ProjectBalanceInvoiceService projectBalanceInvoiceService;
     private final ProjectStatusChangeRepository projectStatusChangeRepository;
+    private final PaymentProperties paymentProperties;
     private final Clock clock;
 
     /**
@@ -232,6 +236,7 @@ public class ProjectServiceImpl implements ProjectService {
         // seen here (-> PRICE_ALREADY_CONFIRMED) or waits and then confirms the new price; never both
         Project project = findProjectForUpdate(projectId);
         ProjectStatusPolicy.requireActive(project);
+        ContractModelRules.requireFixedPrice(project);
         BudgetCurrency currency = ProjectMoney.currencyOf(project);
         // whole VND only (US-32): checked on the raw value, before it is rounded to the column scale
         ProjectMoney.requireAllowedDecimals(request.getPrice(), currency);
@@ -293,7 +298,8 @@ public class ProjectServiceImpl implements ProjectService {
      * {@code CONFIRMED} locks the price, issues the 50% deposit invoice and moves the project to
      * {@code CONFIRM_CONTRACT_GENERATING}; the contract is generated right after commit (the returned
      * detail therefore still shows {@code CONFIRM_CONTRACT_GENERATING}). {@code RE_ESTIMATE}
-     * sends it back to the admin for revision.
+     * sends it back to the admin for revision. A continuous project (US-137) confirms its rate per story point instead:
+     * the request must carry the stored rate, and no deposit invoice is issued.
      *
      * @param projectId the project ID
      * @param request   the new status (CONFIRMED or RE_ESTIMATE)
@@ -315,6 +321,10 @@ public class ProjectServiceImpl implements ProjectService {
             throw new AppException(ErrorCode.PRICE_NOT_AWAITING_CONFIRMATION);
         }
         boolean confirmed = decision == PriceDecision.CONFIRMED;
+        boolean continuous = project.isContinuous();
+        if (confirmed && continuous) {
+            PointRates.requireCurrent(project, request.getPointRate());
+        }
         projectStateMachine.transition(project, ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION,
                 confirmed ? ProjectStep.CONFIRM_PRICE_CONFIRMED : ProjectStep.CONFIRM_PRICE_RE_ESTIMATE);
         if (confirmed) {
@@ -324,19 +334,31 @@ public class ProjectServiceImpl implements ProjectService {
         }
         Project saved = projectRepository.save(project);
         if (confirmed) {
-            createDepositInvoice(saved, saved.getPrice());
+            if (!continuous) {
+                createDepositInvoice(saved, saved.getPrice());
+            }
             // generated after commit by ContractGenerationListener; a failure never rolls back this confirmation
             eventPublisher.publishEvent(new ContractGenerationRequestedEvent(saved.getId()));
         }
-        projectActivityService.record(saved, customer, (confirmed
-                ? "Confirmed the price estimate of "
-                : "Requested a re-estimate of the price ")
-                + MoneyFormatter.formatWithCode(saved.getPrice(), saved.getBudgetCurrency()));
+        projectActivityService.record(saved, customer, priceDecisionActivity(saved, confirmed));
         // delivered to ACTIVE admins after commit (US-47)
-        eventPublisher.publishEvent(NotificationEvents.priceDecision(saved, confirmed, customer.getId()));
+        eventPublisher.publishEvent(continuous
+                ? NotificationEvents.pointRateDecision(saved, confirmed, customer.getId())
+                : NotificationEvents.priceDecision(saved, confirmed, customer.getId()));
         ProjectDetailResponse response = buildDetail(saved);
         log.info("submitPriceDecision - end");
         return response;
+    }
+
+    /** Activity text of the customer's answer to the price, or to the rate per story point (US-137). */
+    private static String priceDecisionActivity(Project project, boolean confirmed) {
+        if (project.isContinuous()) {
+            return (confirmed ? "Confirmed the rate of " : "Requested a re-estimate of the rate of ")
+                    + MoneyFormatter.formatWithCode(project.getPointRate(), project.getBudgetCurrency())
+                    + " per story point";
+        }
+        return (confirmed ? "Confirmed the price estimate of " : "Requested a re-estimate of the price ")
+                + MoneyFormatter.formatWithCode(project.getPrice(), project.getBudgetCurrency());
     }
 
     /**
@@ -982,6 +1004,8 @@ public class ProjectServiceImpl implements ProjectService {
                 .progress(project.getStep().getStage().getProgress())
                 .budget(project.getBudget())
                 .price(project.getPrice())
+                .pointRate(project.getPointRate())
+                .defaultPointRate(admin ? defaultPointRate(project) : null)
                 .developmentDays(project.getDevelopmentDays())
                 .paid(project.getPaid())
                 .crPaid(crPaidOf(project))
@@ -1025,6 +1049,15 @@ public class ProjectServiceImpl implements ProjectService {
                 .references(references)
                 .recentActivity(activities)
                 .build();
+    }
+
+    /** Suggested first rate of a continuous project in its currency; null once a rate was sent. */
+    private BigDecimal defaultPointRate(Project project) {
+        if (!project.isContinuous() || project.getPointRate() != null) {
+            return null;
+        }
+        return PaymentConversion.fromUsd(project.getBudgetCurrency(), paymentProperties.defaultPointRateUsd(),
+                paymentProperties.usdVndRate()).orElse(null);
     }
 
     /** Admins only: the note must never reach a customer. */

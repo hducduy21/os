@@ -21,7 +21,7 @@ import java.util.Map;
  * Keys per type (all optional; US-52/US-53 add them): {@code email.<TYPE>.subject|headline|message|button}
  * (variant {@code email.<TYPE>.<variant>.*}, see {@link NotificationContentRenderer#variant(Map)}, also for
  * {@code details}) and {@code email.<TYPE>.details}, a comma
- * list of detail names labelled by {@code email.detail.<name>}. A type without keys uses the generic layout: the
+ * list of detail names labelled by {@code email.<TYPE>.detail.<name>}, else {@code email.detail.<name>}. A type without keys uses the generic layout: the
  * in-app title as subject/headline, the in-app body as message, project name and code as details. Missing values
  * drop their line; no raw key or {@code {...}} is ever sent.
  *
@@ -120,7 +120,9 @@ public class EmailTemplateRenderer {
             if (name.isEmpty()) {
                 continue;
             }
-            String label = messages.text(PREFIX + "detail." + name, lang, null);
+            // a type may name a value more precisely, e.g. the amount of a rate per story point (US-137)
+            String label = messages.text(PREFIX + type.name() + ".detail." + name, lang,
+                    messages.text(PREFIX + "detail." + name, lang, null));
             String value = detailValue(name, values, subject);
             if (label != null && value != null && !value.isBlank()) {
                 details.add(new EmailLayout.Detail(label, NotificationFormat.truncate(value.strip(), DETAIL_MAX)));
