@@ -1,5 +1,7 @@
 package com.orivo.OS.service.impl;
 
+import com.orivo.OS.entity.enums.SigningOtpVoidReason;
+import com.orivo.OS.service.SigningCodeTx;
 import com.orivo.OS.dto.event.NotificationEvent;
 import com.orivo.OS.dto.report.AppendixTemplateData;
 import com.orivo.OS.entity.ChangeRequest;
@@ -69,6 +71,8 @@ class ChangeRequestAppendixTxImplTest {
     private ProjectActivityService activityService;
     @Mock
     private ApplicationEventPublisher eventPublisher;
+    @Mock
+    private SigningCodeTx signingCodeTx;
 
     private final User owner = ChangeRequestActionFixture.user();
     private ChangeRequestAppendixTxImpl tx;
@@ -77,7 +81,7 @@ class ChangeRequestAppendixTxImplTest {
     void setUp() {
         tx = new ChangeRequestAppendixTxImpl(guard, changeRequestRepository, contractRepository, userRepository,
                 new ProjectStateMachine(), builder, pdfService, storageService, activityService, eventPublisher,
-                ChangeRequestActionFixture.CLOCK);
+                ChangeRequestActionFixture.CLOCK, signingCodeTx);
     }
 
     @ParameterizedTest
@@ -103,6 +107,7 @@ class ChangeRequestAppendixTxImplTest {
         assertThat(cr.getAppendixGeneratedAt()).isEqualTo(ChangeRequestActionFixture.NOW);
         assertThat(cr.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
         verify(changeRequestRepository).save(cr);
+        verify(signingCodeTx).voidOpen(cr.getId(), SigningOtpVoidReason.DOCUMENT_CHANGED);
         verify(activityService).record(cr.getProject(), admin, "CR-01 appendix generated");
         ArgumentCaptor<NotificationEvent> event = ArgumentCaptor.forClass(NotificationEvent.class);
         verify(eventPublisher, times(2)).publishEvent(event.capture());
@@ -144,6 +149,12 @@ class ChangeRequestAppendixTxImplTest {
         assertThat(cr.getAppendixFileKey()).isNotEqualTo("old.pdf");
         assertThat(cr.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
         verify(changeRequestRepository).save(cr);
+        // the owner was already asked to sign the old document: one "process changed" instead of "appendix ready"
+        ArgumentCaptor<NotificationEvent> event = ArgumentCaptor.forClass(NotificationEvent.class);
+        verify(eventPublisher, times(2)).publishEvent(event.capture());
+        assertThat(event.getAllValues()).flatExtracting(NotificationEvent::types).containsExactly(
+                NotificationType.SIGNING_PROCESS_CHANGED, NotificationType.ADMIN_CR_VERIFICATION_REQUIRED);
+        assertThat(event.getAllValues().getFirst().inAppOnly()).isFalse();
     }
 
     @ParameterizedTest

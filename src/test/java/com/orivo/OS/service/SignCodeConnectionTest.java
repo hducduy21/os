@@ -98,8 +98,8 @@ class SignCodeConnectionTest {
         NotificationPreferencePolicy preferences = mock(NotificationPreferencePolicy.class);
         when(preferences.of(any())).thenReturn(EffectiveNotificationPreferences.DEFAULTS);
 
-        signingCodeTx = transactional(new SigningCodeTx(projectRepository, contractRepository, otpRepository,
-                preferences, signCodes, new RequestRateLimiter(Clock.systemUTC()), new SignCodeProperties(),
+        signingCodeTx = transactional(new SigningCodeTx(projectRepository, contractRepository,
+                mock(ChangeRequestGuard.class), otpRepository, preferences, signCodes, new RequestRateLimiter(Clock.systemUTC()), new SignCodeProperties(),
                 mock(EntityManager.class), Clock.systemUTC()));
         service = transactional(new SignCodeService(signingCodeTx, mailer, storageService));
     }

@@ -106,7 +106,8 @@ class ProjectPausedWriteGuardTest {
         }),
         CR_APPENDIX(f -> f.create(ChangeRequestAppendixTxImpl.class, f.guard()).generateLocked(f.crId, f.userId)),
         CR_CUSTOMER_SIGN(f -> f.create(ChangeRequestSigningTxImpl.class, f.guard())
-                .customerSign(f.crId, f.userId, new byte[0], "Hanoi")),
+                .customerSign(f.crId, f.userId, new byte[0], "Hanoi", "123456",
+                        com.orivo.OS.service.ClientInfo.of("127.0.0.1", null))),
         CR_VERIFY_IDENTITY(f -> f.create(ChangeRequestSigningTxImpl.class, f.guard())
                 .verifyIdentity(f.crId, f.userId,
                         new IdentityVerificationInput(IdentityVerificationMethod.OTHER, "n", 1))),

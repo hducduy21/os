@@ -1,5 +1,8 @@
 package com.orivo.OS.service;
 
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.ParameterizedTest;
+import com.orivo.OS.entity.ChangeRequest;
 import com.orivo.OS.config.SignCodeProperties;
 import com.orivo.OS.entity.Contract;
 import com.orivo.OS.entity.Project;
@@ -64,6 +67,8 @@ class SigningCodeTxTest {
     @Mock
     private ContractRepository contractRepository;
     @Mock
+    private ChangeRequestGuard changeRequestGuard;
+    @Mock
     private SigningOtpRepository otpRepository;
     @Mock
     private NotificationPreferencePolicy preferencePolicy;
@@ -79,7 +84,7 @@ class SigningCodeTxTest {
 
     @BeforeEach
     void setUp() {
-        tx = new SigningCodeTx(projectRepository, contractRepository, otpRepository, preferencePolicy, signCodes,
+        tx = new SigningCodeTx(projectRepository, contractRepository, changeRequestGuard, otpRepository, preferencePolicy, signCodes,
                 new RequestRateLimiter(clock), properties, entityManager, clock);
     }
 
@@ -211,6 +216,137 @@ class SigningCodeTxTest {
 
         assertError(() -> tx.issueForContract(DOCUMENT, next.getId(), SHA, IP), ErrorCode.TOO_MANY_REQUESTS);
         tx.issueForContract(DOCUMENT, next.getId(), SHA, "198.51.100.1");
+    }
+
+    // ---------- limits do not consume each other ----------
+
+    @Test
+    void issue_refusedByTheUserLimit_leavesTheIpLimitUntouched() {
+        properties.setMaxPerUser(1);
+        properties.setMaxPerIp(2);
+        latestCreatedAt();
+        preferences();
+        User first = user();
+        signable(first);
+        tx.issueForContract(DOCUMENT, first.getId(), SHA, IP);
+        for (int i = 0; i < 3; i++) {
+            assertError(() -> tx.issueForContract(DOCUMENT, first.getId(), SHA, IP), ErrorCode.TOO_MANY_REQUESTS);
+        }
+        User second = user();
+        signable(second);
+
+        tx.issueForContract(DOCUMENT, second.getId(), SHA, IP);
+
+        verify(otpRepository, times(2)).saveAndFlush(any());
+    }
+
+    @Test
+    void issue_refusedByTheIpLimit_leavesTheUserLimitUntouched() {
+        properties.setMaxPerUser(2);
+        properties.setMaxPerIp(1);
+        latestCreatedAt();
+        preferences();
+        signable(owner);
+        tx.issueForContract(DOCUMENT, owner.getId(), SHA, IP);
+        for (int i = 0; i < 3; i++) {
+            assertError(() -> tx.issueForContract(DOCUMENT, owner.getId(), SHA, IP), ErrorCode.TOO_MANY_REQUESTS);
+        }
+
+        tx.issueForContract(DOCUMENT, owner.getId(), SHA, "198.51.100.7");
+
+        verify(otpRepository, times(2)).saveAndFlush(any());
+    }
+
+    // ---------- Change Request appendix (US-120) ----------
+
+    @Test
+    void openAppendix_readsWithoutLockAndReturnsTheAppendixVersion() {
+        ChangeRequest cr = appendixCr();
+        when(changeRequestGuard.readForOwner(cr.getId(), owner.getId())).thenReturn(cr);
+
+        assertThat(tx.openAppendix(cr.getId(), owner.getId())).isEqualTo(appendixOf(cr));
+
+        verify(changeRequestGuard, never()).lockForOwner(any(), any());
+    }
+
+    @Test
+    void issueForAppendix_bindsTheCodeToTheChangeRequest() {
+        ChangeRequest cr = appendixCr();
+        when(changeRequestGuard.lockForOwner(cr.getId(), owner.getId())).thenReturn(cr);
+        when(otpRepository.findCreatedAt(eq(cr.getId()), eq(owner.getId()), any(Limit.class))).thenReturn(List.of());
+        preferences();
+
+        IssuedSignCode issued = tx.issueForAppendix(appendixOf(cr), owner.getId(), SHA, IP);
+
+        ArgumentCaptor<SigningOtp> stored = ArgumentCaptor.forClass(SigningOtp.class);
+        InOrder order = inOrder(changeRequestGuard, otpRepository);
+        order.verify(changeRequestGuard).lockForOwner(cr.getId(), owner.getId());
+        order.verify(otpRepository).voidOpen(cr.getId(), SigningOtpVoidReason.REPLACED, NOW);
+        order.verify(otpRepository).saveAndFlush(stored.capture());
+        assertThat(stored.getValue().getChangeRequestId()).isEqualTo(cr.getId());
+        assertThat(stored.getValue().getProjectId()).isEqualTo(ID);
+        assertThat(stored.getValue().getDocumentRevision()).isEqualTo(1);
+        assertThat(issued.changeRequestId()).isEqualTo(cr.getId());
+        assertThat(issued.crCode()).isEqualTo("CR-03");
+    }
+
+    @Test
+    void issueForAppendix_regeneratedSinceTheHash_documentChangedAndNoRow() {
+        ChangeRequest cr = appendixCr();
+        SigningDocument hashed = appendixOf(cr);
+        cr.setAppendixRevision(2);
+        when(changeRequestGuard.lockForOwner(cr.getId(), owner.getId())).thenReturn(cr);
+
+        assertError(() -> tx.issueForAppendix(hashed, owner.getId(), SHA, IP), ErrorCode.DOCUMENT_CHANGED);
+
+        verify(otpRepository, never()).saveAndFlush(any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ErrorCode.class, names = {"PROJECT_PAUSED", "PROJECT_CANCELLED", "CHANGE_REQUEST_CLOSED"})
+    void issueForAppendix_blockedAfterTheRequestStarted_noRow(ErrorCode code) {
+        ChangeRequest cr = appendixCr();
+        when(changeRequestGuard.lockForOwner(cr.getId(), owner.getId())).thenThrow(new AppException(code));
+
+        assertError(() -> tx.issueForAppendix(appendixOf(cr), owner.getId(), SHA, IP), code);
+
+        verifyNoInteractions(otpRepository);
+    }
+
+    @Test
+    void appendixCode_expiresAfterTenMinutes() {
+        ChangeRequest cr = appendixCr();
+        SigningDocument document = appendixOf(cr);
+        SigningOtp otp = SigningOtp.builder().id(UUID.randomUUID()).documentRevision(1).expiresAt(NOW.plusMinutes(10))
+                .build();
+        otp.setCodeHash(signCodes.hash(otp.getId(), "123456"));
+        when(otpRepository.findOpenForUpdate(cr.getId(), owner.getId())).thenReturn(Optional.of(otp));
+        clock.advance(Duration.ofMinutes(10));
+
+        assertThat(tx.check(document, owner.getId(), "123456").error()).isEqualTo(ErrorCode.SIGN_CODE_EXPIRED);
+        assertError(() -> tx.requireUsable(document, owner.getId(), "123456"), ErrorCode.SIGN_CODE_EXPIRED);
+        assertThat(otp.getFailedAttempts()).isZero();
+        assertThat(otp.getConsumedAt()).isNull();
+    }
+
+    @Test
+    void check_appendix_neverFindsTheCodeOfTheContract() {
+        ChangeRequest cr = appendixCr();
+        when(otpRepository.findOpenForUpdate(cr.getId(), owner.getId())).thenReturn(Optional.empty());
+
+        assertThat(tx.check(appendixOf(cr), owner.getId(), "123456").error()).isEqualTo(ErrorCode.SIGN_CODE_VOID);
+
+        verify(otpRepository, never()).findOpenForUpdate(ID, owner.getId());
+    }
+
+    private ChangeRequest appendixCr() {
+        return ChangeRequest.builder().id(UUID.randomUUID()).seq(3).project(project(owner))
+                .step(ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN).appendixFileKey("cr.pdf")
+                .appendixRevision(1).identityVerifiedAt(NOW.minusDays(1)).build();
+    }
+
+    private static SigningDocument appendixOf(ChangeRequest cr) {
+        return new SigningDocument(ID, cr.getId(), 1, "cr.pdf");
     }
 
     // ---------- check: the try count ----------

@@ -31,7 +31,7 @@ import static org.mockito.Mockito.*;
 class SignCodeMailerTest {
 
     private static final IssuedSignCode ISSUED = new IssuedSignCode(UUID.randomUUID(), "012345",
-            "owner@example.com", EmailLanguage.EN, UUID.randomUUID(), "Shop",
+            "owner@example.com", EmailLanguage.EN, UUID.randomUUID(), "Shop", null, null,
             LocalDateTime.of(2026, 1, 1, 0, 10), LocalDateTime.of(2026, 1, 1, 0, 1));
 
     @Mock

@@ -187,7 +187,7 @@ class CustomerSignValidatorTest {
         byte[] png = drawn(10, 10);
 
         CustomerSignValidator.ValidatedSign result = validator.validate(new CustomerSignRequest(b64(png), true,
-                " Da Nang "));
+                " Da Nang ", "123456"));
 
         assertThat(result.png()).isEqualTo(png);
         assertThat(result.signPlace()).isEqualTo("Da Nang");
@@ -197,7 +197,7 @@ class CustomerSignValidatorTest {
     @NullSource
     @ValueSource(booleans = false)
     void validate_notAgreed_rejected(Boolean agreed) {
-        assertError(() -> validator.validate(new CustomerSignRequest(b64(drawn(10, 10)), agreed, "Hue")),
+        assertError(() -> validator.validate(new CustomerSignRequest(b64(drawn(10, 10)), agreed, "Hue", "123456")),
                 ErrorCode.INVALID_SIGNATURE, "agreed", "must be true");
         verifyNoInteractions(pdfOverlayService);
     }
@@ -210,7 +210,7 @@ class CustomerSignValidatorTest {
 
     @Test
     void validate_badPlaceOnly_reportsSignPlace() {
-        assertError(() -> validator.validate(new CustomerSignRequest(b64(drawn(10, 10)), true, " ")),
+        assertError(() -> validator.validate(new CustomerSignRequest(b64(drawn(10, 10)), true, " ", "123456")),
                 ErrorCode.INVALID_SIGN_PLACE, "signPlace", "must not be blank");
     }
 

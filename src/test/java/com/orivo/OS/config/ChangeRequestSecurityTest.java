@@ -1,5 +1,7 @@
 package com.orivo.OS.config;
 
+import static org.mockito.ArgumentMatchers.anyString;
+import com.orivo.OS.service.ClientInfo;
 import com.orivo.OS.controller.AdminChangeRequestController;
 import com.orivo.OS.controller.ChangeRequestController;
 import com.orivo.OS.dto.response.ChangeRequestPriceChangedData;
@@ -130,6 +132,7 @@ class ChangeRequestSecurityTest {
                 projectRepository, changeRequestRepository);
         Project project = Project.builder().id(PROJECT_ID).customer(owner).build();
         when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        when(changeRequestRepository.existsByIdAndProjectCustomerId(CR_ID, owner.getId())).thenReturn(true);
         when(changeRequestRepository.findById(CR_ID))
                 .thenReturn(Optional.of(ChangeRequest.builder().id(CR_ID).project(project).build()));
         mockMvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
@@ -364,13 +367,26 @@ class ChangeRequestSecurityTest {
         mockMvc.perform(json(post(APPENDIX + "/customer-sign"), body).with(as(owner))).andExpect(status().isOk());
 
         verify(signingService).customerSign(eq(CR_ID), eq(owner.getId()),
-                argThat(r -> "Hue".equals(r.getSignPlace()) && r.getAgreed()));
+                argThat(r -> "Hue".equals(r.getSignPlace()) && r.getAgreed()), any(ClientInfo.class));
+    }
+
+    @Test
+    void appendixSignCode_ownerOnly() throws Exception {
+        for (User caller : new User[]{admin, other}) {
+            mockMvc.perform(post(APPENDIX + "/sign-code").with(as(caller))).andExpect(status().isForbidden());
+        }
+        mockMvc.perform(post(APPENDIX + "/sign-code")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(signingService);
+
+        mockMvc.perform(post(APPENDIX + "/sign-code").with(as(owner))).andExpect(status().isOk());
+
+        verify(signingService).requestSignCode(eq(CR_ID), eq(owner.getId()), anyString());
     }
 
     @Test
     void customerSign_missingBody_reachesTheServiceValidation() throws Exception {
         doThrow(new AppException(ErrorCode.INVALID_SIGNATURE))
-                .when(signingService).customerSign(eq(CR_ID), eq(owner.getId()), isNull());
+                .when(signingService).customerSign(eq(CR_ID), eq(owner.getId()), isNull(), any(ClientInfo.class));
 
         mockMvc.perform(post(APPENDIX + "/customer-sign").with(as(owner)))
                 .andExpect(status().isBadRequest())

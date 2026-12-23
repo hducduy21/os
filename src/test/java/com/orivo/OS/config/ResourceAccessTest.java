@@ -1,5 +1,7 @@
 package com.orivo.OS.config;
 
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import com.orivo.OS.entity.*;
 import com.orivo.OS.entity.enums.Role;
 import com.orivo.OS.entity.enums.UserStatus;
@@ -185,25 +187,19 @@ class ResourceAccessTest {
 
     @Test
     void canAccessChangeRequest_projectOwner_returnsTrue() {
-        when(changeRequestRepository.findById(CR_ID))
-                .thenReturn(Optional.of(ChangeRequest.builder().project(buildProject(customer)).build()));
+        when(changeRequestRepository.existsByIdAndProjectCustomerId(CR_ID, customer.getId())).thenReturn(true);
 
         assertThat(resourceAccess.canAccessChangeRequest(CR_ID, authFor(customer))).isTrue();
+
+        // never through the lazy project: these paths run without open-in-view (US-120)
+        verify(changeRequestRepository, never()).findById(CR_ID);
     }
 
     @Test
-    void canAccessChangeRequest_otherCustomer_returnsFalse() {
-        when(changeRequestRepository.findById(CR_ID))
-                .thenReturn(Optional.of(ChangeRequest.builder().project(buildProject(customer)).build()));
-
+    void canAccessChangeRequest_otherCustomerOrUnknownCr_returnsFalse() {
         assertThat(resourceAccess.canAccessChangeRequest(CR_ID, authFor(otherCustomer))).isFalse();
-    }
 
-    @Test
-    void canAccessChangeRequest_unknownCr_returnsFalseForCustomer() {
-        when(changeRequestRepository.findById(CR_ID)).thenReturn(Optional.empty());
-
-        assertThat(resourceAccess.canAccessChangeRequest(CR_ID, authFor(customer))).isFalse();
+        verify(changeRequestRepository).existsByIdAndProjectCustomerId(CR_ID, otherCustomer.getId());
     }
 
     @Test

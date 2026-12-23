@@ -39,9 +39,23 @@ class SignCodeEmailRendererTest {
                 .isEqualTo(renderer.render(issued(EmailLanguage.DEFAULT, "Shop")));
     }
 
+    @Test
+    void render_appendix_namesTheChangeRequestAndLinksToIt() {
+        UUID crId = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        IssuedSignCode code = new IssuedSignCode(UUID.randomUUID(), "012345", "owner@example.com", EmailLanguage.EN,
+                UUID.fromString("00000000-0000-0000-0000-000000000001"), "Shop", crId, "CR-07",
+                LocalDateTime.of(2026, 1, 1, 0, 10), LocalDateTime.of(2026, 1, 1, 0, 1));
+
+        var email = renderer.render(code);
+
+        assertThat(email.subject()).containsIgnoringCase("appendix").doesNotContain("012345", "{");
+        assertThat(email.bodyText()).contains("012345", "CR-07", crId.toString())
+                .doesNotContain("{", "email.APPENDIX");
+    }
+
     private static IssuedSignCode issued(EmailLanguage language, String projectName) {
         return new IssuedSignCode(UUID.randomUUID(), "012345", "owner@example.com", language,
-                UUID.fromString("00000000-0000-0000-0000-000000000001"), projectName,
+                UUID.fromString("00000000-0000-0000-0000-000000000001"), projectName, null, null,
                 LocalDateTime.of(2026, 1, 1, 0, 10), LocalDateTime.of(2026, 1, 1, 0, 1));
     }
 

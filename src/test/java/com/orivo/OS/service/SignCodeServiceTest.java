@@ -38,7 +38,7 @@ class SignCodeServiceTest {
     private static final SigningDocument DOCUMENT = new SigningDocument(ID, null, 1, "key");
     private static final LocalDateTime EXPIRES = LocalDateTime.of(2026, 12, 23, 10, 10);
     private static final IssuedSignCode ISSUED = new IssuedSignCode(UUID.randomUUID(), "012345",
-            "owner@example.com", EmailLanguage.EN, ID, "Shop", EXPIRES, EXPIRES.minusMinutes(9));
+            "owner@example.com", EmailLanguage.EN, ID, "Shop", null, null, EXPIRES, EXPIRES.minusMinutes(9));
 
     @Mock
     private SigningCodeTx signingCodeTx;
@@ -157,6 +157,48 @@ class SignCodeServiceTest {
 
         assertThat(result.getErrorCode()).isEqualTo(ErrorCode.SIGN_CODE_VOID);
         verify(signingCodeTx).voidAfterDocumentChange(ID);
+    }
+
+    @Test
+    void sendForAppendix_hashesTheAppendixAndEmails() {
+        UUID crId = UUID.randomUUID();
+        SigningDocument appendix = new SigningDocument(ID, crId, 1, "cr-key");
+        when(signingCodeTx.openAppendix(crId, ACTOR)).thenReturn(appendix);
+        when(storageService.getObject("cr-key")).thenReturn(new StorageService.StoredObject(PDF, "application/pdf"));
+        when(signingCodeTx.issueForAppendix(appendix, ACTOR, Sha256.hex(PDF), IP)).thenReturn(ISSUED);
+        when(mailer.send(ISSUED)).thenReturn(true);
+        when(signingCodeTx.markSent(ISSUED.otpId())).thenReturn(true);
+
+        service.sendForAppendix(crId, ACTOR, IP);
+
+        InOrder order = inOrder(signingCodeTx, mailer);
+        order.verify(signingCodeTx).requireCooldownOver(appendix, ACTOR);
+        order.verify(mailer).requireAvailable();
+        order.verify(mailer).send(ISSUED);
+    }
+
+    @Test
+    void sendForAppendix_pdfMissingInStorage_appendixNotFound() {
+        UUID crId = UUID.randomUUID();
+        when(signingCodeTx.openAppendix(crId, ACTOR)).thenReturn(new SigningDocument(ID, crId, 1, "cr-key"));
+        when(storageService.getObject("cr-key")).thenThrow(new AppException(ErrorCode.STORAGE_OBJECT_NOT_FOUND));
+
+        assertThatThrownBy(() -> service.sendForAppendix(crId, ACTOR, IP)).isInstanceOfSatisfying(
+                AppException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.APPENDIX_NOT_FOUND));
+
+        verify(mailer, never()).send(any());
+    }
+
+    @Test
+    void verifyForAppendix_expiredCode_refused() {
+        UUID crId = UUID.randomUUID();
+        SigningDocument appendix = new SigningDocument(ID, crId, 1, "cr-key");
+        when(signingCodeTx.openAppendix(crId, ACTOR)).thenReturn(appendix);
+        when(signingCodeTx.check(appendix, ACTOR, "123456"))
+                .thenReturn(new SigningCodeTx.CodeCheck(ErrorCode.SIGN_CODE_EXPIRED, 0));
+
+        assertThatThrownBy(() -> service.verifyForAppendix(crId, ACTOR, "123456")).isInstanceOfSatisfying(
+                AppException.class, e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.SIGN_CODE_EXPIRED));
     }
 
     private void issuable() {

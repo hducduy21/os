@@ -56,6 +56,24 @@ class JasperAppendixPdfServiceTest {
     }
 
     @Test
+    void render_realTemplate_printsTheSigningMethodClauseAs34() throws IOException {
+        byte[] pdf = service(new PdfPlaceholderLocator(), JasperAppendixPdfService.DEFAULT_TEMPLATE_LOCATION)
+                .render(data());
+
+        try (PDDocument document = Loader.loadPDF(pdf)) {
+            PDFTextStripper stripper = new PDFTextStripper();
+            stripper.setSortByPosition(true);
+            String text = stripper.getText(document).replaceAll("[\\s\\u00A0]", "");
+            assertThat(text).contains("3.4.Phươngthứcxácminhdanhtínhvàkýđiệntử:");
+            for (int i = 0; i < SigningClause.SENTENCES.size(); i++) {
+                assertThat(text).contains("3.4." + (i + 1) + "." + SigningClause.SENTENCES.get(i).replace(" ", ""));
+            }
+            assertThat(text.indexOf("3.3.")).isLessThan(text.indexOf("3.4."));
+            assertThat(text.indexOf("3.4.5.")).isLessThan(text.indexOf("ĐẠIDIỆNBÊNA"));
+        }
+    }
+
+    @Test
     void render_missingTemplate_throwsAppendixTemplateMissing() {
         JasperAppendixPdfService service = service(new PdfPlaceholderLocator(), "classpath:reports/none.jrxml");
 

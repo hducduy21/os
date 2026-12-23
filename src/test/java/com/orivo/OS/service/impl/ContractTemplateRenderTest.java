@@ -1,5 +1,6 @@
 package com.orivo.OS.service.impl;
 
+import org.junit.jupiter.api.Test;
 import com.orivo.OS.entity.Contract;
 import com.orivo.OS.entity.FeatureSpec;
 import com.orivo.OS.entity.NonFunctionalRequirement;
@@ -223,6 +224,19 @@ class ContractTemplateRenderTest {
         // the date line never starts with a bare comma
         assertThat(lines).anyMatch(l -> l.contains("ngày 05 tháng 03 năm 2026"));
         assertThat(lines).noneMatch(l -> l.startsWith(","));
+    }
+
+    @Test
+    void render_printsTheSigningMethodClauseAsArticle15() throws IOException {
+        // wrapping differs per layout, so whitespace is ignored
+        String text = String.join("", render(EntityType.household, null)).replaceAll("\\s", "");
+
+        assertThat(text).contains("Điều15.PHƯƠNGTHỨCXÁCMINHDANHTÍNHVÀKÝĐIỆNTỬ");
+        for (int i = 0; i < SigningClause.SENTENCES.size(); i++) {
+            assertThat(text).contains("15." + (i + 1) + "." + SigningClause.SENTENCES.get(i).replace(" ", ""));
+        }
+        assertThat(text.indexOf("14.9.")).isLessThan(text.indexOf("Điều15."));
+        assertThat(text.indexOf("15.5.")).isLessThan(text.indexOf("ĐẠIDIỆNBÊNA"));
     }
 
     private static void assertCommonRules(String text) {

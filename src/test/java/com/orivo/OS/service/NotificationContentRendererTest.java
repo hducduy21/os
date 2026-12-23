@@ -79,6 +79,18 @@ class NotificationContentRendererTest {
     }
 
     @Test
+    void signingProcessChanged_usesTheAppendixTextOnlyForAChangeRequest() {
+        RenderedNotification contract = renderer.render(NotificationType.SIGNING_PROCESS_CHANGED, EmailLanguage.EN,
+                Map.of("contractNumber", "FP-2026-0001"), subject);
+        RenderedNotification appendix = renderer.render(NotificationType.SIGNING_PROCESS_CHANGED, EmailLanguage.EN,
+                Map.of("crCode", "CR-01", "changeRequestId", "id"), subject);
+
+        assertThat(contract.body()).contains("FP-2026-0001", "confirm the signer information");
+        assertThat(appendix.title()).contains("CR-01");
+        assertThat(appendix.body()).contains("CR-01", "nothing to do now").doesNotContain("signer information");
+    }
+
+    @Test
     void crPrice_formatsAmountAndDepositAndHasARevisedVariant() {
         Map<String, String> revised = new HashMap<>(ALL_PARAMS);
         revised.put("revision", "true");
