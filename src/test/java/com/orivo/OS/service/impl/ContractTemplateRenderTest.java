@@ -71,7 +71,8 @@ class ContractTemplateRenderTest {
         // shared: the template is compiled only once for all cases
         service = new JasperContractPdfService(new DefaultResourceLoader(), new PdfPlaceholderLocator(),
                 new DocumentTemplates(DocumentTemplates.CONTRACT_VI, DocumentTemplates.CONTRACT_EN,
-                        DocumentTemplates.CONTINUOUS_VI, DocumentTemplates.CONTINUOUS_EN));
+                        DocumentTemplates.CONTINUOUS_VI, DocumentTemplates.CONTINUOUS_EN,
+                        DocumentTemplates.APPENDIX_VI, DocumentTemplates.APPENDIX_EN));
     }
 
     /** Every entity type plus null, each as first generation and as regeneration. */

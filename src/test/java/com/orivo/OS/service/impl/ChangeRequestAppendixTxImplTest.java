@@ -8,6 +8,7 @@ import com.orivo.OS.entity.ChangeRequest;
 import com.orivo.OS.entity.Contract;
 import com.orivo.OS.entity.SignerInfo;
 import com.orivo.OS.entity.User;
+import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.entity.enums.IdentityVerificationMethod;
 import com.orivo.OS.entity.enums.NotificationType;
 import com.orivo.OS.entity.enums.ProjectStep;
@@ -93,7 +94,7 @@ class ChangeRequestAppendixTxImplTest {
         when(contractRepository.findByProjectId(cr.getProject().getId()))
                 .thenReturn(Optional.of(Contract.builder().signerInfo(signer).contractNumber("FP-2026-0001").build()));
         when(userRepository.findById(admin.getId())).thenReturn(Optional.of(admin));
-        when(pdfService.render(any())).thenReturn(PDF);
+        when(pdfService.render(any(), any())).thenReturn(PDF);
 
         tx.generateLocked(cr.getId(), admin.getId());
 
@@ -115,11 +116,23 @@ class ChangeRequestAppendixTxImplTest {
                 .containsExactly(NotificationType.CR_APPENDIX_READY, NotificationType.ADMIN_CR_VERIFICATION_REQUIRED);
     }
 
+    @ParameterizedTest
+    @EnumSource(CustomerCountry.class)
+    void generate_rendersInTheProjectCountry(CustomerCountry country) {
+        ChangeRequest cr = locked(ProjectStep.CONFIRM_CONTRACT_GENERATING);
+        cr.getProject().setCountry(country);
+        when(pdfService.render(any(), any())).thenReturn(PDF);
+
+        tx.generateLocked(cr.getId(), null);
+
+        verify(pdfService).render(any(), eq(country));
+    }
+
     @Test
     void generate_noContractAndUnknownActor_usesNullSignerAndOwner() {
         ChangeRequest cr = locked(ProjectStep.CONFIRM_CONTRACT_GENERATING);
         when(contractRepository.findByProjectId(cr.getProject().getId())).thenReturn(Optional.empty());
-        when(pdfService.render(any())).thenReturn(PDF);
+        when(pdfService.render(any(), any())).thenReturn(PDF);
 
         tx.generateLocked(cr.getId(), null);
 
@@ -137,7 +150,7 @@ class ChangeRequestAppendixTxImplTest {
         cr.setIdentityVerifiedBy(ChangeRequestActionFixture.user());
         cr.setIdentityVerificationMethod(IdentityVerificationMethod.VIDEO_CALL);
         cr.setIdentityVerificationNote("old note");
-        when(pdfService.render(any())).thenReturn(PDF);
+        when(pdfService.render(any(), any())).thenReturn(PDF);
 
         tx.generateLocked(cr.getId(), null);
 
@@ -205,7 +218,7 @@ class ChangeRequestAppendixTxImplTest {
     @Test
     void generate_renderFailure_writesNothing() {
         ChangeRequest cr = locked(ProjectStep.CONFIRM_CONTRACT_GENERATING);
-        when(pdfService.render(any())).thenThrow(new AppException(ErrorCode.APPENDIX_TEMPLATE_MISSING));
+        when(pdfService.render(any(), any())).thenThrow(new AppException(ErrorCode.APPENDIX_TEMPLATE_MISSING));
 
         assertError(() -> tx.generateLocked(cr.getId(), null), ErrorCode.APPENDIX_TEMPLATE_MISSING);
 
@@ -216,7 +229,7 @@ class ChangeRequestAppendixTxImplTest {
     @Test
     void generate_uploadFailure_mapsToGenerationFailedAndWritesNothing() {
         ChangeRequest cr = locked(ProjectStep.CONFIRM_CONTRACT_GENERATING);
-        when(pdfService.render(any())).thenReturn(PDF);
+        when(pdfService.render(any(), any())).thenReturn(PDF);
         doThrow(new IllegalStateException("r2")).when(storageService).putBytes(anyString(), any(), anyString());
 
         assertError(() -> tx.generateLocked(cr.getId(), null), ErrorCode.CONTRACT_GENERATION_FAILED);
@@ -234,7 +247,7 @@ class ChangeRequestAppendixTxImplTest {
         ChangeRequest cr = ChangeRequestActionFixture.changeRequest(owner, step);
         when(guard.lockForAdmin(cr.getId())).thenReturn(cr);
         lenient().when(builder.build(any(), any(), any(), any(), any()))
-                .thenReturn(new AppendixTemplateData(null, null, null, null, null));
+                .thenReturn(new AppendixTemplateData(null, null, null, null, null, null));
         return cr;
     }
 }

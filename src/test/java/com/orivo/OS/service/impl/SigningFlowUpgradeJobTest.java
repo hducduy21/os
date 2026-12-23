@@ -109,7 +109,7 @@ class SigningFlowUpgradeJobTest {
         // same condition as the query: only revision 0 is selected
         when(changeRequestRepository.findIdsWithOutdatedAppendix(any())).thenAnswer(call -> crs.stream()
                 .filter(cr -> cr.getAppendixRevision() == 0).map(ChangeRequest::getId).toList());
-        when(pdfService.render(any())).thenReturn(new byte[]{1}).thenThrow(new IllegalStateException("render"))
+        when(pdfService.render(any(), any())).thenReturn(new byte[]{1}).thenThrow(new IllegalStateException("render"))
                 .thenReturn(new byte[]{1});
         SigningFlowUpgradeJob realJob = new SigningFlowUpgradeJob(changeRequestRepository, contractRepository,
                 realTx, upgradeTx);

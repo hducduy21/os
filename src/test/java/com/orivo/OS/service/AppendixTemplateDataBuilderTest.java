@@ -1,14 +1,18 @@
 package com.orivo.OS.service;
 
+import com.orivo.OS.config.PaymentProperties;
 import com.orivo.OS.dto.report.AppendixTemplateData;
 import com.orivo.OS.entity.ChangeRequest;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.ProjectEntityInfo;
 import com.orivo.OS.entity.SignerInfo;
 import com.orivo.OS.entity.enums.BudgetCurrency;
+import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.entity.enums.EntityType;
 import com.orivo.OS.entity.enums.SignerIdType;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -25,7 +29,8 @@ class AppendixTemplateDataBuilderTest {
 
     private static final LocalDate DATE = LocalDate.of(2026, 3, 5);
 
-    private final AppendixTemplateDataBuilder builder = new AppendixTemplateDataBuilder();
+    private final AppendixTemplateDataBuilder builder = new AppendixTemplateDataBuilder(new PaymentProperties(
+            new BigDecimal("26000"), new BigDecimal("2"), new PaymentProperties.Payos(1L, 10_000_000_000L)));
 
     @Test
     void build_fullData_formatsMoneyDateAndEscapesMarkup() {
@@ -71,6 +76,8 @@ class AppendixTemplateDataBuilderTest {
         assertThat(data.entity().type()).isNull();
         assertThat(data.entity().name()).isNull();
         assertThat(data.user().name()).isNull();
+        assertThat(data.payment().currency()).isEqualTo("VND");
+        assertThat(data.payment().exchangeRate()).isNull();
         assertThat(data.user().phone()).isNull();
         assertThat(data.user().idType()).isNull();
     }
@@ -82,6 +89,41 @@ class AppendixTemplateDataBuilderTest {
 
         assertThat(data.user()).isEqualTo(AppendixTemplateData.User.EMPTY);
         assertThat(data.changeRequest().hasDeposit()).isFalse();
+    }
+
+    @Test
+    void build_globalProject_formatsDateAndMoneyInEnglish() {
+        Project project = Project.builder().country(CustomerCountry.GLOBAL).build();
+        ChangeRequest cr = cr(new BigDecimal("4000"), new BigDecimal("1500.5"));
+        cr.setCurrency(BudgetCurrency.USD);
+
+        AppendixTemplateData data = builder.build(cr, project, null, DATE, "FP-2026-0001");
+
+        assertThat(data.appendix().signDate()).isEqualTo("5 March 2026");
+        assertThat(data.appendix().contractNumber()).isEqualTo("FP-2026-0001");
+        assertThat(data.changeRequest().price()).isEqualTo("4,000.00");
+        assertThat(data.changeRequest().deposit()).isEqualTo("1,500.50");
+        assertThat(data.changeRequest().balance()).isEqualTo("2,499.50");
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {
+            "VIETNAM; VND; VND; null",
+            "VIETNAM; USD; VND; 26.000",
+            "GLOBAL; USD; USD; null",
+            "GLOBAL; VND; USD; 26,000",
+            "GLOBAL; null; USD; 26,000"
+    }, delimiter = ';', nullValues = "null")
+    void build_paymentFollowsTheCountryAndTheCrCurrency(CustomerCountry country, BudgetCurrency currency,
+                                                        String paymentCurrency, String rate) {
+        ChangeRequest cr = cr(BigDecimal.TEN, BigDecimal.ZERO);
+        cr.setCurrency(currency);
+        Project project = Project.builder().country(country).build();
+
+        AppendixTemplateData data = builder.build(cr, project, null, DATE);
+
+        assertThat(data.payment().currency()).isEqualTo(paymentCurrency);
+        assertThat(data.payment().exchangeRate()).isEqualTo(rate);
     }
 
     private static ChangeRequest cr(BigDecimal price, BigDecimal deposit) {

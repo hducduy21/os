@@ -65,7 +65,8 @@ class ContinuousContractRenderTest {
                         new PaymentProperties.Payos(1L, 10_000_000_000L)));
         service = new JasperContractPdfService(new DefaultResourceLoader(), new PdfPlaceholderLocator(),
                 new DocumentTemplates(DocumentTemplates.CONTRACT_VI, DocumentTemplates.CONTRACT_EN,
-                        DocumentTemplates.CONTINUOUS_VI, DocumentTemplates.CONTINUOUS_EN));
+                        DocumentTemplates.CONTINUOUS_VI, DocumentTemplates.CONTINUOUS_EN,
+                        DocumentTemplates.APPENDIX_VI, DocumentTemplates.APPENDIX_EN));
     }
 
     @ParameterizedTest

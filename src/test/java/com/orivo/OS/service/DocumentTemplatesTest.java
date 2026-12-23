@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class DocumentTemplatesTest {
 
     private final DocumentTemplates templates = new DocumentTemplates("vi.jrxml", "en.jrxml",
-            "continuous-vi.jrxml", "continuous-en.jrxml");
+            "continuous-vi.jrxml", "continuous-en.jrxml", "appendix-vi.jrxml", "appendix-en.jrxml");
 
     @ParameterizedTest
     @CsvSource(value = {
@@ -47,10 +47,18 @@ class DocumentTemplatesTest {
                 .isEqualTo(ErrorCode.INVALID_CONTRACT_TYPE);
     }
 
+    @ParameterizedTest
+    @CsvSource(value = {"VIETNAM; appendix-vi.jrxml", "GLOBAL; appendix-en.jrxml", "null; appendix-vi.jrxml"},
+            delimiter = ';', nullValues = "null")
+    void appendix_choosesByCountry(CustomerCountry country, String expected) {
+        assertThat(templates.appendix(country)).isEqualTo(expected);
+    }
+
     @Test
     void defaultLocations_exist() {
         for (String location : new String[]{DocumentTemplates.CONTRACT_VI, DocumentTemplates.CONTRACT_EN,
-                DocumentTemplates.CONTINUOUS_VI, DocumentTemplates.CONTINUOUS_EN}) {
+                DocumentTemplates.CONTINUOUS_VI, DocumentTemplates.CONTINUOUS_EN, DocumentTemplates.APPENDIX_VI,
+                DocumentTemplates.APPENDIX_EN}) {
             assertThat(new ClassPathResource(location.replace("classpath:", "")).exists()).as(location).isTrue();
         }
     }

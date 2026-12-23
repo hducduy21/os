@@ -154,7 +154,7 @@ class JasperContractPdfServiceTest {
 
     private JasperContractPdfService service(PdfPlaceholderLocator placeholderLocator) {
         return new JasperContractPdfService(resourceLoader, placeholderLocator,
-                new DocumentTemplates(LOCATION, LOCATION_EN, LOCATION, LOCATION_EN));
+                new DocumentTemplates(LOCATION, LOCATION_EN, LOCATION, LOCATION_EN, LOCATION, LOCATION_EN));
     }
 
     private static ContractTemplateData data() {
