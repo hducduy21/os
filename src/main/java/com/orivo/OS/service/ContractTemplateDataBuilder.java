@@ -10,7 +10,6 @@ import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.ProjectEntityInfo;
 import com.orivo.OS.entity.SignerInfo;
 import com.orivo.OS.entity.enums.BudgetCurrency;
-import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.entity.enums.EmailLanguage;
 import com.orivo.OS.entity.enums.InvoiceKind;
 import com.orivo.OS.entity.enums.ProjectType;
@@ -21,9 +20,7 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -44,12 +41,6 @@ import java.util.stream.IntStream;
 @Component
 @RequiredArgsConstructor
 public class ContractTemplateDataBuilder {
-
-    /** Format of {@code contract.signDate} in a Vietnamese contract; the template splits it. */
-    public static final DateTimeFormatter SIGN_DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    /** Format of {@code contract.signDate} in an English contract, printed as sent. */
-    public static final DateTimeFormatter SIGN_DATE_FORMAT_EN =
-            DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH);
 
     private final InvoiceRepository invoiceRepository;
     private final NotificationMessages messages;
@@ -80,7 +71,7 @@ public class ContractTemplateDataBuilder {
         ContractTemplateData data = new ContractTemplateData(
                 new ContractTemplateData.Contract(
                         contract != null ? text(contract.getContractNumber()) : null,
-                        signDate(signDate, language)),
+                        DocumentValues.signDate(signDate, language)),
                 new ContractTemplateData.Customer(entityType, markup(entity.getName()), markup(entity.getAddress()),
                         markup(entity.getTaxId()), markup(entity.getPhone()), markup(entity.getEmail()),
                         markup(signer.getName()), markup(entity.getUserPosition()), markup(signer.getIdNumber()),
@@ -97,31 +88,12 @@ public class ContractTemplateDataBuilder {
                         : new ContractTemplateData.User(markup(signer.getName()), idType, idTitle,
                         markup(signer.getIdNumber()), markup(signer.getPhone()), markup(signer.getEmail()),
                         markup(signer.getAddress())),
-                payment(project, language),
+                DocumentValues.payment(project.getCountry(), ProjectMoney.currencyOf(project),
+                        paymentProperties.usdVndRate()),
                 billing(project, language),
                 initialScope(project, !features.isEmpty(), !nonFunctional.isEmpty()));
         log.info("build - end: project={}", project.getId());
         return data;
-    }
-
-    private static String signDate(LocalDate date, EmailLanguage language) {
-        if (date == null) {
-            return null;
-        }
-        return date.format(language == EmailLanguage.EN ? SIGN_DATE_FORMAT_EN : SIGN_DATE_FORMAT);
-    }
-
-    /**
-     * VIETNAM projects are paid in VND, GLOBAL projects in USD ({@link PaymentConversion}); the rate is the server
-     * setting at generation time and is sent only when the invoices have to be converted.
-     */
-    private ContractTemplateData.Payment payment(Project project, EmailLanguage language) {
-        boolean paidInUsd = project.getCountry() == CustomerCountry.GLOBAL;
-        BudgetCurrency paymentCurrency = paidInUsd ? BudgetCurrency.USD : BudgetCurrency.VND;
-        BudgetCurrency convertedFrom = paidInUsd ? BudgetCurrency.VND : BudgetCurrency.USD;
-        boolean converted = ProjectMoney.currencyOf(project) == convertedFrom;
-        return new ContractTemplateData.Payment(paymentCurrency.name(),
-                converted ? MoneyFormatter.formatRate(paymentProperties.usdVndRate(), language) : null);
     }
 
     /** Rate per story point and payment term, only for a continuous project (US-138, SD-epic-17 §3). */

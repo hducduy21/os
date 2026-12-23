@@ -93,6 +93,10 @@
 		<description><![CDATA[true when the CR deposit is greater than 0]]></description>
 		<property name="net.sf.jasperreports.json.field.expression" value="changeRequest.hasDeposit"/>
 	</field>
+	<field name="payment_exchangeRate" class="java.lang.String">
+		<description><![CDATA[VND per 1 USD, only when the Change Request is priced in USD, else null]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="payment.exchangeRate"/>
+	</field>
 	<variable name="customerKind" class="java.lang.String">
 		<description><![CDATA[Groups the stored entity type: company = sole, small, medium, large; household = household, shop, store, restaurant; anything else (individual, null, unknown) = individual]]></description>
 		<expression><![CDATA[java.util.Arrays.asList("sole", "small", "medium", "large").contains($F{entity_type}) ? "company" : (java.util.Arrays.asList("household", "shop", "store", "restaurant").contains($F{entity_type}) ? "household" : "individual")]]></expression>
@@ -248,6 +252,13 @@
 			<element kind="textField" uuid="cc85f67c-08db-4534-b569-76771841cf78" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
 				<expression><![CDATA["2.4. Hình thức thanh toán: chuyển khoản vào tài khoản số <b>6687721022002</b> tại <b>MB Bank</b>, chủ tài khoản: <b>Hoàng Đức Duy</b>; hoặc thanh toán qua cổng thanh toán trên Hệ thống Orivo."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[$F{payment_exchangeRate} != null]]></printWhenExpression>
+			<element kind="textField" uuid="c2b7e0a4-6d15-4f39-8a7e-91d3f5b0c648" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["Đối với các khoản tiền tính bằng USD, Bên A thanh toán bằng VND theo tỷ giá quy đổi " + $F{payment_exchangeRate} + " VND cho 1 USD, làm tròn đến đồng."]]></expression>
 			</element>
 		</band>
 		<band height="17" splitType="Stretch">

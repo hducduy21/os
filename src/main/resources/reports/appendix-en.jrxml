@@ -1,0 +1,384 @@
+<!-- DRAFT drafted by the d3d team: English version of appendix.jrxml for GLOBAL projects (US-136, SD-epic-16 §4); legal wording to be reviewed by the user before real use. Same clause order and numbers as appendix.jrxml: change every clause in both files. Only here an article title shares its band with the first clause, so a page break never separates them. Hidden tokens cus_sign_place, orivo_sign_place, sign_place must stay unique whole tokens. -->
+<jasperReport name="ChangeRequestAppendixEn" language="groovy" pageWidth="595" pageHeight="842" columnWidth="467" leftMargin="71" rightMargin="57" topMargin="57" bottomMargin="50" whenResourceMissingType="Empty" uuid="3070c7ee-83fe-5bdb-8200-f5d407ef0435">
+	<property name="net.sf.jasperreports.export.pdf.tagged" value="false"/>
+	<style name="Base" default="true" fontName="DejaVu Serif" fontSize="10.5" pdfEncoding="Identity-H" pdfEmbedded="true">
+		<paragraph lineSpacing="Proportional" lineSpacingSize="1.15"/>
+	</style>
+	<style name="Body" style="Base"/>
+	<style name="H1" style="Base" fontSize="14.0"/>
+	<style name="H2" style="Base" fontSize="11.5"/>
+	<style name="Table" style="Base" fontSize="9.0">
+		<paragraph lineSpacing="Single"/>
+	</style>
+	<style name="Footer" style="Base" forecolor="#555555" fontSize="8.0"/>
+	<query language="json"><![CDATA[]]></query>
+	<field name="appendix_code" class="java.lang.String">
+		<description><![CDATA[CR code, e.g. CR-01]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="appendix.code"/>
+	</field>
+	<field name="appendix_signDate" class="java.lang.String">
+		<description><![CDATA[Complete date text, e.g. 24 December 2026; printed as sent]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="appendix.signDate"/>
+	</field>
+	<field name="appendix_contractNumber" class="java.lang.String">
+		<description><![CDATA[Number of the original project contract, e.g. FP-2026-0001; null when absent]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="appendix.contractNumber"/>
+	</field>
+	<field name="project_code" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="project.code"/>
+	</field>
+	<field name="project_name" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="project.name"/>
+	</field>
+	<field name="cr_title" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="changeRequest.title"/>
+	</field>
+	<field name="cr_description" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="changeRequest.description"/>
+	</field>
+	<field name="cr_price" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="changeRequest.price"/>
+	</field>
+	<field name="cr_deposit" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="changeRequest.deposit"/>
+	</field>
+	<field name="cr_balance" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="changeRequest.balance"/>
+	</field>
+	<field name="cr_currency" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="changeRequest.currency"/>
+	</field>
+	<field name="entity_type" class="java.lang.String">
+		<description><![CDATA[individual | household | shop | store | restaurant | sole | small | medium | large]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.type"/>
+	</field>
+	<field name="entity_name" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.name"/>
+	</field>
+	<field name="entity_address" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.address"/>
+	</field>
+	<field name="entity_taxId" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.taxId"/>
+	</field>
+	<field name="entity_phone" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.phone"/>
+	</field>
+	<field name="entity_email" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.email"/>
+	</field>
+	<field name="entity_userPosition" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.userPosition"/>
+	</field>
+	<field name="user_name" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="user.name"/>
+	</field>
+	<field name="user_idNumber" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="user.idNumber"/>
+	</field>
+	<field name="user_idTitle" class="java.lang.String">
+		<description><![CDATA[SignerIdType.title(); null when the project contract has no signer snapshot]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="user.idTitle"/>
+	</field>
+	<field name="user_address" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="user.address"/>
+	</field>
+	<field name="user_phone" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="user.phone"/>
+	</field>
+	<field name="user_email" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="user.email"/>
+	</field>
+	<field name="cr_hasDeposit" class="java.lang.Boolean">
+		<description><![CDATA[true when the CR deposit is greater than 0]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="changeRequest.hasDeposit"/>
+	</field>
+	<field name="payment_exchangeRate" class="java.lang.String">
+		<description><![CDATA[VND per 1 USD, only when the Change Request is priced in VND, else null]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="payment.exchangeRate"/>
+	</field>
+	<field name="payment_currency" class="java.lang.String">
+		<description><![CDATA[Currency Party A transfers, USD for GLOBAL projects]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="payment.currency"/>
+	</field>
+	<variable name="customerKind" class="java.lang.String">
+		<description><![CDATA[Groups the stored entity type: company = sole, small, medium, large; household = household, shop, store, restaurant; anything else (individual, null, unknown) = individual]]></description>
+		<expression><![CDATA[java.util.Arrays.asList("sole", "small", "medium", "large").contains($F{entity_type}) ? "company" : (java.util.Arrays.asList("household", "shop", "store", "restaurant").contains($F{entity_type}) ? "household" : "individual")]]></expression>
+	</variable>
+	<detail>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="0b824e1b-8e8f-58de-af56-471bdf2f04c2" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["<b>SOCIALIST REPUBLIC OF VIETNAM</b><br/><b>Independence – Freedom – Happiness</b><br/>───────────────"]]></expression>
+			</element>
+		</band>
+		<band height="20" splitType="Stretch">
+			<element kind="textField" uuid="0d8c9a4e-0b3b-51da-beb7-089ff787f76f" x="0" y="0" width="467" height="20" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="H1">
+				<box topPadding="8" leftPadding="0" bottomPadding="6" style="H1"/>
+				<expression><![CDATA["<b>CONTRACT APPENDIX</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="407a2ff7-3f45-5b57-8b91-aa4ee690de38" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["<i>(Additional scope of work under a Change Request)</i>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="37cec89f-d5b1-5cb4-b7b8-5d6fcc425046" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["No.: " + ($F{appendix_code} != null ? $F{appendix_code} : "…………")]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="67c1ad18-6339-5898-80e6-346b5f9b2712" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["<b>Appendix to Contract No. " + ($F{appendix_contractNumber} != null ? $F{appendix_contractNumber} : "…………") + "</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="4d5fd683-905e-5dca-a451-e9b5e3c7347a" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["Project: " + ($F{project_name} != null ? $F{project_name} : "…………") + " – Project code: " + ($F{project_code} != null ? $F{project_code} : "…………")]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="00ce5e80-2714-5bf4-99c6-e9d00f1ecea9" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["<b>Pursuant to:</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="a37ce50b-8c5b-53c1-9922-b1fa8d755127" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["•  the Civil Code No. 91/2015/QH13;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="90c8f3c1-1807-5f27-bf13-3018123d5ae9" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["•  the Commercial Law No. 36/2005/QH11;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="5d7e48ea-eb29-55ec-909d-642b8e45b268" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["•  the Law on Electronic Transactions No. 20/2023/QH15;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="66d9a88d-9226-5343-a3bf-06676b141116" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["•  Change Request " + ($F{appendix_code} != null ? $F{appendix_code} : "…………") + " submitted by Party A on the Orivo System and the quotation confirmed by Party A;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="52df9696-b180-52b8-a7d1-d8a36e5775ea" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["•  Contract No. " + ($F{appendix_contractNumber} != null ? $F{appendix_contractNumber} : "…………") + " signed by the Parties (the <b>\"Contract\"</b>); Party A and Party B are the parties identified in the Contract."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="d13cd487-720f-5210-8e56-f5b88ef6bce8" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["The Parties agree to sign this Appendix (the <b>\"Appendix\"</b>), which is an appendix to Contract No. " + ($F{appendix_contractNumber} != null ? $F{appendix_contractNumber} : "…………") + " and an integral part of the Contract, to add to the scope of work of the above Project under Change Request " + ($F{appendix_code} != null ? $F{appendix_code} : "…………") + ", on the following terms:"]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="ea838a77-b7c1-56ac-95dd-641efec09782" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Article 1. CONTENT OF THE CHANGE</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="57031c5e-55cf-5457-8bef-40eda000b3ff" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.1. Title of the change request: <b>" + ($F{cr_title} != null ? $F{cr_title} : "…………") + "</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="4ddeaac0-e305-5879-9399-e52564f6cc14" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.2. Detailed description:"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="a3d309f2-544c-5fc4-adfd-a47bcd455450" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA[($F{cr_description} != null ? $F{cr_description} : "…………")]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="485f2efb-36d2-5aa3-a969-d107d29199b5" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.3. Party B performs the work stated in Clauses 1.1 and 1.2 to the same quality standards and under the same acceptance and handover procedures that the Parties apply to the Project. Work outside the above content is not within the scope of this Appendix."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="29257829-d9e5-5c97-8d0d-38279b370933" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.4. The time for performing the changed work is agreed by the Parties and updated on the Orivo System."]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="7181554d-1b94-5bdf-b949-fd3481fb79e6" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Article 2. VALUE AND PAYMENT</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="de11b7e4-a7de-58a2-834c-739939accfce" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["2.1. The all-inclusive value of the Appendix is: <b>" + ($F{cr_currency} != null ? $F{cr_currency} : "…………") + " " + ($F{cr_price} != null ? $F{cr_price} : "…………") + "</b>. This is a fixed price for the entire content of the change in Article 1."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{cr_hasDeposit})]]></printWhenExpression>
+			<element kind="textField" uuid="64a0a6fc-4360-58a1-8a8c-d32a7054dddf" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["2.2. <b>Deposit: " + ($F{cr_currency} != null ? $F{cr_currency} : "…………") + " " + ($F{cr_deposit} != null ? $F{cr_deposit} : "…………") + "</b>, payable within 15 days from the date the Parties sign this Appendix. The deposit is deducted from the value of the Appendix when the Appendix is performed."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[!Boolean.TRUE.equals($F{cr_hasDeposit})]]></printWhenExpression>
+			<element kind="textField" uuid="bfb0f268-90c6-57d3-b3ab-740ddb014c9e" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["2.2. No deposit applies to this Appendix."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="c48ee168-307a-5faa-b530-8395bc5ea4b6" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["2.3. Remaining amount: <b>" + ($F{cr_currency} != null ? $F{cr_currency} : "…………") + " " + ($F{cr_balance} != null ? $F{cr_balance} : "…………") + "</b>, payable by the due date agreed between the Parties."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="832c6529-0aff-5aa4-aa86-62f3851ddded" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["2.4. Method of payment: Party A pays by international bank transfer (SWIFT) in <b>" + ($F{payment_currency} != null ? $F{payment_currency} : "…………") + "</b> to Party B's account shown on the Orivo System at the time of payment, stating the invoice number as the payment reference. Party A bears all transfer fees, including those of intermediary banks, so that Party B receives the invoiced amount in full."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[$F{payment_exchangeRate} != null]]></printWhenExpression>
+			<element kind="textField" uuid="07c1585b-3886-57fe-8493-d9076a0546c5" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["Amounts in VND are converted at " + $F{payment_exchangeRate} + " VND per USD, rounded to two decimals."]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="b694112a-ce12-51cf-a1ae-d6507fc4d7f8" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Article 3. EFFECT</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="988b4810-e669-5993-8537-c35cce1c0c63" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["3.1. The Appendix takes effect from the date the Parties complete signing on the Orivo System."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="4d367a7b-145e-561f-9817-e8919b05b1a8" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["3.2. Matters not stated in this Appendix are governed by the agreements in force between the Parties for the Project."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="e76fda6c-ab40-594a-a920-c8247ea4c85c" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["3.3. The Appendix is made and signed electronically on the Orivo System; the electronic version has legal validity under the Law on Electronic Transactions."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="03ad77ee-1149-503a-95d3-576e8accff10" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["3.4. <b>Identity verification and electronic signing method:</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="6847174f-dbd2-58e5-b0c6-9d7c03203c89" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["3.4.1. The Parties agree to conclude the Contract and its appendices electronically on the Orivo System."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="81fbe1ab-e6b4-55d9-aacc-4b47d60a4d44" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["3.4.2. Before Party A signs, Party B's personnel verify the identity of Party A's signatory by video call, in person, by telephone or by another suitable method, and record the result on the Orivo System."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="3965854c-368e-5204-b3e3-eb38187a109a" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["3.4.3. Party A signs with a signature drawn on the Orivo System and confirms with a one-time code sent to the email address of the account. Party A is responsible for keeping its account, email and confirmation codes secure."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="516d1f20-50da-50b5-b62e-87e004ce2cac" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["3.4.4. Party A agrees that the Orivo System records the email address, the time of signing, the IP address, device information and the hash of the signed document as evidence of the conclusion of the Contract."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="f89d3686-d24e-585f-b087-8f69638877bd" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["3.4.5. The Parties recognize the binding value of documents signed under this Article and do not deny their validity solely because they were signed electronically."]]></expression>
+			</element>
+		</band>
+		<band height="148" splitType="Prevent">
+			<element kind="textField" uuid="d213d52e-2db9-5eb9-b96f-4dcc2b20123f" x="0" y="0" width="467" height="17" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<expression><![CDATA["<b>SIGNATURES OF THE PARTIES</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="2655ebd0-d799-5047-82c2-aa5943d401f6" x="277" y="20" width="190" height="15" textAdjust="StretchHeight" hTextAlign="Right" style="Body">
+				<expression><![CDATA[($F{appendix_signDate} != null ? $F{appendix_signDate} : "…………")]]></expression>
+			</element>
+			<element kind="textField" uuid="0b3dc010-9b9a-5c8d-9019-cc5fc5c5260f" x="0" y="40" width="293" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA["<b>FOR PARTY A</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="aa89ada6-b332-5ac0-86d1-347193347c78" x="293" y="40" width="174" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA["<b>FOR PARTY B</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="e18608b3-bde4-5cd3-aa60-1e0919784644" x="0" y="53" width="293" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA[("company".equals($V{customerKind}) ? "<i>(Signature, full name, position and seal)</i>" : "") + " " + ("household".equals($V{customerKind}) ? "<i>(Household business owner: signature, full name)</i>" : "") + " " + ("individual".equals($V{customerKind}) ? "<i>(Signature, full name)</i>" : "")]]></expression>
+			</element>
+			<element kind="textField" uuid="3246dbc2-a565-5433-969e-7a6d79ed4418" x="293" y="53" width="174" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA["<i>(Signature, full name)</i>"]]></expression>
+			</element>
+			<element kind="textField" uuid="3aa287de-227e-5211-8582-1d856009e815" x="0" y="66" width="293" height="28" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA[""]]></expression>
+			</element>
+			<element kind="textField" uuid="96f9a67a-307a-562d-9731-c7e52b5a4127" x="293" y="66" width="174" height="28" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA[""]]></expression>
+			</element>
+			<element kind="textField" uuid="e4d86a54-fbe2-5a76-8520-9a4bb5bb769a" x="0" y="94" width="293" height="28" forecolor="#FFFFFF" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA["cus_sign_place"]]></expression>
+			</element>
+			<element kind="textField" uuid="90e3ea51-711c-528b-a1f2-7bbcbd734305" x="293" y="94" width="174" height="28" forecolor="#FFFFFF" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA["orivo_sign_place"]]></expression>
+			</element>
+			<element kind="textField" uuid="02beb9d9-c5b0-5679-91ef-a92517d0d4ad" x="0" y="122" width="293" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA["<b>" + ($F{user_name} != null ? $F{user_name} : "…………") + "</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="d494b697-1382-5171-a295-2706acdba21c" x="293" y="122" width="174" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA["<b>Hoàng Đức Duy</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="9212cbca-6bfb-5948-9250-0d8b3a6f4a83" x="0" y="135" width="293" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA[("company".equals($V{customerKind}) ? ($F{entity_userPosition} != null ? $F{entity_userPosition} : "…………") : "")]]></expression>
+			</element>
+			<element kind="textField" uuid="cefe3585-6d70-5f47-afe0-a3d38c2899b5" x="293" y="135" width="174" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA[""]]></expression>
+			</element>
+			<element kind="textField" uuid="077a6933-41f4-5120-8a15-676c60f42592" x="0" y="20" width="312" height="15" forecolor="#FFFFFF" textAdjust="StretchHeight" hTextAlign="Right" style="Body">
+				<expression><![CDATA["sign_place"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="9dbb5bfa-8c5b-588f-9897-198e626f91a3" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["<i>When signed electronically or confirmed on the Orivo System: the System automatically records the signatory's full name, the time of signing and the transaction authentication code at this position.</i>"]]></expression>
+			</element>
+		</band>
+	</detail>
+	<pageFooter height="18">
+		<element kind="textField" uuid="565642c1-ceca-54d9-820b-74c97e37dbf9" x="0" y="4" width="437" height="12" hTextAlign="Right" style="Footer">
+			<expression><![CDATA["Appendix " + ($F{appendix_code} != null ? $F{appendix_code} : "…………") + " – Project " + ($F{project_code} != null ? $F{project_code} : "…………") + "  –  Page " + $V{PAGE_NUMBER} + "/"]]></expression>
+		</element>
+		<element kind="textField" uuid="91c7b441-62cb-59a0-a016-3770feea29fd" x="437" y="4" width="30" height="12" evaluationTime="Report" hTextAlign="Left" style="Footer">
+			<expression><![CDATA[$V{PAGE_NUMBER}]]></expression>
+		</element>
+	</pageFooter>
+</jasperReport>

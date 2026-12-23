@@ -96,7 +96,8 @@ public class ChangeRequestAppendixTxImpl implements ChangeRequestAppendixTx {
         LocalDate signDate = AppTime.businessToday(clock);
 
         // render and upload before any DB write: a failure rolls back and leaves the step unchanged
-        byte[] pdf = appendixPdfService.render(templateDataBuilder.build(cr, project, signer, signDate, contractNumber));
+        byte[] pdf = appendixPdfService.render(
+                templateDataBuilder.build(cr, project, signer, signDate, contractNumber), project.getCountry());
         String key = StorageKeys.changeRequestAppendix(project.getId(), crId);
         upload(key, pdf, crId);
 
