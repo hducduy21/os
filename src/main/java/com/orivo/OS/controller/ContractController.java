@@ -74,7 +74,8 @@ public class ContractController {
     }
 
     /**
-     * Validates the owner's signer information and regenerates the contract with it. Owner only (ADMIN and other
+     * Validates the owner's signer information and regenerates the contract with it; the identity must then be verified
+     * (again) before signing (US-116). Owner only (ADMIN and other
      * customers 403).
      *
      * @param id             the project ID
@@ -101,7 +102,8 @@ public class ContractController {
 
     /**
      * Signs the contract as the project owner: signature PNG at {@code cus_sign_place}, place of signing at
-     * {@code sign_place}, step -> {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION}, admins notified (US-21).
+     * {@code sign_place}, step -> {@code CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN}, admins notified (US-21). The identity
+     * must be verified first (US-116).
      * Owner only (ADMIN and other customers 403).
      *
      * @param id             the project ID

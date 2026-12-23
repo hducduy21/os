@@ -1,6 +1,7 @@
 package com.orivo.OS.service.impl;
 
 import com.orivo.OS.dto.request.CustomerSignRequest;
+import com.orivo.OS.dto.request.IdentityVerificationRequest;
 import com.orivo.OS.dto.request.OrivoSignRequest;
 import com.orivo.OS.entity.Contract;
 import com.orivo.OS.entity.Project;
@@ -13,6 +14,7 @@ import com.orivo.OS.service.ContractGenerationTx;
 import com.orivo.OS.service.ContractRecordService;
 import com.orivo.OS.service.ContractService;
 import com.orivo.OS.service.ContractSigningTx;
+import com.orivo.OS.service.IdentityVerificationInput;
 import com.orivo.OS.service.CustomerSignValidator;
 import com.orivo.OS.service.CustomerSignValidator.ValidatedSign;
 import com.orivo.OS.service.ProjectStatusPolicy;
@@ -119,9 +121,10 @@ public class ContractServiceImpl implements ContractService {
      * {@inheritDoc}
      */
     @Override
-    public void verifyIdentity(UUID projectId, UUID adminId) {
+    public void verifyIdentity(UUID projectId, UUID adminId, IdentityVerificationRequest request) {
         log.info("verifyIdentity - start: project={}", projectId);
-        boolean recorded = contractSigningTx.verifyIdentity(projectId, adminId);
+        IdentityVerificationInput input = IdentityVerificationInput.from(request);
+        boolean recorded = contractSigningTx.verifyIdentity(projectId, adminId, input);
         log.info("verifyIdentity - end: project={} recorded={}", projectId, recorded);
     }
 

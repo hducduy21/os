@@ -70,7 +70,7 @@ public class ContractDocumentServiceImpl implements ContractDocumentService {
         return ContractDocumentResponse.builder()
                 .type(ContractDocumentType.CONTRACT)
                 .code(contract.getContractNumber())
-                .status(ContractDocumentStatusResolver.resolve(closed, project.getCustomerSignedAt(),
+                .status(ContractDocumentStatusResolver.resolve(closed, project.getStep(), project.getCustomerSignedAt(),
                         project.getIdentityVerifiedAt(), project.getOrivoSignedAt()))
                 .generatedAt(AppTime.toInstant(contract.getGeneratedAt()))
                 .customerSignedAt(AppTime.toInstant(project.getCustomerSignedAt()))
@@ -92,7 +92,7 @@ public class ContractDocumentServiceImpl implements ContractDocumentService {
                 .changeRequestId(cr.getId())
                 .code(ChangeRequestMapper.code(cr.getSeq()))
                 .title(cr.getTitle())
-                .status(ContractDocumentStatusResolver.resolve(closed, cr.getCustomerSignedAt(),
+                .status(ContractDocumentStatusResolver.resolve(closed, cr.getStep(), cr.getCustomerSignedAt(),
                         cr.getIdentityVerifiedAt(), cr.getOrivoSignedAt()))
                 .generatedAt(AppTime.toInstant(cr.getAppendixGeneratedAt()))
                 .customerSignedAt(AppTime.toInstant(cr.getCustomerSignedAt()))

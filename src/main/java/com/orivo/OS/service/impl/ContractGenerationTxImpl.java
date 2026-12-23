@@ -127,7 +127,7 @@ public class ContractGenerationTxImpl implements ContractGenerationTx {
             throw new AppException(ErrorCode.FORBIDDEN_ACCESS);
         }
         ProjectStatusPolicy.requireActive(project);
-        if (project.getStep() != ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN) {
+        if (!SIGNER_INFO_STEPS.contains(project.getStep()) || project.getCustomerSignedAt() != null) {
             log.warn("regenerate - rejected project={} step={}", projectId, project.getStep());
             throw new AppException(ErrorCode.INVALID_STEP);
         }
@@ -161,7 +161,18 @@ public class ContractGenerationTxImpl implements ContractGenerationTx {
         owner.setSignerInfo(copyOf(snapshot, now));
         entityManager.merge(owner);
 
+        // a verification belongs to the previous document; its activity entry stays
+        project.setIdentityVerifiedAt(null);
+        project.setIdentityVerifiedBy(null);
+        project.setIdentityVerificationMethod(null);
+        project.setIdentityVerificationNote(null);
+        projectStateMachine.transition(project, SIGNER_INFO_STEPS,
+                ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
+        projectRepository.save(project);
+
         projectActivityService.record(project, owner, SIGNER_INFO_SUBMITTED_ACTION);
+        eventPublisher.publishEvent(
+                NotificationEvents.identityVerificationRequired(project, contract, owner.getId()));
         log.info("regenerate - end: project={} number={}", projectId, contract.getContractNumber());
     }
 

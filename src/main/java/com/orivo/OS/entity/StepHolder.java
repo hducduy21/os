@@ -3,6 +3,7 @@ package com.orivo.OS.entity;
 import com.orivo.OS.entity.enums.ProjectStage;
 import com.orivo.OS.entity.enums.ProjectStep;
 
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
@@ -36,6 +37,20 @@ public interface StepHolder {
      * @return the step, never null for persisted rows
      */
     ProjectStep getStep();
+
+    /**
+     * Returns when the customer signed the document.
+     *
+     * @return the time (UTC), null when not signed
+     */
+    LocalDateTime getCustomerSignedAt();
+
+    /**
+     * Returns when an admin verified the signer's identity.
+     *
+     * @return the time (UTC), null when not verified
+     */
+    LocalDateTime getIdentityVerifiedAt();
 
     /**
      * Sets the step.

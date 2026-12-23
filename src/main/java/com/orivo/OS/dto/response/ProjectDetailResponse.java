@@ -114,10 +114,12 @@ public class ProjectDetailResponse {
      */
     private boolean contractDataLocked;
     /**
-     * When an admin verified the customer's identity (US-22, SD-epic-3 §22.6, UTC instant); null when not verified.
-     * Gates Orivo signing (US-23). The verifying admin is not exposed.
+     * When an admin verified the customer's identity (UTC instant); null when not verified, also after the owner
+     * changed the signer information. The owner can sign only when it is set (US-116).
      */
     private Instant identityVerifiedAt;
+    /** Method, note, verifier and time (US-116); admins only, null for customers and when not verified. */
+    private IdentityVerificationResponse identityVerification;
 
     /** Whether the project can be completed (US-123); admins only, null for customers. */
     private ProjectCompletionResponse completion;

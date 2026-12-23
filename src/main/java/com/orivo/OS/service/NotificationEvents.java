@@ -280,7 +280,7 @@ public final class NotificationEvents {
     }
 
     /**
-     * C2 {@code CONTRACT_READY}: the contract was generated for the first time and awaits the customer's signature.
+     * C2 {@code CONTRACT_READY}: the contract was generated for the first time; the owner submits the signer information next.
      * Dedup per project.
      *
      * @param project  the project
@@ -304,6 +304,38 @@ public final class NotificationEvents {
     public static NotificationEvent customerSigned(Project project, Contract contract, UUID customerId) {
         return event(List.of(NotificationType.ADMIN_CUSTOMER_SIGNED), project.getId(), null, customerId,
                 String.valueOf(project.getId()), contractParams(contract));
+    }
+
+    /**
+     * {@code ADMIN_IDENTITY_VERIFICATION_REQUIRED} (US-116): the owner submitted or changed the signer information;
+     * ACTIVE admins must verify the identity. Dedup per project and document revision.
+     *
+     * @param project    the project
+     * @param contract   the regenerated contract record
+     * @param customerId the submitting customer (actor)
+     * @return the event
+     */
+    public static NotificationEvent identityVerificationRequired(Project project, Contract contract, UUID customerId) {
+        return event(List.of(NotificationType.ADMIN_IDENTITY_VERIFICATION_REQUIRED), project.getId(), null, customerId,
+                revisionScope(project, contract), contractParams(contract));
+    }
+
+    /**
+     * {@code IDENTITY_VERIFIED} (US-116): an admin verified the identity, the owner can sign the contract. Never
+     * carries the method or note. Dedup per project and document revision.
+     *
+     * @param project      the project
+     * @param contract     the project's contract record
+     * @param actorAdminId the verifying admin
+     * @return the event
+     */
+    public static NotificationEvent identityVerified(Project project, Contract contract, UUID actorAdminId) {
+        return event(List.of(NotificationType.IDENTITY_VERIFIED), project.getId(), null, actorAdminId,
+                revisionScope(project, contract), contractParams(contract));
+    }
+
+    private static String revisionScope(Project project, Contract contract) {
+        return project.getId() + ":" + contract.getRevision();
     }
 
     /**

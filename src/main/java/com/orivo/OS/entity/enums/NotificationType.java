@@ -14,7 +14,7 @@ public enum NotificationType {
     /** C1: price estimated (or re-estimated) by Orivo, awaiting the customer's decision. */
     PRICE_ESTIMATED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
             NotificationLinkTarget.CUSTOMER_PROJECT, List.of("amount", "currency", "developmentDays", "revision")),
-    /** C2: contract generated and ready for the customer to sign. */
+    /** C2: contract generated; the customer reviews it and submits the signer information. */
     CONTRACT_READY(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
             NotificationLinkTarget.CUSTOMER_PROJECT, List.of("contractNumber")),
     /** C3: contract signed by both parties, project moved to BUILD. */
@@ -50,6 +50,12 @@ public enum NotificationType {
     /** A2: customer asked for a re-estimate. */
     ADMIN_RE_ESTIMATE_REQUESTED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES,
             NotificationKind.GENERAL, NotificationLinkTarget.ADMIN_PROJECT, List.of("amount", "currency")),
+    /** US-116: signer information submitted or changed; admins verify the identity before the customer can sign. */
+    ADMIN_IDENTITY_VERIFICATION_REQUIRED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES,
+            NotificationKind.GENERAL, NotificationLinkTarget.ADMIN_PROJECT, List.of("contractNumber")),
+    /** US-116: an admin verified the identity; the owner can sign the contract. */
+    IDENTITY_VERIFIED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.CUSTOMER_PROJECT, List.of("contractNumber")),
     /** A3: customer signed the contract. */
     ADMIN_CUSTOMER_SIGNED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
             NotificationLinkTarget.ADMIN_PROJECT, List.of("contractNumber")),

@@ -157,15 +157,21 @@ public class Project implements StepHolder {
     @Column(name = "customer_signed_at")
     private LocalDateTime customerSignedAt;
 
-    /** Admin who clicked "Verify identity" (US-22, SD-epic-3 §22.6); stored, not exposed. */
+    /** Admin who verified the identity; the name is shown to admins only. */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "identity_verified_by")
     private User identityVerifiedBy;
 
-    /** When the admin verified the customer's identity (US-22, UTC wall time); first time kept; gates Orivo sign. */
+    /** When the admin verified the customer's identity (UTC wall time); gates the customer's signature, cleared when the contract is regenerated (US-116). */
     @Column(name = "identity_verified_at")
     private LocalDateTime identityVerifiedAt;
 
+    /** How the identity was verified (US-116); null on rows verified before it. Admins only. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "identity_verification_method", length = 20)
+    private IdentityVerificationMethod identityVerificationMethod;
+
+    /** The verifying admin's note (US-116); admins only, never logged or put in an activity. */
     @Column(name = "identity_verification_note", length = 1000)
     private String identityVerificationNote;
 

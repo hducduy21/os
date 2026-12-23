@@ -57,21 +57,23 @@ public class ProjectStateMachine {
     }
 
     /**
-     * Completes contract signing after the Orivo signature (US-23, US-67, SD-epic-3 §23.1): step
-     * {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION} -> {@code BUILD} through the transition table (the
-     * stage, and so the progress, follows the step). This is the only path into BUILD; {@link #advanceStage(Project)}
-     * keeps rejecting every {@code CONFIRM_*} step. The deprecated {@code CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN} is not
-     * accepted as a start step.
-     *
-     * Also used for a change request appendix (US-30): the CR moves to {@code BUILD}.
+     * Completes contract signing after the Orivo signature (US-23, SD-epic-3 §24.1): {@code BUILD} from
+     * {@code CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN}, or from {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION}
+     * for a document signed in the old order, which must be customer-signed and verified. This is the only path into
+     * BUILD. Also used for a change request appendix (US-30).
      *
      * @param project the project or change request (mutated, not persisted)
-     * @throws AppException {@link ErrorCode#INVALID_STEP} if the holder is not at step
-     *                      {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION}
+     * @throws AppException {@link ErrorCode#INVALID_STEP} in any other case
      */
     public void completeContractSigning(StepHolder project) {
         log.info("completeContractSigning - start");
-        transition(project, ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION, ProjectStep.BUILD);
+        boolean signedAndVerified = project.getCustomerSignedAt() != null && project.getIdentityVerifiedAt() != null;
+        if (project.getStep() == ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION && !signedAndVerified) {
+            log.warn("completeContractSigning - rejected holder={}: not signed or not verified", project.getId());
+            throw new AppException(ErrorCode.INVALID_STEP);
+        }
+        transition(project, EnumSet.of(ProjectStep.CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN,
+                ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION), ProjectStep.BUILD);
         log.info("completeContractSigning - end");
     }
 

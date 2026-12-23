@@ -11,6 +11,7 @@ import com.orivo.OS.repository.ContractRepository;
 import com.orivo.OS.repository.ProjectRepository;
 import com.orivo.OS.repository.UserRepository;
 import com.orivo.OS.service.ContractSigningTx;
+import com.orivo.OS.service.IdentityVerificationInput;
 import com.orivo.OS.service.NotificationEvents;
 import com.orivo.OS.service.ProjectActivityService;
 import com.orivo.OS.service.ProjectStateMachine;
@@ -33,7 +34,7 @@ import java.util.UUID;
 /**
  * Default {@link ContractSigningTx}: lock, guards, signed PDF under a new key, record/project update, step change,
  * activity and the admin notification event (delivered after commit) in one transaction (US-21, SD-epic-3 §5.3, §20.2); admin identity verification
- * (US-22, §22.6) and Orivo sign (US-23, §22.3). Default propagation on purpose:
+ * (US-116, §24.2) and Orivo sign (US-23). Default propagation on purpose:
  * called without a surrounding transaction, it runs on the request's open-in-view {@code EntityManager}, so the
  * project refreshed under the lock is the instance the controller's {@code getProjectById} returns afterwards (a
  * {@code REQUIRES_NEW} transaction would leave the stale pre-sign step cached for the response).
@@ -47,7 +48,7 @@ public class ContractSigningTxImpl implements ContractSigningTx {
 
     /** Activity text; never contains the place or any signer value. */
     static final String CUSTOMER_SIGNED_ACTION = "Customer signed the contract";
-    /** Activity text of the admin's identity verification (US-22, §22.6); no values. */
+    /** Activity text of the admin's identity verification; never contains the method or note. */
     static final String IDENTITY_VERIFIED_ACTION = "Identity verified by Orivo";
     /** Activity text of the Orivo signature (US-23); no values. */
     static final String ORIVO_SIGNED_ACTION = "Orivo signed the contract";
@@ -76,7 +77,10 @@ public class ContractSigningTxImpl implements ContractSigningTx {
             throw new AppException(ErrorCode.FORBIDDEN_ACCESS);
         }
         ProjectStatusPolicy.requireActive(project);
-        if (project.getStep() != ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN) {
+        boolean waitingForVerification = project.getIdentityVerifiedAt() == null
+                && project.getStep() == ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION;
+        if (project.getCustomerSignedAt() != null || !(waitingForVerification
+                || project.getStep() == ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN)) {
             log.warn("customerSign - rejected project={} step={}", projectId, project.getStep());
             throw new AppException(ErrorCode.INVALID_STEP);
         }
@@ -92,6 +96,10 @@ public class ContractSigningTxImpl implements ContractSigningTx {
             log.warn("customerSign - rejected project={}: signer info not submitted", projectId);
             throw new AppException(ErrorCode.SIGNER_INFO_REQUIRED);
         }
+        if (project.getIdentityVerifiedAt() == null) {
+            log.warn("customerSign - rejected project={}: identity not verified", projectId);
+            throw new AppException(ErrorCode.IDENTITY_NOT_VERIFIED);
+        }
 
         // a new object per signature: until file_key is committed the unsigned PDF stays the current one
         String signedKey = StorageKeys.projectContract(projectId);
@@ -104,7 +112,7 @@ public class ContractSigningTxImpl implements ContractSigningTx {
         contractRepository.save(contract);
         project.setCustomerSignedAt(now);
         projectStateMachine.transition(project, ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN,
-                ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
+                ProjectStep.CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN);
         projectRepository.save(project);
         projectActivityService.record(project, owner, CUSTOMER_SIGNED_ACTION);
         // "Customer signed" (A3) goes to ACTIVE admins after this transaction commits (US-45)
@@ -117,17 +125,29 @@ public class ContractSigningTxImpl implements ContractSigningTx {
      */
     @Override
     @Transactional
-    public boolean verifyIdentity(UUID projectId, UUID adminId) {
+    public boolean verifyIdentity(UUID projectId, UUID adminId, IdentityVerificationInput input) {
         log.info("verifyIdentity - start: project={}", projectId);
         Project project = lockProject(projectId);
         ProjectStatusPolicy.requireActive(project);
-        if (project.getStep() != ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION) {
-            log.warn("verifyIdentity - rejected project={} step={}", projectId, project.getStep());
-            throw new AppException(ErrorCode.INVALID_STEP);
+        Contract contract = contractRepository.findByProjectId(projectId).orElse(null);
+        if (contract != null) {
+            entityManager.refresh(contract);
+        }
+        if (contract == null || contract.getSignerInfoSubmittedAt() == null) {
+            log.warn("verifyIdentity - rejected project={}: signer info not submitted", projectId);
+            throw new AppException(ErrorCode.SIGNER_INFO_REQUIRED);
+        }
+        if (contract.getRevision() != input.documentRevision()) {
+            log.warn("verifyIdentity - rejected project={}: document revision changed", projectId);
+            throw new AppException(ErrorCode.DOCUMENT_CHANGED);
         }
         if (project.getIdentityVerifiedAt() != null) {
             log.info("verifyIdentity - end: project={} already verified", projectId);
             return false;
+        }
+        if (project.getStep() != ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION) {
+            log.warn("verifyIdentity - rejected project={} step={}", projectId, project.getStep());
+            throw new AppException(ErrorCode.INVALID_STEP);
         }
         User admin = adminId == null ? null : userRepository.findById(adminId).orElse(null);
         if (admin == null) {
@@ -136,8 +156,19 @@ public class ContractSigningTxImpl implements ContractSigningTx {
         }
         project.setIdentityVerifiedAt(AppTime.nowUtc(clock));
         project.setIdentityVerifiedBy(admin);
+        project.setIdentityVerificationMethod(input.method());
+        project.setIdentityVerificationNote(input.note());
+        // signed before US-116: the customer already signed, only Orivo is left
+        boolean customerSigned = project.getCustomerSignedAt() != null;
+        projectStateMachine.transition(project, ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION,
+                customerSigned ? ProjectStep.CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN
+                        : ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
         projectRepository.save(project);
         projectActivityService.record(project, admin, IDENTITY_VERIFIED_ACTION);
+        if (!customerSigned) {
+            // the text asks the owner to sign
+            eventPublisher.publishEvent(NotificationEvents.identityVerified(project, contract, admin.getId()));
+        }
         log.info("verifyIdentity - end: project={} verified", projectId);
         return true;
     }
@@ -151,13 +182,19 @@ public class ContractSigningTxImpl implements ContractSigningTx {
         log.info("orivoSign - start: project={}", projectId);
         Project project = lockProject(projectId);
         ProjectStatusPolicy.requireActive(project);
-        if (project.getStep() != ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION) {
+        // AWAITING_IDENTITY_VERIFICATION only for a contract signed before US-116
+        if (project.getStep() != ProjectStep.CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN
+                && project.getStep() != ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION) {
             log.warn("orivoSign - rejected project={} step={}", projectId, project.getStep());
             throw new AppException(ErrorCode.INVALID_STEP);
         }
         if (project.getIdentityVerifiedAt() == null) {
             log.warn("orivoSign - rejected project={}: identity not verified", projectId);
             throw new AppException(ErrorCode.IDENTITY_NOT_VERIFIED);
+        }
+        if (project.getCustomerSignedAt() == null) {
+            log.warn("orivoSign - rejected project={}: customer has not signed", projectId);
+            throw new AppException(ErrorCode.INVALID_STEP);
         }
         Contract contract = contractRepository.findByProjectId(projectId)
                 .orElseThrow(() -> new AppException(ErrorCode.CONTRACT_NOT_FOUND));

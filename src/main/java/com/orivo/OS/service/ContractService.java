@@ -1,6 +1,7 @@
 package com.orivo.OS.service;
 
 import com.orivo.OS.dto.request.CustomerSignRequest;
+import com.orivo.OS.dto.request.IdentityVerificationRequest;
 import com.orivo.OS.dto.request.OrivoSignRequest;
 import com.orivo.OS.entity.SignerInfo;
 
@@ -66,8 +67,8 @@ public interface ContractService {
      * @param request   the signature request
      * @throws com.orivo.OS.exception.AppException {@code INVALID_SIGNATURE}, {@code INVALID_SIGN_PLACE},
      *         {@code PROJECT_NOT_FOUND}, {@code FORBIDDEN_ACCESS}, {@code PROJECT_NOT_ACTIVE}, {@code INVALID_STEP},
-     *         {@code CONTRACT_NOT_FOUND}, {@code SIGNER_INFO_REQUIRED}, {@code SIGN_PLACEHOLDER_NOT_FOUND},
-     *         {@code CONTRACT_SIGNING_FAILED}
+     *         {@code CONTRACT_NOT_FOUND}, {@code SIGNER_INFO_REQUIRED}, {@code IDENTITY_NOT_VERIFIED},
+     *         {@code SIGN_PLACEHOLDER_NOT_FOUND}, {@code CONTRACT_SIGNING_FAILED}
      */
     void customerSign(UUID projectId, UUID actorId, CustomerSignRequest request);
 
@@ -87,16 +88,18 @@ public interface ContractService {
     void orivoSign(UUID projectId, UUID adminId, OrivoSignRequest request);
 
     /**
-     * Records that an admin verified the customer's identity outside the system (US-22, SD-epic-3 §22.6). Delegates
-     * to {@link ContractSigningTx#verifyIdentity(UUID, UUID)}; idempotent (first verification kept), step unchanged,
-     * no notification.
+     * Records that an admin verified the customer's identity outside the system (US-116, SD-epic-3 §24.2). The request
+     * is validated first ({@link IdentityVerificationInput#from}, nothing loaded on error), then
+     * {@link ContractSigningTx#verifyIdentity} runs the locked transaction; the first verification is kept.
      *
      * @param projectId the project ID
      * @param adminId   the ID of the verifying admin
-     * @throws com.orivo.OS.exception.AppException {@code PROJECT_NOT_FOUND}, {@code PROJECT_NOT_ACTIVE},
-     *         {@code INVALID_STEP}, {@code UNAUTHORIZED}
+     * @param request   method, note and document revision
+     * @throws com.orivo.OS.exception.AppException {@code VALIDATION_ERROR} with {@code fieldErrors},
+     *         {@code PROJECT_NOT_FOUND}, {@code PROJECT_PAUSED}, {@code PROJECT_NOT_ACTIVE},
+     *         {@code SIGNER_INFO_REQUIRED}, {@code DOCUMENT_CHANGED}, {@code INVALID_STEP}, {@code UNAUTHORIZED}
      */
-    void verifyIdentity(UUID projectId, UUID adminId);
+    void verifyIdentity(UUID projectId, UUID adminId, IdentityVerificationRequest request);
 
     /**
      * Contract PDF content for an inline/attachment response.

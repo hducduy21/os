@@ -10,6 +10,7 @@ import com.orivo.OS.dto.request.SetPriceRequest;
 import com.orivo.OS.dto.request.UpdateProjectRequest;
 import com.orivo.OS.dto.response.ProjectActivityResponse;
 import com.orivo.OS.dto.response.ContractInfoResponse;
+import com.orivo.OS.dto.response.IdentityVerificationResponse;
 import com.orivo.OS.dto.response.ProjectBalanceResponse;
 import com.orivo.OS.dto.response.ProjectCompletionResponse;
 import com.orivo.OS.dto.response.ProjectDetailResponse;
@@ -965,7 +966,8 @@ public class ProjectServiceImpl implements ProjectService {
         boolean contractAvailable = contract != null && contract.getFileKey() != null
                 && !contract.getFileKey().isBlank();
         // admin-only fields (US-122, US-123): customers get null and cost no extra query
-        List<Invoice> ownInvoices = isCurrentUserAdmin()
+        boolean admin = isCurrentUserAdmin();
+        List<Invoice> ownInvoices = admin
                 ? invoiceRepository.findByProjectIdAndChangeRequestIsNull(project.getId()) : null;
         return ProjectDetailResponse.builder()
                 .id(project.getId())
@@ -1006,6 +1008,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .contractAvailable(contractAvailable)
                 .contractDataLocked(project.isContractDataLocked())
                 .identityVerifiedAt(AppTime.toInstant(project.getIdentityVerifiedAt()))
+                .identityVerification(admin ? toIdentityVerification(project) : null)
                 .contract(ContractInfoResponse.from(contract))
                 .completion(ownInvoices != null ? toCompletion(project, ownInvoices) : null)
                 .projectBalance(ownInvoices != null ? toBalance(project, ownInvoices) : null)
@@ -1018,6 +1021,17 @@ public class ProjectServiceImpl implements ProjectService {
                 .references(references)
                 .recentActivity(activities)
                 .build();
+    }
+
+    /** Admins only: the note must never reach a customer. */
+    private static IdentityVerificationResponse toIdentityVerification(Project project) {
+        if (project.getIdentityVerifiedAt() == null) {
+            return null;
+        }
+        User verifier = project.getIdentityVerifiedBy();
+        return new IdentityVerificationResponse(project.getIdentityVerificationMethod(),
+                project.getIdentityVerificationNote(), verifier != null ? verifier.getFullName() : null,
+                AppTime.toInstant(project.getIdentityVerifiedAt()));
     }
 
     private ProjectStatusInfoResponse toStatusInfo(Project project) {

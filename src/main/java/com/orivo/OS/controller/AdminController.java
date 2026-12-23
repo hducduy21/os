@@ -1,6 +1,7 @@
 package com.orivo.OS.controller;
 
 import com.orivo.OS.dto.request.AssignLeadRequest;
+import com.orivo.OS.dto.request.IdentityVerificationRequest;
 import com.orivo.OS.dto.request.OrivoSignRequest;
 import com.orivo.OS.dto.request.SetPriceRequest;
 import com.orivo.OS.dto.request.UpdateProjectRequest;
@@ -185,8 +186,8 @@ public class AdminController {
 
     /**
      * Signs the contract as Orivo (US-23, SD-epic-3 §22.3): allowed only at step
-     * {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION} once an admin verified the customer's identity
-     * ({@code identityVerifiedAt}, else {@code IDENTITY_NOT_VERIFIED}); draws the signature at {@code orivo_sign_place}, moves the step to {@code BUILD}
+     * {@code CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN} (or, for a contract signed before US-116, at
+     * {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION} once verified); draws the signature at {@code orivo_sign_place}, moves the step to {@code BUILD}
      * (US-67) in one transaction.
      *
      * @param id             the project ID
@@ -210,24 +211,25 @@ public class AdminController {
     }
 
     /**
-     * Records that the customer's identity was verified outside the system (US-22, SD-epic-3 §22.6): allowed only
-     * for an ACTIVE project at step {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION}. No request body.
-     * Idempotent: a repeated call keeps the first verification and returns the same body. The step is not changed
-     * and nobody is notified.
+     * Records that the customer's identity was verified outside the system, before the customer signs (US-116,
+     * SD-epic-3 §24.2): step -> {@code CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN} and the owner is notified. A repeated
+     * call keeps the first verification and returns the same body.
      *
      * @param id             the project ID
+     * @param request        method, note and the document revision on screen
      * @param authentication the current authentication (principal is the verifying admin {@link User})
      * @return the refreshed project detail ({@code identityVerifiedAt} set)
      */
     @PostMapping("/projects/{id}/contract/identity-verification")
     public ResponseEntity<ApiResponse<ProjectDetailResponse>> verifyIdentity(
             @PathVariable UUID id,
+            @RequestBody IdentityVerificationRequest request,
             Authentication authentication) {
         log.info("verifyIdentity - start: project={}", id);
         if (authentication == null || !(authentication.getPrincipal() instanceof User admin)) {
             throw new AppException(ErrorCode.UNAUTHORIZED);
         }
-        contractService.verifyIdentity(id, admin.getId());
+        contractService.verifyIdentity(id, admin.getId(), request);
         ProjectDetailResponse project = projectService.getProjectById(id);
         log.info("verifyIdentity - end: project={}", id);
         return ResponseEntity.ok(ApiResponse.success(project, "Identity verified"));
