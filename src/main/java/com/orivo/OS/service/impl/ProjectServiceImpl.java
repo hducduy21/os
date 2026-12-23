@@ -13,6 +13,7 @@ import com.orivo.OS.dto.response.ProjectActivityResponse;
 import com.orivo.OS.dto.response.ContractInfoResponse;
 import com.orivo.OS.dto.response.IdentityVerificationResponse;
 import com.orivo.OS.dto.response.ProjectBalanceResponse;
+import com.orivo.OS.dto.response.ProjectBillingResponse;
 import com.orivo.OS.dto.response.ProjectCompletionResponse;
 import com.orivo.OS.dto.response.ProjectDetailResponse;
 import com.orivo.OS.dto.response.ProjectReferenceResponse;
@@ -33,6 +34,7 @@ import com.orivo.OS.service.FileTypeSniffer;
 import com.orivo.OS.service.MoneyFormatter;
 import com.orivo.OS.service.NotificationEvents;
 import com.orivo.OS.service.PaymentConversion;
+import com.orivo.OS.service.PeriodInvoiceTotals;
 import com.orivo.OS.service.PointRates;
 import com.orivo.OS.service.ProjectActivityService;
 import com.orivo.OS.service.ProjectBalance;
@@ -70,6 +72,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Implementation of {@link ProjectService} for project lifecycle management.
@@ -124,11 +128,8 @@ public class ProjectServiceImpl implements ProjectService {
     public List<ProjectSummaryResponse> getMyProjects() {
         log.info("getMyProjects - start");
         User user = getCurrentUser();
-        List<ProjectSummaryResponse> result = projectRepository
-                .findByCustomerOrderByCreatedAtDesc(user)
-                .stream()
-                .map(this::toSummary)
-                .toList();
+        List<ProjectSummaryResponse> result = toSummaries(
+                projectRepository.findByCustomerOrderByCreatedAtDesc(user));
         log.info("getMyProjects - end");
         return result;
     }
@@ -500,9 +501,7 @@ public class ProjectServiceImpl implements ProjectService {
         List<Project> projects = stage == null
                 ? projectRepository.findAll()
                 : projectRepository.findAllByStepIn(stage.steps());
-        List<ProjectSummaryResponse> result = projects.stream()
-                .map(this::toSummary)
-                .toList();
+        List<ProjectSummaryResponse> result = toSummaries(projects);
         log.info("getAllProjects - end, count={}", result.size());
         return result;
     }
@@ -900,6 +899,22 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     private ProjectSummaryResponse toSummary(Project project) {
+        return toSummaries(List.of(project)).getFirst();
+    }
+
+    /** Maps projects in order; the billing of all continuous ones comes from one grouped query (US-141). */
+    private List<ProjectSummaryResponse> toSummaries(List<Project> projects) {
+        List<UUID> continuousIds = projects.stream().filter(Project::isContinuous).map(Project::getId).toList();
+        Map<UUID, PeriodInvoiceTotals> totals = continuousIds.isEmpty() ? Map.of()
+                : invoiceRepository.sumPeriodInvoicesByProject(continuousIds).stream()
+                .collect(Collectors.toMap(PeriodInvoiceTotals::projectId, Function.identity()));
+        return projects.stream()
+                .map(project -> toSummary(project,
+                        project.isContinuous() ? ProjectBilling.ofTotals(totals.get(project.getId())) : null))
+                .toList();
+    }
+
+    private ProjectSummaryResponse toSummary(Project project, ProjectBillingResponse billing) {
         return ProjectSummaryResponse.builder()
                 .id(project.getId())
                 .code(project.getCode())
@@ -913,6 +928,8 @@ public class ProjectServiceImpl implements ProjectService {
                 .country(project.getCountry())
                 .contractType(project.getContractType())
                 .price(project.getPrice())
+                .pointRate(project.getPointRate())
+                .billing(billing)
                 .paid(project.getPaid())
                 .crPaid(crPaidOf(project))
                 .dueDate(project.getDueDate())
@@ -920,7 +937,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .leadName(project.getLead() != null ? project.getLead().getFullName() : null)
                 .customerName(project.getCustomer().getFullName())
                 .customerAvatarHue(project.getCustomer().getAvatarHue() != null ? project.getCustomer().getAvatarHue() : 0)
-                .flag(resolveFlag(project))
+                .flag(resolveFlag(project, billing))
                 .build();
     }
 
@@ -928,16 +945,21 @@ public class ProjectServiceImpl implements ProjectService {
      * Computes the attention flag for a project, in priority order: overdue, then unpaid,
      * then REVIEW while at a {@code CONFIRM_*} step. Returns null if no completed/cancelled exclusion applies
      * and none of the conditions match.
+     *
+     * @param billing period invoice totals of a continuous project; null for Fixed Price
      */
-    private ProjectFlag resolveFlag(Project project) {
+    private ProjectFlag resolveFlag(Project project, ProjectBillingResponse billing) {
         if (project.getStatus() != ProjectStatus.ACTIVE) {
             return null;
         }
         if (project.getDueDate() != null && project.getDueDate().isBefore(AppTime.businessToday(clock))) {
             return ProjectFlag.OVERDUE;
         }
-        // the project's own payments only: a paid CR deposit (US-30) never clears UNPAID
-        if (isPriceConfirmed(project) && ownPaidOf(project).signum() == 0) {
+        // a continuous project owes only what was invoiced (US-141); Fixed Price looks at its own payments only: a paid
+        // CR deposit (US-30) never clears UNPAID
+        boolean unpaid = billing != null ? billing.outstandingAmount().signum() > 0
+                : isPriceConfirmed(project) && ownPaidOf(project).signum() == 0;
+        if (unpaid) {
             return ProjectFlag.UNPAID;
         }
         if (project.getStep().getStage() == ProjectStage.CONFIRM) {
@@ -995,6 +1017,7 @@ public class ProjectServiceImpl implements ProjectService {
         boolean admin = CallerRole.isAdmin();
         List<Invoice> ownInvoices = admin || project.isContinuous()
                 ? invoiceRepository.findByProjectIdAndChangeRequestIsNull(project.getId()) : null;
+        ProjectBillingResponse billing = project.isContinuous() ? ProjectBilling.of(ownInvoices) : null;
         return ProjectDetailResponse.builder()
                 .id(project.getId())
                 .code(project.getCode())
@@ -1015,7 +1038,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .leadName(project.getLead() != null ? project.getLead().getFullName() : null)
                 .customerName(project.getCustomer().getFullName())
                 .customerAvatarHue(project.getCustomer().getAvatarHue() != null ? project.getCustomer().getAvatarHue() : 0)
-                .flag(resolveFlag(project))
+                .flag(resolveFlag(project, billing))
                 .description(project.getDescription())
                 .features(project.getFeatures())
                 .featureSpecs(listOrEmpty(project.getFeatureSpecs()))
@@ -1040,8 +1063,8 @@ public class ProjectServiceImpl implements ProjectService {
                 .identityVerification(admin ? toIdentityVerification(project) : null)
                 .contract(ContractInfoResponse.from(contract))
                 .completion(admin ? toCompletion(project, ownInvoices) : null)
-                .projectBalance(admin ? toBalance(project, ownInvoices) : null)
-                .billing(project.isContinuous() ? ProjectBilling.of(ownInvoices) : null)
+                .projectBalance(admin && !project.isContinuous() ? toBalance(project, ownInvoices) : null)
+                .billing(billing)
                 .styleDescription(project.getStyleDescription())
                 .styleReferenceUrl(project.getStyleReferenceUrl())
                 .expectedUsers(project.getExpectedUsers())

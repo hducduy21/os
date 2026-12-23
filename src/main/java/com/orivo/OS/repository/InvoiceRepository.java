@@ -5,6 +5,7 @@ import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.User;
 import com.orivo.OS.entity.enums.InvoiceKind;
 import com.orivo.OS.entity.enums.InvoiceStatus;
+import com.orivo.OS.service.PeriodInvoiceTotals;
 import com.orivo.OS.service.ProjectAmount;
 import com.orivo.OS.service.ReminderCandidate;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -14,6 +15,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -129,8 +131,8 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
 
     /**
      * Invoices the reminder job considers (US-54, SD-epic-5 §4.3): PENDING, with a due date before {@code dueBefore},
-     * on an ACTIVE project, or a Change Request invoice of a COMPLETED project (US-124; the same rule as
-     * {@code ReminderStagePolicy.isRemindable}). Oldest due date first.
+     * on an ACTIVE project, or a Change Request invoice of a COMPLETED project (US-124), or a period invoice of a
+     * CANCELLED project (US-141); the same rule as {@code ReminderStagePolicy.isRemindable}. Oldest due date first.
      *
      * @param status    the invoice status (PENDING)
      * @param dueBefore exclusive upper bound of {@code due_at} (UTC wall time)
@@ -140,7 +142,9 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
             + "where i.status = :status and i.dueAt is not null and i.dueAt < :dueBefore "
             + "and (i.project.status = com.orivo.OS.entity.enums.ProjectStatus.ACTIVE "
             + "or (i.project.status = com.orivo.OS.entity.enums.ProjectStatus.COMPLETED "
-            + "and i.changeRequest is not null)) order by i.dueAt asc")
+            + "and i.changeRequest is not null) "
+            + "or (i.project.status = com.orivo.OS.entity.enums.ProjectStatus.CANCELLED "
+            + "and i.kind = com.orivo.OS.entity.enums.InvoiceKind.PERIOD)) order by i.dueAt asc")
     List<ReminderCandidate> findReminderCandidates(@Param("status") InvoiceStatus status,
                                                    @Param("dueBefore") LocalDateTime dueBefore);
 
@@ -177,4 +181,18 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
             + "where i.changeRequest is not null "
             + "and i.status <> com.orivo.OS.entity.enums.InvoiceStatus.CANCELLED group by i.project.id")
     List<ProjectAmount> sumChangeRequestInvoicesByProject();
+
+    /**
+     * Sums the period invoices per project, except CANCELLED ones (US-141, SD-epic-17 §6). One grouped query, so that
+     * lists never query per project.
+     *
+     * @param projectIds the continuous projects; not empty
+     * @return one row per project that has such invoices
+     */
+    @Query("select new com.orivo.OS.service.PeriodInvoiceTotals(i.project.id, count(i), sum(i.storyPoints), "
+            + "sum(i.amount), sum(case when i.status = com.orivo.OS.entity.enums.InvoiceStatus.PAID "
+            + "then i.amount else 0bd end)) from Invoice i "
+            + "where i.project.id in :projectIds and i.kind = com.orivo.OS.entity.enums.InvoiceKind.PERIOD "
+            + "and i.status <> com.orivo.OS.entity.enums.InvoiceStatus.CANCELLED group by i.project.id")
+    List<PeriodInvoiceTotals> sumPeriodInvoicesByProject(@Param("projectIds") Collection<UUID> projectIds);
 }

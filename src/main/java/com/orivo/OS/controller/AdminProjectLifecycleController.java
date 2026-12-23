@@ -156,8 +156,8 @@ public class AdminProjectLifecycleController {
     }
 
     /**
-     * Cancels an ACTIVE or PAUSED project at any step (US-125); final. Unpaid invoices are cancelled, paid money is
-     * not refunded. The reason is shown to the customer.
+     * Cancels an ACTIVE or PAUSED project at any step (US-125); final. Unpaid invoices are cancelled, except
+     * period invoices, which stay payable (US-141); paid money is not refunded. The reason is shown to the customer.
      *
      * @param id             the project ID
      * @param request        the reason (trimmed, 1..1000 characters)

@@ -5,6 +5,7 @@ import com.orivo.OS.entity.Invoice;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.ProjectStatusChange;
 import com.orivo.OS.entity.User;
+import com.orivo.OS.entity.enums.InvoiceKind;
 import com.orivo.OS.entity.enums.InvoiceStatus;
 import com.orivo.OS.entity.enums.ProjectStatus;
 import com.orivo.OS.exception.AppException;
@@ -101,14 +102,15 @@ public class ProjectLifecycleServiceImpl implements ProjectLifecycleService {
     }
 
     /**
-     * Cancels every unpaid invoice of the locked project, Change Request invoices included. Payments and link creation
+     * Cancels every unpaid invoice of the locked project, Change Request invoices included. Period invoices stay
+     * payable, because they bill delivered points (US-141, SD-epic-17 §5). Payments and link creation
      * take the same lock, so the statuses and order codes read here are final for this transaction.
      *
      * @return the number of cancelled invoices
      */
     private int cancelUnpaidInvoices(Project project) {
         List<Invoice> unpaid = invoiceRepository.findByProject(project).stream()
-                .filter(invoice -> invoice.getStatus().isUnpaid())
+                .filter(invoice -> invoice.getStatus().isUnpaid() && invoice.getKind() != InvoiceKind.PERIOD)
                 .toList();
         LocalDateTime now = AppTime.nowUtc(clock);
         for (Invoice invoice : unpaid) {

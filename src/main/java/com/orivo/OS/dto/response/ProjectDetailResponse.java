@@ -131,7 +131,7 @@ public class ProjectDetailResponse {
 
     /** Whether the project can be completed (US-123); admins only, null for customers. */
     private ProjectCompletionResponse completion;
-    /** Final balance to bill (US-122); admins only, null for customers. */
+    /** Final balance to bill (US-122); admins only, null for customers and on continuous projects (US-141). */
     private ProjectBalanceResponse projectBalance;
     /** Totals of the period invoices (US-140), for the owner and admins; null for Fixed Price. */
     private ProjectBillingResponse billing;

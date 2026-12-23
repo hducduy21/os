@@ -22,6 +22,22 @@ public final class ProjectBilling {
     }
 
     /**
+     * Maps the sums of the grouped list query, with the same rules as {@link #of}.
+     *
+     * @param totals the sums; null for a project without counted invoices
+     * @return the summary; all zero for null
+     */
+    public static ProjectBillingResponse ofTotals(PeriodInvoiceTotals totals) {
+        if (totals == null) {
+            return of(List.of());
+        }
+        BigDecimal billed = totals.billed().setScale(STORED_SCALE, RoundingMode.HALF_UP);
+        BigDecimal paid = totals.paid().setScale(STORED_SCALE, RoundingMode.HALF_UP);
+        return new ProjectBillingResponse(totals.invoiceCount().intValue(),
+                totals.storyPoints() == null ? 0 : totals.storyPoints(), billed, paid, billed.subtract(paid));
+    }
+
+    /**
      * Sums the period invoices that are not cancelled. A voided invoice that was paid late is PAID, so it counts as
      * billed and paid.
      *

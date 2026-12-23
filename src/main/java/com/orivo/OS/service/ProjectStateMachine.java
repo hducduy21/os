@@ -2,6 +2,7 @@ package com.orivo.OS.service;
 
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.StepHolder;
+import com.orivo.OS.entity.enums.ProjectContractType;
 import com.orivo.OS.entity.enums.ProjectStep;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
@@ -80,7 +81,8 @@ public class ProjectStateMachine {
     /**
      * Advances the project through the admin "advance stage" action (US-67, SD-epic-3 §23.1):
      * {@code REQUIREMENT_ANALYSIS} -> {@code CONFIRM_PRICE_ESTIMATING} (analysis begins) and {@code BUILD} ->
-     * {@code HANDOVER}. BUILD is only reachable through the Orivo signature, and HANDOVER is final.
+     * {@code HANDOVER}. BUILD is only reachable through the Orivo signature, and HANDOVER is final. A continuous
+     * project has no HANDOVER: it stays at BUILD until it is completed or cancelled (US-141).
      *
      * @param project the project (mutated)
      * @return the new step
@@ -92,7 +94,8 @@ public class ProjectStateMachine {
         ProjectStep next;
         if (current == ProjectStep.REQUIREMENT_ANALYSIS) {
             next = ProjectStep.CONFIRM_PRICE_ESTIMATING;
-        } else if (current == ProjectStep.BUILD) {
+        } else if (current == ProjectStep.BUILD
+                && ProjectContractType.orDefault(project.getContractType()).hasHandover()) {
             next = ProjectStep.HANDOVER;
         } else {
             log.warn("advanceStage - rejected project={} step={}", project.getId(), current);

@@ -101,7 +101,8 @@ public final class ProjectStatusPolicy {
      * Finds the first reason why the project cannot be completed (US-123, SD-epic-13 §3.4): not ACTIVE, not at
      * HANDOVER, a balance is due but was not issued, a reported transfer is not confirmed (US-134), or a project
      * invoice is not PAID. Change Request invoices never block. A project without a price, or with nothing left to bill,
-     * needs no balance invoice.
+     * needs no balance invoice. A continuous project (US-141, SD-epic-17 §5) is completed at BUILD instead, has no
+     * balance, ignores CANCELLED (voided) invoices and may have no invoice at all.
      *
      * @param project  the project
      * @param invoices the project's invoices
@@ -111,6 +112,9 @@ public final class ProjectStatusPolicy {
         if (project.getStatus() != ProjectStatus.ACTIVE) {
             return Optional.of(ProjectCompletionBlocker.NOT_ACTIVE);
         }
+        if (project.isContinuous()) {
+            return continuousCompletionBlocker(project, invoices);
+        }
         if (project.getStep() != ProjectStep.HANDOVER) {
             return Optional.of(ProjectCompletionBlocker.NOT_AT_HANDOVER);
         }
@@ -118,10 +122,24 @@ public final class ProjectStatusPolicy {
         if (balance.isDue() && !balance.issued()) {
             return Optional.of(ProjectCompletionBlocker.BALANCE_NOT_ISSUED);
         }
-        List<InvoiceStatus> statuses = invoices.stream()
+        return unpaidBlocker(invoices.stream()
                 .filter(invoice -> !NotificationEvents.isChangeRequestInvoice(invoice))
                 .map(Invoice::getStatus)
-                .toList();
+                .toList());
+    }
+
+    private static Optional<ProjectCompletionBlocker> continuousCompletionBlocker(Project project,
+                                                                                  List<Invoice> invoices) {
+        if (project.getStep() != ProjectStep.BUILD) {
+            return Optional.of(ProjectCompletionBlocker.NOT_AT_BUILD);
+        }
+        return unpaidBlocker(invoices.stream()
+                .map(Invoice::getStatus)
+                .filter(status -> status != InvoiceStatus.CANCELLED)
+                .toList());
+    }
+
+    private static Optional<ProjectCompletionBlocker> unpaidBlocker(List<InvoiceStatus> statuses) {
         if (statuses.contains(InvoiceStatus.AWAITING_CONFIRMATION)) {
             return Optional.of(ProjectCompletionBlocker.TRANSFER_NOT_CONFIRMED);
         }

@@ -34,6 +34,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Implementation of {@link AdminService} for admin dashboard and client roster aggregation.
@@ -180,20 +181,27 @@ public class AdminServiceImpl implements AdminService {
      * invoice is in its project's currency (CR currency = project currency snapshot), so per-project sums can be
      * added to the group. {@code collected} includes paid CR deposits ({@code paid}); {@code totalValue} = Σ price +
      * Σ issued CR invoices (US-30, SD-epic-4 §2.1 Q4); {@code outstanding = totalValue - collected}. A CANCELLED
-     * project counts only what was collected, so it adds nothing to {@code outstanding} (US-125, SD-epic-13 §3.6).
+     * project counts only what was collected, so it adds nothing to {@code outstanding} (US-125, SD-epic-13 §3.6). A
+     * continuous project counts what was billed in every status: its period invoices stay payable after a cancel
+     * (US-141, SD-epic-17 §6).
      */
     private DashboardCurrencyTotalsResponse toDashboardTotals(List<ProjectSummaryResponse> projects,
                                                               Map<UUID, BigDecimal> crInvoicedByProject) {
         BigDecimal collected = CurrencyTotals.sum(projects, ProjectSummaryResponse::getPaid);
-        List<ProjectSummaryResponse> cancelled = projects.stream()
+        // billing is set exactly for continuous projects; they have no price and no CR invoices
+        Map<Boolean, List<ProjectSummaryResponse>> byContinuous = projects.stream()
+                .collect(Collectors.partitioningBy(p -> p.getBilling() != null));
+        List<ProjectSummaryResponse> fixedPrice = byContinuous.get(false);
+        List<ProjectSummaryResponse> cancelled = fixedPrice.stream()
                 .filter(p -> p.getStatus() == ProjectStatus.CANCELLED)
                 .toList();
-        List<ProjectSummaryResponse> billable = projects.stream()
+        List<ProjectSummaryResponse> billable = fixedPrice.stream()
                 .filter(p -> p.getStatus() != ProjectStatus.CANCELLED)
                 .toList();
         BigDecimal totalValue = CurrencyTotals.sum(billable, ProjectSummaryResponse::getPrice)
                 .add(CurrencyTotals.sum(billable, p -> crInvoicedByProject.get(p.getId())))
-                .add(CurrencyTotals.sum(cancelled, ProjectSummaryResponse::getPaid));
+                .add(CurrencyTotals.sum(cancelled, ProjectSummaryResponse::getPaid))
+                .add(CurrencyTotals.sum(byContinuous.get(true), p -> p.getBilling().billedAmount()));
         return DashboardCurrencyTotalsResponse.builder()
                 .collectedAmount(collected)
                 .totalValue(totalValue)

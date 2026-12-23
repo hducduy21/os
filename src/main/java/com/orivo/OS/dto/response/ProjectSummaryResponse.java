@@ -51,8 +51,14 @@ public class ProjectSummaryResponse {
     /** Cooperation model (US-137); null on older projects = Fixed Price. */
     private ProjectContractType contractType;
 
-    /** Admin-quoted price; null until admin reviews and sets it. */
+    /** Admin-quoted price; null until admin reviews and sets it, and always on a continuous project. */
     private BigDecimal price;
+
+    /** Rate per story point (US-137); null for Fixed Price and before the first rate. */
+    private BigDecimal pointRate;
+
+    /** Totals of the period invoices (US-141); null for Fixed Price. */
+    private ProjectBillingResponse billing;
     private BigDecimal paid;
 
     /**
