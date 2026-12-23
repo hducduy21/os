@@ -1,12 +1,15 @@
 package com.orivo.OS.service.impl;
 
 import com.orivo.OS.dto.request.CustomerSignRequest;
+import com.orivo.OS.dto.request.IdentityVerificationRequest;
 import com.orivo.OS.dto.request.OrivoSignRequest;
+import com.orivo.OS.entity.enums.IdentityVerificationMethod;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.exception.FieldValidationException;
 import com.orivo.OS.service.ChangeRequestSigningTx;
 import com.orivo.OS.service.CustomerSignValidator;
+import com.orivo.OS.service.IdentityVerificationInput;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -65,10 +68,27 @@ class ChangeRequestSigningServiceImplTest {
     }
 
     @Test
-    void verifyIdentity_returnsTheTransactionResult() {
-        when(signingTx.verifyIdentity(CR, USER)).thenReturn(true);
+    void verifyIdentity_passesTheValidatedInputAndReturnsTheTransactionResult() {
+        IdentityVerificationRequest request = IdentityVerificationRequest.builder()
+                .method("IN_PERSON").note("  seen the ID card  ").documentRevision(2).build();
+        when(signingTx.verifyIdentity(CR, USER,
+                new IdentityVerificationInput(IdentityVerificationMethod.IN_PERSON, "seen the ID card", 2)))
+                .thenReturn(true);
 
-        assertThat(service.verifyIdentity(CR, USER)).isTrue();
+        assertThat(service.verifyIdentity(CR, USER, request)).isTrue();
+    }
+
+    @Test
+    void verifyIdentity_invalidBody_loadsAndWritesNothing() {
+        IdentityVerificationRequest blank = IdentityVerificationRequest.builder()
+                .method("EMAIL").note(" ").build();
+
+        for (IdentityVerificationRequest request : new IdentityVerificationRequest[]{null, blank}) {
+            assertThatThrownBy(() -> service.verifyIdentity(CR, USER, request))
+                    .isInstanceOf(FieldValidationException.class);
+        }
+
+        verifyNoInteractions(signingTx);
     }
 
     @Test

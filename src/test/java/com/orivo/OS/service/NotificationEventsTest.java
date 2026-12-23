@@ -232,6 +232,29 @@ class NotificationEventsTest {
     }
 
     @Test
+    void crIdentityEvents_dedupPerAppendixRevisionAndNeverCarryTheNoteOrMethod() {
+        UUID admin = UUID.randomUUID();
+        ChangeRequest cr = ChangeRequest.builder().id(UUID.randomUUID()).seq(3).appendixRevision(1)
+                .identityVerificationNote("SECRET-NOTE")
+                .identityVerificationMethod(com.orivo.OS.entity.enums.IdentityVerificationMethod.IN_PERSON).build();
+        Map<String, String> params = Map.of("crCode", "CR-03", "changeRequestId", cr.getId().toString());
+
+        NotificationEvent required = NotificationEvents.crVerificationRequired(cr, project);
+        NotificationEvent verified = NotificationEvents.crIdentityVerified(cr, project, admin);
+
+        assertThat(required.types()).containsExactly(NotificationType.ADMIN_CR_VERIFICATION_REQUIRED);
+        assertThat(required.actorUserId()).isNull();
+        assertThat(required.params()).isEqualTo(params);
+        assertThat(required.dedupKey(NotificationType.ADMIN_CR_VERIFICATION_REQUIRED))
+                .isEqualTo("ADMIN_CR_VERIFICATION_REQUIRED:" + cr.getId() + ":1");
+        assertThat(verified.types()).containsExactly(NotificationType.CR_IDENTITY_VERIFIED);
+        assertThat(verified.actorUserId()).isEqualTo(admin);
+        assertThat(verified.params()).isEqualTo(params);
+        assertThat(verified.dedupKey(NotificationType.CR_IDENTITY_VERIFIED))
+                .isEqualTo("CR_IDENTITY_VERIFIED:" + cr.getId() + ":1");
+    }
+
+    @Test
     void crCustomerSigned_targetsAdminsOncePerChangeRequest() {
         UUID customer = UUID.randomUUID();
         ChangeRequest cr = ChangeRequest.builder().id(UUID.randomUUID()).seq(4).build();

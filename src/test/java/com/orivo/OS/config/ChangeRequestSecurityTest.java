@@ -389,10 +389,11 @@ class ChangeRequestSecurityTest {
         verifyNoInteractions(appendixService, signingService);
 
         mockMvc.perform(post(ADMIN_CR + "/appendix/generate").with(as(admin))).andExpect(status().isOk());
-        when(signingService.verifyIdentity(CR_ID, admin.getId())).thenReturn(true, false);
-        mockMvc.perform(post(ADMIN_CR + "/appendix/identity-verification").with(as(admin)))
+        when(signingService.verifyIdentity(eq(CR_ID), eq(admin.getId()), any())).thenReturn(true, false);
+        String body = "{\"method\":\"VIDEO_CALL\",\"note\":\"checked\",\"documentRevision\":1}";
+        mockMvc.perform(json(post(ADMIN_CR + "/appendix/identity-verification"), body).with(as(admin)))
                 .andExpect(jsonPath("$.message").value("Identity verified"));
-        mockMvc.perform(post(ADMIN_CR + "/appendix/identity-verification").with(as(admin)))
+        mockMvc.perform(json(post(ADMIN_CR + "/appendix/identity-verification"), body).with(as(admin)))
                 .andExpect(jsonPath("$.message").value("Identity already verified"));
 
         verify(appendixService).generate(CR_ID, admin.getId());

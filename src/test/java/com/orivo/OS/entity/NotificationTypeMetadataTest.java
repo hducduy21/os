@@ -45,6 +45,8 @@ class NotificationTypeMetadataTest {
             "CR_REJECTED;OWNER;STAGE_CHANGES;GENERAL;CUSTOMER_CHANGE_REQUEST;crCode,changeRequestId",
             "CR_PRICE_ESTIMATED;OWNER;STAGE_CHANGES;GENERAL;CUSTOMER_CHANGE_REQUEST;crCode,changeRequestId,amount,deposit,currency,revision",
             "CR_APPENDIX_READY;OWNER;STAGE_CHANGES;GENERAL;CUSTOMER_CHANGE_REQUEST;crCode,changeRequestId",
+            "ADMIN_CR_VERIFICATION_REQUIRED;ADMINS;STAGE_CHANGES;GENERAL;ADMIN_CHANGE_REQUEST;crCode,changeRequestId",
+            "CR_IDENTITY_VERIFIED;OWNER;STAGE_CHANGES;GENERAL;CUSTOMER_CHANGE_REQUEST;crCode,changeRequestId",
             "ADMIN_CR_CUSTOMER_SIGNED;ADMINS;STAGE_CHANGES;GENERAL;ADMIN_CHANGE_REQUEST;crCode,changeRequestId",
             "CR_HANDOVER;OWNER;STAGE_CHANGES;GENERAL;CUSTOMER_CHANGE_REQUEST;crCode,changeRequestId",
             "CR_COMPLETED;OWNER;STAGE_CHANGES;GENERAL;CUSTOMER_CHANGE_REQUEST;crCode,changeRequestId",
@@ -65,7 +67,7 @@ class NotificationTypeMetadataTest {
 
     @Test
     void catalogueHasNoExtraTypesAndNamesFitTheColumn() {
-        assertThat(NotificationType.values()).hasSize(27);
+        assertThat(NotificationType.values()).hasSize(29);
         assertThat(NotificationType.values()).allSatisfy(t -> assertThat(t.name().length()).isLessThanOrEqualTo(60));
     }
 
@@ -74,6 +76,7 @@ class NotificationTypeMetadataTest {
         assertThat(Arrays.stream(NotificationType.values()).filter(t -> !t.emailEnabled()))
                 .containsExactly(NotificationType.ADMIN_CR_CREATED, NotificationType.CR_REJECTED,
                         NotificationType.CR_PRICE_ESTIMATED, NotificationType.CR_APPENDIX_READY,
+                        NotificationType.ADMIN_CR_VERIFICATION_REQUIRED, NotificationType.CR_IDENTITY_VERIFIED,
                         NotificationType.ADMIN_CR_CUSTOMER_SIGNED, NotificationType.CR_HANDOVER,
                         NotificationType.CR_COMPLETED, NotificationType.CR_CANCELLED,
                         NotificationType.ADMIN_LEAD_CREATED, NotificationType.ADMIN_LEAD_CLAIMED);

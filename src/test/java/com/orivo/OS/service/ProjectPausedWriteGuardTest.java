@@ -107,7 +107,8 @@ class ProjectPausedWriteGuardTest {
         CR_CUSTOMER_SIGN(f -> f.create(ChangeRequestSigningTxImpl.class, f.guard())
                 .customerSign(f.crId, f.userId, new byte[0], "Hanoi")),
         CR_VERIFY_IDENTITY(f -> f.create(ChangeRequestSigningTxImpl.class, f.guard())
-                .verifyIdentity(f.crId, f.userId)),
+                .verifyIdentity(f.crId, f.userId,
+                        new IdentityVerificationInput(IdentityVerificationMethod.OTHER, "n", 1))),
         CR_ORIVO_SIGN(f -> f.create(ChangeRequestSigningTxImpl.class, f.guard())
                 .orivoSign(f.crId, f.userId, new byte[0])),
         CR_ADVANCE(f -> f.create(ChangeRequestLifecycleServiceImpl.class, f.guard()).advance(f.crId, f.userId)),

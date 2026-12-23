@@ -6,6 +6,7 @@ import com.orivo.OS.entity.ChangeRequest;
 import com.orivo.OS.entity.Contract;
 import com.orivo.OS.entity.SignerInfo;
 import com.orivo.OS.entity.User;
+import com.orivo.OS.entity.enums.IdentityVerificationMethod;
 import com.orivo.OS.entity.enums.NotificationType;
 import com.orivo.OS.entity.enums.ProjectStep;
 import com.orivo.OS.exception.AppException;
@@ -100,12 +101,13 @@ class ChangeRequestAppendixTxImplTest {
         assertThat(cr.getAppendixFileKey()).isEqualTo(key.getValue());
         assertThat(cr.getAppendixRevision()).isEqualTo(1);
         assertThat(cr.getAppendixGeneratedAt()).isEqualTo(ChangeRequestActionFixture.NOW);
-        assertThat(cr.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
+        assertThat(cr.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
         verify(changeRequestRepository).save(cr);
         verify(activityService).record(cr.getProject(), admin, "CR-01 appendix generated");
         ArgumentCaptor<NotificationEvent> event = ArgumentCaptor.forClass(NotificationEvent.class);
-        verify(eventPublisher).publishEvent(event.capture());
-        assertThat(event.getValue().types()).containsExactly(NotificationType.CR_APPENDIX_READY);
+        verify(eventPublisher, times(2)).publishEvent(event.capture());
+        assertThat(event.getAllValues()).flatExtracting(NotificationEvent::types)
+                .containsExactly(NotificationType.CR_APPENDIX_READY, NotificationType.ADMIN_CR_VERIFICATION_REQUIRED);
     }
 
     @Test
@@ -120,9 +122,59 @@ class ChangeRequestAppendixTxImplTest {
         verify(activityService).record(cr.getProject(), owner, "CR-01 appendix generated");
     }
 
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class, names = {"CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN",
+            "CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION"})
+    void generate_verifiedUnsignedRevisionZero_clearsVerificationAndRaisesRevision(ProjectStep step) {
+        ChangeRequest cr = locked(step);
+        cr.setAppendixFileKey("old.pdf");
+        cr.setIdentityVerifiedAt(ChangeRequestActionFixture.NOW.minusDays(1));
+        cr.setIdentityVerifiedBy(ChangeRequestActionFixture.user());
+        cr.setIdentityVerificationMethod(IdentityVerificationMethod.VIDEO_CALL);
+        cr.setIdentityVerificationNote("old note");
+        when(pdfService.render(any())).thenReturn(PDF);
+
+        tx.generateLocked(cr.getId(), null);
+
+        assertThat(cr.getIdentityVerifiedAt()).isNull();
+        assertThat(cr.getIdentityVerifiedBy()).isNull();
+        assertThat(cr.getIdentityVerificationMethod()).isNull();
+        assertThat(cr.getIdentityVerificationNote()).isNull();
+        assertThat(cr.getAppendixRevision()).isEqualTo(1);
+        assertThat(cr.getAppendixFileKey()).isNotEqualTo("old.pdf");
+        assertThat(cr.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
+        verify(changeRequestRepository).save(cr);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class, names = {"CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN",
+            "CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION"})
+    void generate_appendixWithRevision_rejectedAndKeepsVerification(ProjectStep step) {
+        ChangeRequest cr = locked(step);
+        cr.setAppendixRevision(1);
+        cr.setIdentityVerifiedAt(ChangeRequestActionFixture.NOW);
+
+        assertError(() -> tx.generateLocked(cr.getId(), null), ErrorCode.INVALID_STEP);
+
+        assertThat(cr.getIdentityVerifiedAt()).isEqualTo(ChangeRequestActionFixture.NOW);
+        verifyNoInteractions(pdfService, storageService, eventPublisher, activityService, changeRequestRepository);
+    }
+
     @Test
-    void generate_wrongStep_rejectsSecondCallWithoutSideEffects() {
-        ChangeRequest cr = locked(ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
+    void generate_signedByCustomer_rejected() {
+        ChangeRequest cr = locked(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
+        cr.setCustomerSignedAt(ChangeRequestActionFixture.NOW);
+
+        assertError(() -> tx.generateLocked(cr.getId(), null), ErrorCode.INVALID_STEP);
+
+        verifyNoInteractions(pdfService, storageService, eventPublisher, activityService, changeRequestRepository);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class,
+            names = {"CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN", "CONFIRM_CONTRACT_SIGNED", "BUILD", "HANDOVER"})
+    void generate_wrongStep_rejectsWithoutSideEffects(ProjectStep step) {
+        ChangeRequest cr = locked(step);
 
         assertError(() -> tx.generateLocked(cr.getId(), null), ErrorCode.INVALID_STEP);
 
