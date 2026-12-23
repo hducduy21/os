@@ -56,6 +56,13 @@ public enum NotificationType {
     /** US-116: an admin verified the identity; the owner can sign the contract. */
     IDENTITY_VERIFIED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
             NotificationLinkTarget.CUSTOMER_PROJECT, List.of("contractNumber")),
+    /**
+     * US-118: a document waiting for the owner's signature at the release of the verify-first order. Contract: the owner
+     * confirms the signer information again; appendix ({@code crCode}, {@code changeRequestId}): it was generated again.
+     * In-app and email, also for an appendix.
+     */
+    SIGNING_PROCESS_CHANGED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.CUSTOMER_PROJECT, List.of("contractNumber", "crCode", "changeRequestId")),
     /** A3: customer signed the contract. */
     ADMIN_CUSTOMER_SIGNED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
             NotificationLinkTarget.ADMIN_PROJECT, List.of("contractNumber")),

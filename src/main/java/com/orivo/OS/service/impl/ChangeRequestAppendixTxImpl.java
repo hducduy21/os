@@ -87,6 +87,8 @@ public class ChangeRequestAppendixTxImpl implements ChangeRequestAppendixTx {
         if (step == ProjectStep.CONFIRM_PRICE_CONFIRMED) {
             stateMachine.transition(cr, ProjectStep.CONFIRM_PRICE_CONFIRMED, ProjectStep.CONFIRM_CONTRACT_GENERATING);
         }
+        // an unsigned appendix from before the release (US-118): its owner was already asked to sign
+        boolean replacesUnsigned = ChangeRequestAppendixTx.UNSIGNED_STEPS.contains(step);
         Project project = cr.getProject();
         Contract contract = contractRepository.findByProjectId(project.getId()).orElse(null);
         SignerInfo signer = contract != null ? contract.getSignerInfo() : null;
@@ -111,7 +113,8 @@ public class ChangeRequestAppendixTxImpl implements ChangeRequestAppendixTx {
         signingCodeTx.voidOpen(crId, SigningOtpVoidReason.DOCUMENT_CHANGED);
         projectActivityService.record(project, actor(actorId, project),
                 ChangeRequestMapper.code(cr.getSeq()) + APPENDIX_GENERATED_ACTION);
-        eventPublisher.publishEvent(NotificationEvents.crAppendixReady(cr, project));
+        eventPublisher.publishEvent(replacesUnsigned ? NotificationEvents.crSigningProcessChanged(cr, project)
+                : NotificationEvents.crAppendixReady(cr, project));
         eventPublisher.publishEvent(NotificationEvents.crVerificationRequired(cr, project));
         log.info("generateLocked - end: cr={} signer={}", crId, signer != null);
     }

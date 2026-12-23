@@ -1,10 +1,12 @@
 package com.orivo.OS.repository;
 
 import com.orivo.OS.entity.ChangeRequest;
+import com.orivo.OS.entity.enums.ProjectStep;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -39,6 +41,24 @@ public interface ChangeRequestRepository extends JpaRepository<ChangeRequest, UU
      * @return true when the CR exists and the customer owns its project
      */
     boolean existsByIdAndProjectCustomerId(UUID id, UUID customerId);
+
+    /**
+     * Finds the CRs whose appendix was generated before US-116 (revision 0) and is not signed (US-118), oldest first.
+     * Only CRs whose project allows CR actions.
+     *
+     * @param steps the steps with an unsigned appendix
+     * @return the CR ids, possibly empty
+     */
+    @Query("""
+            select cr.id from ChangeRequest cr
+            where cr.status = com.orivo.OS.entity.enums.ChangeRequestStatus.ACTIVE
+              and cr.project.status in (com.orivo.OS.entity.enums.ProjectStatus.ACTIVE,
+                                        com.orivo.OS.entity.enums.ProjectStatus.COMPLETED)
+              and cr.step in :steps and cr.appendixRevision = 0 and cr.appendixFileKey is not null
+              and cr.customerSignedAt is null
+            order by cr.createdAt, cr.id
+            """)
+    List<UUID> findIdsWithOutdatedAppendix(@Param("steps") Collection<ProjectStep> steps);
 
     /**
      * Returns the highest CR number of a project, or 0 when it has none. Callers hold the project row lock so

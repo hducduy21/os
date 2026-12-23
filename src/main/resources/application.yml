@@ -134,6 +134,9 @@ app:
     submit-max-per-ip: ${APP_LEADS_SUBMIT_MAX_PER_IP:5}
     submit-window: ${APP_LEADS_SUBMIT_WINDOW:PT1H}
     email-cooldown: ${APP_LEADS_EMAIL_COOLDOWN:PT60S}
+  # Moves documents unsigned at the Sprint 12 release to the verify-first order after each start (US-118); idempotent
+  signing-upgrade:
+    enabled: ${APP_SIGNING_UPGRADE_ENABLED:true}
   # Emailed codes that confirm a customer signature (US-119, SD-epic-3 §24.4)
   sign-code:
     # Optional, at least 32 characters; blank = key derived from JWT_SECRET. Changing it only voids codes in flight.

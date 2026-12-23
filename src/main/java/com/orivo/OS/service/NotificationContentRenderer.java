@@ -62,7 +62,8 @@ public class NotificationContentRenderer {
      * Returns the text variant of a notification, tried before the base key ({@code <TYPE>.<variant><part>}):
      * {@code revised.} when {@code revision=true} (C1), {@code today.} when {@code daysLeft=0} and {@code one.} when
      * {@code daysLeft=1} or {@code daysOverdue=1} (C7, singular wording); {@code reason.} when the event carries a {@code reason}
-     * (project status change); otherwise none.
+     * (project status change); {@code appendix.} when it concerns a Change Request ({@code changeRequestId}, used by
+     * {@code SIGNING_PROCESS_CHANGED}); otherwise none. A type without texts for the variant uses its base texts.
      *
      * @param params the event params; never null
      * @return the variant prefix ending with a dot, or an empty string
@@ -80,6 +81,9 @@ public class NotificationContentRenderer {
         }
         if (trimmed(params.get("reason")) != null) {
             return "reason.";
+        }
+        if (trimmed(params.get("changeRequestId")) != null) {
+            return "appendix.";
         }
         return "";
     }

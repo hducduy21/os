@@ -46,7 +46,8 @@ public interface ChangeRequestAppendixTx {
      * {@code appendix_revision} + 1,
      * clears any identity verification (it belongs to the previous document), moves the CR to
      * {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION}, records the activity and publishes
-     * {@code CR_APPENDIX_READY} (owner, dedup per CR) and {@code ADMIN_CR_VERIFICATION_REQUIRED} (admins, dedup per
+     * {@code CR_APPENDIX_READY} (owner, dedup per CR; {@code SIGNING_PROCESS_CHANGED} instead when an unsigned appendix
+     * was replaced, US-118) and {@code ADMIN_CR_VERIFICATION_REQUIRED} (admins, dedup per
      * revision), both delivered after commit.
      *
      * @param crId    the CR ID

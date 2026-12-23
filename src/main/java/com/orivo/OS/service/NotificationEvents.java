@@ -334,6 +334,32 @@ public final class NotificationEvents {
                 revisionScope(project, contract), contractParams(contract));
     }
 
+    /**
+     * {@code SIGNING_PROCESS_CHANGED} (US-118) for a contract generated before the release and not signed: the owner must
+     * confirm the signer information again. Dedup per project and document revision, so a restart never notifies twice.
+     *
+     * @param project  the project
+     * @param contract the project's contract record
+     * @return the event (no actor)
+     */
+    public static NotificationEvent signingProcessChanged(Project project, Contract contract) {
+        return event(List.of(NotificationType.SIGNING_PROCESS_CHANGED), project.getId(), null, null,
+                revisionScope(project, contract), contractParams(contract));
+    }
+
+    /**
+     * {@code SIGNING_PROCESS_CHANGED} (US-118) for an unsigned CR appendix that was generated again: Orivo verifies the
+     * identity first. Emailed too, unlike the other CR types. Dedup per CR and appendix revision.
+     *
+     * @param cr      the CR with its new appendix
+     * @param project the CR's project
+     * @return the event (no actor)
+     */
+    public static NotificationEvent crSigningProcessChanged(ChangeRequest cr, Project project) {
+        return event(List.of(NotificationType.SIGNING_PROCESS_CHANGED), project.getId(), null, null,
+                appendixScope(cr), crParams(cr));
+    }
+
     private static String revisionScope(Project project, Contract contract) {
         return project.getId() + ":" + contract.getRevision();
     }
