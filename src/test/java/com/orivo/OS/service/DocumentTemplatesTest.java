@@ -20,7 +20,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class DocumentTemplatesTest {
 
-    private final DocumentTemplates templates = new DocumentTemplates("vi.jrxml", "en.jrxml");
+    private final DocumentTemplates templates = new DocumentTemplates("vi.jrxml", "en.jrxml",
+            "continuous-vi.jrxml", "continuous-en.jrxml");
 
     @ParameterizedTest
     @CsvSource(value = {

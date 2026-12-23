@@ -70,7 +70,8 @@ class ContractTemplateRenderTest {
                 new PaymentProperties.Payos(1L, 10_000_000_000L)));
         // shared: the template is compiled only once for all cases
         service = new JasperContractPdfService(new DefaultResourceLoader(), new PdfPlaceholderLocator(),
-                new DocumentTemplates(DocumentTemplates.CONTRACT_VI, DocumentTemplates.CONTRACT_EN));
+                new DocumentTemplates(DocumentTemplates.CONTRACT_VI, DocumentTemplates.CONTRACT_EN,
+                        DocumentTemplates.CONTINUOUS_VI, DocumentTemplates.CONTINUOUS_EN));
     }
 
     /** Every entity type plus null, each as first generation and as regeneration. */

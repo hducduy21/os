@@ -65,7 +65,8 @@ class ContractEnglishTemplateRenderTest {
         builder = new ContractTemplateDataBuilder(mock(InvoiceRepository.class), new NotificationMessages(),
                 new PaymentProperties(new BigDecimal("26000"), new BigDecimal("2"), new PaymentProperties.Payos(1L, 10_000_000_000L)));
         service = new JasperContractPdfService(new DefaultResourceLoader(), LOCATOR,
-                new DocumentTemplates(DocumentTemplates.CONTRACT_VI, DocumentTemplates.CONTRACT_EN));
+                new DocumentTemplates(DocumentTemplates.CONTRACT_VI, DocumentTemplates.CONTRACT_EN,
+                        DocumentTemplates.CONTINUOUS_VI, DocumentTemplates.CONTINUOUS_EN));
     }
 
     @ParameterizedTest

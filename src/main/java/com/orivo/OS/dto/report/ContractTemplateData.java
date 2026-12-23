@@ -6,7 +6,8 @@ import java.util.List;
 
 /**
  * JSON root passed to the contract templates {@code reports/contract.jrxml} (Vietnamese) and
- * {@code reports/contract-en.jrxml} (English, US-135) through a {@code JsonDataSource}
+ * {@code reports/contract-en.jrxml} (English, US-135), and to the continuous contracts {@code reports/continuous.jrxml}
+ * and {@code reports/continuous-en.jrxml} (US-138, US-139), through a {@code JsonDataSource}
  * (US-37, SD-epic-3 §10). It carries both the template paths ({@code contract}, {@code customer},
  * {@code provider}, {@code project}, {@code invoice}, {@code features}, {@code nonFunctional}) and the sample
  * paths of {@code input-contract.json} ({@code entity}, {@code user}). Missing values are JSON {@code null}
@@ -23,6 +24,8 @@ import java.util.List;
  * @param entity        entity values in sample paths
  * @param user          signer values in sample paths (all null on first generation)
  * @param payment       payment currency and conversion rate
+ * @param billing       rate per story point of a continuous project; null values for Fixed Price
+ * @param initialScope  what Appendix 01 of a continuous contract prints
  * @author Claude Code
  */
 @JsonInclude(JsonInclude.Include.ALWAYS)
@@ -36,7 +39,9 @@ public record ContractTemplateData(
         List<NonFunctional> nonFunctional,
         Entity entity,
         User user,
-        Payment payment) {
+        Payment payment,
+        Billing billing,
+        InitialScope initialScope) {
 
     /**
      * Canonical constructor: copies the lists (null -> empty).
@@ -133,6 +138,32 @@ public record ContractTemplateData(
      */
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record Payment(String currency, String exchangeRate) {
+    }
+
+    /**
+     * Billing terms of a continuous project (SD-epic-17 §3).
+     *
+     * @param pointRate      rate per story point, formatted in the project currency
+     * @param invoiceDueDays days until a period invoice is due
+     */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record Billing(String pointRate, Integer invoiceDueDays) {
+
+        /** Billing with every value null (Fixed Price). */
+        public static final Billing EMPTY = new Billing(null, null);
+    }
+
+    /**
+     * Initial scope of a continuous project. The Fixed Price templates do not read it.
+     *
+     * @param present           true when Appendix 01 is printed: at least one of the three parts below exists
+     * @param requestedFeatures features requested by the customer, one numbered line each; null when there are none
+     * @param specifications    true when there are feature specifications
+     * @param nonFunctional     true when there are non-functional requirements
+     */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record InitialScope(boolean present, String requestedFeatures, boolean specifications,
+                               boolean nonFunctional) {
     }
 
     /**

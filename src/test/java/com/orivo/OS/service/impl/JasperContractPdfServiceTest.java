@@ -154,7 +154,7 @@ class JasperContractPdfServiceTest {
 
     private JasperContractPdfService service(PdfPlaceholderLocator placeholderLocator) {
         return new JasperContractPdfService(resourceLoader, placeholderLocator,
-                new DocumentTemplates(LOCATION, LOCATION_EN));
+                new DocumentTemplates(LOCATION, LOCATION_EN, LOCATION, LOCATION_EN));
     }
 
     private static ContractTemplateData data() {
@@ -169,7 +169,8 @@ class JasperContractPdfServiceTest {
                 List.of(), List.of(),
                 new ContractTemplateData.Entity("household", "Hoa Tươi", "Đà Nẵng", null, null, null, null),
                 ContractTemplateData.User.EMPTY,
-                new ContractTemplateData.Payment("VND", null));
+                new ContractTemplateData.Payment("VND", null), ContractTemplateData.Billing.EMPTY,
+                new ContractTemplateData.InitialScope(false, null, false, false));
     }
 
     private static void assertError(JasperContractPdfService service, ErrorCode code) {

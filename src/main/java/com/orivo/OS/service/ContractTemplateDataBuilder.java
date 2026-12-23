@@ -25,6 +25,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 /**
  * Builds the JSON data of the contract template (US-37, SD-epic-3 §10.2) from the project, its contract
@@ -73,6 +75,8 @@ public class ContractTemplateDataBuilder {
         String idType = signer.getIdType() != null ? signer.getIdType().name() : null;
         String idTitle = signer.getIdType() != null ? signer.getIdType().title() : null;
 
+        List<ContractTemplateData.Feature> features = features(project.getFeatureSpecs());
+        List<ContractTemplateData.NonFunctional> nonFunctional = nonFunctional(project.getNonFunctional());
         ContractTemplateData data = new ContractTemplateData(
                 new ContractTemplateData.Contract(
                         contract != null ? text(contract.getContractNumber()) : null,
@@ -84,8 +88,8 @@ public class ContractTemplateDataBuilder {
                 ContractTemplateData.Provider.EMPTY,
                 project(project, language),
                 invoice(project, language),
-                features(project.getFeatureSpecs()),
-                nonFunctional(project.getNonFunctional()),
+                features,
+                nonFunctional,
                 new ContractTemplateData.Entity(entityType, markup(entity.getName()), markup(entity.getAddress()),
                         markup(entity.getTaxId()), markup(entity.getPhone()), markup(entity.getEmail()),
                         markup(entity.getUserPosition())),
@@ -93,7 +97,9 @@ public class ContractTemplateDataBuilder {
                         : new ContractTemplateData.User(markup(signer.getName()), idType, idTitle,
                         markup(signer.getIdNumber()), markup(signer.getPhone()), markup(signer.getEmail()),
                         markup(signer.getAddress())),
-                payment(project, language));
+                payment(project, language),
+                billing(project, language),
+                initialScope(project, !features.isEmpty(), !nonFunctional.isEmpty()));
         log.info("build - end: project={}", project.getId());
         return data;
     }
@@ -116,6 +122,32 @@ public class ContractTemplateDataBuilder {
         boolean converted = ProjectMoney.currencyOf(project) == convertedFrom;
         return new ContractTemplateData.Payment(paymentCurrency.name(),
                 converted ? MoneyFormatter.formatRate(paymentProperties.usdVndRate(), language) : null);
+    }
+
+    /** Rate per story point and payment term, only for a continuous project (US-138, SD-epic-17 §3). */
+    private static ContractTemplateData.Billing billing(Project project, EmailLanguage language) {
+        if (!project.isContinuous()) {
+            return ContractTemplateData.Billing.EMPTY;
+        }
+        return new ContractTemplateData.Billing(
+                money(project.getPointRate(), ProjectMoney.currencyOf(project), language), InvoiceTerms.PERIOD_DUE_DAYS);
+    }
+
+    private static ContractTemplateData.InitialScope initialScope(Project project, boolean specifications,
+                                                                  boolean nonFunctional) {
+        String requested = requestedFeatures(project.getFeatures());
+        return new ContractTemplateData.InitialScope(requested != null || specifications || nonFunctional, requested,
+                specifications, nonFunctional);
+    }
+
+    /** One numbered line per requested feature, escaped for the HTML-markup field; null when there are none. */
+    private static String requestedFeatures(List<String> features) {
+        if (features == null) {
+            return null;
+        }
+        List<String> names = features.stream().filter(name -> text(name) != null).map(String::strip).toList();
+        return markup(IntStream.range(0, names.size()).mapToObj(i -> (i + 1) + ". " + names.get(i))
+                .collect(Collectors.joining("\n")));
     }
 
     private ContractTemplateData.Project project(Project project, EmailLanguage language) {
