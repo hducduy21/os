@@ -25,6 +25,8 @@ import com.orivo.OS.exception.FieldValidationException;
 import com.orivo.OS.repository.*;
 import com.orivo.OS.service.ChatService;
 import com.orivo.OS.service.InvoiceNumberAllocator;
+import com.orivo.OS.service.ProjectBalanceInvoiceService;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import com.orivo.OS.service.ProjectActivityService;
 import com.orivo.OS.service.ProjectStateMachine;
 import com.orivo.OS.service.impl.ProjectServiceImpl;
@@ -103,6 +105,8 @@ class ProjectServiceImplTest {
     private ContractRepository contractRepository;
     @Mock
     private ProjectCodeAllocator projectCodeAllocator;
+    @Mock
+    private ProjectBalanceInvoiceService projectBalanceInvoiceService;
     @Mock
     private Clock clock;
 
@@ -362,6 +366,33 @@ class ProjectServiceImplTest {
         assertThat(result.getStep()).isEqualTo(ProjectStep.HANDOVER);
         assertThat(result.getProgress()).isEqualTo(100);
         assertThat(project.getStep()).isEqualTo(ProjectStep.HANDOVER);
+        InOrder order = inOrder(projectRepository, projectBalanceInvoiceService);
+        order.verify(projectRepository).save(project);
+        order.verify(projectBalanceInvoiceService).issueAtHandover(project);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStatus.class, names = "ACTIVE", mode = EnumSource.Mode.EXCLUDE)
+    void advanceStage_notActive_isRejectedAndNothingChanges(ProjectStatus status) {
+        Project project = buildProjectAt(ProjectStep.BUILD);
+        project.setStatus(status);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+
+        assertErrorCode(() -> projectService.advanceStage(PROJECT_ID), ErrorCode.PROJECT_NOT_ACTIVE);
+
+        assertThat(project.getStep()).isEqualTo(ProjectStep.BUILD);
+        verify(projectRepository, never()).save(any(Project.class));
+        verifyNoInteractions(projectBalanceInvoiceService, eventPublisher);
+    }
+
+    @Test
+    void advanceStage_beforeBuild_issuesNoBalanceInvoice() {
+        stubAdvance(buildProjectAt(ProjectStep.REQUIREMENT_ANALYSIS));
+
+        projectService.advanceStage(PROJECT_ID);
+
+        verifyNoInteractions(projectBalanceInvoiceService);
     }
 
     @Test
@@ -2471,26 +2502,28 @@ class ProjectServiceImplTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"ACTIVE, COMPLETED", "ACTIVE, CANCELLED", "CANCELLED, COMPLETED"})
-    void updateProject_statusChangedToFinal_publishesStatusChanged(ProjectStatus from, ProjectStatus to) {
+    @CsvSource({"ACTIVE, COMPLETED", "ACTIVE, CANCELLED", "CANCELLED, ACTIVE", "CANCELLED, COMPLETED",
+            "COMPLETED, ACTIVE"})
+    void updateProject_differentStatus_isRejectedAndNothingSaved(ProjectStatus from, ProjectStatus to) {
         Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
         project.setStatus(from);
-        stubPriceDecision(project);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
         UpdateProjectRequest req = new UpdateProjectRequest();
         req.setStatus(to);
 
-        projectService.updateProject(PROJECT_ID, req);
+        assertErrorCode(() -> projectService.updateProject(PROJECT_ID, req), ErrorCode.STATUS_NOT_CHANGEABLE);
 
-        NotificationEvent event = onlyNotification(NotificationType.PROJECT_STATUS_CHANGED);
-        assertThat(event.params()).isEqualTo(Map.of("status", to.name()));
-        assertThat(event.actorUserId()).isEqualTo(customer.getId());
+        assertThat(project.getStatus()).isEqualTo(from);
+        verify(projectRepository, never()).save(any(Project.class));
+        verifyNoInteractions(projectActivityService, eventPublisher);
     }
 
     @ParameterizedTest
     @CsvSource(nullValues = "NULL", value = {
-            "ACTIVE, NULL", "ACTIVE, ACTIVE", "COMPLETED, COMPLETED", "CANCELLED, CANCELLED", "COMPLETED, ACTIVE"
+            "ACTIVE, NULL", "ACTIVE, ACTIVE", "COMPLETED, COMPLETED", "CANCELLED, CANCELLED"
     })
-    void updateProject_statusUnchangedOrNotFinal_publishesNothing(ProjectStatus from, ProjectStatus to) {
+    void updateProject_statusAbsentOrUnchanged_isAcceptedAndPublishesNothing(ProjectStatus from, ProjectStatus to) {
         Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
         project.setStatus(from);
         stubPriceDecision(project);
@@ -2499,7 +2532,70 @@ class ProjectServiceImplTest {
 
         projectService.updateProject(PROJECT_ID, req);
 
+        assertThat(project.getStatus()).isEqualTo(from);
+        verify(projectRepository).save(project);
         verifyNoInteractions(eventPublisher);
+    }
+
+    // -------------------------------------------------------------------------
+    // admin-only completion and projectBalance of the detail (US-122, US-123)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void getProjectById_admin_returnsCompletionAndProjectBalance() {
+        Project project = buildPricedProject(ProjectStep.HANDOVER);
+        stubDetail(project);
+        authenticateWith("ROLE_ADMIN");
+        when(invoiceRepository.findByProjectIdAndChangeRequestIsNull(PROJECT_ID)).thenReturn(List.of(Invoice.builder()
+                .project(project).kind(InvoiceKind.DEPOSIT).status(InvoiceStatus.PAID)
+                .amount(new BigDecimal("900")).build()));
+
+        ProjectDetailResponse result = projectService.getProjectById(PROJECT_ID);
+
+        assertThat(result.getProjectBalance().amount()).isEqualByComparingTo("2100");
+        assertThat(result.getProjectBalance().issued()).isFalse();
+        assertThat(result.getCompletion().ready()).isFalse();
+        assertThat(result.getCompletion().blocker()).isEqualTo(ProjectCompletionBlocker.BALANCE_NOT_ISSUED);
+    }
+
+    @Test
+    void getProjectById_adminNothingLeftToDo_completionIsReady() {
+        Project project = buildProjectAt(ProjectStep.HANDOVER);
+        stubDetail(project);
+        authenticateWith("ROLE_ADMIN");
+        when(invoiceRepository.findByProjectIdAndChangeRequestIsNull(PROJECT_ID)).thenReturn(List.of());
+
+        ProjectDetailResponse result = projectService.getProjectById(PROJECT_ID);
+
+        assertThat(result.getCompletion().ready()).isTrue();
+        assertThat(result.getCompletion().blocker()).isNull();
+        assertThat(result.getProjectBalance().amount()).isNull();
+    }
+
+    @Test
+    void getProjectById_customer_getsNoAdminFieldsAndNoInvoiceQuery() {
+        Project project = buildPricedProject(ProjectStep.HANDOVER);
+        stubDetail(project);
+        authenticateWith("ROLE_CUSTOMER");
+
+        ProjectDetailResponse result = projectService.getProjectById(PROJECT_ID);
+
+        assertThat(result.getCompletion()).isNull();
+        assertThat(result.getProjectBalance()).isNull();
+        verify(invoiceRepository, never()).findByProjectIdAndChangeRequestIsNull(any());
+    }
+
+    private void stubDetail(Project project) {
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        when(projectReferenceRepository.findByProject(project)).thenReturn(List.of());
+        when(projectActivityRepository.findByProjectOrderByCreatedAtDesc(project)).thenReturn(List.of());
+    }
+
+    private void authenticateWith(String authority) {
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(new UsernamePasswordAuthenticationToken(EMAIL, null,
+                List.of(new SimpleGrantedAuthority(authority))));
+        SecurityContextHolder.setContext(context);
     }
 
     @Test

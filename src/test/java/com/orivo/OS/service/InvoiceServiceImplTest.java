@@ -836,7 +836,7 @@ class InvoiceServiceImplTest {
     }
 
     @Test
-    void confirmPayment_finalBalanceInvoice_marksProjectCompleted() {
+    void confirmPayment_finalBalanceInvoice_keepsProjectActive() {
         Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.FINAL_BALANCE, InvoiceStatus.PENDING,
                 new BigDecimal("995"));
         project.setPaid(new BigDecimal("495"));
@@ -847,12 +847,12 @@ class InvoiceServiceImplTest {
 
         invoiceService.confirmPayment(INVOICE_ID);
 
-        assertThat(project.getStatus()).isEqualTo(ProjectStatus.COMPLETED);
+        assertThat(project.getStatus()).isEqualTo(ProjectStatus.ACTIVE);
         assertThat(project.getPaid()).isEqualByComparingTo("1490");
     }
 
     @Test
-    void handlePayosWebhook_finalBalanceInvoice_marksProjectCompleted() {
+    void handlePayosWebhook_finalBalanceInvoice_keepsProjectActive() {
         Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.FINAL_BALANCE, InvoiceStatus.PENDING,
                 new BigDecimal("995"));
         project.setPaid(new BigDecimal("495"));
@@ -862,7 +862,7 @@ class InvoiceServiceImplTest {
 
         invoiceService.handlePayosWebhook(payload);
 
-        assertThat(project.getStatus()).isEqualTo(ProjectStatus.COMPLETED);
+        assertThat(project.getStatus()).isEqualTo(ProjectStatus.ACTIVE);
         assertThat(project.getPaid()).isEqualByComparingTo("1490");
     }
 
@@ -1196,12 +1196,12 @@ class InvoiceServiceImplTest {
     }
 
     // -------------------------------------------------------------------------
-    // PROJECT_STATUS_CHANGED on a paid final balance (US-46)
+    // A paid final balance never changes the project status (US-123)
     // -------------------------------------------------------------------------
 
     @ParameterizedTest
     @EnumSource(value = ProjectStatus.class, names = {"ACTIVE", "COMPLETED"})
-    void confirmPayment_finalBalance_publishesStatusChangedOnlyOnRealChange(ProjectStatus before) {
+    void confirmPayment_finalBalance_publishesOnlyPaymentReceived(ProjectStatus before) {
         project.setStatus(before);
         Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.FINAL_BALANCE, InvoiceStatus.PENDING,
                 new BigDecimal("495"));
@@ -1213,11 +1213,12 @@ class InvoiceServiceImplTest {
 
         invoiceService.confirmPayment(INVOICE_ID);
 
-        assertFinalBalanceEvents(before != ProjectStatus.COMPLETED, admin.getId());
+        assertThat(project.getStatus()).isEqualTo(before);
+        assertOnlyPaymentReceived();
     }
 
     @Test
-    void handlePayosWebhook_finalBalance_publishesStatusChangedWithoutActor() {
+    void handlePayosWebhook_finalBalance_publishesOnlyPaymentReceived() {
         Invoice invoice = buildInvoice(INVOICE_ID, InvoiceKind.FINAL_BALANCE, InvoiceStatus.PENDING,
                 new BigDecimal("495"));
         invoice.setPayosOrderCode(123456L);
@@ -1226,20 +1227,15 @@ class InvoiceServiceImplTest {
 
         invoiceService.handlePayosWebhook(payload);
 
-        assertFinalBalanceEvents(true, null);
+        assertThat(project.getStatus()).isEqualTo(ProjectStatus.ACTIVE);
+        assertOnlyPaymentReceived();
     }
 
-    private void assertFinalBalanceEvents(boolean statusChanged, UUID actor) {
+    private void assertOnlyPaymentReceived() {
         ArgumentCaptor<NotificationEvent> captor = ArgumentCaptor.forClass(NotificationEvent.class);
-        verify(eventPublisher, times(statusChanged ? 2 : 1)).publishEvent(captor.capture());
-        assertThat(captor.getAllValues().get(0).types()).contains(NotificationType.PAYMENT_RECEIVED);
-        if (statusChanged) {
-            NotificationEvent status = captor.getAllValues().get(1);
-            assertThat(status.types()).containsExactly(NotificationType.PROJECT_STATUS_CHANGED);
-            assertThat(status.params()).isEqualTo(Map.of("status", "COMPLETED"));
-            assertThat(status.projectId()).isEqualTo(project.getId());
-            assertThat(status.actorUserId()).isEqualTo(actor);
-        }
+        verify(eventPublisher).publishEvent(captor.capture());
+        assertThat(captor.getValue().types()).contains(NotificationType.PAYMENT_RECEIVED)
+                .doesNotContain(NotificationType.PROJECT_STATUS_CHANGED);
     }
 
     // -------------------------------------------------------------------------
