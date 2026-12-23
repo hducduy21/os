@@ -4,6 +4,7 @@ import com.orivo.OS.service.AppTime;
 import com.orivo.OS.config.PayOsProperties;
 import com.orivo.OS.config.PaymentProperties;
 import com.orivo.OS.dto.event.InvoiceMarkedPaidEvent;
+import com.orivo.OS.dto.event.NotificationEvent;
 import com.orivo.OS.dto.event.PayosLinkClosedEvent;
 import com.orivo.OS.dto.response.InvoiceCurrencyTotalsResponse;
 import com.orivo.OS.dto.response.InvoiceResponse;
@@ -118,15 +119,16 @@ public class InvoiceServiceImpl implements InvoiceService {
     }
 
     /**
-     * Returns all invoices across all customers (admin only).
+     * Returns the invoices of all customers (admin only).
      *
-     * @return list of all invoice responses
+     * @param status only invoices with this status; null = all
+     * @return list of invoice responses
      */
     @Override
-    public List<InvoiceResponse> getAllInvoices() {
+    public List<InvoiceResponse> getAllInvoices(InvoiceStatus status) {
         log.info("getAllInvoices - start");
-        List<InvoiceResponse> result = invoiceRepository.findAll()
-                .stream()
+        List<Invoice> invoices = status == null ? invoiceRepository.findAll() : invoiceRepository.findByStatus(status);
+        List<InvoiceResponse> result = invoices.stream()
                 .map(this::toResponse)
                 .toList();
         log.info("getAllInvoices - end");
@@ -137,7 +139,8 @@ public class InvoiceServiceImpl implements InvoiceService {
      * Admin marks an invoice as paid for a payment made outside the app (US-68, SD-epic-6 §7.2): PAID, {@code paidAt},
      * {@code paymentMethod = MANUAL} with the invoice currency and amount (US-131), payment applied to the project,
      * activity and {@code PAYMENT_RECEIVED}; when the invoice still has an open PayOS link,
-     * {@link InvoiceMarkedPaidEvent} cancels it after commit (best effort).
+     * {@link InvoiceMarkedPaidEvent} cancels it after commit (best effort). An invoice with a reported transfer
+     * (US-133) keeps the claimed method, currency, amount and rate; everything else is the same.
      * PAID -> {@code PAYMENT_ALREADY_PROCESSED}, CANCELLED -> {@code INVOICE_CANCELLED} (US-125).
      *
      * @param invoiceId the invoice ID
@@ -151,17 +154,21 @@ public class InvoiceServiceImpl implements InvoiceService {
         Invoice invoice = findInvoiceById(invoiceId);
         Project project = lockProjectAndReload(invoice);
         requirePayable(invoice);
+        boolean transferReported = invoice.getStatus() == InvoiceStatus.AWAITING_CONFIRMATION;
+        if (!transferReported) {
+            invoice.setPaymentMethod(PaymentMethods.MANUAL);
+            storePayment(invoice, ProjectMoney.currencyOf(project), invoice.getAmount(), null);
+        }
         invoice.setStatus(InvoiceStatus.PAID);
-        invoice.setPaymentMethod(PaymentMethods.MANUAL);
-        storePayment(invoice, ProjectMoney.currencyOf(project), invoice.getAmount(), null);
         invoice.setPaidAt(AppTime.nowUtc());
         Invoice saved = invoiceRepository.save(invoice);
 
         applyPayment(invoice, project);
         projectRepository.save(project);
 
-        projectActivityService.record(project, admin,
-                "Payment marked as paid outside the app for invoice " + invoiceLabel(invoice));
+        projectActivityService.record(project, admin, (transferReported
+                ? "SWIFT transfer confirmed for invoice "
+                : "Payment marked as paid outside the app for invoice ") + invoiceLabel(invoice));
 
         // delivered after commit (preferences, dedup per invoice); the confirming admin is the actor (US-45)
         eventPublisher.publishEvent(NotificationEvents.paymentReceived(saved, project, admin.getId()));
@@ -280,6 +287,46 @@ public class InvoiceServiceImpl implements InvoiceService {
         eventPublisher.publishEvent(NotificationEvents.transferReported(saved, project, customer.getId()));
 
         log.info("reportTransfer - end: invoice={}", invoice.getInvoiceNumber());
+        return toResponse(saved);
+    }
+
+    /**
+     * Returns a reported transfer as not received (US-133, SD-epic-15 §3) under the project lock, so a concurrent
+     * confirmation has one winner: AWAITING_CONFIRMATION -> PENDING, the claim is cleared, reason and time are kept
+     * until the next claim. {@code transferReportedAt} must be cleared: on a cancelled invoice it means money may
+     * still be on its way.
+     *
+     * @param invoiceId the invoice ID
+     * @param rawReason the reason as sent
+     * @return the invoice response
+     */
+    @Override
+    @Transactional
+    public InvoiceResponse rejectTransfer(UUID invoiceId, String rawReason) {
+        log.info("rejectTransfer - start");
+        String reason = ChangeRequestWorkflowServiceImpl.normalizeReason(rawReason);
+        User admin = getCurrentUser();
+        Invoice invoice = findInvoiceById(invoiceId);
+        Project project = lockProjectAndReload(invoice);
+        if (invoice.getStatus() != InvoiceStatus.AWAITING_CONFIRMATION) {
+            throw new AppException(ErrorCode.TRANSFER_NOT_REPORTED);
+        }
+        // built before the claim is cleared: its dedup scope is the claim time
+        NotificationEvent returned = NotificationEvents.transferNotReceived(invoice, project, reason, admin.getId());
+
+        invoice.setStatus(InvoiceStatus.PENDING);
+        invoice.setPaymentMethod(null);
+        storePayment(invoice, null, null, null);
+        invoice.setTransferReportedAt(null);
+        invoice.setTransferRejectedAt(AppTime.nowUtc());
+        invoice.setTransferRejectionReason(reason);
+        Invoice saved = invoiceRepository.save(invoice);
+
+        projectActivityService.record(project, admin,
+                "SWIFT transfer not received for invoice " + invoiceLabel(invoice));
+        eventPublisher.publishEvent(returned);
+
+        log.info("rejectTransfer - end: invoice={}", invoice.getInvoiceNumber());
         return toResponse(saved);
     }
 
@@ -516,6 +563,8 @@ public class InvoiceServiceImpl implements InvoiceService {
                 .cancelledAt(AppTime.toInstant(invoice.getCancelledAt()))
                 .createdAt(AppTime.toInstant(invoice.getCreatedAt()))
                 .transferReportedAt(AppTime.toInstant(invoice.getTransferReportedAt()))
+                .transferRejectedAt(AppTime.toInstant(invoice.getTransferRejectedAt()))
+                .transferRejectionReason(invoice.getTransferRejectionReason())
                 .orderCode(invoice.getPayosOrderCode())
                 .changeRequestId(invoice.getChangeRequest() != null ? invoice.getChangeRequest().getId() : null)
                 .changeRequestCode(changeRequestCodeOf(invoice))

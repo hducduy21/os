@@ -349,7 +349,7 @@ class AdminControllerTest {
     @Test
     void getAllInvoices_returns200WithList() throws Exception {
         InvoiceResponse invoice = buildInvoiceResponse(INVOICE_ID);
-        when(invoiceService.getAllInvoices()).thenReturn(List.of(invoice));
+        when(invoiceService.getAllInvoices(null)).thenReturn(List.of(invoice));
 
         mockMvc.perform(get("/api/admin/invoices"))
                 .andExpect(status().isOk())

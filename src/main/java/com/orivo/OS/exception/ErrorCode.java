@@ -29,6 +29,7 @@ public enum ErrorCode {
     INVOICE_CANCELLED("This invoice has been cancelled", HttpStatus.CONFLICT),
     SWIFT_NOT_CONFIGURED("SWIFT payment is not available, please contact support", HttpStatus.CONFLICT),
     TRANSFER_AWAITING_CONFIRMATION("A reported transfer for this invoice is waiting for confirmation", HttpStatus.CONFLICT),
+    TRANSFER_NOT_REPORTED("There is no reported transfer waiting for this invoice", HttpStatus.CONFLICT),
     PROJECT_REFERENCE_NOT_FOUND("Reference not found", HttpStatus.NOT_FOUND),
     FILE_UPLOAD_FAILED("Failed to upload file", HttpStatus.INTERNAL_SERVER_ERROR),
     STORAGE_OBJECT_NOT_FOUND("The requested file no longer exists", HttpStatus.NOT_FOUND),

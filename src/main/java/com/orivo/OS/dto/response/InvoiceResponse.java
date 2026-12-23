@@ -46,6 +46,12 @@ public class InvoiceResponse {
     /** When the customer reported the SWIFT transfer (US-132); null without a current claim. */
     private Instant transferReportedAt;
 
+    /** When an admin returned the last report as not received (US-133); cleared by a new report. */
+    private Instant transferRejectedAt;
+
+    /** Why it was returned; written for the customer. */
+    private String transferRejectionReason;
+
     /** Current PayOS order code (US-42); null if no payment link was ever created. */
     private Long orderCode;
 

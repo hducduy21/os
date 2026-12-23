@@ -35,6 +35,14 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
     List<Invoice> findByProjectCustomer(User customer);
 
     /**
+     * Finds all invoices with the given status (US-133).
+     *
+     * @param status the status
+     * @return the matching invoices
+     */
+    List<Invoice> findByStatus(InvoiceStatus status);
+
+    /**
      * Finds all invoices for a specific project.
      *
      * @param project the project

@@ -41,6 +41,9 @@ public enum NotificationType {
     INVOICE_OVERDUE(NotificationAudience.OWNER, NotificationCategory.PAYMENT_RECEIPTS, NotificationKind.PAYMENT,
             NotificationLinkTarget.CUSTOMER_PAYMENTS,
             List.of("invoiceNumber", "amount", "currency", "dueDate", "daysOverdue")),
+    /** US-133: an admin did not receive the reported SWIFT transfer. In-app and email, also for a CR invoice. */
+    TRANSFER_NOT_RECEIVED(NotificationAudience.OWNER, NotificationCategory.PAYMENT_RECEIPTS, NotificationKind.PAYMENT,
+            NotificationLinkTarget.CUSTOMER_PAYMENTS, List.of("invoiceNumber", "amount", "currency", "reason")),
     /** A1: new project submitted by a customer. */
     ADMIN_PROJECT_CREATED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
             NotificationLinkTarget.ADMIN_PROJECT, List.of()),

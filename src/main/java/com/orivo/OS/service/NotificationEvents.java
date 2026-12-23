@@ -146,6 +146,26 @@ public final class NotificationEvents {
                 claimScope(invoice), params);
     }
 
+    /**
+     * {@code TRANSFER_NOT_RECEIVED} (US-133): an admin returned the reported transfer. Owner, in-app and email, also for
+     * a Change Request invoice. Dedup per claim, so call it before the claim is cleared.
+     *
+     * @param invoice      the invoice, still carrying the claim
+     * @param project      the project
+     * @param reason       the customer-visible reason
+     * @param actorAdminId the acting admin
+     * @return the event
+     */
+    public static NotificationEvent transferNotReceived(Invoice invoice, Project project, String reason,
+                                                        UUID actorAdminId) {
+        Map<String, String> params = new LinkedHashMap<>();
+        params.put(P_INVOICE_NUMBER, invoice.getInvoiceNumber());
+        putMoney(params, invoice.getAmount(), project);
+        params.put(P_REASON, reason);
+        return event(List.of(NotificationType.TRANSFER_NOT_RECEIVED), project.getId(), invoice.getId(), actorAdminId,
+                claimScope(invoice), params);
+    }
+
     private static String claimScope(Invoice invoice) {
         return invoice.getId() + ":" + invoice.getTransferReportedAt();
     }

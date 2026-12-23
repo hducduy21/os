@@ -3,6 +3,7 @@ package com.orivo.OS.service;
 import com.orivo.OS.dto.response.InvoiceResponse;
 import com.orivo.OS.dto.response.InvoiceStatsResponse;
 import com.orivo.OS.dto.response.PayOsPaymentResponse;
+import com.orivo.OS.entity.enums.InvoiceStatus;
 
 import java.util.List;
 import java.util.Map;
@@ -30,14 +31,15 @@ public interface InvoiceService {
     InvoiceStatsResponse getMyInvoiceStats();
 
     /**
-     * Returns all invoices across all customers (admin only).
+     * Returns the invoices of all customers (admin only).
      *
-     * @return list of all invoice responses
+     * @param status only invoices with this status; null = all
+     * @return list of invoice responses
      */
-    List<InvoiceResponse> getAllInvoices();
+    List<InvoiceResponse> getAllInvoices(InvoiceStatus status);
 
     /**
-     * Admin confirms receipt of payment for a given invoice.
+     * Admin confirms receipt of payment for a given invoice, with or without a reported transfer.
      *
      * @param invoiceId the invoice ID
      * @return the updated invoice response
@@ -62,6 +64,15 @@ public interface InvoiceService {
      * @return the invoice response
      */
     InvoiceResponse reportTransfer(UUID invoiceId);
+
+    /**
+     * Admin returns a reported transfer as not received (US-133): the invoice can be paid again.
+     *
+     * @param invoiceId the invoice ID
+     * @param reason    the reason shown to the customer (trimmed, 1..1000 characters)
+     * @return the invoice response
+     */
+    InvoiceResponse rejectTransfer(UUID invoiceId, String reason);
 
     /**
      * Verifies and processes a PayOS webhook callback, marking the matching invoice as paid.

@@ -271,7 +271,7 @@ class InvoiceServiceImplTest {
         Invoice i2 = buildInvoice(INVOICE_ID_2, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal("745"));
         when(invoiceRepository.findAll()).thenReturn(List.of(i1, i2));
 
-        List<InvoiceResponse> result = invoiceService.getAllInvoices();
+        List<InvoiceResponse> result = invoiceService.getAllInvoices(null);
 
         assertThat(result).hasSize(2);
     }
@@ -310,7 +310,7 @@ class InvoiceServiceImplTest {
         Invoice unlinked = buildInvoice(INVOICE_ID_2, InvoiceKind.FINAL_BALANCE, InvoiceStatus.PENDING, new BigDecimal("745"));
         when(invoiceRepository.findAll()).thenReturn(List.of(linked, unlinked));
 
-        List<InvoiceResponse> result = invoiceService.getAllInvoices();
+        List<InvoiceResponse> result = invoiceService.getAllInvoices(null);
 
         assertThat(result).extracting(InvoiceResponse::getOrderCode).containsExactly(555L, null);
     }
@@ -1434,7 +1434,7 @@ class InvoiceServiceImplTest {
         when(invoiceRepository.findAll()).thenReturn(List.of(
                 buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, InvoiceStatus.PENDING, new BigDecimal(amount))));
 
-        InvoiceSettlement settlement = invoiceService.getAllInvoices().get(0).getSettlement();
+        InvoiceSettlement settlement = invoiceService.getAllInvoices(null).get(0).getSettlement();
 
         assertSettlement(settlement, method, currency, toPay, rate, false);
     }
@@ -1450,7 +1450,7 @@ class InvoiceServiceImplTest {
         invoice.setExchangeRate(new BigDecimal("26000"));
         when(invoiceRepository.findAll()).thenReturn(List.of(invoice));
 
-        InvoiceSettlement settlement = invoiceService.getAllInvoices().get(0).getSettlement();
+        InvoiceSettlement settlement = invoiceService.getAllInvoices(null).get(0).getSettlement();
 
         assertSettlement(settlement, "PAYOS_QR", BudgetCurrency.VND, "519740", "26000", true);
     }
@@ -1462,7 +1462,7 @@ class InvoiceServiceImplTest {
         when(invoiceRepository.findAll()).thenReturn(List.of(
                 buildInvoice(INVOICE_ID, InvoiceKind.DEPOSIT, status, new BigDecimal("495"))));
 
-        assertThat(invoiceService.getAllInvoices().get(0).getSettlement()).isNull();
+        assertThat(invoiceService.getAllInvoices(null).get(0).getSettlement()).isNull();
     }
 
     private static PaymentProperties paymentProperties(String rate, long min, long max) {
