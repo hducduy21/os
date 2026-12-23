@@ -1,0 +1,2404 @@
+<!-- Created with Jaspersoft Studio version 7.0.8.final using JasperReports Library version 7.0.8-6f896111  -->
+<jasperReport name="ContinuousContractEn" language="groovy" pageWidth="595" pageHeight="842" columnWidth="467" leftMargin="71" rightMargin="57" topMargin="57" bottomMargin="50" whenResourceMissingType="Empty" uuid="4426b633-e5b6-5ec8-8723-1db31144256a">
+	<property name="net.sf.jasperreports.export.pdf.tagged" value="false"/>
+	<property name="com.jaspersoft.studio.data.defaultdataadapter" value="continuous"/>
+	<style name="Base" default="true" fontName="DejaVu Serif" fontSize="10.5" pdfEncoding="Identity-H" pdfEmbedded="true">
+		<paragraph lineSpacing="Proportional" lineSpacingSize="1.15"/>
+	</style>
+	<style name="Body" style="Base"/>
+	<style name="H1" style="Base" fontSize="14.0"/>
+	<style name="H2" style="Base" fontSize="11.5"/>
+	<style name="Table" style="Base" fontSize="9.0">
+		<paragraph lineSpacing="Single"/>
+	</style>
+	<style name="Footer" style="Base" forecolor="#555555" fontSize="8.0"/>
+	<dataset name="FeatureDataset" uuid="28aec3d7-d3ef-510b-a011-6748836f2469">
+		<field name="name" class="java.lang.String">
+			<property name="net.sf.jasperreports.json.field.expression" value="name"/>
+		</field>
+		<field name="description" class="java.lang.String">
+			<property name="net.sf.jasperreports.json.field.expression" value="description"/>
+		</field>
+		<field name="acceptance" class="java.lang.String">
+			<property name="net.sf.jasperreports.json.field.expression" value="acceptance"/>
+		</field>
+	</dataset>
+	<dataset name="NonFunctionalDataset" uuid="33dfe28a-264b-5134-bc85-69fe4d9b1ea6">
+		<field name="item" class="java.lang.String">
+			<property name="net.sf.jasperreports.json.field.expression" value="item"/>
+		</field>
+		<field name="requirement" class="java.lang.String">
+			<property name="net.sf.jasperreports.json.field.expression" value="requirement"/>
+		</field>
+		<field name="testMethod" class="java.lang.String">
+			<property name="net.sf.jasperreports.json.field.expression" value="testMethod"/>
+		</field>
+	</dataset>
+	<query language="json"><![CDATA[]]></query>
+	<field name="contract_number" class="java.lang.String">
+		<description><![CDATA[Placeholder {{contract.number}}]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="contract.number"/>
+	</field>
+	<field name="project_name" class="java.lang.String">
+		<description><![CDATA[Placeholder {{project.name}}]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="project.name"/>
+	</field>
+	<field name="project_code" class="java.lang.String">
+		<description><![CDATA[Placeholder {{project.code}}]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="project.code"/>
+	</field>
+	<field name="contract_signDate" class="java.lang.String">
+		<description><![CDATA[Placeholder {{contract.signDate}}]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="contract.signDate"/>
+	</field>
+	<field name="entity_type" class="java.lang.String">
+		<description><![CDATA[individual | household | shop | store | restaurant | sole | small | medium | large]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.type"/>
+	</field>
+	<field name="entity_name" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.name"/>
+	</field>
+	<field name="entity_address" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.address"/>
+	</field>
+	<field name="entity_taxId" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.taxId"/>
+	</field>
+	<field name="entity_phone" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.phone"/>
+	</field>
+	<field name="entity_email" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.email"/>
+	</field>
+	<field name="entity_userPosition" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.userPosition"/>
+	</field>
+	<field name="user_name" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="user.name"/>
+	</field>
+	<field name="user_idNumber" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="user.idNumber"/>
+	</field>
+	<field name="user_idTitle" class="java.lang.String">
+		<description><![CDATA[SignerIdType.title(): ID number | Passport number | Other ID number; null on first generation]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="user.idTitle"/>
+	</field>
+	<field name="user_idType" class="java.lang.String">
+		<description><![CDATA[SignerIdType name: CCCD | PASSPORT | OTHER; null on first generation]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="user.idType"/>
+	</field>
+	<field name="user_address" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="user.address"/>
+	</field>
+	<field name="user_phone" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="user.phone"/>
+	</field>
+	<field name="user_email" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="user.email"/>
+	</field>
+	<field name="project_type" class="java.lang.String">
+		<description><![CDATA[English label of the project type]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="project.type"/>
+	</field>
+	<field name="project_description" class="java.lang.String">
+		<description><![CDATA[Placeholder {{project.description}}]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="project.description"/>
+	</field>
+	<field name="project_currentWebsiteUrl" class="java.lang.String">
+		<description><![CDATA[Placeholder {{project.currentWebsiteUrl}}]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="project.currentWebsiteUrl"/>
+	</field>
+	<field name="project_styleDescription" class="java.lang.String">
+		<description><![CDATA[Placeholder {{project.styleDescription}}]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="project.styleDescription"/>
+	</field>
+	<field name="project_budgetCurrency" class="java.lang.String">
+		<description><![CDATA[Placeholder {{project.budgetCurrency}}]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="project.budgetCurrency"/>
+	</field>
+	<field name="project_expectedUsers" class="java.lang.String">
+		<description><![CDATA[Placeholder {{project.expectedUsers}}]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="project.expectedUsers"/>
+	</field>
+	<field name="project_nda" class="java.lang.Boolean">
+		<description><![CDATA[true when the extended confidentiality terms (NDA) apply]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="project.nda"/>
+	</field>
+	<field name="payment_exchangeRate" class="java.lang.String">
+		<description><![CDATA[VND per 1 USD, only for a VND project; null prints no line]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="payment.exchangeRate"/>
+	</field>
+	<field name="payment_currency" class="java.lang.String">
+		<description><![CDATA[Currency the customer pays in]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="payment.currency"/>
+	</field>
+	<field name="billing_pointRate" class="java.lang.String">
+		<description><![CDATA[Rate per story point, formatted in the project currency]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="billing.pointRate"/>
+	</field>
+	<field name="billing_invoiceDueDays" class="java.lang.String">
+		<description><![CDATA[Days until a period invoice is due]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="billing.invoiceDueDays"/>
+	</field>
+	<field name="initialScope_present" class="java.lang.Boolean">
+		<description><![CDATA[true when Appendix 01 is printed]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="initialScope.present"/>
+	</field>
+	<field name="initialScope_requestedFeatures" class="java.lang.String">
+		<description><![CDATA[Requested features, one per line; null when none]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="initialScope.requestedFeatures"/>
+	</field>
+	<field name="initialScope_specifications" class="java.lang.Boolean">
+		<description><![CDATA[true when there are feature specifications]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="initialScope.specifications"/>
+	</field>
+	<field name="initialScope_nonFunctional" class="java.lang.Boolean">
+		<description><![CDATA[true when there are non-functional requirements]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="initialScope.nonFunctional"/>
+	</field>
+	<variable name="customerKind" class="java.lang.String">
+		<description><![CDATA[Groups the stored entity type: company = sole, small, medium, large; household = household, shop, store, restaurant; anything else (individual, null, unknown) = individual]]></description>
+		<expression><![CDATA[java.util.Arrays.asList("sole", "small", "medium", "large").contains($F{entity_type}) ? "company" : (java.util.Arrays.asList("household", "shop", "store", "restaurant").contains($F{entity_type}) ? "household" : "individual")]]></expression>
+	</variable>
+	<variable name="idTitle" class="java.lang.String">
+		<description><![CDATA[Row label of the signer ID document in the Party A table: SignerIdType.title(), or "ID number" when no type is stored yet]]></description>
+		<expression><![CDATA[$F{user_idTitle} != null ? $F{user_idTitle} : "ID number"]]></expression>
+	</variable>
+	<detail>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="8a654b5d-e581-5403-ab2c-94b3c2a9e38a" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["<b>SOCIALIST REPUBLIC OF VIETNAM</b><br/><b>Independence – Freedom – Happiness</b><br/>───────────────"]]></expression>
+			</element>
+		</band>
+		<band height="20" splitType="Stretch">
+			<element kind="textField" uuid="9fe03aa4-22e1-5e8d-9df3-512593b57794" x="0" y="0" width="467" height="20" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="H1">
+				<box topPadding="8" leftPadding="0" bottomPadding="6" style="H1"/>
+				<expression><![CDATA["<b>CONTINUOUS SOFTWARE DEVELOPMENT SERVICE CONTRACT</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="e2913e59-8a81-55be-b71a-99d0767a9b69" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="6" style="Body"/>
+				<expression><![CDATA["<i>(Form: Continuous Development – billed per story point)</i>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="46ff7af3-518e-5377-b7ec-2e473f661f57" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["No.: " + ($F{contract_number} != null ? $F{contract_number} : "…………")]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="21e03ae1-e26e-5d49-958c-2e452bd42eab" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["Project: " + ($F{project_name} != null ? $F{project_name} : "…………") + " – Project code: " + ($F{project_code} != null ? $F{project_code} : "…………")]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="932b9a80-4ae4-58ce-bc32-7ccbd8c7cc66" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["<b>Pursuant to:</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="93b9aa10-4e69-58e5-aa87-5712bd8165be" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["•  the Civil Code No. 91/2015/QH13;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="01c53505-5f33-5c3e-8acb-a620baaf3847" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["•  the Commercial Law No. 36/2005/QH11;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="dbe7d597-336a-5552-86f6-fbfa66ba05bf" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["•  the Law on Intellectual Property No. 50/2005/QH11, as amended;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="c9042245-ce15-512c-baef-3a6ac47c7d1c" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["•  the Law on Electronic Transactions No. 20/2023/QH15;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="ba6bfdfe-6581-58bc-8776-8a2c834404e7" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["•  the 2025 Law on Personal Data Protection and its guiding documents;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="ca21cd05-e21b-5ed7-83fd-c9f70c4916d8" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["•  the needs of Party A and the capacity of Party B to provide the services."]]></expression>
+			</element>
+		</band>
+		<band height="17" splitType="Stretch">
+			<element kind="textField" uuid="335ffb58-f6e1-5a0c-9a9d-846c1410a7cd" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>CLIENT (PARTY A)</b>"]]></expression>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="bd809cbb-c1f2-5023-b284-785284a7eb8e" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Full name"]]></expression>
+				</element>
+				<element kind="textField" uuid="cefd3802-2391-5792-a078-b59d6b641297" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{user_name} != null ? $F{user_name} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="056e3682-7093-535d-8dfc-4e4f9590e14e" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[$V{idTitle}]]></expression>
+				</element>
+				<element kind="textField" uuid="65febb04-8007-5e9b-b1c2-c18bcf888350" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{user_idNumber} != null ? $F{user_idNumber} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="98315144-fb18-514d-bcb6-e7ef08bb0320" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Contact address"]]></expression>
+				</element>
+				<element kind="textField" uuid="77972ddb-d2eb-561b-925e-e44bd834f9cd" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{user_address} != null ? $F{user_address} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="c38b814f-db7a-5195-a516-d06ab0e3f048" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Phone"]]></expression>
+				</element>
+				<element kind="textField" uuid="cad0cdea-2bfa-5d74-8f05-60f8968c2e43" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{user_phone} != null ? $F{user_phone} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="865612f5-14d3-5730-a41d-c7d446832875" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Email"]]></expression>
+				</element>
+				<element kind="textField" uuid="44b2d57c-1883-57fd-b618-8cfdb7a436f0" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{user_email} != null ? $F{user_email} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="27">
+			<printWhenExpression><![CDATA[!"individual".equals($V{customerKind})]]></printWhenExpression>
+			<element kind="textField" uuid="1ec03da4-3c2a-5fb3-9d0f-17d87744618a" x="0" y="5" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<property name="com.jaspersoft.studio.unit.y" value="px"/>
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["Representing:"]]></expression>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["company".equals($V{customerKind}) && $F{entity_name} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="bd90a31a-9079-5daa-8bae-ceffc2e9a0cd" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Name"]]></expression>
+				</element>
+				<element kind="textField" uuid="b935de45-1107-5790-b2c4-4e81374ba641" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_name} != null ? $F{entity_name} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["company".equals($V{customerKind}) && $F{entity_address} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="b6f576f9-eb81-5805-a037-3611c70e9886" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Address"]]></expression>
+				</element>
+				<element kind="textField" uuid="498a7549-638b-536a-bd73-4726b5422af2" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_address} != null ? $F{entity_address} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["company".equals($V{customerKind}) && $F{entity_taxId} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="62504b96-65c9-5c04-b4f2-cea275025cea" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Tax identification number"]]></expression>
+				</element>
+				<element kind="textField" uuid="b5eca398-4227-51d7-8017-e26f89e7740b" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_taxId} != null ? $F{entity_taxId} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["company".equals($V{customerKind}) && $F{entity_phone} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="82108e82-80f5-54d2-80bd-73b9e4cb2b1b" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Phone"]]></expression>
+				</element>
+				<element kind="textField" uuid="fa7d8b14-2a1c-5204-9897-16c07083337f" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_phone} != null ? $F{entity_phone} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["company".equals($V{customerKind}) && $F{entity_email} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="c40c4b2c-cf6e-5adb-bc42-ebaec7b145d3" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Email"]]></expression>
+				</element>
+				<element kind="textField" uuid="e300df74-04a4-5e72-ae5d-4fc4d3a1eaf8" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_email} != null ? $F{entity_email} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["company".equals($V{customerKind}) && $F{entity_userPosition} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="e83d84c2-323d-549f-b761-f9e2f6445fed" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Position of the representative"]]></expression>
+				</element>
+				<element kind="textField" uuid="a73b1f16-2599-598f-8a4d-76783554d5b8" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_userPosition} != null ? $F{entity_userPosition} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="20">
+			<printWhenExpression><![CDATA["company".equals($V{customerKind})]]></printWhenExpression>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["household".equals($V{customerKind}) && $F{entity_name} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="f0c223ef-9752-5077-b708-0893275b6d71" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Name"]]></expression>
+				</element>
+				<element kind="textField" uuid="a65a51db-cdcf-57bb-a516-1d1c87799b8e" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_name} != null ? $F{entity_name} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["household".equals($V{customerKind}) && $F{entity_address} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="516beee8-464a-54aa-a87e-f8c84b6a1647" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Address"]]></expression>
+				</element>
+				<element kind="textField" uuid="dfa40ce9-4a07-5e90-8ddb-0b926174f3fc" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_address} != null ? $F{entity_address} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["household".equals($V{customerKind}) && $F{entity_taxId} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="e97f6d31-b86b-53e0-b202-d932b48475b4" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Tax identification number"]]></expression>
+				</element>
+				<element kind="textField" uuid="ad2e674a-ac04-593e-b5e7-1b72e975c8a6" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_taxId} != null ? $F{entity_taxId} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["household".equals($V{customerKind})]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="72eb4653-6420-51fc-ab5c-f0bb567d8167" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Household business owner"]]></expression>
+				</element>
+				<element kind="textField" uuid="d85be95c-7fba-5a51-a135-62b2c11aa33a" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{user_name} != null ? $F{user_name} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["household".equals($V{customerKind}) && $F{entity_phone} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="7a40c0ea-6567-5eef-a87a-f2a540e99c00" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Phone"]]></expression>
+				</element>
+				<element kind="textField" uuid="004125ed-de8d-5e33-b996-db45a4c935a7" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_phone} != null ? $F{entity_phone} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["household".equals($V{customerKind}) && $F{entity_email} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="b1497b27-1ece-5fc6-9fba-b641814bc4c4" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Email"]]></expression>
+				</element>
+				<element kind="textField" uuid="14eced31-956a-5820-96b5-8cbe3dc66316" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_email} != null ? $F{entity_email} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="8">
+			<printWhenExpression><![CDATA["household".equals($V{customerKind})]]></printWhenExpression>
+		</band>
+		<band height="8">
+			<printWhenExpression><![CDATA["individual".equals($V{customerKind})]]></printWhenExpression>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="a074c355-03a0-57f9-947e-69ab2f6fc405" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["(Hereinafter referred to as <b>\"Party A\"</b>)"]]></expression>
+			</element>
+		</band>
+		<band height="17" splitType="Stretch">
+			<element kind="textField" uuid="4ae549d6-debb-51dd-9bf0-1ccefcd3a47c" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>SERVICE PROVIDER (PARTY B)</b>"]]></expression>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="ad31138d-bdae-5bb4-8a67-50927a491c1d" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Full name"]]></expression>
+				</element>
+				<element kind="textField" uuid="094962ef-6b98-5559-a259-bb273b28c09d" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Hoàng Đức Duy"]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="ee5fbc76-cafc-55a8-8520-1379c6bd1740" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["ID number"]]></expression>
+				</element>
+				<element kind="textField" uuid="b001908c-0f3b-5bbb-bbe8-62415a96ddec" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["066202013843"]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="cdb41ac4-5314-51f8-9085-a72046417cd8" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Email"]]></expression>
+				</element>
+				<element kind="textField" uuid="96781fb8-88f5-5600-a69b-e2afe83ad019" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["duyhoang@orivo.asia"]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="58c7bf88-6c81-5140-b445-1ab4bbdc64ac" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Phone"]]></expression>
+				</element>
+				<element kind="textField" uuid="e5968b5c-f508-57bb-a7fb-872cc69117a3" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["0898386550"]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="5ebb90d0-0810-5513-986f-d30d5ea89f82" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Bank account"]]></expression>
+				</element>
+				<element kind="textField" uuid="427ac2f8-8e77-50a1-97b1-136a055699de" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Shown on the Orivo System at the time of payment"]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="8"/>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="100d1b93-005a-591a-9f08-55d649d63ecb" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["(Hereinafter referred to as <b>\"Party B\"</b>; Party A and Party B are individually referred to as a <b>\"Party\"</b> and collectively as the <b>\"Parties\"</b>)"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="c94be92e-161f-5879-ab17-6ab541eb714a" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["The Parties agree to enter into this contract for continuous software design, development and deployment services (hereinafter referred to as the <b>\"Contract\"</b>), which is governed by the laws of Vietnam, on the following terms and conditions:"]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="c8ed4aa5-6b0b-5bdf-9a79-ded1290c79e7" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Article 1. DEFINITIONS</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="b8274c37-cb11-5362-9884-3aea84c011b4" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["In this Contract, the terms below have the following meanings:"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="6fe2c32f-55bf-5bf6-9454-7b44c206e2a7" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.1. <b>\"Orivo System\"</b>: the online project management platform operated by Party B, on which the Parties agree on requirements, sign the Contract, track progress, make payments, report bugs, carry out acceptance and exchange information about the project."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="51666e05-d586-5f29-aee1-aa7d30b469bb" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.2. <b>\"Product\"</b>: the software (web app, website, management system, AI &amp; chatbot, spreadsheet-based application, mobile application or other software product, depending on the project type) that Party B designs, develops and deploys for Party A in accordance with the work items agreed by the Parties, including the user interface, the Source Code, the database structure and the accompanying documentation."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="3210a810-c90a-5a24-bcc0-775f7135ee71" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.3. <b>\"Backlog\"</b>: the list of work items for the Product, in Party A's order of priority, recorded on the Orivo System or in another tool agreed by the Parties. Each work item has a description, acceptance criteria and a number of story points."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="fc8d0f8a-f8d5-5603-96d0-338289271060" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.4. <b>\"Staging Environment\"</b>: the trial environment set up by Party B so that Party A can check the Product before it is put into official use."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="185e53b1-5e3a-5f90-8847-0c5edb2e47aa" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.5. <b>\"UAT\"</b> (user acceptance testing): Party A directly trying out the Product on the Staging Environment to determine whether a work item meets its acceptance criteria."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="0528c8fd-7c30-52d1-9153-6f7bf8043288" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.6. <b>\"Acceptance\"</b>: Party A's confirmation that a work item meets its acceptance criteria, given by confirmation on the Orivo System or deemed to be given under Clause 7.6."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="6667baa0-f76d-5066-bada-b4e6f52a9f5c" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.7. <b>\"Bug\"</b>: a reproducible difference between the actual operation of the Product and the agreed description and acceptance criteria of the work item. The following are <b>not</b> Bugs: requests for new features; changes in aesthetic preference after the design has been approved; issues arising from content provided by Party A, or from third-party infrastructure or services not managed by Party B. Bugs are classified in accordance with Clause 7.4."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="df4c3722-1fe0-5cec-a759-a04d9be03026" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.8. <b>\"Story point\"</b> (or point): a unit measuring the relative size of a work item, considering its volume, complexity and risk. A story point is not a unit of time and is not converted into working hours."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="633c101c-e55d-5b95-8c90-bac7ae5b07ab" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.9. <b>\"Delivered Points\"</b>: the agreed story points of the work items that Party B has completed and that have been accepted under Article 7."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="ea8ee438-311e-5953-b891-a68313d08ec0" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.10. <b>\"Source Code\"</b>: all program code of the Product in human-readable form, together with the configuration files, database scripts and resources needed to install, compile, deploy and modify the Product. The Source Code includes Party B's Pre-existing Assets integrated in the Product, but the rights to that part are determined in accordance with Clause 10.3."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="0b88b976-eac7-5edb-85d9-54766f616ac3" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.11. <b>\"Party B's Pre-existing Assets\"</b>: libraries, frameworks, components, design templates, tools and technical know-how created or owned by Party B before, or independently of, this Contract and used by Party B across multiple projects."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="8787ac00-5605-58dd-bd7f-23d699f5d1b2" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.12. <b>\"Work Results\"</b>: the Source Code, interface designs and documentation created by Party B specifically for the Product under this Contract, excluding Party B's Pre-existing Assets and open-source libraries."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="e49e98f7-1bfd-50c1-9f1e-e980b9e03362" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.13. <b>\"Working day\"</b>: Monday to Friday, excluding public holidays and Tet (Lunar New Year) holidays as prescribed by the labour laws of Vietnam. "]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="5809ea78-833f-5075-acf7-0ea74bac5092" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.14. <b>\"Contact Person\"</b>: the person appointed by each Party to discuss, approve and confirm matters during the performance of the Contract."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="980e1dd9-ecab-5f90-a7d1-3deb351f33a4" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.15. <b>\"Period\"</b>: the span of time whose start and end dates are stated on an invoice. <b>\"Period Invoice\"</b>: an invoice issued by Party B on the Orivo System for the Delivered Points of one Period."]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="d1a40348-a62f-5245-b9f6-e022fa71a427" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Article 2. SCOPE OF WORK</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="05e25bdc-7961-5580-a616-1a08d6eb466a" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["2.1. Party B designs, develops, tests and deploys the Product <b>" + ($F{project_name} != null ? $F{project_name} : "…………") + "</b> for Party A on a continuous basis. The scope of work is not fully defined when the Contract is signed; the Parties agree on it step by step, work item by work item in the Backlog, in accordance with Article 5 and Article 6."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present})]]></printWhenExpression>
+			<element kind="textField" uuid="2779964b-87b9-59ed-a884-a06a27546af8" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["The initial scope is set out in <b>Appendix 01</b>. Appendix 01 is the basis for creating the Backlog and may change in accordance with Article 6."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="adf4f68a-0e8a-5947-9e1c-1b83ffa57896" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["2.2. Party B's work includes:"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="49c2fe13-a686-5b27-93f4-84bf4c7407ed" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Analysing and clarifying requirements with Party A and estimating the story points of the work items in the Backlog;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="23152806-5025-5589-a3d7-73114d9fa648" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Designing the user interface (UI) and user experience (UX);"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="51d3f095-760e-5941-ab05-83bb9354ca7c" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) Programming the work items agreed by the Parties;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="15736d9c-8641-5854-b1a8-8981c8b0f23f" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["d) Internal testing before delivery to Party A for checking;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="79c97fcc-153b-5d52-9059-90c822de689c" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["e) Deploying the Product to the Staging Environment and supporting Party A in carrying out UAT;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="bbb9a3a4-0b05-50d3-82dc-4514855dd626" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["f) Deploying the Product to the production environment on infrastructure provided or designated by Party A;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="13d319a5-9977-5e39-9a27-58a5e6bf1c2e" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["g) Delivery of the Source Code in accordance with Article 8 and warranty in accordance with Article 9."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="c2ccfc7d-f44d-5e90-8564-4c3af0ed56cc" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["2.3. The following work and costs are <b>not</b> within the scope of the Contract, unless the Parties agree to include them in the Backlog:"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="e39edabf-4269-5574-a4ef-ca354fb89929" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Content writing, editing and translation; photography and filming; bulk data entry. Content, images and logos are provided by Party A, and Party A is responsible for the copyright in such content;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="4a211c4f-8e64-5464-90ff-62be9efda068" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Purchase of licences for images, fonts, audio, video, paid themes or plugins;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="4ec3adbc-c30c-5cf9-bda3-5340c10ae2a2" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) Fees for registering and maintaining domain names, paid SSL certificates, hosting, servers, cloud services and business email;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="41404b57-1c89-5fde-98c2-1e5b0f388a35" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["d) Third-party service fees, such as payment gateways, SMS/OTP, email delivery services, maps, paid APIs, AI services, and developer accounts on the App Store or Google Play;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="49948277-93ca-5e47-9709-699b092018ac" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["e) Advanced SEO, online advertising and marketing activities. The scope includes only basic SEO if included in the Backlog;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="b1b96f30-c367-5195-b14d-3c0c5d7cf098" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["f) Legal procedures relating to the operation of the Product, such as notification or registration of an e-commerce website and specialized licences. Party B only assists by providing technical information on request;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="38bc625f-75e0-586e-8285-810fb63b01c5" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["g) Operation and content administration of the Product."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="62eed20d-1c13-544b-9c32-4c3490128eb4" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["2.4. Hosting, operation and other additional services (if required by Party A) are agreed in a separate contract or in an appendix to this Contract."]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="602ca78d-6115-5bfc-8616-96dbcc326ae1" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Article 3. RATE PER STORY POINT</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="105232b8-87bf-5ce0-bbf0-8940108d20cc" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["3.1. The rate for 01 (one) story point is: <b>" + ($F{project_budgetCurrency} != null ? $F{project_budgetCurrency} : "…………") + " " + ($F{billing_pointRate} != null ? $F{billing_pointRate} : "…………") + "</b> (hereinafter referred to as the <b>\"Rate\"</b>), excluding value added tax (if any)."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="e7ddf29f-089a-51c8-80e8-70f98db7eb93" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["3.2. The Rate includes Party B's personnel, project management and development tool costs and does not change because of the actual number of working hours or fluctuations in Party B's costs. The Rate may be adjusted only by a Contract appendix signed by the Parties."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="19b5e222-1ad4-5496-b9da-906fc926dc8d" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["3.3. The amount payable by Party A for each Period equals the number of Delivered Points in the Period multiplied by the Rate. Story points of work items that are not completed or not accepted are not charged."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="f7caedb3-7bcd-5a45-9bbc-b76571a478a9" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["3.4. The third-party costs mentioned in Clause 2.3 are paid by Party A directly to the providers."]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="d4f0af2e-ffe6-5865-99d9-2d10951f9408" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Article 4. PAYMENT</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="596976c6-0176-57dc-9f05-f774075decc2" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["4.1. After each Period, Party B issues a Period Invoice on the Orivo System. The Period Invoice states the start and end dates of the Period, the number of Delivered Points, the Rate and the amount payable. Each Delivered Point is charged only once."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="eabfa2c0-2c72-5650-a418-fb36fa3dfed5" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["4.2. Party A pays each Period Invoice within <b>" + ($F{billing_invoiceDueDays} != null ? $F{billing_invoiceDueDays} : "…………") + " days</b> from the date the invoice is issued."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="89e16b6f-9ea6-5b28-9226-7e3f3ace3ca8" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["4.3. Method of payment:"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="4844f9a4-c175-528a-896e-82218bdb4968" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Party A pays by international bank transfer (SWIFT) in <b>" + ($F{payment_currency} != null ? $F{payment_currency} : "…………") + "</b> to Party B's account shown on the Orivo System at the time of payment, stating the invoice number as the payment reference;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="e95dd587-ab26-5a56-a431-5f9bc94770e3" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Party A bears all transfer fees, including those of intermediary banks, so that Party B receives the invoiced amount in full."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[$F{payment_exchangeRate} != null]]></printWhenExpression>
+			<element kind="textField" uuid="77088c8d-5ee3-5f82-a9d1-7c73ec48d966" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["Amounts in VND are converted at " + $F{payment_exchangeRate} + " VND per USD, rounded to two decimals."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="f2848c6f-1f30-5c76-94c4-529a15c3ac70" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["4.4. Late payment interest: If Party A is late in making a payment, Party A must pay interest on the overdue amount in accordance with Article 306 of the Commercial Law, corresponding to the period of delay. Where the Commercial Law does not apply to this Contract, late payment interest is determined in accordance with the Civil Code. This interest does not exclude the right to apply the penalties for breach under Article 13."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="2e665e38-0aac-5ef9-bf15-38cde968d816" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["4.5. If Party A is late in making any payment, Party B has the right to suspend its work (including warranty work) after notifying Party A. The dates agreed for the work items are extended by the period of suspension."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="8f51e4cf-ff0c-5458-8aba-5535f942739b" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["4.6. If Party A disagrees with the number of Delivered Points or the amount on a Period Invoice, Party A notifies Party B on the Orivo System within 5 working days from the date the invoice is issued, identifying the work items concerned. If the invoice is incorrect, Party B cancels it and issues a correct one; the payment period then runs from the date the new invoice is issued."]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="bf643d7b-bb0c-5777-becc-4e0286c46593" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Article 5. ESTIMATING, AGREEING AND REPORTING STORY POINTS</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="de754c67-b424-54e1-8448-d6e0925d1940" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["5.1. Party B estimates the story points of each work item according to its volume, complexity and risk, using the same scale throughout the term of the Contract."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="52e512a1-e837-5275-a2e8-c6753f285b3c" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["5.2. Before starting a work item, Party B sends Party A its description, acceptance criteria and number of story points. Party B starts the work only after Party A has agreed on the Orivo System or by email."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="4984378e-c728-5aab-8fce-f6f0edaecc13" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["5.3. The agreed number of story points does not change because of the actual number of working hours. If the content of a work item changes, or the information provided by Party A is inaccurate, Party B estimates it again and continues only after Party A has agreed to the new number of story points."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="fbe36296-8110-52db-9fcd-b575bc8460f5" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["5.4. <b>Reporting:</b> Party B updates progress on the Orivo System. When issuing a Period Invoice, Party B provides the list of work items completed in the Period and the story points of each work item."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="20824e68-8b03-5da4-8ca2-65f490ca03b0" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["5.5. The Parties may agree on a target date for each work item. This date is <b>extended accordingly</b> when Party A is late in providing information, responding or paying, in case of a force majeure event, or in case of delays by third parties beyond Party B's control."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="48b4a794-4251-533f-9b39-61eb4a4ba304" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["5.6. <b>Suspension due to no response from Party A:</b> If Party A still does not respond within 3 working days from the date a reminder is sent, Party B has the right to suspend the project and notify Party A. When Party A asks to continue, Party B reassigns its personnel. The dates of the work items are extended by the suspension period plus the time needed to reassign personnel. If the suspension lasts more than 30 days, Party B has the right to terminate the Contract under Clause 14.5."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="560a9bc0-8a0c-55b7-b581-4b1b9baa2982" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["5.7. Party B must notify Party A early on discovering any risk that may delay the schedule, together with proposed solutions."]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="5b4e0d29-d5b5-539a-b251-f7f401cd0f27" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Article 6. CHANGING PRIORITIES THROUGH THE BACKLOG</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="71fa1bcd-00a0-526c-9adb-abee37d2ad64" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["6.1. Party A may add, modify, remove or reprioritize work items that have not been started at any time, by notifying Party B on the Orivo System or by email."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="b0bdb1fd-0f85-5f06-bb43-ddb1569e111e" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["6.2. New or modified work items must be estimated and agreed under Article 5 before they are carried out. The Parties do not need to sign a Contract appendix for these changes."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="77bb8d61-1ca0-5739-a505-c0f86dcb5cfb" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["6.3. If Party A asks to stop a work item in progress, the Parties agree on the number of story points corresponding to the work already done; these story points count as Delivered Points."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="527b7a59-b9df-547b-8af1-0d28fd37ee6d" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["6.4. Fixing Bugs covered by the warranty is not a new work item and is not charged in story points."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="89f07e6d-c871-5ae6-9ded-6ecad8037984" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["6.5. Party B has the right to refuse work items that are unlawful or technically infeasible, and must state the reason."]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="7ea8c731-f97c-5003-b840-c31f0ecd214f" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Article 7. ACCEPTANCE OF DELIVERED POINTS</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="168a69bc-f4cc-596d-a610-73ab4d7a7237" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["7.1. On completing one or more work items, Party B deploys them to the Staging Environment and sends a UAT-ready notice on the Orivo System, together with the access link and the list of work items."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="50083f3b-c6e9-5d7e-9ae9-efd8e472305a" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["7.2. Party A carries out UAT within 5 working days from the date it receives the notice. Party A records Bugs on the Orivo System, including a description, the steps to reproduce, screenshots (if any) and the proposed severity."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="eb807b89-ab1c-5c57-8cc0-47dd0e937ee2" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["7.3. <b>Acceptance criteria:</b> A work item is considered to pass when:"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="b31afc5a-1f87-53da-9545-62f2df44ad0c" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) It meets the acceptance criteria agreed by the Parties for that work item;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="8546d71d-36d3-5e1a-87b4-d4195c9359f0" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) No Critical or Major Bugs remain."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="693f0f14-66a7-5736-9dfc-c705d94a04e5" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["Remaining Minor Bugs do not prevent Acceptance and are fixed by Party B after Acceptance."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="3443e2e9-8c66-52d5-bbb0-ab53a8770a84" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["7.4. <b>Bug classification</b> (applies during UAT and the warranty period):"]]></expression>
+			</element>
+		</band>
+		<band height="28" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="e0212679-2aef-5b46-8139-1e05ea8cf252" x="0" y="0" width="69" height="14" backcolor="#ECEFF3" mode="Opaque" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["<b>Severity</b>"]]></expression>
+				</element>
+				<element kind="textField" uuid="38b07874-5f7a-5630-bc0b-b194134cee85" x="69" y="0" width="187" height="14" backcolor="#ECEFF3" mode="Opaque" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["<b>Description</b>"]]></expression>
+				</element>
+				<element kind="textField" uuid="a8d70fbf-9b5b-50be-8d0d-4e01755cc82d" x="256" y="0" width="113" height="14" backcolor="#ECEFF3" mode="Opaque" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["<b>Example</b>"]]></expression>
+				</element>
+			</element>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="49db815e-80c3-5568-8d74-4bea3369f60e" x="0" y="14" width="69" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["<b>Critical</b>"]]></expression>
+				</element>
+				<element kind="textField" uuid="bfe27745-13eb-5f35-babb-5343dfe6a473" x="69" y="14" width="187" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["The Product cannot be accessed, crashes, loses or corrupts data, has a serious security vulnerability, or a core function does not work and there is no workaround"]]></expression>
+				</element>
+				<element kind="textField" uuid="700d0819-4b57-5338-8a93-1806eb9cf9c2" x="256" y="14" width="113" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Orders cannot be placed; users cannot log in; payments are recorded incorrectly"]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="de41dce4-72b4-5dce-9342-fbb281508ca2" x="0" y="0" width="69" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["<b>Major</b>"]]></expression>
+				</element>
+				<element kind="textField" uuid="87b062fe-f732-5b8f-a853-4c54bdf86736" x="69" y="0" width="187" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["A main function works incorrectly compared with the agreed description but there is a workaround, or it does not stop the entire Product"]]></expression>
+				</element>
+				<element kind="textField" uuid="8ced202c-c22f-5b90-b2d2-e2ef3f72c442" x="256" y="0" width="113" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["The product filter returns wrong results; confirmation emails cannot be sent"]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="34bb9958-3282-5f37-b7a0-a0c321a9d64e" x="0" y="0" width="69" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["<b>Minor</b>"]]></expression>
+				</element>
+				<element kind="textField" uuid="81844d06-3ee7-5460-8978-9f2e8ca82c0f" x="69" y="0" width="187" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Display, spelling, alignment or colour errors, or small errors that do not affect the use of functions"]]></expression>
+				</element>
+				<element kind="textField" uuid="4137614f-14db-5202-9468-c000affad7c5" x="256" y="0" width="113" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Text overflows on one phone screen; a spelling mistake on a button"]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="8"/>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="a4045ba8-3cc4-5b38-827a-2a039ccf6337" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["7.5. When a work item meets the acceptance criteria, Party A confirms Acceptance on the Orivo System."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="96062a38-355d-501d-b601-bf2a69a33de3" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["7.6. <b>Deemed acceptance:</b> A work item is deemed to have been accepted by Party A on the earliest date on which any of the following occurs:"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="b5f33a97-beb3-509b-9687-f04c424a217d" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) The UAT period in Clause 7.2 ends without Party A sending a response or reporting a valid Critical/Major Bug; or"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="bd735f30-44df-5e10-b3ed-020b25e6b6c7" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Party A puts that work item into actual use by end users, unless the Parties have agreed in writing to a trial run on the production environment for testing."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="8e4456b5-ab8f-5f0a-9ac6-91685bbfc25f" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["The date of Acceptance determines the Period to which the Delivered Points belong and the start of the warranty period."]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="063f463d-2698-51ca-a4f0-4c0894de0652" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Article 8. DELIVERY OF SOURCE CODE AND ACCESS</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="7f5261a0-40da-5290-91f6-5d58b7bc3060" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["8.1. <b>Time limit for delivery:</b> within 5 working days from the date Party B receives full payment of a Period Invoice, Party B delivers to Party A the Source Code of the work items covered by that invoice."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="264b12aa-a2c6-5730-b1fa-be5e84907a3e" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["8.2. <b>Items to be delivered</b>, to the extent of the work that has been paid for:"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="07ca217d-e338-544f-b45f-1b0ef90d2fcb" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) The complete Source Code of the accepted version, through a source code repository (Git) in Party A's name or a compressed file with an integrity checksum;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="ff39461a-b97e-5ae9-a58c-7db1381500bf" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) The database structure and seed data;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="25d764c8-d1c0-51c5-a619-c50b0024ba26" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) The highest-level administrator account of the Product; the password is sent through a separate channel and Party A should change it immediately after receipt;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="b2232b43-698b-5e8c-84a8-5b19aa316230" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["d) Deployment information: environment requirements, configuration, list of environment variables, and installation and deployment instructions;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="94bd514b-a91e-596c-9c73-608d102f8640" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["e) A user guide in English for administrators;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="f4532432-0701-50b5-b798-54e507fcb24a" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["f) Technical documentation: architecture overview, database structure, list of APIs (if any), and list of libraries and their licences;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="0df026c9-c369-5cf5-b42a-3de48763a183" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["g) A list of the third-party service accounts set up for the Product;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="b394b741-e68c-5376-92cc-57ba1a053e7d" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["h) The installation file (build) of the accepted version, the application signing key (keystore/certificate) and the application's identification information on the app stores (if any)."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="b2c8675d-c8fc-5c75-a51a-bfe70421a582" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["8.3. Delivery is recorded on the Orivo System or by email. Party A checks the items within 3 working days; if there is no response within this time limit, the delivery is deemed completed."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="9bdb4ee8-9104-5da4-898b-8f88143d5a86" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["8.4. Before Party A has paid a Period Invoice in full, Party B has the right to retain the Source Code of the work items covered by that invoice. Source Code already delivered is not affected. Domain names, hosting and service accounts in Party A's name always remain under Party A's control."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="ce01f99e-a219-5e2f-8c12-8fd5855c5526" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["8.5. Party A is responsible for managing accounts, passwords and the Source Code it has received and for backing up data. When the Contract ends, Party B removes its own access rights to Party A's systems, except those that Party A agrees to keep for warranty purposes. Party B may keep one copy of the Source Code to perform the Contract and provide the warranty, and does not use this copy for any other purpose."]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="1ea1f9a0-a7d7-5fce-9b06-37008e6db71c" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Article 9. WARRANTY</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="0aabd3f0-c011-5211-b22a-c7c41cb48612" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["9.1. <b>Warranty period:</b> 1 year from the date of Acceptance of each work item (including deemed acceptance)."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="1505398c-42a4-5aa5-a875-39efc060c08f" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["9.2. <b>Scope of warranty:</b> Party B fixes, free of charge and without charging story points, Bugs arising from Source Code or configuration made by Party B in the accepted work items. Bugs are handled in the order of severity in Clause 7.4."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="e67c4464-3aef-5f17-b441-cb613f793105" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["9.3. <b>Not covered by the warranty:</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="a3465495-b07b-5a5e-a6d8-5ddf805fd379" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Errors arising because Party A or a third party modifies the Source Code, database or configuration, or installs additional plugins, themes or libraries, without going through Party B (only for the affected part);"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="c04ed00b-408c-52e6-9306-3d661f78d78b" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Errors caused by infrastructure, hosting, servers, domain names or connections not managed by Party B;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="598149f0-1b85-5d61-9461-54b1ceedeea7" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) Errors caused by third-party services changing their APIs, policies or prices or ceasing to provide their services;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="c9e85fba-4644-5607-9907-a5a88e1af548" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["d) Errors caused by updates of operating systems, browsers or platforms released after the date of Acceptance;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="dd9cb091-2087-594c-906f-a8a28fdaf201" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["e) Errors caused by use contrary to the user guide, incorrect data entry, or content provided by Party A;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="af5ead47-0adc-5a0f-9912-08a907c0b112" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["f) Incidents caused by cyberattacks that do not result from a vulnerability in Party B's Work Results;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="505cfaea-b46a-56f3-83b3-97d3a8cc9cb6" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["g) Force majeure events;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="b363e237-ef8a-552d-ba6a-70c1556318f1" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["h) Requests for new features, improvements or interface changes (handled as new work items in the Backlog)."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="23440ae0-0b87-5b99-a694-4f9b94f850e5" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["9.4. Support outside the scope of the warranty is provided by Party B as work items under Article 5 or under a separate quotation at Party A's request."]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="b678a789-cf08-5119-ac09-8899b438d399" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Article 10. INTELLECTUAL PROPERTY</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="597ae647-645d-57a5-af89-42c6ae02e215" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["10.1. <b>Transfer of ownership:</b> From the time Party A has paid a Period Invoice in full, all economic rights in the Work Results of the work items covered by that invoice are transferred to Party A. Party B warrants that it has lawful agreements with the personnel and collaborators taking part in the project for the transfer of these rights, and that Party A's modification, upgrading and use of the Product will not be obstructed by the authors. The non-transferable moral rights of the authors are respected in accordance with the Law on Intellectual Property."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="36cd6ef4-e7b5-54e5-88ae-0f797dfef764" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["10.2. Before Party A has paid a Period Invoice in full, the rights to the corresponding Work Results belong to Party B. During the payment period, Party A may use them to test and operate the Product, but may not assign or sublicense them to third parties."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="451a23be-0671-5d70-a791-496c2b4d0ab4" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["10.3. <b>Party B's Pre-existing Assets:</b> Party B retains ownership of Party B's Pre-existing Assets. From the time Party A has paid the corresponding Period Invoice in full, Party B grants Party A a <b>perpetual, non-exclusive right of use at no additional charge</b> to the Pre-existing Assets integrated in the Product, including the right to modify them for the purposes of operating, maintaining and further developing the Product. Party A may not separate the Pre-existing Assets in order to sell or sublicense them or use them for other products."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="803d650c-336b-58d9-8e1e-c5d4c73d912f" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["10.4. <b>Open-source libraries:</b> The open-source libraries in the Product are subject to their original licences and are listed in the technical documentation. Party B does not use libraries whose licences oblige Party A to publish the source code of the Product, unless Party A has been informed and has agreed in advance."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="be1b1e66-003a-5f4a-8dad-b21fea8dfca6" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["10.5. <b>Content provided by Party A:</b> Party A warrants that it has full lawful rights to the content, images, logos and trademarks provided to Party B. Party A is solely responsible, and indemnifies Party B, for all damage arising from third-party claims concerning such content."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="63ae4929-93ff-52af-810c-86469a8ac5fa" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["10.6. Party B warrants that the Work Results created by Party B do not infringe the intellectual property rights of third parties. If a claim is made in this regard, Party B is responsible for handling it and for the related costs, provided that Party A notifies Party B promptly and cooperates with Party B."]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="f8001ce1-219b-5878-8a53-385f99d26b8b" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Article 11. CONFIDENTIALITY AND PERSONAL DATA PROTECTION</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="5c4836c5-8129-53fc-b50c-41cde888e26f" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["11.1. <b>Confidential Information</b> is all business, technical and financial information that a Party receives from the other Party during the performance of the Contract, including data, accounts, passwords, unpublished Source Code, and the content of the Contract and the Rate."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="f2a55b91-3c32-593b-a62b-0a3a7c089566" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["11.2. Each Party is obliged to:"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="bbd883c5-609a-5b5a-8570-44ede1589779" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Use Confidential Information only for the purpose of performing the Contract;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="e47ecd65-35d6-5f2e-8dc3-e72a3dc741cc" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Disclose it only to personnel and advisers who need to know it to perform the Contract, and ensure that they comply with equivalent confidentiality obligations;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="62418c55-2c16-5b77-8593-5c32794dd573" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) Protect Confidential Information with a degree of care no lower than that used to protect its own confidential information;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="ddf3be2f-86ee-56d5-ac02-51fecb010c3f" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["d) Notify the other Party immediately on discovering that Confidential Information has been disclosed."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="0c2fbbf3-4e02-588d-932f-c41ca190de50" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["11.3. The confidentiality obligations do not apply to information that: has become public through no fault of the receiving Party; was lawfully known to the receiving Party before receipt; was lawfully obtained by the receiving Party from a third party; or must be provided at the request of a competent state authority (in which case the receiving Party notifies the other Party in advance if the law permits)."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="e02ac874-7211-53cb-abb8-c3c05a024527" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["11.4. The confidentiality obligations are effective throughout the term of the Contract and for 2 years after the Contract ends, except where Clause 11.5 applies."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{project_nda})]]></printWhenExpression>
+			<element kind="textField" uuid="94349e96-3db0-59c3-8ee7-26588347c032" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["11.5. <b>Extended confidentiality terms (NDA):</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{project_nda})]]></printWhenExpression>
+			<element kind="textField" uuid="46f01e71-b71a-580b-a0e1-9e6f3d3e7f8c" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Confidential Information also includes business ideas, operating models, launch plans and the very existence of the project;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{project_nda})]]></printWhenExpression>
+			<element kind="textField" uuid="d988a543-7b35-5754-b7f8-4fbbcf552e6a" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Party B does not disclose to third parties that Party B is the one carrying out the project;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{project_nda})]]></printWhenExpression>
+			<element kind="textField" uuid="32533d92-08c7-5553-840a-67c59cd49800" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) Party B's personnel taking part in the project must sign personal confidentiality undertakings with Party B on terms no less strict than this Clause; Party B does not use subcontractors without Party A's written consent;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{project_nda})]]></printWhenExpression>
+			<element kind="textField" uuid="f8b4121f-922b-5fb0-96af-ac70838426d5" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["d) Confidentiality period: throughout the term of the Contract and for 3 years after the Contract ends; for information that is a trade secret, the confidentiality obligations last until that information is no longer a trade secret;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{project_nda})]]></printWhenExpression>
+			<element kind="textField" uuid="bacb5f29-8626-5501-97f9-172210c79d5d" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["e) When the Contract ends or at the request of the other Party, the receiving Party returns or destroys the Confidential Information (except copies that must be kept by law or under Clause 8.5) and confirms this in writing;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{project_nda})]]></printWhenExpression>
+			<element kind="textField" uuid="4b6ba447-8f5f-512c-8c01-5dc888da81b9" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["f) A Party that breaches the obligations in this Clause must compensate for all actual damage arising;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{project_nda})]]></printWhenExpression>
+			<element kind="textField" uuid="1b92a649-d14c-5afd-865c-f6573b835ce7" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["g) Where the Parties have signed a separate non-disclosure agreement (NDA), that agreement remains in effect; in case of conflict, the provision more favourable to the disclosing Party applies."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="80a3f315-28b1-5bf1-bc2d-a2347e27110a" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["11.6. <b>Protection of end users' personal data:</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="1c23202c-9e71-50ac-89a7-020098e5fbba" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) <b>Roles:</b> Party A is the personal data controller, which decides the purposes and means of processing end users' personal data collected through the Product. Party B is the personal data processor acting on Party A's authorization, only within the scope of developing, testing, deploying and providing warranty for the Product."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="cab162d2-c3e1-5e0a-8252-025bb68b6ef9" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) <b>Party A's responsibilities:</b> ensure that there is a legal basis (including the consent of data subjects where required) for collecting and processing personal data through the Product; provide the content of the privacy policy and terms of use to be displayed on the Product (Party B only implements technical mechanisms such as consent checkboxes); complete the procedures and files that the law requires of a data controller; choose where data is stored and complete the procedures for transferring data abroad, if any; respond to requests from data subjects."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="e5cb1892-7e79-5b3a-a9bf-25c67b28fbe5" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) <b>Party B's responsibilities:</b> process personal data only on Party A's instructions and for the purposes of the Contract; give priority to using simulated data on the Staging Environment; apply appropriate technical security measures (connection encryption, password hashing, access control); not provide data to third parties other than necessary infrastructure providers approved by Party A; notify Party A within 24 hours of discovering a data leak or loss; provide technical support so that Party A can respond to requests from data subjects; delete or return personal data when the warranty period or the Contract ends."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="8093ef8e-2ba4-54e3-b353-8005952af681" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["d) Each Party is responsible to data subjects and state authorities for breaches caused by its own fault."]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="dcc61111-47e9-539d-b8ce-6971edf3adc6" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Article 12. RIGHTS AND OBLIGATIONS OF THE PARTIES</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="f3381c32-e79f-56ac-8b70-28b3ce94fa9b" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["12.1. <b>Obligations of Party A:</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="e879006e-44e8-58ce-a705-b82f1475dd36" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Pay in full and on time in accordance with Article 4;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="35077c3e-d5b2-583a-a98c-06ff88641051" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Provide the content (text, images, product/service information), logos (vector formats preferred) and the documents needed for the work items, and ensure lawful rights to such content;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="7a983d21-1336-50f1-b364-b023986a6ca7" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) Register or provide third-party service accounts in Party A's name (domain name, hosting, payment gateway, analytics tools, app developer accounts, messaging platform accounts, etc.) and grant Party B access to the extent necessary;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="e58635cc-a41f-55de-be9d-43affe857fd1" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["d) Appoint a Contact Person with authority to decide on the Backlog, story points, design and Acceptance. Opinions and approvals given by the Contact Person on the Orivo System or by email are considered to be those of Party A. Party B must be notified of any change of the Contact Person;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="9c3ba533-38e4-5ac1-a139-554c8094c7de" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["e) Respond to Party B's questions and approval requests as early as possible, within 3 working days;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="44e09e47-806c-57cb-9e53-16da6814a139" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["f) Carry out UAT and confirm Acceptance on time;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="92550c9b-40ea-5e7c-9d61-dc8ff4b06799" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["g) Be responsible for the lawfulness of its business activities and of the content published on the Product, including obtaining licences and making notifications or registrations required by specialized laws."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="6a6a457f-9310-5794-a0d4-3c1383984929" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["12.2. <b>Rights of Party A:</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="10e4cbba-f0f7-5581-8c3a-8b6baa851801" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Receive the work items with the agreed content and quality;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="af95265f-7df9-5830-82e5-1464a8e91bf3" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Track progress, communicate with the Project Lead and receive reports on the Orivo System;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="9d5b3a03-dbf2-5fd2-9f95-dc5469be822a" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) Require Party B to fix Bugs and provide warranty services;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="febce22b-7230-5e3a-b84f-5f77306288da" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["d) Change the content and priorities of the Backlog in accordance with Article 6;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="df7b39f4-6743-5e5a-9e02-db28d1901515" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["e) Own the Work Results in accordance with Article 10;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="e6bc44c4-8c66-5ac4-9eab-e58e024b62d1" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["f) Suspend or terminate the Contract in accordance with Article 14."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="0bd0f2f0-0789-56f7-a7ce-d652657e26bd" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["12.3. <b>Obligations of Party B:</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="b33b0462-d3e6-5081-83f7-93d49cefd87c" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Carry out the work items with the agreed content, quality and dates and to the usual professional standards of the software development field;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="8e43c3bd-3b4b-5a76-8bce-c472d035ad0a" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Estimate honestly and report progress and story points on the Orivo System;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="7e9dbca9-3275-544c-99e0-1c205ceaa36e" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) Advise on suitable technical solutions and warn Party A of technical and legal risks that Party B can identify from Party A's requirements;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="26521655-5388-5e68-b89c-627c0a8c9685" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["d) Safely manage the accounts provided by Party A and use them only for the project;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="7dc7beac-3a3a-5d8b-a1f8-49c25b12cd05" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["e) Comply with the confidentiality and personal data protection obligations in Article 11;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="7f9921eb-c3a8-5747-ae04-1b57dba18709" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["f) Deliver the Source Code in accordance with Article 8 and provide warranty in accordance with Article 9."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="d4714562-b73d-53bb-aa74-bcf270a2891c" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["12.4. <b>Rights of Party B:</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="4c66df28-3ada-5e7b-b1a1-74f0f929c2d5" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Receive payment in full and on time;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="09df3da7-6fcb-5c7a-917a-5daae822310e" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Require Party A to provide the necessary content, information and accounts;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="0ad70c9b-9236-597f-8228-8939c30f693a" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) Suspend work in accordance with Clause 4.5 and Clause 5.6;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="00aa2e1e-384f-5390-ade9-71afb2e34adb" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["d) Refuse work items that have not been agreed under Article 5, or unlawful requests;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="42724eb3-b2a4-5977-81ed-7e370980470f" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["e) Retain the Source Code of unpaid work in accordance with Clause 8.4;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="73f605ae-ecc6-597a-a644-568eac8a5314" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["f) Use personnel and collaborators to carry out the work and be responsible to Party A for their results (except as restricted in Clause 11.5);"]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="7aa1b214-484f-5069-8ee5-18f3cd58f9ae" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Article 13. PENALTIES FOR BREACH AND COMPENSATION FOR DAMAGE</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="92efd0a5-0587-5d28-8abd-928cddeadc7c" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["13.1. <b>Delay by Party B:</b> If Party B misses the date agreed for a work item through its own fault (not falling within the extension cases in Clause 5.5), Party B pays a penalty of 1% per day of the value of that work item, calculated as its agreed story points multiplied by the Rate. The total penalty does not exceed <b>8%</b> of the value of the delayed work item."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="2d47c1b7-35b6-5742-9101-762708ca1d94" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["13.2. <b>Late payment by Party A:</b> In addition to late payment interest under Clause 4.4, Party A pays a penalty of 1% per day of the overdue amount. The total penalty does not exceed <b>8%</b> of the overdue amount."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="fd20451c-3d3e-5a77-ba7b-f597eb9177be" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["13.3. <b>Other breaches:</b> For breaches of other obligations under the Contract, the breaching Party pays a penalty as agreed by the Parties, but not exceeding <b>8%</b> of the value of the breached obligation."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="3f6c0dd4-1090-5a68-9d1c-a2a8a91f0714" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["13.4. <b>Compensation for damage:</b> In addition to penalties, the breaching Party must compensate for the actual, direct damage that the injured Party can prove. The injured Party is obliged to take reasonable measures to mitigate the damage."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="796b1b30-193b-5a80-be33-638bce14b768" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["13.5. <b>Limitation of liability:</b> Party B's total liability (including penalties and compensation for damage) arising from or relating to the Contract does not exceed the total amount of the Period Invoices issued under the Contract (excluding cancelled invoices). This limitation does not apply to damage caused intentionally by Party B, or where the law does not permit limitation of liability."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="d012e1f4-ad6c-504c-abcc-c3dc79410c6e" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["13.6. <b>Exclusion of indirect damage:</b> Neither Party is liable for indirect damage, including loss of revenue, loss of profit, loss of business opportunity or damage to reputation. Party B is not liable for loss of data caused by Party A's failure to make backups, by actions of Party A or a third party, or by failures of third-party infrastructure or services not managed by Party B."]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="39410a91-5006-5d29-8f98-90ef60c6a58c" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Article 14. SUSPENSION AND TERMINATION OF THE CONTRACT</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="7d388448-d017-5b52-b902-eb044e707f82" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["14.1. <b>Suspension:</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="8f09c6fd-624c-5d63-bfc4-b4f6363446b5" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Party B may suspend performance of the Contract in accordance with Clause 4.5 and Clause 5.6;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="cfd7c524-7a59-59bb-832e-e4d247b711a8" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Party A may request suspension of the project by notifying Party B. The dates of the work items are extended in accordance with Clause 5.5;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="3ecf43d7-6a86-5a55-a333-58401f25f500" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) Suspension does not change the obligation to pay the Period Invoices already issued."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="cf1a60d8-da11-5931-afb0-9bc24efe3945" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["14.2. The Contract ends in the following cases:"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="e29f27c6-a091-5a67-9ce0-245e685dc7c9" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) The Parties confirm that the work is completed and Party A has paid all Period Invoices in full;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="2c921190-4483-5aaa-b15e-bdaef214a56d" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) The Parties agree to terminate it;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="74adec9d-594e-5177-9c0e-9bc1e0b2b5de" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) One Party unilaterally terminates it under Clause 14.3, 14.4 or 14.5;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="e83a3586-175a-59ff-9418-45595a911d70" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["d) A prolonged force majeure event."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="8a1d1bc8-dd40-50b6-8218-16e801422fc4" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["14.3. <b>Termination with notice:</b> Either Party may terminate the Contract for any reason by notifying the other Party at least <b>07 (seven) days</b> in advance. In that case:"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="3b2ecd62-1215-5f89-9a04-209fbf5c9e18" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) During the notice period, Party B continues the work items in progress and starts new work items only with Party A's consent;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="6398cbad-e167-5a48-b81a-74ed77093b51" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Party A pays for all Delivered Points up to the termination date, including Period Invoices already issued and Delivered Points not yet invoiced;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="d751f4e5-06ca-5314-b7dc-74a4d888d890" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) Unfinished work items are charged only for the number of story points the Parties agree on for the work already done;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="a408c65d-c531-5553-ab7e-22c583fe951e" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["d) Neither Party is subject to a penalty merely for terminating under this Clause."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="13844a43-deaf-5bea-bef2-0b43249f45a2" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["14.4. <b>Termination by Party A due to a serious breach by Party B:</b> Party A has the right to terminate the Contract immediately, without the 07 days' notice, when Party B:"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="b8d0e1d6-8917-5aeb-90ca-623918dd719c" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Misses the date agreed for a work item by more than 10 days through its own fault;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="12d08b17-c345-50e5-bc4d-cd642c0ee08e" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Does not fix a Critical Bug within 3 working days from the date Party A validly reports it; or"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="0eba6738-88c8-5dd8-94f6-a77aa5209c64" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) Breaches its confidentiality or personal data protection obligations, causing damage to Party A."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="1daf00aa-753f-5706-a2a7-000a4a1724cd" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["In that case, Party B pays penalties and compensation for damage in accordance with Article 13. Party A pays only for the Delivered Points up to the termination date."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="a0619794-1157-553e-81ee-ae691ec0f33d" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["14.5. <b>Unilateral termination by Party B:</b> Party B has the right to terminate the Contract immediately, without the 07 days' notice, when:"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="969108d1-3aea-5af6-8b2b-f5f689944f1f" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Party A is still late in paying a Period Invoice 3 days after Party B has sent a reminder;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="6882483c-4f97-5246-83c8-a857d6010147" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) The project is suspended for more than 30 days under Clause 5.6 or Clause 14.1; or"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="2a49b915-844f-52b0-83cf-42df1f626d09" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) Party A requests Party B to carry out unlawful acts, or puts unlawful content on the Product."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="257c58c0-48d4-5ea5-b3ae-aa616730dfb6" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["In that case, Party A pays for the Delivered Points up to the termination date; in the cases in points a and c, Party A also pays penalties and compensation for damage in accordance with Article 13."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="4c52b44c-a501-5e7f-a5ec-8eb951ee785d" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["14.6. <b>Termination procedure:</b> The Party terminating the Contract must notify the other Party in writing or on the Orivo System, clearly stating the reason and the time of termination. A Party that fails to give notice and causes damage to the other Party must pay compensation in accordance with the Civil Code."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="586c7a5a-7871-5aea-a103-c4b9d9af8b1f" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["14.7. <b>Determining the Delivered Points on termination:</b> Work items for which a UAT-ready notice was sent before the termination date are still accepted under Article 7. The amount payable equals the unpaid Delivered Points multiplied by the Rate. Party B issues the last Period Invoice before closing the project on the Orivo System, and Party A pays it in accordance with Clause 4.2."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="bf85c6b1-9582-5ddb-bd57-cf63ea49c328" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["14.8. <b>Delivery on termination:</b> Within 3 working days from the date Party A has paid in full, Party B delivers to Party A the work that has been paid for (designs, Source Code). Unfinished work is delivered as is and is not covered by the warranty. The rights to this work are transferred to Party A in accordance with Article 10."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="c5b7fb1a-d54e-5ca9-9b3b-060fef81b2d2" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["14.9. The provisions on payment, warranty of paid work, confidentiality, intellectual property, limitation of liability and dispute resolution remain in effect after the Contract ends."]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="5372dcaa-4e90-55e1-894e-ba89d46a63e7" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Article 15. IDENTITY VERIFICATION AND ELECTRONIC SIGNING METHOD</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="8c5032aa-ab1f-5455-a460-6014324ee787" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["15.1. The Parties agree to conclude the Contract and its appendices electronically on the Orivo System."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="66dc1a97-c820-5e6e-8db3-8cc9a5da2658" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["15.2. Before Party A signs, Party B's personnel verify the identity of Party A's signatory by video call, in person, by telephone or by another suitable method, and record the result on the Orivo System."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="cb117359-ee1d-5f71-8612-33bf69b4ba04" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["15.3. Party A signs with a signature drawn on the Orivo System and confirms with a one-time code sent to the email address of the account. Party A is responsible for keeping its account, email and confirmation codes secure."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="0e3d3394-899c-51f7-bd1b-7f25172139eb" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["15.4. Party A agrees that the Orivo System records the email address, the time of signing, the IP address, device information and the hash of the signed document as evidence of the conclusion of the Contract."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="e390d6d9-8721-57ec-897b-d96b82320d52" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["15.5. The Parties recognize the binding value of documents signed under this Article and do not deny their validity solely because they were signed electronically."]]></expression>
+			</element>
+		</band>
+		<band height="163" splitType="Prevent">
+			<element kind="textField" uuid="2e5b377d-01d8-5249-a7cb-1bb18d678d52" x="0" y="0" width="467" height="17" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<expression><![CDATA["<b>SIGNATURES OF THE PARTIES</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="74ee5b8c-0736-54e8-b9aa-445c493bcab9" x="277" y="20" width="190" height="15" textAdjust="StretchHeight" hTextAlign="Right" style="Body">
+				<expression><![CDATA[($F{contract_signDate} != null ? $F{contract_signDate} : "…………")]]></expression>
+			</element>
+			<element kind="textField" uuid="f8bfb51c-9c10-52be-983c-b74b1aa20700" x="0" y="40" width="293" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA["<b>FOR PARTY A</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="41044d4c-ab8e-58bb-89f2-f89de0d09e39" x="293" y="40" width="174" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA["<b>FOR PARTY B</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="2f0917b1-8bb1-5f65-b8aa-531e837da0ca" x="0" y="53" width="293" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA[("company".equals($V{customerKind}) ? "<i>(Signature, full name, position and seal)</i>" : "") + " " + ("household".equals($V{customerKind}) ? "<i>(Household business owner: signature, full name)</i>" : "") + " " + ("individual".equals($V{customerKind}) ? "<i>(Signature, full name)</i>" : "")]]></expression>
+			</element>
+			<element kind="textField" uuid="91c03264-c7c8-5d5f-9d1d-df4ea2b6e193" x="293" y="53" width="174" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA["<i>(Signature, full name)</i>"]]></expression>
+			</element>
+			<element kind="textField" uuid="72239a32-8770-59b3-9f37-09cf6b9baf2a" x="0" y="66" width="293" height="28" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA[""]]></expression>
+			</element>
+			<element kind="textField" uuid="739ad8c8-82ec-5187-92bf-b14e244eb647" x="293" y="66" width="174" height="28" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA[""]]></expression>
+			</element>
+			<element kind="textField" uuid="bed37b1f-61ff-5a45-a2b6-02813c42a161" x="0" y="94" width="293" height="28" forecolor="#FFFFFF" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA["cus_sign_place"]]></expression>
+			</element>
+			<element kind="textField" uuid="fb9798df-8739-537e-8fec-10464d1f6b9c" x="293" y="94" width="174" height="28" forecolor="#FFFFFF" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA["orivo_sign_place"]]></expression>
+			</element>
+			<element kind="textField" uuid="674e28d6-a09f-591e-80a2-32ba2dfa1820" x="0" y="122" width="293" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA["<b>" + ($F{user_name} != null ? $F{user_name} : "…………") + "</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="3cd3d7d3-6131-57d4-9ca4-3a720a3c0563" x="293" y="122" width="174" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA["<b>Hoàng Đức Duy</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="db58edb5-f48f-56d5-9100-86ad02e315e1" x="0" y="135" width="293" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA[("company".equals($V{customerKind}) ? ($F{entity_userPosition} != null ? $F{entity_userPosition} : "…………") : "")]]></expression>
+			</element>
+			<element kind="textField" uuid="0ad94cfb-8456-5dbd-a22e-8b2a804521b7" x="293" y="135" width="174" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA[""]]></expression>
+			</element>
+			<element kind="textField" uuid="3a7fc6b6-58e8-5469-9151-a8dd0b4f82a9" x="0" y="20" width="312" height="15" forecolor="#FFFFFF" textAdjust="StretchHeight" hTextAlign="Right" style="Body">
+				<expression><![CDATA["sign_place"]]></expression>
+			</element>
+			<element kind="textField" uuid="4e5552b8-85df-58e6-bfc0-5e40fba385e2" x="0" y="148" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["<i>When signed electronically or confirmed on the Orivo System: the System automatically records the signatory's full name, the time of signing and the transaction authentication code at this position.</i>"]]></expression>
+			</element>
+		</band>
+		<band height="1">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present})]]></printWhenExpression>
+			<element kind="break" uuid="05c3c18a-5b1f-5d61-971c-f6608838da3f" x="0" y="0" width="100" height="1"/>
+		</band>
+		<band height="20" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present})]]></printWhenExpression>
+			<element kind="textField" uuid="09d05013-2d9e-565d-a318-159f5a579f24" x="0" y="0" width="467" height="20" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="H1">
+				<box topPadding="8" leftPadding="0" bottomPadding="6" style="H1"/>
+				<expression><![CDATA["<b>APPENDIX 01 – INITIAL SCOPE</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present})]]></printWhenExpression>
+			<element kind="textField" uuid="e1ae5121-04ad-5b56-92f8-8760185914f2" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["<i>(Attached to Contract No. " + ($F{contract_number} != null ? $F{contract_number} : "…………") + " dated " + ($F{contract_signDate} != null ? $F{contract_signDate} : "…………") + ")</i>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present})]]></printWhenExpression>
+			<element kind="textField" uuid="f01ac607-d6b5-5fdb-b078-819568446641" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["This appendix describes the initial scope proposed by Party A. The items are carried out and charged only after the Parties have agreed on their story points under Article 5."]]></expression>
+			</element>
+		</band>
+		<band height="17" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present})]]></printWhenExpression>
+			<element kind="textField" uuid="b01850bd-f5fb-56fd-ae1a-27729039ba2f" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>I. GENERAL PROJECT INFORMATION</b>"]]></expression>
+			</element>
+		</band>
+		<band height="28" splitType="Prevent">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present})]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="98c46d7c-997b-56c5-9c07-149424b571f6" x="0" y="0" width="261" height="14" backcolor="#ECEFF3" mode="Opaque" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["<b>Item</b>"]]></expression>
+				</element>
+				<element kind="textField" uuid="285a9d83-27ef-59e8-9dc5-74e9a5972cca" x="261" y="0" width="206" height="14" backcolor="#ECEFF3" mode="Opaque" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["<b>Details</b>"]]></expression>
+				</element>
+			</element>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="33017ccd-4005-55d2-b30d-cc3f22a055df" x="0" y="14" width="261" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Project code"]]></expression>
+				</element>
+				<element kind="textField" uuid="39ecb85d-13a9-5818-bd95-81f581007c39" x="261" y="14" width="206" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{project_code} != null ? $F{project_code} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present})]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="09586b26-e547-53a9-be21-715b42df96d9" x="0" y="0" width="261" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Project name"]]></expression>
+				</element>
+				<element kind="textField" uuid="28097115-14d1-5843-a3ca-9926a9663f90" x="261" y="0" width="206" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{project_name} != null ? $F{project_name} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present}) && $F{project_type} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="b9d9e138-1d6f-54ef-bdc0-dac8a1e4111d" x="0" y="0" width="261" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Project type"]]></expression>
+				</element>
+				<element kind="textField" uuid="72bd3690-0589-5230-b8f5-3a58e2569c1a" x="261" y="0" width="206" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{project_type} != null ? $F{project_type} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present}) && $F{project_description} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="ac299373-b2c7-5025-a042-7a51b89242fd" x="0" y="0" width="261" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Description"]]></expression>
+				</element>
+				<element kind="textField" uuid="2c0f7b6f-cd0c-5af9-bcef-c9e73d071640" x="261" y="0" width="206" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{project_description} != null ? $F{project_description} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present}) && $F{initialScope_requestedFeatures} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="588cd889-e1c9-586d-8f14-177af06fe35c" x="0" y="0" width="261" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Features requested by Party A"]]></expression>
+				</element>
+				<element kind="textField" uuid="cbd1ca29-f1db-51c5-9c63-8b256c5421e8" x="261" y="0" width="206" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[$F{initialScope_requestedFeatures}]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present}) && $F{project_currentWebsiteUrl} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="f57e7044-d72b-597c-844c-2636e98319cc" x="0" y="0" width="261" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Current website/application"]]></expression>
+				</element>
+				<element kind="textField" uuid="04460da5-f698-5347-b8e2-855b5a2333b0" x="261" y="0" width="206" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{project_currentWebsiteUrl} != null ? $F{project_currentWebsiteUrl} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present}) && $F{project_styleDescription} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="c754e257-04bd-5d57-b175-1186250a40fd" x="0" y="0" width="261" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Design style description"]]></expression>
+				</element>
+				<element kind="textField" uuid="6c85c865-e3a6-51d3-9e97-78eb19e03df0" x="261" y="0" width="206" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{project_styleDescription} != null ? $F{project_styleDescription} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present}) && $F{project_expectedUsers} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="7090a46c-d888-5dc4-8e05-323421346ffe" x="0" y="0" width="261" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Expected number of users"]]></expression>
+				</element>
+				<element kind="textField" uuid="b9607b78-9412-53d3-a8ca-870a2f71ab42" x="261" y="0" width="206" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{project_expectedUsers} != null ? $F{project_expectedUsers} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present})]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="de2488c3-67ae-5fc5-90b2-c62494473017" x="0" y="0" width="261" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Extended confidentiality (NDA) applies"]]></expression>
+				</element>
+				<element kind="textField" uuid="b55b941f-f3da-5b95-88e6-349f34ac5f80" x="261" y="0" width="206" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[(Boolean.TRUE.equals($F{project_nda}) ? "Yes" : "No")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="8">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_specifications})]]></printWhenExpression>
+		</band>
+		<band height="17" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_specifications})]]></printWhenExpression>
+			<element kind="textField" uuid="936cfeb9-ebbd-5333-b65a-0c163b76a186" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>II. FEATURE SPECIFICATIONS</b>"]]></expression>
+			</element>
+		</band>
+		<band height="18" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_specifications})]]></printWhenExpression>
+			<element kind="component" uuid="ef4e8581-75ba-5f56-9bdd-8f22aedd875e" x="0" y="0" width="467" height="18">
+				<component kind="table">
+					<datasetRun uuid="ea3946df-bcb4-5a4e-a8b1-4b223a35f3b8" subDataset="FeatureDataset">
+						<dataSourceExpression><![CDATA[$P{REPORT_DATA_SOURCE}.subDataSource("features")]]></dataSourceExpression>
+					</datasetRun>
+					<column kind="single" uuid="b72e06ba-1a6c-5d46-9db4-8a01844073d5" width="30">
+						<columnHeader height="18">
+							<element kind="textField" uuid="1f915cbc-8f7f-5677-ab2e-8634f6740b59" x="0" y="0" width="30" height="18" backcolor="#ECEFF3" mode="Opaque" stretchType="ContainerHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA["<b>No.</b>"]]></expression>
+							</element>
+						</columnHeader>
+						<detailCell height="18">
+							<element kind="textField" uuid="677ec6f1-7df8-573a-8dbe-2a0a84006ccc" x="0" y="0" width="30" height="18" stretchType="ContainerHeight" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA[$V{REPORT_COUNT}]]></expression>
+							</element>
+						</detailCell>
+					</column>
+					<column kind="single" uuid="d934840f-2a03-5cd1-a845-5eae748e3874" width="100">
+						<columnHeader height="18">
+							<element kind="textField" uuid="2ccbe5a3-3db6-50ba-a1b2-495cc823bbc7" x="0" y="0" width="100" height="18" backcolor="#ECEFF3" mode="Opaque" stretchType="ContainerHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA["<b>Feature name</b>"]]></expression>
+							</element>
+						</columnHeader>
+						<detailCell height="18">
+							<element kind="textField" uuid="73fd12c3-5f10-5040-8c09-ac8931f5075d" x="0" y="0" width="100" height="18" stretchType="ContainerHeight" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA[$F{name} != null ? $F{name} : ""]]></expression>
+							</element>
+						</detailCell>
+					</column>
+					<column kind="single" uuid="f807d7b3-5627-592c-b755-7bccdff0bd62" width="187">
+						<columnHeader height="18">
+							<element kind="textField" uuid="48e9a1af-ea4d-5a23-a340-3a44749d87a6" x="0" y="0" width="187" height="18" backcolor="#ECEFF3" mode="Opaque" stretchType="ContainerHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA["<b>Detailed description</b>"]]></expression>
+							</element>
+						</columnHeader>
+						<detailCell height="18">
+							<element kind="textField" uuid="23b5856e-5923-54ad-b2fe-5e9bffce7ccb" x="0" y="0" width="187" height="18" stretchType="ContainerHeight" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA[$F{description} != null ? $F{description} : ""]]></expression>
+							</element>
+						</detailCell>
+					</column>
+					<column kind="single" uuid="9ef1cbb8-4655-5275-a5cf-4220e7ec4465" width="150">
+						<columnHeader height="18">
+							<element kind="textField" uuid="55abd7b7-74d0-58e7-a708-8a290cf55c35" x="0" y="0" width="150" height="18" backcolor="#ECEFF3" mode="Opaque" stretchType="ContainerHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA["<b>Acceptance criteria</b>"]]></expression>
+							</element>
+						</columnHeader>
+						<detailCell height="18">
+							<element kind="textField" uuid="f2e18bbc-7f61-5027-a420-4bd1bc43881e" x="0" y="0" width="150" height="18" stretchType="ContainerHeight" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA[$F{acceptance} != null ? $F{acceptance} : ""]]></expression>
+							</element>
+						</detailCell>
+					</column>
+				</component>
+			</element>
+		</band>
+		<band height="8">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_nonFunctional})]]></printWhenExpression>
+		</band>
+		<band height="17" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_nonFunctional})]]></printWhenExpression>
+			<element kind="textField" uuid="98ecc208-8739-592f-9c4d-b5c8bd6152a5" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>" + (Boolean.TRUE.equals($F{initialScope_specifications}) ? "III" : "II") + ". NON-FUNCTIONAL REQUIREMENTS</b>"]]></expression>
+			</element>
+		</band>
+		<band height="18" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_nonFunctional})]]></printWhenExpression>
+			<element kind="component" uuid="34a7d595-5a91-5ea1-832f-f6ee2ee52a29" x="0" y="0" width="467" height="18">
+				<component kind="table">
+					<datasetRun uuid="9f0d305f-2440-5646-85ee-b98f3e19ef8f" subDataset="NonFunctionalDataset">
+						<dataSourceExpression><![CDATA[$P{REPORT_DATA_SOURCE}.subDataSource("nonFunctional")]]></dataSourceExpression>
+					</datasetRun>
+					<column kind="single" uuid="928b02cb-bc7f-52ea-886b-3a6747255414" width="30">
+						<columnHeader height="18">
+							<element kind="textField" uuid="2713f05f-fad9-5cba-b9ae-811124d99762" x="0" y="0" width="30" height="18" backcolor="#ECEFF3" mode="Opaque" stretchType="ContainerHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA["<b>No.</b>"]]></expression>
+							</element>
+						</columnHeader>
+						<detailCell height="18">
+							<element kind="textField" uuid="c506b753-a9b7-5e7c-9aa1-e55864f4c4c4" x="0" y="0" width="30" height="18" stretchType="ContainerHeight" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA[$V{REPORT_COUNT}]]></expression>
+							</element>
+						</detailCell>
+					</column>
+					<column kind="single" uuid="4fca7d6d-b072-536d-ab2d-3860f9273caa" width="100">
+						<columnHeader height="18">
+							<element kind="textField" uuid="aba539d6-2cb8-5e1a-a2c4-6b9ea9d91d49" x="0" y="0" width="100" height="18" backcolor="#ECEFF3" mode="Opaque" stretchType="ContainerHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA["<b>Item</b>"]]></expression>
+							</element>
+						</columnHeader>
+						<detailCell height="18">
+							<element kind="textField" uuid="a8b2ce2f-8949-5815-9b63-1e0dd8678a25" x="0" y="0" width="100" height="18" stretchType="ContainerHeight" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA[$F{item} != null ? $F{item} : ""]]></expression>
+							</element>
+						</detailCell>
+					</column>
+					<column kind="single" uuid="1af3fb59-94e1-570c-ac45-3d7513a18db0" width="187">
+						<columnHeader height="18">
+							<element kind="textField" uuid="9aad1210-8365-5998-845e-dfc62a39e8aa" x="0" y="0" width="187" height="18" backcolor="#ECEFF3" mode="Opaque" stretchType="ContainerHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA["<b>Requirement</b>"]]></expression>
+							</element>
+						</columnHeader>
+						<detailCell height="18">
+							<element kind="textField" uuid="5d143362-196d-5f23-aa6f-7644078f2f53" x="0" y="0" width="187" height="18" stretchType="ContainerHeight" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA[$F{requirement} != null ? $F{requirement} : ""]]></expression>
+							</element>
+						</detailCell>
+					</column>
+					<column kind="single" uuid="9debccb5-55b0-544e-91d7-62ad142ea0bb" width="150">
+						<columnHeader height="18">
+							<element kind="textField" uuid="0b7f39f4-70d8-513f-afe1-78473a7d5da7" x="0" y="0" width="150" height="18" backcolor="#ECEFF3" mode="Opaque" stretchType="ContainerHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA["<b>Test method</b>"]]></expression>
+							</element>
+						</columnHeader>
+						<detailCell height="18">
+							<element kind="textField" uuid="bd47cac7-7981-5bb8-829c-8c50756718e0" x="0" y="0" width="150" height="18" stretchType="ContainerHeight" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA[$F{testMethod} != null ? $F{testMethod} : ""]]></expression>
+							</element>
+						</detailCell>
+					</column>
+				</component>
+			</element>
+		</band>
+	</detail>
+	<pageFooter height="18">
+		<element kind="textField" uuid="f02de0f5-0f59-5980-94fc-6173e3bbed84" x="0" y="4" width="437" height="12" hTextAlign="Right" style="Footer">
+			<expression><![CDATA["Contract No. " + ($F{contract_number} != null ? $F{contract_number} : "…………") + "  –  Page " + $V{PAGE_NUMBER} + "/"]]></expression>
+		</element>
+		<element kind="textField" uuid="6e566f06-7a9c-5842-8f1b-cc33eadf5e84" x="437" y="4" width="30" height="12" evaluationTime="Report" hTextAlign="Left" style="Footer">
+			<expression><![CDATA[$V{PAGE_NUMBER}]]></expression>
+		</element>
+	</pageFooter>
+</jasperReport>
