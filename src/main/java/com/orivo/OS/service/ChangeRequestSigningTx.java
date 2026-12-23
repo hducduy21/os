@@ -6,7 +6,7 @@ import java.util.UUID;
  * Transactional part of the CR appendix signing (SD-epic-4 §4.3). Default propagation on purpose (as
  * {@link ContractSigningTx}): it runs on the request's open-in-view {@code EntityManager}, so the CR refreshed under
  * the lock is the instance the controller's detail re-read returns. Order inside each call: CR lock -> guards ->
- * PDF overlay (one overwrite) -> DB writes.
+ * signed PDF under a new key -> DB writes.
  *
  * @author Claude Code
  */

@@ -17,6 +17,7 @@ import com.orivo.OS.service.ProjectStateMachine;
 import com.orivo.OS.service.ProjectStatusPolicy;
 import com.orivo.OS.service.SignOverlay;
 import com.orivo.OS.service.SignedPdfStore;
+import com.orivo.OS.service.StorageKeys;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
@@ -30,7 +31,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 /**
- * Default {@link ContractSigningTx}: lock, guards, PDF overlay (one overwrite), record/project update, step change,
+ * Default {@link ContractSigningTx}: lock, guards, signed PDF under a new key, record/project update, step change,
  * activity and the admin notification event (delivered after commit) in one transaction (US-21, SD-epic-3 §5.3, §20.2); admin identity verification
  * (US-22, §22.6) and Orivo sign (US-23, §22.3). Default propagation on purpose:
  * called without a surrounding transaction, it runs on the request's open-in-view {@code EntityManager}, so the
@@ -92,11 +93,13 @@ public class ContractSigningTxImpl implements ContractSigningTx {
             throw new AppException(ErrorCode.SIGNER_INFO_REQUIRED);
         }
 
-        // overlay before any DB write: a missing token or render failure leaves PDF and DB untouched
-        signPdf(key, new SignOverlay(png, CUSTOMER_SIGN_TOKEN,
+        // a new object per signature: until file_key is committed the unsigned PDF stays the current one
+        String signedKey = StorageKeys.projectContract(projectId);
+        signPdf(key, signedKey, new SignOverlay(png, CUSTOMER_SIGN_TOKEN,
                 new SignOverlay.TextOverlay(SIGN_PLACE_TOKEN, signPlace)), projectId);
 
         LocalDateTime now = AppTime.nowUtc(clock);
+        contract.setFileKey(signedKey);
         contract.setSignPlace(signPlace);
         contractRepository.save(contract);
         project.setCustomerSignedAt(now);
@@ -170,9 +173,12 @@ public class ContractSigningTxImpl implements ContractSigningTx {
             throw new AppException(ErrorCode.UNAUTHORIZED);
         }
 
-        // overlay before any DB write: a missing token or render failure leaves PDF and DB untouched
-        signPdf(key, SignOverlay.image(png, ORIVO_SIGN_TOKEN), projectId);
+        // a new object per signature: until file_key is committed the unsigned PDF stays the current one
+        String signedKey = StorageKeys.projectContract(projectId);
+        signPdf(key, signedKey, SignOverlay.image(png, ORIVO_SIGN_TOKEN), projectId);
 
+        contract.setFileKey(signedKey);
+        contractRepository.save(contract);
         project.setOrivoSignedBy(admin);
         project.setOrivoSignedAt(AppTime.nowUtc(clock));
         projectStateMachine.completeContractSigning(project);
@@ -183,9 +189,9 @@ public class ContractSigningTxImpl implements ContractSigningTx {
         log.info("orivoSign - end: project={} stage={} step={}", projectId, project.getStage(), project.getStep());
     }
 
-    private void signPdf(String key, SignOverlay overlay, UUID projectId) {
+    private void signPdf(String key, String signedKey, SignOverlay overlay, UUID projectId) {
         try {
-            signedPdfStore.signAt(key, overlay);
+            signedPdfStore.signAt(key, signedKey, overlay, null);
         } catch (AppException e) {
             if (e.getErrorCode() == ErrorCode.STORAGE_OBJECT_NOT_FOUND) {
                 log.warn("signPdf - contract object missing in storage for project={}", projectId);

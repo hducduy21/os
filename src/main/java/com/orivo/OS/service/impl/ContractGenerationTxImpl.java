@@ -96,6 +96,7 @@ public class ContractGenerationTxImpl implements ContractGenerationTx {
         uploadContract(key, pdf, projectId);
 
         contract.setFileKey(key);
+        contract.setRevision(contract.getRevision() + 1);
         contract.setSignDate(signDate);
         contract.setGeneratedAt(AppTime.nowUtc(clock));
         contractRepository.save(contract);
@@ -133,8 +134,7 @@ public class ContractGenerationTxImpl implements ContractGenerationTx {
         Contract contract = contractRepository.findByProjectId(projectId)
                 .orElseThrow(() -> new AppException(ErrorCode.CONTRACT_NOT_FOUND));
         entityManager.refresh(contract);
-        String key = contract.getFileKey();
-        if (key == null || key.isBlank()) {
+        if (contract.getFileKey() == null || contract.getFileKey().isBlank()) {
             log.warn("regenerate - record of project={} has no file", projectId);
             throw new AppException(ErrorCode.CONTRACT_NOT_FOUND);
         }
@@ -144,10 +144,13 @@ public class ContractGenerationTxImpl implements ContractGenerationTx {
         LocalDate signDate = AppTime.businessToday(clock);
         SignerInfo snapshot = copyOf(signerInfo, now);
 
-        // render and upload before any DB write: a failure leaves record, profile and PDF untouched
+        // render and upload before any DB write; the new key becomes current only with the commit
         byte[] pdf = renderWithSigner(project, contract, snapshot, signDate, projectId);
+        String key = StorageKeys.projectContract(projectId);
         uploadContract(key, pdf, projectId);
 
+        contract.setFileKey(key);
+        contract.setRevision(contract.getRevision() + 1);
         contract.setSignerInfo(snapshot);
         contract.setSignerInfoSubmittedAt(now);
         contract.setSignDate(signDate);

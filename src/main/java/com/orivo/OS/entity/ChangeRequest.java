@@ -127,6 +127,10 @@ public class ChangeRequest implements StepHolder, Persistable<UUID> {
     @Column(name = "appendix_generated_at")
     private LocalDateTime appendixGeneratedAt;
 
+    /** Version of the unsigned appendix, same rule as {@link Contract#getRevision()}. */
+    @Column(name = "appendix_revision", nullable = false)
+    private int appendixRevision;
+
     /** Place of signing entered by the customer at appendix sign. */
     @Column(name = "sign_place", length = 100)
     private String signPlace;

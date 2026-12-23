@@ -21,8 +21,9 @@ public interface ChangeRequestAppendixTx {
     /**
      * Locks the CR ({@link ChangeRequestGuard#lockForAdmin}: 404, {@code PROJECT_CANCELLED},
      * {@code CHANGE_REQUEST_CLOSED}), checks the step ({@link #GENERATABLE_STEPS}, else {@code INVALID_STEP}), renders
-     * the appendix with the project contract's signer snapshot (absent -> blank), overwrites
-     * {@link StorageKeys#changeRequestAppendix}, stores {@code appendix_file_key}/{@code appendix_generated_at}, moves
+     * the appendix with the project contract's signer snapshot (absent -> blank), uploads to
+     * a new {@link StorageKeys#changeRequestAppendix}, stores {@code appendix_file_key}/{@code appendix_generated_at},
+     * {@code appendix_revision} + 1, moves
      * the CR to {@code CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN} (via {@code CONTRACT_GENERATING}), records the activity
      * and publishes {@code CR_APPENDIX_READY} (delivered after commit, dedup per CR).
      *

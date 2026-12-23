@@ -24,6 +24,7 @@ import com.orivo.OS.service.ProjectActivityService;
 import com.orivo.OS.service.ProjectStateMachine;
 import com.orivo.OS.service.SignOverlay;
 import com.orivo.OS.service.SignedPdfStore;
+import com.orivo.OS.service.StorageKeys;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -75,11 +76,13 @@ public class ChangeRequestSigningTxImpl implements ChangeRequestSigningTx {
         requireStep(cr, ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN, "customerSign");
         String key = appendixKey(cr);
 
-        // overlay before any DB write: a missing token or render failure leaves PDF and DB untouched
-        signPdf(key, new SignOverlay(png, ContractSigningTx.CUSTOMER_SIGN_TOKEN,
+        // a new object per signature: until the key is committed the unsigned PDF stays the current one
+        String signedKey = StorageKeys.changeRequestAppendix(cr.getProject().getId(), crId);
+        signPdf(key, signedKey, new SignOverlay(png, ContractSigningTx.CUSTOMER_SIGN_TOKEN,
                 new SignOverlay.TextOverlay(ContractSigningTx.SIGN_PLACE_TOKEN, signPlace)), crId);
 
         Project project = cr.getProject();
+        cr.setAppendixFileKey(signedKey);
         cr.setSignPlace(signPlace);
         cr.setCustomerSignedAt(AppTime.nowUtc(clock));
         stateMachine.transition(cr, ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN,
@@ -139,10 +142,12 @@ public class ChangeRequestSigningTxImpl implements ChangeRequestSigningTx {
             throw new AppException(ErrorCode.UNAUTHORIZED);
         }
 
-        // overlay before any DB write: a missing token or render failure leaves PDF and DB untouched
-        signPdf(key, SignOverlay.image(png, ContractSigningTx.ORIVO_SIGN_TOKEN), crId);
+        // a new object per signature: until the key is committed the unsigned PDF stays the current one
+        String signedKey = StorageKeys.changeRequestAppendix(cr.getProject().getId(), crId);
+        signPdf(key, signedKey, SignOverlay.image(png, ContractSigningTx.ORIVO_SIGN_TOKEN), crId);
 
         Project project = cr.getProject();
+        cr.setAppendixFileKey(signedKey);
         cr.setOrivoSignedBy(admin);
         cr.setOrivoSignedAt(AppTime.nowUtc(clock));
         // CR step BUILD (US-67); the project step is never touched
@@ -200,9 +205,9 @@ public class ChangeRequestSigningTxImpl implements ChangeRequestSigningTx {
         return key;
     }
 
-    private void signPdf(String key, SignOverlay overlay, UUID crId) {
+    private void signPdf(String key, String signedKey, SignOverlay overlay, UUID crId) {
         try {
-            signedPdfStore.signAt(key, overlay);
+            signedPdfStore.signAt(key, signedKey, overlay, null);
         } catch (AppException e) {
             if (e.getErrorCode() == ErrorCode.STORAGE_OBJECT_NOT_FOUND) {
                 log.warn("signPdf - appendix object missing in storage for cr={}", crId);

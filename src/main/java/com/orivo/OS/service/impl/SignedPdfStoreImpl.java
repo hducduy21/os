@@ -17,12 +17,15 @@ import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 
 /**
  * Default {@link SignedPdfStore}: one {@code getObject}, one PDF load, all tokens located before
- * anything is drawn, one save and one {@code putBytes} overwrite of the same key (SD-epic-3 §20.2).
+ * anything is drawn, one save and one {@code putBytes} to the new key (SD-epic-3 §20.2, §24.3).
  *
  * @author Claude Code
  */
@@ -41,13 +44,29 @@ public class SignedPdfStoreImpl implements SignedPdfStore {
      * {@inheritDoc}
      */
     @Override
-    public byte[] signAt(String key, SignOverlay overlay) {
+    public SignedPdf signAt(String sourceKey, String targetKey, SignOverlay overlay, String expectedSourceSha256) {
         log.info("signAt - start: imageToken={}, text={}", overlay.imageToken(), overlay.textOverlay() != null);
-        byte[] source = storageService.getObject(key).content();
+        if (sourceKey.equals(targetKey)) {
+            throw new IllegalArgumentException("the signed PDF needs its own key");
+        }
+        byte[] source = storageService.getObject(sourceKey).content();
+        String sourceSha256 = sha256(source);
+        if (expectedSourceSha256 != null && !expectedSourceSha256.equals(sourceSha256)) {
+            log.warn("signAt - the stored PDF is not the expected one; nothing applied");
+            throw new AppException(ErrorCode.DOCUMENT_CHANGED);
+        }
         byte[] signed = render(source, overlay);
-        storageService.putBytes(key, signed, PDF_CONTENT_TYPE);
+        storageService.putBytes(targetKey, signed, PDF_CONTENT_TYPE);
         log.info("signAt - end: bytes={}", signed.length);
-        return signed;
+        return new SignedPdf(sourceSha256, sha256(signed));
+    }
+
+    private static String sha256(byte[] content) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is not available", e);
+        }
     }
 
     private byte[] render(byte[] source, SignOverlay overlay) {

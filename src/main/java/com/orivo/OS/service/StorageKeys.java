@@ -17,11 +17,7 @@ public final class StorageKeys {
     /** Prefix shared by every project asset key; keys with it live in the private bucket. */
     public static final String PROJECT_PREFIX = "project/";
 
-    /** File name of the single contract PDF of a project. */
-    public static final String CONTRACT_FILE_NAME = "contract.pdf";
-
-    /** File name of the single appendix PDF of a change request (epic-4). */
-    public static final String APPENDIX_FILE_NAME = "appendix.pdf";
+    private static final String PDF_EXTENSION = ".pdf";
 
     /** Accepted extension shape: a dot followed by 1-10 letters or digits. */
     private static final Pattern SAFE_EXTENSION = Pattern.compile("^\\.[A-Za-z0-9]{1,10}$");
@@ -41,13 +37,15 @@ public final class StorageKeys {
     }
 
     /**
-     * Key of the single contract PDF of a project: {@code project/{projectId}/contract/contract.pdf}.
+     * New key for one version of a project's contract PDF: {@code project/{projectId}/contract/{uuid}.pdf}. Every
+     * generation and signature writes its own object (SD-epic-3 §24.3); the current one is {@code contracts.file_key}.
+     * Documents of older releases keep their fixed key {@code .../contract/contract.pdf}.
      *
      * @param projectId the project ID
-     * @return the object key
+     * @return a new object key on every call
      */
     public static String projectContract(UUID projectId) {
-        return projectRoot(projectId) + "contract/" + CONTRACT_FILE_NAME;
+        return projectRoot(projectId) + "contract/" + UUID.randomUUID() + PDF_EXTENSION;
     }
 
     /**
@@ -64,15 +62,16 @@ public final class StorageKeys {
     }
 
     /**
-     * Key of the single appendix PDF of a change request (epic-4):
-     * {@code project/{projectId}/change-requests/{crId}/appendix.pdf}.
+     * New key for one version of a change request's appendix PDF (epic-4):
+     * {@code project/{projectId}/change-requests/{crId}/appendix/{uuid}.pdf}. Same rule as {@link #projectContract};
+     * the current one is {@code change_requests.appendix_file_key}, older documents keep {@code .../appendix.pdf}.
      *
      * @param projectId the project ID
      * @param crId      the change request ID
-     * @return the object key
+     * @return a new object key on every call
      */
     public static String changeRequestAppendix(UUID projectId, UUID crId) {
-        return changeRequestRoot(projectId, crId) + APPENDIX_FILE_NAME;
+        return changeRequestRoot(projectId, crId) + "appendix/" + UUID.randomUUID() + PDF_EXTENSION;
     }
 
     /**

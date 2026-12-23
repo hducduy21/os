@@ -34,8 +34,8 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 /**
- * Default {@link ChangeRequestAppendixTx}: CR lock + guards, render, private upload (one object per CR, the project
- * contract key is never written), CR update, step change, activity and the one-time {@code CR_APPENDIX_READY}
+ * Default {@link ChangeRequestAppendixTx}: CR lock + guards, render, private upload (a new object per generation, the
+ * project contract is never written), CR update, step change, activity and the one-time {@code CR_APPENDIX_READY}
  * event, all in one {@code REQUIRES_NEW} transaction (US-27-BE-2, SD-epic-4 §4.2). Only the CR row is locked.
  *
  * @author Claude Code
@@ -89,6 +89,7 @@ public class ChangeRequestAppendixTxImpl implements ChangeRequestAppendixTx {
         upload(key, pdf, crId);
 
         cr.setAppendixFileKey(key);
+        cr.setAppendixRevision(cr.getAppendixRevision() + 1);
         cr.setAppendixGeneratedAt(AppTime.nowUtc(clock));
         stateMachine.transition(cr, ProjectStep.CONFIRM_CONTRACT_GENERATING,
                 ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
