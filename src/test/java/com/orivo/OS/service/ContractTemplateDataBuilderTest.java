@@ -16,6 +16,7 @@ import com.orivo.OS.entity.SignerInfo;
 import com.orivo.OS.entity.enums.BudgetCurrency;
 import com.orivo.OS.entity.enums.EntityType;
 import com.orivo.OS.entity.enums.InvoiceKind;
+import com.orivo.OS.entity.enums.ProjectContractType;
 import com.orivo.OS.entity.enums.ProjectType;
 import com.orivo.OS.entity.enums.SignerIdType;
 import com.orivo.OS.repository.InvoiceRepository;
@@ -288,7 +289,7 @@ class ContractTemplateDataBuilderTest {
         List<String> rootKeys = new java.util.ArrayList<>();
         json.fieldNames().forEachRemaining(rootKeys::add);
         assertThat(rootKeys).containsExactlyInAnyOrder("contract", "customer", "provider", "project", "invoice",
-                "features", "nonFunctional", "entity", "user", "payment");
+                "features", "nonFunctional", "entity", "user", "payment", "billing", "initialScope");
         assertThat(json.at("/contract").has("signPlace")).isFalse();
         assertThat(json.toString()).doesNotContain("signPlace");
     }
@@ -404,5 +405,75 @@ class ContractTemplateDataBuilderTest {
         project.setCountry(CustomerCountry.GLOBAL);
 
         assertThat(builder.build(project, contract, null, null).contract().signDate()).isNull();
+    }
+
+    private static Project continuous(BudgetCurrency currency, String rate) {
+        Project project = project(currency, null);
+        project.setContractType(ProjectContractType.CONTINUOUS);
+        project.setPointRate(rate != null ? new BigDecimal(rate) : null);
+        project.setDevelopmentDays(null);
+        return project;
+    }
+
+    @Test
+    void buildSendsEmptyBillingForAFixedPriceProjectEvenWithAStoredRate() {
+        Project project = project(BudgetCurrency.VND, "100");
+        project.setPointRate(new BigDecimal("500000"));
+
+        assertThat(builder.build(project, contract, null, SIGN_DATE).billing())
+                .isEqualTo(ContractTemplateData.Billing.EMPTY);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {
+            "VIETNAM; VND; 500000; 500.000",
+            "GLOBAL; USD; 2; 2.00",
+            "GLOBAL; VND; 500000; 500,000",
+            "VIETNAM; VND; null; null"
+    }, delimiter = ';', nullValues = "null")
+    void buildFormatsTheRateOfAContinuousProjectWithSevenDaysDue(CustomerCountry country, BudgetCurrency currency,
+                                                                  String rate, String formatted) {
+        Project project = continuous(currency, rate);
+        project.setCountry(country);
+
+        ContractTemplateData data = builder.build(project, contract, null, SIGN_DATE);
+
+        assertThat(data.billing()).isEqualTo(new ContractTemplateData.Billing(formatted, 7));
+        assertThat(data.project().price()).isNull();
+        assertThat(data.project().developmentTime()).isNull();
+        verifyNoInteractions(invoiceRepository);
+    }
+
+    @Test
+    void buildNumbersTheRequestedFeaturesAsEscapedLinesSkippingBlanks() {
+        Project project = continuous(BudgetCurrency.VND, "1");
+        project.setFeatures(new ArrayList<>(Arrays.asList(" Login ", null, "  ", "A<B")));
+
+        ContractTemplateData.InitialScope scope = builder.build(project, contract, null, SIGN_DATE).initialScope();
+
+        assertThat(scope).isEqualTo(new ContractTemplateData.InitialScope(true, "1. Login<br>2. A&lt;B",
+                false, false));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,false,false", "true,false,true", "false,true,true", "true,true,true"})
+    void buildMarksTheInitialScopePresentWhenAnyPartExists(boolean specs, boolean nonFunctional, boolean present) {
+        Project project = continuous(BudgetCurrency.VND, "1");
+        project.setFeatures(null);
+        project.setFeatureSpecs(specs ? List.of(new FeatureSpec("n", "d", "a")) : List.of());
+        project.setNonFunctional(nonFunctional
+                ? List.of(new NonFunctionalRequirement("i", "r", "t")) : List.of());
+
+        assertThat(builder.build(project, contract, null, SIGN_DATE).initialScope())
+                .isEqualTo(new ContractTemplateData.InitialScope(present, null, specs, nonFunctional));
+    }
+
+    @Test
+    void buildHasNoInitialScopeWhenRequestedFeaturesAreAllBlank() {
+        Project project = continuous(BudgetCurrency.VND, "1");
+        project.setFeatures(List.of(" ", ""));
+
+        assertThat(builder.build(project, contract, null, SIGN_DATE).initialScope())
+                .isEqualTo(new ContractTemplateData.InitialScope(false, null, false, false));
     }
 }

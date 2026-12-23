@@ -29,14 +29,17 @@ class DocumentTemplatesTest {
             "FIXED_PRICE; GLOBAL; en.jrxml",
             "null; VIETNAM; vi.jrxml",
             "null; GLOBAL; en.jrxml",
-            "FIXED_PRICE; null; vi.jrxml"
+            "FIXED_PRICE; null; vi.jrxml",
+            "CONTINUOUS; VIETNAM; continuous-vi.jrxml",
+            "CONTINUOUS; GLOBAL; continuous-en.jrxml",
+            "CONTINUOUS; null; continuous-vi.jrxml"
     }, delimiter = ';', nullValues = "null")
     void contract_choosesByCountry(ProjectContractType type, CustomerCountry country, String expected) {
         assertThat(templates.contract(type, country)).isEqualTo(expected);
     }
 
     @ParameterizedTest
-    @EnumSource(value = ProjectContractType.class, mode = EnumSource.Mode.EXCLUDE, names = "FIXED_PRICE")
+    @EnumSource(value = ProjectContractType.class, names = {"TIME_MATERIAL", "RETAINER"})
     void contract_typeWithoutTemplate_isRejected(ProjectContractType type) {
         assertThatThrownBy(() -> templates.contract(type, CustomerCountry.GLOBAL))
                 .isInstanceOf(AppException.class)
@@ -46,7 +49,8 @@ class DocumentTemplatesTest {
 
     @Test
     void defaultLocations_exist() {
-        for (String location : new String[]{DocumentTemplates.CONTRACT_VI, DocumentTemplates.CONTRACT_EN}) {
+        for (String location : new String[]{DocumentTemplates.CONTRACT_VI, DocumentTemplates.CONTRACT_EN,
+                DocumentTemplates.CONTINUOUS_VI, DocumentTemplates.CONTINUOUS_EN}) {
             assertThat(new ClassPathResource(location.replace("classpath:", "")).exists()).as(location).isTrue();
         }
     }
