@@ -188,9 +188,9 @@ class ChatUnreadEmailRendererTest {
 
     @Test
     void formatTime_convertsUtcToHoChiMinh() {
-        assertThat(ChatUnreadEmailRenderer.formatTime(LocalDateTime.of(2026, 12, 31, 20, 30)))
+        assertThat(ChatUnreadEmailRenderer.formatTime(LocalDateTime.of(2026, 12, 31, 20, 30), EmailLanguage.VI))
                 .isEqualTo("03:30 01/01/2027");
-        assertThat(ChatUnreadEmailRenderer.formatTime(null)).isEmpty();
+        assertThat(ChatUnreadEmailRenderer.formatTime(null, EmailLanguage.VI)).isEmpty();
     }
 
     @Test

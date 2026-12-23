@@ -69,9 +69,9 @@ public final class MoneyFormatter {
     }
 
     /**
-     * Formats {@code amount} followed by the currency code in the separators of a notification language
-     * (epic-5, SD §7): {@code vi} -> {@code 50.000.000 VND} / {@code 2.000,00 USD}; {@code en} ->
-     * {@code 50,000,000 VND} / {@code 2,000.00 USD}. Scale and rounding as {@link #format(BigDecimal, BudgetCurrency)}.
+     * Formats {@code amount} with its currency code in the style of a notification language (epic-5, SD §7; US-129):
+     * {@code vi} -> code last, {@code 50.000.000 VND} / {@code 2.000,00 USD}; {@code en} -> code first,
+     * {@code VND 50,000,000} / {@code USD 2,000.00}. Scale and rounding as {@link #format(BigDecimal, BudgetCurrency)}.
      *
      * @param amount   the amount; null gives an empty string
      * @param currency the project currency; null counts as VND
@@ -82,7 +82,9 @@ public final class MoneyFormatter {
         if (amount == null) {
             return "";
         }
-        return format(amount, currency, language) + " " + ProjectMoney.orDefault(currency).name();
+        String number = format(amount, currency, language);
+        String code = ProjectMoney.orDefault(currency).name();
+        return language == EmailLanguage.EN ? code + " " + number : number + " " + code;
     }
 
     private static DecimalFormat decimalFormat(String pattern, EmailLanguage language) {
@@ -105,9 +107,6 @@ public final class MoneyFormatter {
      * @return the formatted amount with its currency code
      */
     public static String formatWithCode(BigDecimal amount, BudgetCurrency currency) {
-        if (amount == null) {
-            return "";
-        }
-        return format(amount, currency) + " " + ProjectMoney.orDefault(currency).name();
+        return formatWithCode(amount, currency, EmailLanguage.VI);
     }
 }

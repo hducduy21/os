@@ -13,6 +13,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -20,7 +21,7 @@ import java.util.UUID;
  * Renders the batched email of unread chat messages (US-58-BE-2, SD-epic-5 §14.5) in the recipient's language from
  * the {@code i18n/notifications} bundles (keys {@code email.CHAT_UNREAD_MESSAGES.*}), using {@link EmailLayout}
  * (which escapes every value). The newest {@link #MAX_SHOWN} messages are shown oldest first, each with sender,
- * time ({@code HH:mm dd/MM/yyyy}, Asia/Ho_Chi_Minh) and text cut at {@link #TEXT_MAX} code points + an ellipsis;
+ * time ({@code HH:mm dd/MM/yyyy}, in English {@code d MMM yyyy, HH:mm}; Asia/Ho_Chi_Minh) and text cut at {@link #TEXT_MAX} code points + an ellipsis;
  * "and N more" when there are more. Pure rendering: no repository access.
  *
  * @author Claude Code
@@ -39,6 +40,7 @@ public class ChatUnreadEmailRenderer {
 
     static final String PREFIX = "email." + NOTIFICATION_TYPE + ".";
     static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy");
+    static final DateTimeFormatter TIME_FORMAT_EN = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.ENGLISH);
     private static final String ELLIPSIS = "…";
     /** Bundle variant for exactly one pending message (singular wording, BUG-094). */
     static final String ONE_VARIANT = "one.";
@@ -101,7 +103,7 @@ public class ChatUnreadEmailRenderer {
         String subject = EmailLayout.singleLine(text(variant, "subject", lang, values), EmailOutbox.SUBJECT_MAX);
         List<EmailLayout.MessageItem> items = new ArrayList<>(shown.size());
         for (Message message : shown) {
-            items.add(new EmailLayout.MessageItem(senderLabel(message, lang), formatTime(message.createdAt()),
+            items.add(new EmailLayout.MessageItem(senderLabel(message, lang), formatTime(message.createdAt(), lang),
                     cut(message.content())));
         }
         long more = total - shown.size();
@@ -144,17 +146,20 @@ public class ChatUnreadEmailRenderer {
     }
 
     /**
-     * Formats a stored UTC wall time as {@code HH:mm dd/MM/yyyy} in Asia/Ho_Chi_Minh.
+     * Formats a stored UTC wall time in Asia/Ho_Chi_Minh: {@code HH:mm dd/MM/yyyy} (vi) or
+     * {@code d MMM yyyy, HH:mm} (en, US-129: the month name keeps the date unambiguous).
      *
      * @param createdAt the stored time; null gives an empty string
+     * @param language  the language
      * @return the formatted time
      * @author Claude Code
      */
-    static String formatTime(LocalDateTime createdAt) {
+    static String formatTime(LocalDateTime createdAt, EmailLanguage language) {
         if (createdAt == null) {
             return "";
         }
-        return AppTime.toInstant(createdAt).atZone(AppTime.BUSINESS_ZONE).format(TIME_FORMAT);
+        return AppTime.toInstant(createdAt).atZone(AppTime.BUSINESS_ZONE)
+                .format(language == EmailLanguage.EN ? TIME_FORMAT_EN : TIME_FORMAT);
     }
 
     private static List<Message> shownOldestFirst(List<Message> newest) {
