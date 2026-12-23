@@ -7,12 +7,14 @@ import com.orivo.OS.dto.event.InvoiceMarkedPaidEvent;
 import com.orivo.OS.dto.event.NotificationEvent;
 import com.orivo.OS.dto.event.PayosLinkClosedEvent;
 import com.orivo.OS.dto.response.InvoiceCurrencyTotalsResponse;
+import com.orivo.OS.dto.response.InvoicePeriodResponse;
 import com.orivo.OS.dto.response.InvoiceResponse;
 import com.orivo.OS.dto.response.InvoiceSettlement;
 import com.orivo.OS.dto.response.InvoiceStatsResponse;
 import com.orivo.OS.dto.response.PayOsPaymentResponse;
 import com.orivo.OS.entity.*;
 import com.orivo.OS.entity.enums.BudgetCurrency;
+import com.orivo.OS.entity.enums.InvoiceKind;
 import com.orivo.OS.entity.enums.InvoiceStatus;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
@@ -59,7 +61,7 @@ import java.util.UUID;
 public class InvoiceServiceImpl implements InvoiceService {
 
     /** Activity suffix of a payment that needs a manual refund (US-125, US-134). */
-    private static final String AFTER_CANCEL_ACTIVITY = " after the project was cancelled";
+    private static final String AFTER_CANCEL_ACTIVITY = " after the invoice was cancelled";
 
     private final InvoiceRepository invoiceRepository;
     private final ProjectRepository projectRepository;
@@ -135,6 +137,18 @@ public class InvoiceServiceImpl implements InvoiceService {
                 .map(this::toResponse)
                 .toList();
         log.info("getAllInvoices - end");
+        return result;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public InvoiceResponse getInvoiceById(UUID invoiceId) {
+        log.info("getInvoiceById - start: invoice={}", invoiceId);
+        InvoiceResponse result = toResponse(findInvoiceById(invoiceId));
+        log.info("getInvoiceById - end: invoice={}", invoiceId);
         return result;
     }
 
@@ -573,6 +587,7 @@ public class InvoiceServiceImpl implements InvoiceService {
         return InvoiceResponse.builder()
                 .id(invoice.getId())
                 .invoiceNumber(invoice.getInvoiceNumber())
+                .projectId(project.getId())
                 .projectName(project.getName())
                 .projectCode(project.getCode())
                 .customerName(project.getCustomer().getFullName())
@@ -584,6 +599,7 @@ public class InvoiceServiceImpl implements InvoiceService {
                 .paidAt(AppTime.toInstant(invoice.getPaidAt()))
                 .dueAt(AppTime.toInstant(invoice.getDueAt()))
                 .cancelledAt(AppTime.toInstant(invoice.getCancelledAt()))
+                .cancelReason(invoice.getCancelReason())
                 .createdAt(AppTime.toInstant(invoice.getCreatedAt()))
                 .transferReportedAt(AppTime.toInstant(invoice.getTransferReportedAt()))
                 .transferRejectedAt(AppTime.toInstant(invoice.getTransferRejectedAt()))
@@ -591,8 +607,15 @@ public class InvoiceServiceImpl implements InvoiceService {
                 .orderCode(invoice.getPayosOrderCode())
                 .changeRequestId(invoice.getChangeRequest() != null ? invoice.getChangeRequest().getId() : null)
                 .changeRequestCode(changeRequestCodeOf(invoice))
+                .period(periodOf(invoice))
                 .settlement(settlementOf(invoice, project))
                 .build();
+    }
+
+    private static InvoicePeriodResponse periodOf(Invoice invoice) {
+        return invoice.getKind() != InvoiceKind.PERIOD ? null
+                : new InvoicePeriodResponse(invoice.getPeriodStart(), invoice.getPeriodEnd(), invoice.getStoryPoints(),
+                        invoice.getPointRate(), invoice.getNote());
     }
 
     private PayOsPaymentResponse toPayosResponse(Invoice invoice) {

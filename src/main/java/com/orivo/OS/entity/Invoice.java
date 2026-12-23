@@ -9,10 +9,11 @@ import java.util.UUID;
 import lombok.*;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * Represents a payment invoice issued to a customer for either a deposit or the final balance.
+ * Represents a payment invoice issued to a customer: a deposit, a final balance or the story points of a period.
  *
  * @author Claude Code
  */
@@ -79,7 +80,7 @@ public class Invoice {
     private LocalDateTime dueAt;
 
     /**
-     * When the invoice was cancelled with its project (US-125, UTC). Kept when a late payment makes the invoice PAID:
+     * When the invoice was cancelled with its project (US-125) or voided (US-140), UTC. Kept when a late payment makes the invoice PAID:
      * PAID with this set means "paid after cancel, refund needed".
      */
     @Column(name = "cancelled_at")
@@ -121,6 +122,34 @@ public class Invoice {
     /** Reason of {@link #transferRejectedAt}; shown to the customer, never logged. */
     @Column(name = "transfer_rejection_reason", length = 1000)
     private String transferRejectionReason;
+
+    /** First day billed by a PERIOD invoice (077, US-140), a business date; null for other kinds, like the next fields. */
+    @Column(name = "period_start")
+    private LocalDate periodStart;
+
+    /** Last day billed, inclusive. */
+    @Column(name = "period_end")
+    private LocalDate periodEnd;
+
+    /** Delivered story points; {@link #amount} = points x {@link #pointRate}. */
+    @Column(name = "story_points")
+    private Integer storyPoints;
+
+    /** Copy of the project's locked rate per point. */
+    @Column(name = "point_rate", precision = 12, scale = 2)
+    private BigDecimal pointRate;
+
+    /** Note of the admin; shown to the customer, never logged. */
+    @Column(name = "note", length = 1000)
+    private String note;
+
+    /** Why the invoice was voided; shown to the customer, never logged. Null when cancelled with the project. */
+    @Column(name = "cancel_reason", length = 1000)
+    private String cancelReason;
+
+    /** Client id of the form that created the invoice, so a double submit creates one invoice. */
+    @Column(name = "request_id", unique = true, updatable = false)
+    private UUID requestId;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

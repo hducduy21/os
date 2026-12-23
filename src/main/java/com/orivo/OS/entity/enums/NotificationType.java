@@ -47,6 +47,9 @@ public enum NotificationType {
     /** US-133: an admin did not receive the reported SWIFT transfer. In-app and email, also for a CR invoice. */
     TRANSFER_NOT_RECEIVED(NotificationAudience.OWNER, NotificationCategory.PAYMENT_RECEIPTS, NotificationKind.PAYMENT,
             NotificationLinkTarget.CUSTOMER_PAYMENTS, List.of("invoiceNumber", "amount", "currency", "reason")),
+    /** US-140: an admin voided an unpaid period invoice; the reason is for the customer. */
+    INVOICE_VOIDED(NotificationAudience.OWNER, NotificationCategory.PAYMENT_RECEIPTS, NotificationKind.PAYMENT,
+            NotificationLinkTarget.CUSTOMER_PAYMENTS, List.of("invoiceNumber", "amount", "currency", "reason")),
     /** A1: new project submitted by a customer. */
     ADMIN_PROJECT_CREATED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
             NotificationLinkTarget.ADMIN_PROJECT, List.of()),
@@ -82,7 +85,7 @@ public enum NotificationType {
     ADMIN_PAYMENT_RECEIVED(NotificationAudience.ADMINS, NotificationCategory.PAYMENT_RECEIPTS,
             NotificationKind.PAYMENT, NotificationLinkTarget.ADMIN_PAYMENTS,
             List.of("invoiceNumber", "amount", "currency")),
-    /** US-125: a PayOS payment arrived for an invoice cancelled with its project; the refund is manual. */
+    /** US-125: a PayOS payment arrived for a cancelled or voided invoice; the refund is manual. */
     ADMIN_PAYMENT_AFTER_CANCEL(NotificationAudience.ADMINS, NotificationCategory.PAYMENT_RECEIPTS,
             NotificationKind.PAYMENT, NotificationLinkTarget.ADMIN_PAYMENTS,
             List.of("invoiceNumber", "amount", "currency")),

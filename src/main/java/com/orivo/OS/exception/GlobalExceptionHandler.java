@@ -2,6 +2,7 @@ package com.orivo.OS.exception;
 
 import com.orivo.OS.dto.response.ApiResponse;
 import com.orivo.OS.dto.response.ChangeRequestPriceChangedData;
+import com.orivo.OS.dto.response.PeriodOverlapData;
 import com.orivo.OS.dto.response.PointRateChangedData;
 import com.orivo.OS.dto.response.ProgressValidationErrorResponse;
 import com.orivo.OS.dto.response.SignCodeInvalidData;
@@ -91,6 +92,21 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(ex.getErrorCode().getStatus())
                 .body(ApiResponse.error(ex.getErrorCode(), ex.getMessage(), ex.getCurrent()));
+    }
+
+    /**
+     * Maps an overlap the admin did not accept (US-140) to 409 {@code PERIOD_OVERLAP} with the overlapping invoices as
+     * {@code data}. More specific than {@link #handleAppException}.
+     *
+     * @param ex the overlap exception
+     * @return a 409 error response carrying the invoice numbers and dates
+     */
+    @ExceptionHandler(PeriodOverlapException.class)
+    public ResponseEntity<ApiResponse<PeriodOverlapData>> handlePeriodOverlap(PeriodOverlapException ex) {
+        log.warn("handlePeriodOverlap - {} invoice(s)", ex.getOverlap().invoices().size());
+        return ResponseEntity
+                .status(ex.getErrorCode().getStatus())
+                .body(ApiResponse.error(ex.getErrorCode(), ex.getMessage(), ex.getOverlap()));
     }
 
     /**

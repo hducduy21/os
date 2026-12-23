@@ -37,6 +37,7 @@ import com.orivo.OS.service.PointRates;
 import com.orivo.OS.service.ProjectActivityService;
 import com.orivo.OS.service.ProjectBalance;
 import com.orivo.OS.service.ProjectBalanceInvoiceService;
+import com.orivo.OS.service.ProjectBilling;
 import com.orivo.OS.service.ProjectEntityFields;
 import com.orivo.OS.service.ProjectMoney;
 import com.orivo.OS.service.InvoiceNumberAllocator;
@@ -990,9 +991,9 @@ public class ProjectServiceImpl implements ProjectService {
                 ? contractRepository.findByProjectId(project.getId()).orElse(null) : null;
         boolean contractAvailable = contract != null && contract.getFileKey() != null
                 && !contract.getFileKey().isBlank();
-        // admin-only fields (US-122, US-123): customers get null and cost no extra query
+        // completion and balance are for admins (US-122, US-123), billing is for both (US-140); others cost no query
         boolean admin = CallerRole.isAdmin();
-        List<Invoice> ownInvoices = admin
+        List<Invoice> ownInvoices = admin || project.isContinuous()
                 ? invoiceRepository.findByProjectIdAndChangeRequestIsNull(project.getId()) : null;
         return ProjectDetailResponse.builder()
                 .id(project.getId())
@@ -1038,8 +1039,9 @@ public class ProjectServiceImpl implements ProjectService {
                 .identityVerifiedAt(AppTime.toInstant(project.getIdentityVerifiedAt()))
                 .identityVerification(admin ? toIdentityVerification(project) : null)
                 .contract(ContractInfoResponse.from(contract))
-                .completion(ownInvoices != null ? toCompletion(project, ownInvoices) : null)
-                .projectBalance(ownInvoices != null ? toBalance(project, ownInvoices) : null)
+                .completion(admin ? toCompletion(project, ownInvoices) : null)
+                .projectBalance(admin ? toBalance(project, ownInvoices) : null)
+                .billing(project.isContinuous() ? ProjectBilling.of(ownInvoices) : null)
                 .styleDescription(project.getStyleDescription())
                 .styleReferenceUrl(project.getStyleReferenceUrl())
                 .expectedUsers(project.getExpectedUsers())

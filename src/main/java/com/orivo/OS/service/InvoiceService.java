@@ -39,6 +39,14 @@ public interface InvoiceService {
     List<InvoiceResponse> getAllInvoices(InvoiceStatus status);
 
     /**
+     * Returns one invoice (admin only; the caller checks the access).
+     *
+     * @param invoiceId the invoice ID
+     * @return the invoice response
+     */
+    InvoiceResponse getInvoiceById(UUID invoiceId);
+
+    /**
      * Admin confirms receipt of payment for a given invoice, with or without a reported transfer.
      *
      * @param invoiceId the invoice ID

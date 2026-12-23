@@ -167,6 +167,25 @@ public final class NotificationEvents {
                 claimScope(invoice), params);
     }
 
+    /**
+     * {@code INVOICE_VOIDED} (US-140): an admin voided an unpaid period invoice. Owner, in-app and email. Dedup per
+     * invoice, because a voided invoice is never open again.
+     *
+     * @param invoice      the voided invoice
+     * @param project      the invoice's project
+     * @param reason       the reason, shown to the owner
+     * @param actorAdminId the acting admin
+     * @return the event
+     */
+    public static NotificationEvent invoiceVoided(Invoice invoice, Project project, String reason, UUID actorAdminId) {
+        Map<String, String> params = new LinkedHashMap<>();
+        params.put(P_INVOICE_NUMBER, invoice.getInvoiceNumber());
+        putMoney(params, invoice.getAmount(), project);
+        params.put(P_REASON, reason);
+        return event(List.of(NotificationType.INVOICE_VOIDED), project.getId(), invoice.getId(), actorAdminId,
+                String.valueOf(invoice.getId()), params);
+    }
+
     private static String claimScope(Invoice invoice) {
         return invoice.getId() + ":" + invoice.getTransferReportedAt();
     }

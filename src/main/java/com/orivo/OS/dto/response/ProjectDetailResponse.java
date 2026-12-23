@@ -133,6 +133,8 @@ public class ProjectDetailResponse {
     private ProjectCompletionResponse completion;
     /** Final balance to bill (US-122); admins only, null for customers. */
     private ProjectBalanceResponse projectBalance;
+    /** Totals of the period invoices (US-140), for the owner and admins; null for Fixed Price. */
+    private ProjectBillingResponse billing;
 
     // ── Extended: style & detail ──────────────────────────────────────────────
 

@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -73,6 +74,29 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
      * @return the matching invoice, if any
      */
     Optional<Invoice> findByPayosOrderCode(Long payosOrderCode);
+
+    /**
+     * Finds the period invoice created with a client request id (US-140).
+     *
+     * @param requestId the client request id
+     * @return the invoice, if any
+     */
+    Optional<Invoice> findByRequestId(UUID requestId);
+
+    /**
+     * Finds the period invoices, except CANCELLED ones, that share at least one day with a period (US-140).
+     *
+     * @param projectId the project ID
+     * @param start     first day of the period
+     * @param end       last day of the period, inclusive
+     * @return the overlapping invoices, oldest period first
+     */
+    @Query("select i from Invoice i where i.project.id = :projectId "
+            + "and i.kind = com.orivo.OS.entity.enums.InvoiceKind.PERIOD "
+            + "and i.status <> com.orivo.OS.entity.enums.InvoiceStatus.CANCELLED "
+            + "and i.periodStart <= :end and i.periodEnd >= :start order by i.periodStart, i.invoiceNumber")
+    List<Invoice> findOverlappingPeriodInvoices(@Param("projectId") UUID projectId, @Param("start") LocalDate start,
+                                                @Param("end") LocalDate end);
 
     /**
      * Tells whether the project already has an invoice of the given kind (BUG-025: at most one DEPOSIT).

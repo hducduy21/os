@@ -106,6 +106,8 @@ public enum ErrorCode {
     INVALID_DEPOSIT("The deposit must be between 0 and the price", HttpStatus.BAD_REQUEST),
     WRONG_CONTRACT_MODEL("This action is not available for the cooperation model of the project", HttpStatus.BAD_REQUEST),
     POINT_RATE_CHANGED("The rate per point has changed, please review it again", HttpStatus.CONFLICT),
+    PERIOD_OVERLAP("The period overlaps another period invoice", HttpStatus.CONFLICT),
+    INVOICE_NOT_VOIDABLE("Only period invoices can be voided", HttpStatus.BAD_REQUEST),
     PRICE_CHANGED("The price has changed, please review it again", HttpStatus.CONFLICT),
     APPENDIX_TEMPLATE_MISSING("The appendix template (reports/appendix.jrxml) is missing", HttpStatus.INTERNAL_SERVER_ERROR),
     APPENDIX_NOT_FOUND("Appendix not found", HttpStatus.NOT_FOUND),
