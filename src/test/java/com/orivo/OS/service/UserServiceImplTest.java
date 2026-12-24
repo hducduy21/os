@@ -777,4 +777,57 @@ class UserServiceImplTest {
                 .isEqualTo(ErrorCode.VALIDATION_ERROR);
         verify(userRepository, never()).save(any());
     }
+
+    /** Same language as a registration with that country, unless the user has chosen a language. */
+    @ParameterizedTest
+    @CsvSource({
+            "GLOBAL,  true,  VI, EN",
+            "VIETNAM, true,  VI, VI",
+            "GLOBAL,  false, VI, VI",
+            "VIETNAM, false, EN, EN"})
+    void updateProfile_unconfirmedCountry_confirmsAndSetsDefaultLanguage(
+            String sent, boolean languageFromCountry, EmailLanguage stored, EmailLanguage expected) {
+        User user = buildUser();
+        user.setCountryConfirmed(false);
+        NotificationPreference pref = buildPreference(user);
+        pref.setEmailLanguage(stored);
+        pref.setEmailLanguageFromCountry(languageFromCountry);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(userRepository.save(user)).thenReturn(user);
+        when(notificationPreferenceRepository.findByUser(user)).thenReturn(Optional.of(pref));
+        UpdateProfileRequest req = new UpdateProfileRequest();
+        req.setCountry(sent);
+
+        UserProfileResponse response = userService.updateProfile(req);
+
+        assertThat(response.isCountryConfirmed()).isTrue();
+        assertThat(response.getCountry()).isEqualTo(CustomerCountry.valueOf(sent));
+        assertThat(pref.getEmailLanguage()).isEqualTo(expected);
+        assertThat(pref.isEmailLanguageFromCountry()).isFalse();
+    }
+
+    @Test
+    void updateProfile_withoutCountry_staysUnconfirmed() {
+        User user = buildUser();
+        user.setCountryConfirmed(false);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(userRepository.save(user)).thenReturn(user);
+        UpdateProfileRequest req = new UpdateProfileRequest();
+        req.setFullName("New Name");
+
+        assertThat(userService.updateProfile(req).isCountryConfirmed()).isFalse();
+        verifyNoInteractions(notificationPreferenceRepository);
+    }
+
+    @Test
+    void updateNotificationPreferences_language_isNoLongerProvisional() {
+        NotificationPreference pref = stubExistingPreference(EmailLanguage.VI);
+        pref.setEmailLanguageFromCountry(true);
+        NotificationPreferenceRequest req = new NotificationPreferenceRequest();
+        req.setEmailLanguage("vi");
+
+        userService.updateNotificationPreferences(req);
+
+        assertThat(pref.isEmailLanguageFromCountry()).isFalse();
+    }
 }

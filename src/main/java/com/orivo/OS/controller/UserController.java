@@ -45,12 +45,12 @@ public class UserController {
     }
 
     /**
-     * Updates the profile of the currently authenticated user.
+     * Updates the profile of the currently authenticated user. Partial under both PUT and PATCH: null fields are kept.
      *
      * @param request fields to update
      * @return updated user profile response wrapped in ApiResponse
      */
-    @PutMapping("/me")
+    @RequestMapping(path = "/me", method = {RequestMethod.PUT, RequestMethod.PATCH})
     public ResponseEntity<ApiResponse<UserProfileResponse>> updateProfile(
             @Valid @RequestBody UpdateProfileRequest request) {
         log.info("updateProfile - start");

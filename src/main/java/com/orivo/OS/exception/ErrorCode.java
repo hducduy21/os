@@ -94,6 +94,7 @@ public enum ErrorCode {
     SIGN_CODE_VOID("The confirmation code is no longer valid, please request a new one", HttpStatus.BAD_REQUEST),
     SIGN_CODE_COOLDOWN("A code was sent recently. Please wait before requesting a new one.", HttpStatus.TOO_MANY_REQUESTS),
     SIGN_CODE_SEND_FAILED("The confirmation code could not be sent. Please try again.", HttpStatus.SERVICE_UNAVAILABLE),
+    COUNTRY_NOT_CONFIRMED("Please choose your country first", HttpStatus.CONFLICT),
     DATA_CONFLICT("The request conflicts with existing data", HttpStatus.CONFLICT),
     INVALID_LEAD("The project lead must be an admin", HttpStatus.BAD_REQUEST),
     TOO_MANY_LOGIN_ATTEMPTS("Too many failed login attempts. Try again later.", HttpStatus.TOO_MANY_REQUESTS),

@@ -57,6 +57,14 @@ public class User implements UserDetails {
     @Builder.Default
     private CustomerCountry country = CustomerCountry.DEFAULT;
 
+    /**
+     * False only for an account created through Google that has not chosen its country yet (078, US-126): then
+     * {@link #country} is provisional and no project may be created for the account.
+     */
+    @Column(name = "country_confirmed", nullable = false)
+    @Builder.Default
+    private boolean countryConfirmed = true;
+
     /** Optional professional title or headline shown on the profile. */
     @Column(name = "display_title")
     private String displayTitle;

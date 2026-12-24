@@ -71,4 +71,12 @@ public class NotificationPreference {
     @Column(name = "email_language", nullable = false, length = 5)
     @Builder.Default
     private EmailLanguage emailLanguage = EmailLanguage.DEFAULT;
+
+    /**
+     * True while {@link #emailLanguage} is only the provisional default of an account whose country is not confirmed
+     * (078, US-126); confirming the country then sets the language. False once the user has a language of their own.
+     */
+    @Column(name = "email_language_from_country", nullable = false)
+    @Builder.Default
+    private boolean emailLanguageFromCountry = false;
 }

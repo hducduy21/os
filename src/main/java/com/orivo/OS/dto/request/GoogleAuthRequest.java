@@ -26,7 +26,10 @@ public class GoogleAuthRequest {
     @Size(max = ValidationRules.OAUTH_VALUE_MAX, message = ValidationRules.MAX_2048)
     private String redirectUri;
 
-    /** {@code VIETNAM} or {@code GLOBAL} (US-126); absent counts as VIETNAM. Ignored for returning users. */
+    /**
+     * {@code VIETNAM} or {@code GLOBAL} (US-126). Optional, kept for older clients: when sent, it is the confirmed
+     * country of the new account; when absent the user is asked after sign-in. Ignored for returning users.
+     */
     @Pattern(regexp = ValidationRules.COUNTRY_REGEX, message = ValidationRules.INVALID_COUNTRY)
     private String country;
 

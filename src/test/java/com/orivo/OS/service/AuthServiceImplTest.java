@@ -721,6 +721,7 @@ class AuthServiceImplTest {
         assertThat(preference.getValue().getEmailLanguage()).isEqualTo(expectedLanguage);
         assertThat(preference.getValue().getUser().getCountry()).isEqualTo(expectedCountry);
         assertThat(response.getCountry()).isEqualTo(expectedCountry);
+        assertThat(response.isCountryConfirmed()).isTrue();
     }
 
     @ParameterizedTest
