@@ -8,8 +8,8 @@ import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.repository.ProjectRepository;
 import com.orivo.OS.repository.UserRepository;
+import com.orivo.OS.service.ActivityText;
 import com.orivo.OS.service.ContractModelRules;
-import com.orivo.OS.service.MoneyFormatter;
 import com.orivo.OS.service.NotificationEvents;
 import com.orivo.OS.service.PointRateService;
 import com.orivo.OS.service.PointRates;
@@ -75,7 +75,7 @@ public class PointRateServiceImpl implements PointRateService {
         project.setPointRate(newRate);
         Project saved = projectRepository.save(project);
         projectActivityService.record(saved, admin, (revision ? "Revised the rate to " : "Proposed a rate of ")
-                + MoneyFormatter.formatWithCode(newRate, currency) + " per story point");
+                + ActivityText.money(newRate, currency) + " per story point");
         eventPublisher.publishEvent(NotificationEvents.pointRateProposed(saved, revision, adminId));
         log.info("propose - end: project={}", projectId);
     }

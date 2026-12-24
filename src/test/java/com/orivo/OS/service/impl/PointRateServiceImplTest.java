@@ -87,7 +87,7 @@ class PointRateServiceImplTest {
         assertThat(project.getDevelopmentDays()).isNull();
         verify(projectRepository).save(project);
         verify(projectActivityService).record(eq(project), eq(admin),
-                argThat(t -> t.startsWith("Proposed a rate of ") && t.endsWith(" per story point")));
+                eq("Proposed a rate of USD 2.50 per story point"));
         NotificationEvent event = publishedEvent();
         assertThat(event.types()).containsExactly(NotificationType.POINT_RATE_PROPOSED);
         assertThat(event.params()).containsOnlyKeys("amount", "currency", "revision")
@@ -107,7 +107,7 @@ class PointRateServiceImplTest {
         assertThat(project.getPointRate()).isEqualByComparingTo("3");
         assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
         assertThat(publishedEvent().params()).containsEntry("revision", "true");
-        verify(projectActivityService).record(eq(project), eq(admin), argThat(t -> t.startsWith("Revised the rate to ")));
+        verify(projectActivityService).record(eq(project), eq(admin), eq("Revised the rate to USD 3.00 per story point"));
     }
 
     @Test

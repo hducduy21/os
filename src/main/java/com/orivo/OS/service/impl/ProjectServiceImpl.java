@@ -1,5 +1,6 @@
 package com.orivo.OS.service.impl;
 
+import com.orivo.OS.service.ActivityText;
 import com.orivo.OS.service.AppTime;
 import java.time.Clock;
 import com.orivo.OS.config.PaymentProperties;
@@ -31,7 +32,6 @@ import com.orivo.OS.service.ContractModelRules;
 import com.orivo.OS.service.DevelopmentDays;
 import com.orivo.OS.service.FileNames;
 import com.orivo.OS.service.FileTypeSniffer;
-import com.orivo.OS.service.MoneyFormatter;
 import com.orivo.OS.service.NotificationEvents;
 import com.orivo.OS.service.PaymentConversion;
 import com.orivo.OS.service.PeriodInvoiceTotals;
@@ -259,7 +259,7 @@ public class ProjectServiceImpl implements ProjectService {
         Project saved = projectRepository.save(project);
         projectActivityService.record(saved, admin,
                 (isRevision ? "Revised the project cost estimate to " : "Estimated the project cost at ")
-                + MoneyFormatter.formatWithCode(price, currency)
+                + ActivityText.money(price, currency)
                 + " with " + developmentDays + " development days");
         // delivered to the owner after commit; waits for the customer's confirmation (US-46). A no-op re-save
         // (already waiting for confirmation, same price and days) notifies nobody (SD-epic-5 §3 C1 rule)
@@ -356,11 +356,11 @@ public class ProjectServiceImpl implements ProjectService {
     private static String priceDecisionActivity(Project project, boolean confirmed) {
         if (project.isContinuous()) {
             return (confirmed ? "Confirmed the rate of " : "Requested a re-estimate of the rate of ")
-                    + MoneyFormatter.formatWithCode(project.getPointRate(), project.getBudgetCurrency())
+                    + ActivityText.money(project.getPointRate(), project.getBudgetCurrency())
                     + " per story point";
         }
         return (confirmed ? "Confirmed the price estimate of " : "Requested a re-estimate of the price ")
-                + MoneyFormatter.formatWithCode(project.getPrice(), project.getBudgetCurrency());
+                + ActivityText.money(project.getPrice(), project.getBudgetCurrency());
     }
 
     /**
@@ -379,8 +379,8 @@ public class ProjectServiceImpl implements ProjectService {
         ProjectStatusPolicy.requireActive(project);
         ProjectStep next = projectStateMachine.advanceStage(project);
         Project saved = projectRepository.save(project);
-        // text keeps the stage name (US-67): the feed and stored rows stay consistent
-        projectActivityService.record(saved, admin, "Stage advanced to " + next.getStage().name());
+        // readable stage name, not the enum (BUG-157); rows stored before keep "Stage advanced to HANDOVER"
+        projectActivityService.record(saved, admin, "Stage advanced to " + ActivityText.stage(next.getStage()));
         // only HANDOVER is notified; BUILD is covered by the Orivo-signed event (US-46)
         if (next == ProjectStep.HANDOVER) {
             eventPublisher.publishEvent(NotificationEvents.stageAdvanced(saved, next, admin.getId()));

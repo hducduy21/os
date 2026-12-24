@@ -42,13 +42,13 @@ class MoneyFormatterTest {
             "-1000, SGD, '-1.000,00 SGD'"
     })
     void formatWithCode_appendsEffectiveCurrency(BigDecimal amount, BudgetCurrency currency, String expected) {
-        assertThat(MoneyFormatter.formatWithCode(amount, currency)).isEqualTo(expected);
+        assertThat(MoneyFormatter.formatWithCode(amount, currency, EmailLanguage.VI)).isEqualTo(expected);
     }
 
     @Test
     void nullAmount_givesEmptyString() {
         assertThat(MoneyFormatter.format(null, BudgetCurrency.USD)).isEmpty();
-        assertThat(MoneyFormatter.formatWithCode(null, null)).isEmpty();
+        assertThat(MoneyFormatter.formatWithCode(null, null, EmailLanguage.VI)).isEmpty();
     }
 
     @Test

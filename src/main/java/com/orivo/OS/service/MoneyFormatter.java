@@ -10,7 +10,8 @@ import java.text.DecimalFormatSymbols;
 import java.util.Locale;
 
 /**
- * Formats money amounts for server-generated text (notifications, activity, contract data) in the project
+ * Formats money amounts for server-generated text (notifications, contract data; activity texts
+ * use {@link ActivityText}) in the project
  * currency (US-32, SD-epic-3 §8): VND -> {@code 50.000.000} (grouping {@code .}, no decimals, HALF_UP);
  * USD and legacy currencies -> {@code 2.000,00} (grouping {@code .}, decimal {@code ,}, 2 decimals, HALF_UP).
  * A null currency counts as VND. Never used by the front end; no conversion is applied.
@@ -97,16 +98,5 @@ public final class MoneyFormatter {
         DecimalFormat format = new DecimalFormat(pattern, symbols);
         format.setRoundingMode(RoundingMode.HALF_UP);
         return format;
-    }
-
-    /**
-     * Formats {@code amount} followed by the currency code, e.g. {@code 50.000.000 VND} or {@code 2.000,00 USD}.
-     *
-     * @param amount   the amount; null gives an empty string
-     * @param currency the project currency; null counts as VND
-     * @return the formatted amount with its currency code
-     */
-    public static String formatWithCode(BigDecimal amount, BudgetCurrency currency) {
-        return formatWithCode(amount, currency, EmailLanguage.VI);
     }
 }

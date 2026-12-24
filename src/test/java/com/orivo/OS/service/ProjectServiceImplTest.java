@@ -448,7 +448,7 @@ class ProjectServiceImplTest {
 
         projectService.advanceStage(PROJECT_ID);
 
-        verify(projectActivityService).record(eq(project), any(), eq("Stage advanced to CONFIRM"));
+        verify(projectActivityService).record(eq(project), any(), eq("Stage advanced to Confirmation"));
     }
 
     // -------------------------------------------------------------------------
@@ -830,6 +830,21 @@ class ProjectServiceImplTest {
         assertThat(project.getName()).isEqualTo("Renamed");
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "CONFIRMED, 'Confirmed the price estimate of USD 3,000.00'",
+            "RE_ESTIMATE, 'Requested a re-estimate of the price USD 3,000.00'"
+    })
+    void submitPriceDecision_usdProject_logsTheEnglishAmount(PriceDecision decision, String text) {
+        Project project = buildPricedProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
+        project.setBudgetCurrency(BudgetCurrency.USD);
+        stubPriceDecision(project);
+
+        projectService.submitPriceDecision(PROJECT_ID, buildDecision(decision));
+
+        verify(projectActivityService).record(project, customer, text);
+    }
+
     @Test
     void submitPriceDecision_reEstimate_setsReEstimateWithoutInvoice() {
         Project project = buildPricedProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
@@ -1039,7 +1054,7 @@ class ProjectServiceImplTest {
         assertThat(project.getPrice()).isEqualByComparingTo("1000");
         verify(projectRepository).save(project);
         verify(projectActivityService).record(project, customer,
-                "Estimated the project cost at 1.000 VND with " + days + " development days");
+                "Estimated the project cost at VND 1,000 with " + days + " development days");
     }
 
     @ParameterizedTest
@@ -1057,7 +1072,7 @@ class ProjectServiceImplTest {
 
         assertThat(project.getDevelopmentDays()).isEqualTo(45);
         verify(projectActivityService).record(project, customer,
-                "Revised the project cost estimate to 2.500 VND with 45 development days");
+                "Revised the project cost estimate to VND 2,500 with 45 development days");
     }
 
     @ParameterizedTest
@@ -2032,10 +2047,10 @@ class ProjectServiceImplTest {
 
     @ParameterizedTest
     @CsvSource(nullValues = "NULL", value = {
-            "VND, 100.00, 100.00, 100 VND",
-            "NULL, 100.00, 100.00, 100 VND",
-            "USD, 100.25, 100.25, '100,25 USD'",
-            "USD, 1234.567, 1234.57, '1.234,57 USD'"
+            "VND, 100.00, 100.00, VND 100",
+            "NULL, 100.00, 100.00, VND 100",
+            "USD, 100.25, 100.25, USD 100.25",
+            "USD, 1234.567, 1234.57, 'USD 1,234.57'"
     })
     void setPrice_allowedDecimals_storesTwoDecimalsAndFormatsActivity(
             BudgetCurrency currency, String price, String stored, String text) {
@@ -2874,7 +2889,7 @@ class ProjectServiceImplTest {
         assertThat(onlyNotification(NotificationType.ADMIN_POINT_RATE_CONFIRMED).actorUserId())
                 .isEqualTo(customer.getId());
         verify(projectActivityService).record(eq(project), eq(customer),
-                argThat(text -> text.startsWith("Confirmed the rate of ") && text.endsWith(" per story point")));
+                eq("Confirmed the rate of VND 52,000 per story point"));
     }
 
     @Test
