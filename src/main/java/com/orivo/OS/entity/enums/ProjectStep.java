@@ -27,19 +27,17 @@ public enum ProjectStep {
 
     /** The contract PDF is being generated (or generation failed and awaits the admin retry). */
     CONFIRM_CONTRACT_GENERATING(ProjectStage.CONFIRM),
-    /** Contract generated; waiting for the customer's signature. */
+    /**
+     * Unsigned document. Contract: the owner submits the signer information, or signs once the identity is verified
+     * ({@code identityVerifiedAt} tells the two cases apart, SD-epic-3 §24.1).
+     */
     CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN(ProjectStage.CONFIRM),
     /**
-     * Customer signed; the admin verifies the customer outside the system, records it with "Verify identity"
-     * ({@code identity_verified_at}) and then signs as Orivo (US-22/US-23, SD-epic-3 §22.6). Next:
-     * {@link #BUILD} (US-67).
+     * An admin verifies the signer's identity before the customer may sign (US-116). Documents signed before US-116
+     * may still be here with the customer's signature; Orivo signs those from this step once verified.
      */
     CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION(ProjectStage.CONFIRM),
-    /**
-     * Deprecated, unreachable (2026-12-15, SD-epic-3 §22.1): no transition leads here any more since Orivo signs
-     * directly from {@link #CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION}. Kept so the enum, stored values and the
-     * API contract stay stable; no rows are expected.
-     */
+    /** The customer signed; waiting for the Orivo signature (used again since US-116). */
     CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN(ProjectStage.CONFIRM),
     /**
      * Deprecated, unreachable (US-67, SD-epic-3 §23.1): the Orivo signature now moves straight to {@link #BUILD}.
@@ -80,9 +78,14 @@ public enum ProjectStep {
                     CONFIRM_PRICE_WAITING_CONFIRMATION, CONFIRM_PRICE_CONFIRMED, CONFIRM_PRICE_RE_ESTIMATE);
             case CONFIRM_PRICE_RE_ESTIMATE -> EnumSet.of(CONFIRM_PRICE_WAITING_CONFIRMATION);
             case CONFIRM_PRICE_CONFIRMED -> EnumSet.of(CONFIRM_CONTRACT_GENERATING);
-            case CONFIRM_CONTRACT_GENERATING -> EnumSet.of(CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
-            case CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN -> EnumSet.of(CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
-            case CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION -> EnumSet.of(BUILD);
+            // the table serves contracts, appendices and documents signed in the old order; services add the conditions
+            case CONFIRM_CONTRACT_GENERATING -> EnumSet.of(
+                    CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN, CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
+            case CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN -> EnumSet.of(
+                    CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION, CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN);
+            case CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION -> EnumSet.of(
+                    CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION, CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN,
+                    CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN, BUILD);
             case CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN -> EnumSet.of(BUILD);
             case CONFIRM_CONTRACT_SIGNED -> EnumSet.noneOf(ProjectStep.class);
             case BUILD -> EnumSet.of(HANDOVER);

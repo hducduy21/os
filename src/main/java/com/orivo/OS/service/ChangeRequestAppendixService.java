@@ -12,9 +12,9 @@ import java.util.UUID;
 public interface ChangeRequestAppendixService {
 
     /**
-     * Generates the appendix of a CR at {@code CONFIRM_PRICE_CONFIRMED} / {@code CONFIRM_CONTRACT_GENERATING}.
-     * Idempotent through the step guard: once generated the CR is at {@code AWAITING_CUSTOMER_SIGN} and a further
-     * call is refused with {@code INVALID_STEP}.
+     * Generates the appendix of a CR at {@code CONFIRM_PRICE_CONFIRMED} / {@code CONFIRM_CONTRACT_GENERATING}, or
+     * again when it is unsigned and from before US-116 (revision 0). Once generated the CR waits for the identity
+     * verification and a further call is refused with {@code INVALID_STEP}.
      *
      * @param crId    the CR ID
      * @param actorId the user who triggered it (owner on confirmation, admin on retry); used for the activity row

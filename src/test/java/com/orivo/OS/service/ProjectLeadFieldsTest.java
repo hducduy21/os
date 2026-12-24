@@ -1,5 +1,8 @@
 package com.orivo.OS.service;
 
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
+import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.dto.request.ProjectLeadRequest;
 import com.orivo.OS.entity.FeatureSpec;
 import com.orivo.OS.entity.NonFunctionalRequirement;
@@ -7,6 +10,7 @@ import com.orivo.OS.entity.ProjectLead;
 import com.orivo.OS.entity.ProjectLinks;
 import com.orivo.OS.entity.enums.BudgetCurrency;
 import com.orivo.OS.entity.enums.EntityType;
+import org.junit.jupiter.params.provider.ValueSource;
 import com.orivo.OS.entity.enums.ProjectContractType;
 import com.orivo.OS.entity.enums.ProjectTimeline;
 import com.orivo.OS.entity.enums.ProjectType;
@@ -18,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
@@ -190,5 +195,70 @@ class ProjectLeadFieldsTest {
         request.setType(ProjectType.WEBSITE);
         request.setContactEmail("a@b.com");
         return request;
+    }
+
+    // ---------------------------------------------------------------- country (US-127)
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+            "NULL,    NULL, VIETNAM, VND",
+            "GLOBAL,  NULL, GLOBAL,  USD",
+            "GLOBAL,  VND,  GLOBAL,  VND",
+            "VIETNAM, USD,  VIETNAM, USD"})
+    void apply_currencyDefaultsFromCountry_sentCurrencyWins(String country, String currency,
+                                                           CustomerCountry expectedCountry, BudgetCurrency expected) {
+        ProjectLeadRequest request = minimal();
+        request.setCountry(country);
+        request.setBudgetCurrency(currency);
+        ProjectLead lead = new ProjectLead();
+
+        ProjectLeadFields.apply(request, lead, false);
+
+        assertThat(lead.getCountry()).isEqualTo(expectedCountry);
+        assertThat(lead.getBudgetCurrency()).isEqualTo(expected);
+    }
+
+    @Test
+    void apply_absentCountry_keepsTheLeadsCountry_andUsesItsCurrency() {
+        ProjectLead lead = LeadTestData.draft();
+        lead.setCountry(CustomerCountry.GLOBAL);
+
+        ProjectLeadFields.apply(minimal(), lead, false);
+
+        assertThat(lead.getCountry()).isEqualTo(CustomerCountry.GLOBAL);
+        assertThat(lead.getBudgetCurrency()).isEqualTo(BudgetCurrency.USD);
+    }
+
+    @Test
+    void apply_unknownCountry_isAFieldError() {
+        ProjectLeadRequest request = minimal();
+        request.setCountry("US");
+
+        FieldValidationException e = catchThrowableOfType(FieldValidationException.class,
+                () -> ProjectLeadFields.apply(request, new ProjectLead(), false));
+
+        assertThat(e.getFieldErrors()).containsOnlyKeys("country");
+    }
+
+    @Test
+    void apply_continuousContractType_isAccepted() {
+        ProjectLeadRequest request = minimal();
+        request.setContractType("CONTINUOUS");
+        ProjectLead lead = new ProjectLead();
+
+        ProjectLeadFields.apply(request, lead, false);
+
+        assertThat(lead.getContractType()).isEqualTo(ProjectContractType.CONTINUOUS);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"TIME_MATERIAL", "RETAINER", "continuous"})
+    void apply_unavailableContractType_isAFieldError(String raw) {
+        ProjectLeadRequest request = minimal();
+        request.setContractType(raw);
+
+        assertThatThrownBy(() -> ProjectLeadFields.apply(request, new ProjectLead(), false))
+                .isInstanceOfSatisfying(FieldValidationException.class, e -> assertThat(e.getFieldErrors())
+                        .containsEntry("contractType", ProjectLeadFields.CONTRACT_TYPE_INVALID));
     }
 }

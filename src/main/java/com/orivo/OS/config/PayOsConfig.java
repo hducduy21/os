@@ -12,7 +12,7 @@ import vn.payos.PayOS;
  * @author Claude Code
  */
 @Configuration
-@EnableConfigurationProperties(PayOsProperties.class)
+@EnableConfigurationProperties({PayOsProperties.class, PaymentProperties.class})
 public class PayOsConfig {
 
     /**

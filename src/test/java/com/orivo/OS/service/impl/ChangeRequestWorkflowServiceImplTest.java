@@ -1,5 +1,7 @@
 package com.orivo.OS.service.impl;
 
+import com.orivo.OS.entity.enums.SigningOtpVoidReason;
+import com.orivo.OS.service.SigningCodeTx;
 import com.orivo.OS.dto.event.NotificationEvent;
 import com.orivo.OS.entity.ChangeRequest;
 import com.orivo.OS.entity.User;
@@ -58,6 +60,8 @@ class ChangeRequestWorkflowServiceImplTest {
     private ProjectActivityService activityService;
     @Mock
     private ApplicationEventPublisher eventPublisher;
+    @Mock
+    private SigningCodeTx signingCodeTx;
 
     private ChangeRequestWorkflowServiceImpl service;
 
@@ -68,7 +72,7 @@ class ChangeRequestWorkflowServiceImplTest {
     void setUp() {
         service = new ChangeRequestWorkflowServiceImpl(new ChangeRequestGuard(changeRequestRepository, entityManager),
                 changeRequestRepository, userRepository, new ProjectStateMachine(), activityService, eventPublisher,
-                CLOCK);
+                CLOCK, signingCodeTx);
     }
 
     @Test
@@ -170,6 +174,7 @@ class ChangeRequestWorkflowServiceImplTest {
         assertThat(cr.getStep()).isEqualTo(step);
         verify(changeRequestRepository).save(cr);
         verify(activityService).record(cr.getProject(), owner, "CR-01 withdrawn by customer");
+        verify(signingCodeTx).voidOpen(cr.getId(), SigningOtpVoidReason.CR_CLOSED);
         verifyNoInteractions(eventPublisher);
 
         assertError(() -> service.withdraw(cr.getId(), owner.getId()), ErrorCode.CHANGE_REQUEST_CLOSED);

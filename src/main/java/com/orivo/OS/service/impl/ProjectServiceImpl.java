@@ -1,7 +1,9 @@
 package com.orivo.OS.service.impl;
 
+import com.orivo.OS.service.ActivityText;
 import com.orivo.OS.service.AppTime;
 import java.time.Clock;
+import com.orivo.OS.config.PaymentProperties;
 import com.orivo.OS.dto.event.ContractGenerationRequestedEvent;
 import com.orivo.OS.dto.request.AssignLeadRequest;
 import com.orivo.OS.dto.request.CreateProjectRequest;
@@ -10,22 +12,34 @@ import com.orivo.OS.dto.request.SetPriceRequest;
 import com.orivo.OS.dto.request.UpdateProjectRequest;
 import com.orivo.OS.dto.response.ProjectActivityResponse;
 import com.orivo.OS.dto.response.ContractInfoResponse;
+import com.orivo.OS.dto.response.IdentityVerificationResponse;
+import com.orivo.OS.dto.response.ProjectBalanceResponse;
+import com.orivo.OS.dto.response.ProjectBillingResponse;
+import com.orivo.OS.dto.response.ProjectCompletionResponse;
 import com.orivo.OS.dto.response.ProjectDetailResponse;
 import com.orivo.OS.dto.response.ProjectReferenceResponse;
+import com.orivo.OS.dto.response.ProjectStatusInfoResponse;
 import com.orivo.OS.dto.response.ProjectSummaryResponse;
 import com.orivo.OS.entity.*;
 import com.orivo.OS.entity.enums.*;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.repository.*;
+import com.orivo.OS.service.CallerRole;
 import com.orivo.OS.service.ClearableText;
 import com.orivo.OS.service.ContractDataLock;
+import com.orivo.OS.service.ContractModelRules;
 import com.orivo.OS.service.DevelopmentDays;
 import com.orivo.OS.service.FileNames;
 import com.orivo.OS.service.FileTypeSniffer;
-import com.orivo.OS.service.MoneyFormatter;
 import com.orivo.OS.service.NotificationEvents;
+import com.orivo.OS.service.PaymentConversion;
+import com.orivo.OS.service.PeriodInvoiceTotals;
+import com.orivo.OS.service.PointRates;
 import com.orivo.OS.service.ProjectActivityService;
+import com.orivo.OS.service.ProjectBalance;
+import com.orivo.OS.service.ProjectBalanceInvoiceService;
+import com.orivo.OS.service.ProjectBilling;
 import com.orivo.OS.service.ProjectEntityFields;
 import com.orivo.OS.service.ProjectMoney;
 import com.orivo.OS.service.InvoiceNumberAllocator;
@@ -34,6 +48,7 @@ import com.orivo.OS.service.ProjectRegistrar;
 import com.orivo.OS.service.ProjectService;
 import com.orivo.OS.service.ProjectSpecs;
 import com.orivo.OS.service.ProjectStateMachine;
+import com.orivo.OS.service.ProjectStatusPolicy;
 import com.orivo.OS.service.StorageKeys;
 import com.orivo.OS.service.StorageService;
 import jakarta.persistence.EntityManager;
@@ -54,8 +69,11 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Implementation of {@link ProjectService} for project lifecycle management.
@@ -77,8 +95,8 @@ public class ProjectServiceImpl implements ProjectService {
     /** Days until the deposit invoice is due; shared with the CR deposit ({@link InvoiceTerms}, US-30). */
     static final int DEPOSIT_DUE_DAYS = InvoiceTerms.DEPOSIT_DUE_DAYS;
 
-    /** Steps at which the admin may set or revise the price. */
-    private static final Set<ProjectStep> PRICE_EDITABLE_STEPS = EnumSet.of(
+    /** Steps at which the admin may set or revise the price, or the point rate (US-137). */
+    static final Set<ProjectStep> PRICE_EDITABLE_STEPS = EnumSet.of(
             ProjectStep.CONFIRM_PRICE_ESTIMATING,
             ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION,
             ProjectStep.CONFIRM_PRICE_RE_ESTIMATE);
@@ -96,6 +114,9 @@ public class ProjectServiceImpl implements ProjectService {
     private final ContractRepository contractRepository;
     private final InvoiceNumberAllocator invoiceNumberAllocator;
     private final ProjectRegistrar projectRegistrar;
+    private final ProjectBalanceInvoiceService projectBalanceInvoiceService;
+    private final ProjectStatusChangeRepository projectStatusChangeRepository;
+    private final PaymentProperties paymentProperties;
     private final Clock clock;
 
     /**
@@ -107,11 +128,8 @@ public class ProjectServiceImpl implements ProjectService {
     public List<ProjectSummaryResponse> getMyProjects() {
         log.info("getMyProjects - start");
         User user = getCurrentUser();
-        List<ProjectSummaryResponse> result = projectRepository
-                .findByCustomerOrderByCreatedAtDesc(user)
-                .stream()
-                .map(this::toSummary)
-                .toList();
+        List<ProjectSummaryResponse> result = toSummaries(
+                projectRepository.findByCustomerOrderByCreatedAtDesc(user));
         log.info("getMyProjects - end");
         return result;
     }
@@ -154,16 +172,15 @@ public class ProjectServiceImpl implements ProjectService {
     @Transactional
     public ProjectSummaryResponse createProject(CreateProjectRequest request, List<MultipartFile> files) {
         log.info("createProject - start");
-        if (request.getContractType() != null && request.getContractType() != ProjectContractType.FIXED_PRICE) {
-            throw new AppException(ErrorCode.INVALID_CONTRACT_TYPE);
-        }
-        ProjectCurrency currency = ProjectMoney.parseCreateCurrency(request.getBudgetCurrency());
+        ContractModelRules.requireAvailable(request.getContractType());
+        Optional<ProjectCurrency> requestedCurrency = ProjectMoney.parseCreateCurrency(request.getBudgetCurrency());
         String userPosition = ProjectEntityFields.positionForType(request.getEntityType(),
                 ProjectEntityFields.normalizeUserPosition(request.getEntityUserPosition()));
         ProjectEntityFields.requireAddressForType(request.getEntityType(), request.getEntityAddress());
         // US-12: every reference is checked by content before the insert, so a bad file stores nothing
         List<ValidatedReference> references = validateReferences(files);
         User customer = getCurrentUser();
+        ProjectCurrency currency = requestedCurrency.orElse(customer.getCountry().defaultCurrency());
         Project project = Project.builder()
                 .name(request.getName() != null ? request.getName().trim() : null)
                 .type(request.getType())
@@ -220,6 +237,8 @@ public class ProjectServiceImpl implements ProjectService {
         // BUG-025: lock + reload before the step guards, so a concurrent customer confirmation is either
         // seen here (-> PRICE_ALREADY_CONFIRMED) or waits and then confirms the new price; never both
         Project project = findProjectForUpdate(projectId);
+        ProjectStatusPolicy.requireActive(project);
+        ContractModelRules.requireFixedPrice(project);
         BudgetCurrency currency = ProjectMoney.currencyOf(project);
         // whole VND only (US-32): checked on the raw value, before it is rounded to the column scale
         ProjectMoney.requireAllowedDecimals(request.getPrice(), currency);
@@ -240,7 +259,7 @@ public class ProjectServiceImpl implements ProjectService {
         Project saved = projectRepository.save(project);
         projectActivityService.record(saved, admin,
                 (isRevision ? "Revised the project cost estimate to " : "Estimated the project cost at ")
-                + MoneyFormatter.formatWithCode(price, currency)
+                + ActivityText.money(price, currency)
                 + " with " + developmentDays + " development days");
         // delivered to the owner after commit; waits for the customer's confirmation (US-46). A no-op re-save
         // (already waiting for confirmation, same price and days) notifies nobody (SD-epic-5 §3 C1 rule)
@@ -281,7 +300,8 @@ public class ProjectServiceImpl implements ProjectService {
      * {@code CONFIRMED} locks the price, issues the 50% deposit invoice and moves the project to
      * {@code CONFIRM_CONTRACT_GENERATING}; the contract is generated right after commit (the returned
      * detail therefore still shows {@code CONFIRM_CONTRACT_GENERATING}). {@code RE_ESTIMATE}
-     * sends it back to the admin for revision.
+     * sends it back to the admin for revision. A continuous project (US-137) confirms its rate per story point instead:
+     * the request must carry the stored rate, and no deposit invoice is issued.
      *
      * @param projectId the project ID
      * @param request   the new status (CONFIRMED or RE_ESTIMATE)
@@ -298,10 +318,15 @@ public class ProjectServiceImpl implements ProjectService {
         User customer = getCurrentUser();
         // The loser of a race (customer double click, admin re-price) sees the new step -> 409.
         Project project = findProjectForUpdate(projectId);
+        ProjectStatusPolicy.requireActive(project);
         if (project.getStep() != ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION) {
             throw new AppException(ErrorCode.PRICE_NOT_AWAITING_CONFIRMATION);
         }
         boolean confirmed = decision == PriceDecision.CONFIRMED;
+        boolean continuous = project.isContinuous();
+        if (confirmed && continuous) {
+            PointRates.requireCurrent(project, request.getPointRate());
+        }
         projectStateMachine.transition(project, ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION,
                 confirmed ? ProjectStep.CONFIRM_PRICE_CONFIRMED : ProjectStep.CONFIRM_PRICE_RE_ESTIMATE);
         if (confirmed) {
@@ -311,23 +336,36 @@ public class ProjectServiceImpl implements ProjectService {
         }
         Project saved = projectRepository.save(project);
         if (confirmed) {
-            createDepositInvoice(saved, saved.getPrice());
+            if (!continuous) {
+                createDepositInvoice(saved, saved.getPrice());
+            }
             // generated after commit by ContractGenerationListener; a failure never rolls back this confirmation
             eventPublisher.publishEvent(new ContractGenerationRequestedEvent(saved.getId()));
         }
-        projectActivityService.record(saved, customer, (confirmed
-                ? "Confirmed the price estimate of "
-                : "Requested a re-estimate of the price ")
-                + MoneyFormatter.formatWithCode(saved.getPrice(), saved.getBudgetCurrency()));
+        projectActivityService.record(saved, customer, priceDecisionActivity(saved, confirmed));
         // delivered to ACTIVE admins after commit (US-47)
-        eventPublisher.publishEvent(NotificationEvents.priceDecision(saved, confirmed, customer.getId()));
+        eventPublisher.publishEvent(continuous
+                ? NotificationEvents.pointRateDecision(saved, confirmed, customer.getId())
+                : NotificationEvents.priceDecision(saved, confirmed, customer.getId()));
         ProjectDetailResponse response = buildDetail(saved);
         log.info("submitPriceDecision - end");
         return response;
     }
 
+    /** Activity text of the customer's answer to the price, or to the rate per story point (US-137). */
+    private static String priceDecisionActivity(Project project, boolean confirmed) {
+        if (project.isContinuous()) {
+            return (confirmed ? "Confirmed the rate of " : "Requested a re-estimate of the rate of ")
+                    + ActivityText.money(project.getPointRate(), project.getBudgetCurrency())
+                    + " per story point";
+        }
+        return (confirmed ? "Confirmed the price estimate of " : "Requested a re-estimate of the price ")
+                + ActivityText.money(project.getPrice(), project.getBudgetCurrency());
+    }
+
     /**
-     * Advances the project to the next stage (admin only).
+     * Advances an ACTIVE project to the next stage (admin only). BUILD -> HANDOVER also issues the final balance
+     * invoice in the same transaction when a balance is due (US-122).
      *
      * @param projectId the project ID
      * @return updated project summary
@@ -338,13 +376,15 @@ public class ProjectServiceImpl implements ProjectService {
         log.info("advanceStage - start");
         User admin = getCurrentUser();
         Project project = findProjectForUpdate(projectId);
+        ProjectStatusPolicy.requireActive(project);
         ProjectStep next = projectStateMachine.advanceStage(project);
         Project saved = projectRepository.save(project);
-        // text keeps the stage name (US-67): the feed and stored rows stay consistent
-        projectActivityService.record(saved, admin, "Stage advanced to " + next.getStage().name());
+        // readable stage name, not the enum (BUG-157); rows stored before keep "Stage advanced to HANDOVER"
+        projectActivityService.record(saved, admin, "Stage advanced to " + ActivityText.stage(next.getStage()));
         // only HANDOVER is notified; BUILD is covered by the Orivo-signed event (US-46)
         if (next == ProjectStep.HANDOVER) {
             eventPublisher.publishEvent(NotificationEvents.stageAdvanced(saved, next, admin.getId()));
+            projectBalanceInvoiceService.issueAtHandover(saved);
         }
         log.info("advanceStage - end");
         return toSummary(saved);
@@ -365,6 +405,8 @@ public class ProjectServiceImpl implements ProjectService {
         User admin = getCurrentUser();
         // every row write rewrites step/price too: lock + reload so a stale copy never overwrites them (BUG-025)
         Project project = findProjectForUpdate(projectId);
+        // allowed while paused (US-124)
+        ProjectStatusPolicy.requireNotCancelled(project);
         User lead = userRepository.findById(request.getLeadId())
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
         // US-14: only admins may be assigned; checked on assignment only, existing non-admin leads stay as-is
@@ -424,6 +466,9 @@ public class ProjectServiceImpl implements ProjectService {
         rejectEmptyParts(files);
         User user = getCurrentUser();
         Project project = findProjectById(projectId);
+        // the project row is not written: a shared lock is enough to make a pause or cancel wait (US-124)
+        entityManager.refresh(project, LockModeType.PESSIMISTIC_READ);
+        ProjectStatusPolicy.requireEditable(project);
         List<ProjectReference> saved = uploadReferences(project, validateReferences(files));
         projectActivityService.record(project, user, saved.size() + " reference file(s) added");
         List<ProjectReferenceResponse> result = saved.stream()
@@ -456,9 +501,7 @@ public class ProjectServiceImpl implements ProjectService {
         List<Project> projects = stage == null
                 ? projectRepository.findAll()
                 : projectRepository.findAllByStepIn(stage.steps());
-        List<ProjectSummaryResponse> result = projects.stream()
-                .map(this::toSummary)
-                .toList();
+        List<ProjectSummaryResponse> result = toSummaries(projects);
         log.info("getAllProjects - end, count={}", result.size());
         return result;
     }
@@ -478,6 +521,7 @@ public class ProjectServiceImpl implements ProjectService {
         User user = getCurrentUser();
         // every row write rewrites step/price too: lock + reload so a stale copy never overwrites them (BUG-025)
         Project project = findProjectForUpdate(projectId);
+        ProjectStatusPolicy.requireEditable(project);
         applyLinks(project, request);
         Project saved = projectRepository.save(project);
         projectActivityService.record(saved, user, "Project links updated");
@@ -501,6 +545,8 @@ public class ProjectServiceImpl implements ProjectService {
      * blank value clears an optional field (BUG-021, see {@link UpdateProjectRequest}).
      * Once the contract data is locked (US-40) a differing contract field rejects the whole request with
      * {@code CONTRACT_DATA_LOCKED}; values equal to the stored ones and non-contract fields are accepted.
+     * The status is not changed here (US-123): a different value rejects the request with
+     * {@code STATUS_NOT_CHANGEABLE}.
      *
      * @param projectId the project ID
      * @param request   the fields to change
@@ -510,9 +556,7 @@ public class ProjectServiceImpl implements ProjectService {
     @Transactional
     public ProjectDetailResponse updateProject(UUID projectId, UpdateProjectRequest request) {
         log.info("updateProject - start");
-        if (request.getContractType() != null && request.getContractType() != ProjectContractType.FIXED_PRICE) {
-            throw new AppException(ErrorCode.INVALID_CONTRACT_TYPE);
-        }
+        ContractModelRules.requireAvailable(request.getContractType());
         String userPosition = ProjectEntityFields.normalizeUserPosition(request.getEntityUserPosition());
         // Validate the spec lists before anything is loaded or changed: on error nothing is saved (US-34)
         ProjectSpecs.Normalized specs = ProjectSpecs.normalize(request.getFeatureSpecs(), request.getNonFunctional());
@@ -521,15 +565,22 @@ public class ProjectServiceImpl implements ProjectService {
         // Lock the row and reload it so the contract-data lock below sees the current step even when the
         // customer confirms the price concurrently (same pattern as submitPriceDecision).
         Project project = findProjectForUpdate(projectId);
+        ProjectStatusPolicy.requireEditable(project);
         // the currency is fixed at creation (US-32): reject a different value before anything changes
         ProjectMoney.requireUnchangedCurrency(project, request.getBudgetCurrency());
+        // only ProjectLifecycleService changes the status (US-123); the stored value may be sent back
+        if (request.getStatus() != null && request.getStatus() != project.getStatus()) {
+            log.warn("updateProject - rejected status change: project={}", projectId);
+            throw new AppException(ErrorCode.STATUS_NOT_CHANGEABLE);
+        }
+        // the model decides pricing, billing and the contract: fixed after requirement analysis (US-137)
+        ContractModelRules.requireChangeable(project, request.getContractType());
         // contract data is frozen once the price is confirmed (US-40): any differing value rejects the request
         ContractDataLock.requireUnchanged(project, request, userPosition, features, specs);
         Map<String, String> before = ProjectChangeTracker.snapshot(project);
-        ProjectStatus statusBefore = project.getStatus();
         applyEntityInfo(project, request, userPosition);
         applyProjectInfo(project, request, features);
-        applyLinksAndLifecycle(project, request);
+        applyLinksAndDueDate(project, request);
         List<ActivityFieldChange> specChanges = applySpecs(project, specs);
         Project saved = projectRepository.save(project);
         List<ActivityFieldChange> changes = new ArrayList<>(ProjectChangeTracker.changesSince(before, saved));
@@ -537,7 +588,6 @@ public class ProjectServiceImpl implements ProjectService {
         if (!changes.isEmpty()) {
             projectActivityService.record(saved, admin, "Project details updated", changes);
         }
-        publishStatusChange(saved, statusBefore, admin);
         ProjectDetailResponse response = buildDetail(saved);
         log.info("updateProject - end");
         return response;
@@ -667,20 +717,8 @@ public class ProjectServiceImpl implements ProjectService {
         project.setLinks(current.merge(changes));
     }
 
-    /**
-     * Publishes {@code PROJECT_STATUS_CHANGED} when the status really changed to COMPLETED or CANCELLED (US-46);
-     * saving the same status or any other status creates nothing.
-     */
-    private void publishStatusChange(Project project, ProjectStatus before, User admin) {
-        ProjectStatus after = project.getStatus();
-        if (after != before && (after == ProjectStatus.COMPLETED || after == ProjectStatus.CANCELLED)) {
-            eventPublisher.publishEvent(NotificationEvents.projectStatusChanged(project, after, admin.getId()));
-        }
-    }
-
-    private void applyLinksAndLifecycle(Project project, UpdateProjectRequest request) {
+    private void applyLinksAndDueDate(Project project, UpdateProjectRequest request) {
         applyLinks(project, request.getLinks());
-        if (request.getStatus() != null) project.setStatus(request.getStatus());
         if (request.isDueDateCleared()) {
             project.setDueDate(null);
         } else if (request.getDueDate() != null) {
@@ -861,6 +899,22 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     private ProjectSummaryResponse toSummary(Project project) {
+        return toSummaries(List.of(project)).getFirst();
+    }
+
+    /** Maps projects in order; the billing of all continuous ones comes from one grouped query (US-141). */
+    private List<ProjectSummaryResponse> toSummaries(List<Project> projects) {
+        List<UUID> continuousIds = projects.stream().filter(Project::isContinuous).map(Project::getId).toList();
+        Map<UUID, PeriodInvoiceTotals> totals = continuousIds.isEmpty() ? Map.of()
+                : invoiceRepository.sumPeriodInvoicesByProject(continuousIds).stream()
+                .collect(Collectors.toMap(PeriodInvoiceTotals::projectId, Function.identity()));
+        return projects.stream()
+                .map(project -> toSummary(project,
+                        project.isContinuous() ? ProjectBilling.ofTotals(totals.get(project.getId())) : null))
+                .toList();
+    }
+
+    private ProjectSummaryResponse toSummary(Project project, ProjectBillingResponse billing) {
         return ProjectSummaryResponse.builder()
                 .id(project.getId())
                 .code(project.getCode())
@@ -871,7 +925,11 @@ public class ProjectServiceImpl implements ProjectService {
                 .progress(project.getStep().getStage().getProgress())
                 .budget(project.getBudget())
                 .currency(ProjectMoney.currencyOf(project))
+                .country(project.getCountry())
+                .contractType(project.getContractType())
                 .price(project.getPrice())
+                .pointRate(project.getPointRate())
+                .billing(billing)
                 .paid(project.getPaid())
                 .crPaid(crPaidOf(project))
                 .dueDate(project.getDueDate())
@@ -879,7 +937,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .leadName(project.getLead() != null ? project.getLead().getFullName() : null)
                 .customerName(project.getCustomer().getFullName())
                 .customerAvatarHue(project.getCustomer().getAvatarHue() != null ? project.getCustomer().getAvatarHue() : 0)
-                .flag(resolveFlag(project))
+                .flag(resolveFlag(project, billing))
                 .build();
     }
 
@@ -887,16 +945,21 @@ public class ProjectServiceImpl implements ProjectService {
      * Computes the attention flag for a project, in priority order: overdue, then unpaid,
      * then REVIEW while at a {@code CONFIRM_*} step. Returns null if no completed/cancelled exclusion applies
      * and none of the conditions match.
+     *
+     * @param billing period invoice totals of a continuous project; null for Fixed Price
      */
-    private ProjectFlag resolveFlag(Project project) {
+    private ProjectFlag resolveFlag(Project project, ProjectBillingResponse billing) {
         if (project.getStatus() != ProjectStatus.ACTIVE) {
             return null;
         }
         if (project.getDueDate() != null && project.getDueDate().isBefore(AppTime.businessToday(clock))) {
             return ProjectFlag.OVERDUE;
         }
-        // the project's own payments only: a paid CR deposit (US-30) never clears UNPAID
-        if (isPriceConfirmed(project) && ownPaidOf(project).signum() == 0) {
+        // a continuous project owes only what was invoiced (US-141); Fixed Price looks at its own payments only: a paid
+        // CR deposit (US-30) never clears UNPAID
+        boolean unpaid = billing != null ? billing.outstandingAmount().signum() > 0
+                : isPriceConfirmed(project) && ownPaidOf(project).signum() == 0;
+        if (unpaid) {
             return ProjectFlag.UNPAID;
         }
         if (project.getStep().getStage() == ProjectStage.CONFIRM) {
@@ -950,15 +1013,23 @@ public class ProjectServiceImpl implements ProjectService {
                 ? contractRepository.findByProjectId(project.getId()).orElse(null) : null;
         boolean contractAvailable = contract != null && contract.getFileKey() != null
                 && !contract.getFileKey().isBlank();
+        // completion and balance are for admins (US-122, US-123), billing is for both (US-140); others cost no query
+        boolean admin = CallerRole.isAdmin();
+        List<Invoice> ownInvoices = admin || project.isContinuous()
+                ? invoiceRepository.findByProjectIdAndChangeRequestIsNull(project.getId()) : null;
+        ProjectBillingResponse billing = project.isContinuous() ? ProjectBilling.of(ownInvoices) : null;
         return ProjectDetailResponse.builder()
                 .id(project.getId())
                 .code(project.getCode())
                 .name(project.getName())
                 .type(project.getType())
                 .status(project.getStatus())
+                .statusInfo(toStatusInfo(project))
                 .progress(project.getStep().getStage().getProgress())
                 .budget(project.getBudget())
                 .price(project.getPrice())
+                .pointRate(project.getPointRate())
+                .defaultPointRate(admin ? defaultPointRate(project) : null)
                 .developmentDays(project.getDevelopmentDays())
                 .paid(project.getPaid())
                 .crPaid(crPaidOf(project))
@@ -967,7 +1038,7 @@ public class ProjectServiceImpl implements ProjectService {
                 .leadName(project.getLead() != null ? project.getLead().getFullName() : null)
                 .customerName(project.getCustomer().getFullName())
                 .customerAvatarHue(project.getCustomer().getAvatarHue() != null ? project.getCustomer().getAvatarHue() : 0)
-                .flag(resolveFlag(project))
+                .flag(resolveFlag(project, billing))
                 .description(project.getDescription())
                 .features(project.getFeatures())
                 .featureSpecs(listOrEmpty(project.getFeatureSpecs()))
@@ -984,11 +1055,16 @@ public class ProjectServiceImpl implements ProjectService {
                 .timeline(project.getTimeline())
                 .budgetCurrency(project.getBudgetCurrency())
                 .currency(ProjectMoney.currencyOf(project))
+                .country(project.getCountry())
                 .step(project.getStep())
                 .contractAvailable(contractAvailable)
                 .contractDataLocked(project.isContractDataLocked())
                 .identityVerifiedAt(AppTime.toInstant(project.getIdentityVerifiedAt()))
+                .identityVerification(admin ? toIdentityVerification(project) : null)
                 .contract(ContractInfoResponse.from(contract))
+                .completion(admin ? toCompletion(project, ownInvoices) : null)
+                .projectBalance(admin && !project.isContinuous() ? toBalance(project, ownInvoices) : null)
+                .billing(billing)
                 .styleDescription(project.getStyleDescription())
                 .styleReferenceUrl(project.getStyleReferenceUrl())
                 .expectedUsers(project.getExpectedUsers())
@@ -998,6 +1074,40 @@ public class ProjectServiceImpl implements ProjectService {
                 .references(references)
                 .recentActivity(activities)
                 .build();
+    }
+
+    /** Suggested first rate of a continuous project in its currency; null once a rate was sent. */
+    private BigDecimal defaultPointRate(Project project) {
+        if (!project.isContinuous() || project.getPointRate() != null) {
+            return null;
+        }
+        return PaymentConversion.fromUsd(project.getBudgetCurrency(), paymentProperties.defaultPointRateUsd(),
+                paymentProperties.usdVndRate()).orElse(null);
+    }
+
+    /** Admins only: the note must never reach a customer. */
+    private static IdentityVerificationResponse toIdentityVerification(Project project) {
+        return IdentityVerificationResponse.of(project.getIdentityVerificationMethod(),
+                project.getIdentityVerificationNote(), project.getIdentityVerifiedBy(),
+                project.getIdentityVerifiedAt());
+    }
+
+    private ProjectStatusInfoResponse toStatusInfo(Project project) {
+        return projectStatusChangeRepository
+                .findFirstByProjectIdAndToStatusOrderByChangedAtDesc(project.getId(), project.getStatus())
+                .map(change -> new ProjectStatusInfoResponse(change.getReason(),
+                        AppTime.toInstant(change.getChangedAt())))
+                .orElse(null);
+    }
+
+    private static ProjectCompletionResponse toCompletion(Project project, List<Invoice> ownInvoices) {
+        ProjectCompletionBlocker blocker = ProjectStatusPolicy.completionBlocker(project, ownInvoices).orElse(null);
+        return new ProjectCompletionResponse(blocker == null, blocker);
+    }
+
+    private static ProjectBalanceResponse toBalance(Project project, List<Invoice> ownInvoices) {
+        ProjectBalance balance = ProjectBalance.of(project.getPrice(), ownInvoices);
+        return new ProjectBalanceResponse(balance.amount(), balance.issued());
     }
 
     private ProjectReferenceResponse toReferenceContentResponse(ProjectReference ref) {

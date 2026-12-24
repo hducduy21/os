@@ -1,5 +1,11 @@
 package com.orivo.OS.service.impl;
 
+import com.orivo.OS.service.ChatService;
+import com.orivo.OS.service.ProjectActivityService;
+import com.orivo.OS.service.ProjectCodeAllocator;
+import com.orivo.OS.repository.ProjectRepository;
+import static org.mockito.Mockito.mock;
+import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.dto.response.ProjectInviteClaimResponse;
 import com.orivo.OS.entity.FeatureSpec;
 import com.orivo.OS.entity.NonFunctionalRequirement;
@@ -253,5 +259,25 @@ class ProjectLeadClaimServiceImplTest {
     private static void assertCode(Runnable call, ErrorCode code) {
         assertThatThrownBy(call::run).isInstanceOfSatisfying(AppException.class,
                 e -> assertThat(e.getErrorCode()).isEqualTo(code));
+    }
+
+    @Test
+    void claim_projectTakesTheClaimersCountry_andKeepsTheLeadsCurrency() {
+        ProjectLead lead = found(LeadTestData.shared());
+        lead.setCountry(CustomerCountry.VIETNAM);
+        lead.setBudgetCurrency(BudgetCurrency.VND);
+        customer.setCountry(CustomerCountry.GLOBAL);
+        when(userRepository.findById(customerId)).thenReturn(Optional.of(customer));
+        ProjectRepository projectRepository = mock(ProjectRepository.class);
+        ArgumentCaptor<Project> captor = ArgumentCaptor.forClass(Project.class);
+        when(projectRepository.save(captor.capture())).thenAnswer(i -> i.getArgument(0));
+        ProjectRegistrar registrar = new ProjectRegistrar(projectRepository, mock(ProjectCodeAllocator.class),
+                mock(ProjectActivityService.class), mock(ChatService.class));
+
+        new ProjectLeadClaimServiceImpl(tokens, leadRepository, userRepository, registrar, entityManager,
+                eventPublisher, LeadTestData.CLOCK).claim(token(lead), customerId);
+
+        assertThat(captor.getValue().getCountry()).isEqualTo(CustomerCountry.GLOBAL);
+        assertThat(captor.getValue().getBudgetCurrency()).isEqualTo(BudgetCurrency.VND);
     }
 }

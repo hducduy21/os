@@ -5,6 +5,7 @@ import com.orivo.OS.dto.request.CustomerSignRequest;
 import com.orivo.OS.dto.response.ApiResponse;
 import com.orivo.OS.dto.response.ChangeRequestDetail;
 import com.orivo.OS.dto.response.ChangeRequestSummary;
+import com.orivo.OS.dto.response.SignCodeResponse;
 import com.orivo.OS.entity.User;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
@@ -15,6 +16,8 @@ import com.orivo.OS.service.ChangeRequestService;
 import com.orivo.OS.service.ChangeRequestSigningService;
 import com.orivo.OS.service.ChangeRequestService.AttachmentFile;
 import com.orivo.OS.service.ChangeRequestWorkflowService;
+import com.orivo.OS.service.ClientInfo;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -218,14 +221,37 @@ public class ChangeRequestController {
     }
 
     /**
+     * Emails the owner a 6-digit code for signing the current appendix PDF (US-120); a previous code becomes void.
+     * Owner only (ADMIN and other customers 403, anonymous 401). May take tens of seconds when the mail server is slow.
+     *
+     * @param crId           the CR ID
+     * @param authentication the current authentication (principal is the calling {@link User})
+     * @param httpRequest    the servlet request; {@code getRemoteAddr()} is the rate limit address
+     * @return masked address, expiry and resend time, never the code
+     */
+    @PostMapping("/change-requests/{crId}/appendix/sign-code")
+    @PreAuthorize("hasRole('CUSTOMER') and @resourceAccess.canAccessChangeRequest(#crId, authentication)")
+    public ResponseEntity<ApiResponse<SignCodeResponse>> requestAppendixSignCode(
+            @PathVariable UUID crId, Authentication authentication, HttpServletRequest httpRequest) {
+        log.info("requestAppendixSignCode - start: cr={}", crId);
+        SignCodeResponse response = signingService.requestSignCode(crId, callerId(authentication),
+                httpRequest.getRemoteAddr());
+        log.info("requestAppendixSignCode - end: cr={}", crId);
+        return ResponseEntity.ok(ApiResponse.success(response, "Signing code sent"));
+    }
+
+    /**
      * Signs the CR appendix as the project owner (US-28): signature PNG at {@code cus_sign_place}, place of signing
-     * at {@code sign_place}, step -> {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION}, ACTIVE admins notified
-     * in-app. Owner only (ADMIN and other customers 403, anonymous 401). No signer-info prerequisite (reused from
+     * at {@code sign_place}, step -> {@code CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN}, ACTIVE admins notified in-app. An admin
+     * must have verified the identity for this appendix (else 400 {@code IDENTITY_NOT_VERIFIED}) and the request must
+     * carry the code emailed for it (US-120).
+     * Owner only (ADMIN and other customers 403, anonymous 401). No signer-info prerequisite (reused from
      * the project contract).
      *
      * @param crId           the CR ID
-     * @param request        signature image, agreement flag, place of signing
+     * @param request        signature image, agreement flag, place of signing, emailed code
      * @param authentication the current authentication (principal is the calling {@link User})
+     * @param httpRequest    the servlet request; address and {@code User-Agent} are kept as signature evidence
      * @return 200 with the updated CR
      */
     @PostMapping("/change-requests/{crId}/appendix/customer-sign")
@@ -233,9 +259,11 @@ public class ChangeRequestController {
     public ResponseEntity<ApiResponse<ChangeRequestDetail>> customerSignAppendix(
             @PathVariable UUID crId,
             @RequestBody(required = false) CustomerSignRequest request,
-            Authentication authentication) {
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
         log.info("customerSignAppendix - start: cr={}", crId);
-        signingService.customerSign(crId, callerId(authentication), request);
+        signingService.customerSign(crId, callerId(authentication), request,
+                ClientInfo.of(httpRequest.getRemoteAddr(), httpRequest.getHeader(HttpHeaders.USER_AGENT)));
         ChangeRequestDetail detail = changeRequestService.getDetail(crId);
         log.info("customerSignAppendix - end: cr={}", crId);
         return ResponseEntity.ok(ApiResponse.success(detail, "Change request appendix signed"));

@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-126-BE-1, US-127-BE-1 (SD-epic-14-international-customers §4). Additive only.
+        Customer country (VIETNAM, GLOBAL); the default makes every existing row VIETNAM. projects.country is a
+        snapshot of the owner's country taken at creation.
+    -->
+    <changeSet id="074-add-users-country" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="users" columnName="country"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="users">
+            <column name="country" type="VARCHAR(20)" defaultValue="VIETNAM">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="users" columnName="country"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="074-add-projects-country" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="projects" columnName="country"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="projects">
+            <column name="country" type="VARCHAR(20)" defaultValue="VIETNAM">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="projects" columnName="country"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="074-add-project-leads-country" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="project_leads" columnName="country"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="project_leads">
+            <column name="country" type="VARCHAR(20)" defaultValue="VIETNAM">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="project_leads" columnName="country"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

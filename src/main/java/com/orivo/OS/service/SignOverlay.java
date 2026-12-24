@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * What {@link SignedPdfStore#signAt(String, SignOverlay)} draws on a stored PDF: a signature PNG at
+ * What {@link SignedPdfStore#signAt} draws on a stored PDF: a signature PNG at
  * the first whole-token match of {@code imageToken} and, optionally, a text at another token
  * (e.g. the place of signing at {@code sign_place}, SD-epic-3 §20.2).
  *

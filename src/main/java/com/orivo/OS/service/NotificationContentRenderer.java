@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
  * bundle keys {@code notification.<TYPE>.title|body} (variant {@code notification.<TYPE>.<variant>.*}, see
  * {@link #variant(Map)}). Named placeholders ({@code {projectName}}, {@code {projectCode}},
  * {@code {customerName}} and every param key) are replaced by formatted values: {@code amount} in the project
- * currency (also {@code deposit}, epic-4), {@code dueDate} as a business date, {@code stage}/{@code status}/{@code invoiceKind}/{@code projectType} as labels. A
+ * currency (also {@code deposit}, epic-4), {@code paymentAmount} in {@code paymentCurrency} (US-132), {@code dueDate} as a business date, {@code stage}/{@code status}/{@code invoiceKind}/{@code projectType} as labels. A
  * missing value never leaves a raw key or {@code {...}} in the text. Title/body are cut to 255/1000 code points.
  *
  * @author Claude Code
@@ -61,7 +61,9 @@ public class NotificationContentRenderer {
     /**
      * Returns the text variant of a notification, tried before the base key ({@code <TYPE>.<variant><part>}):
      * {@code revised.} when {@code revision=true} (C1), {@code today.} when {@code daysLeft=0} and {@code one.} when
-     * {@code daysLeft=1} or {@code daysOverdue=1} (C7, singular wording); otherwise none.
+     * {@code daysLeft=1} or {@code daysOverdue=1} (C7, singular wording); {@code reason.} when the event carries a {@code reason}
+     * (project status change); {@code appendix.} when it concerns a Change Request ({@code changeRequestId}, used by
+     * {@code SIGNING_PROCESS_CHANGED}); otherwise none. A type without texts for the variant uses its base texts.
      *
      * @param params the event params; never null
      * @return the variant prefix ending with a dot, or an empty string
@@ -76,6 +78,12 @@ public class NotificationContentRenderer {
         }
         if ("1".equals(trimmed(params.get("daysLeft"))) || "1".equals(trimmed(params.get("daysOverdue")))) {
             return "one.";
+        }
+        if (trimmed(params.get("reason")) != null) {
+            return "reason.";
+        }
+        if (trimmed(params.get("changeRequestId")) != null) {
+            return "appendix.";
         }
         return "";
     }
@@ -129,6 +137,8 @@ public class NotificationContentRenderer {
                 subject.currency(), lang));
         values.put("deposit", NotificationFormat.money(params.get("deposit"), params.get("currency"),
                 subject.currency(), lang));
+        values.put("paymentAmount", NotificationFormat.money(params.get("paymentAmount"),
+                params.get("paymentCurrency"), subject.currency(), lang));
         values.put("dueDate", NotificationFormat.date(params.get("dueDate"), lang));
         for (String group : new String[]{"stage", "status", "invoiceKind", "projectType"}) {
             values.put(group, label(group, params.get(group), lang));

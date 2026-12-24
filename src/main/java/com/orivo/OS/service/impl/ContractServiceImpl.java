@@ -1,21 +1,26 @@
 package com.orivo.OS.service.impl;
 
 import com.orivo.OS.dto.request.CustomerSignRequest;
+import com.orivo.OS.dto.request.IdentityVerificationRequest;
 import com.orivo.OS.dto.request.OrivoSignRequest;
+import com.orivo.OS.dto.response.SignCodeResponse;
 import com.orivo.OS.entity.Contract;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.SignerInfo;
-import com.orivo.OS.entity.enums.ProjectStatus;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.repository.ContractRepository;
 import com.orivo.OS.repository.ProjectRepository;
+import com.orivo.OS.service.ClientInfo;
 import com.orivo.OS.service.ContractGenerationTx;
 import com.orivo.OS.service.ContractRecordService;
 import com.orivo.OS.service.ContractService;
 import com.orivo.OS.service.ContractSigningTx;
+import com.orivo.OS.service.IdentityVerificationInput;
 import com.orivo.OS.service.CustomerSignValidator;
 import com.orivo.OS.service.CustomerSignValidator.ValidatedSign;
+import com.orivo.OS.service.ProjectStatusPolicy;
+import com.orivo.OS.service.SignCodeService;
 import com.orivo.OS.service.SignatureImageValidator;
 import com.orivo.OS.service.StorageService;
 import lombok.RequiredArgsConstructor;
@@ -43,6 +48,7 @@ public class ContractServiceImpl implements ContractService {
     private final StorageService storageService;
     private final CustomerSignValidator customerSignValidator;
     private final ContractSigningTx contractSigningTx;
+    private final SignCodeService signCodeService;
 
     /**
      * {@inheritDoc}
@@ -97,11 +103,28 @@ public class ContractServiceImpl implements ContractService {
      * {@inheritDoc}
      */
     @Override
-    public void customerSign(UUID projectId, UUID actorId, CustomerSignRequest request) {
+    public void customerSign(UUID projectId, UUID actorId, CustomerSignRequest request, ClientInfo client) {
         log.info("customerSign - start: project={}", projectId);
         ValidatedSign sign = customerSignValidator.validate(request);
-        contractSigningTx.customerSign(projectId, actorId, sign.png(), sign.signPlace());
+        String otpCode = SignCodeService.requireWellFormed(request.getOtpCode());
+        signCodeService.verifyForContract(projectId, actorId, otpCode);
+        try {
+            contractSigningTx.customerSign(projectId, actorId, sign.png(), sign.signPlace(), otpCode, client);
+        } catch (AppException e) {
+            if (e.getErrorCode() == ErrorCode.DOCUMENT_CHANGED) {
+                throw signCodeService.documentChanged(projectId, e);
+            }
+            throw e;
+        }
         log.info("customerSign - end: project={}", projectId);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public SignCodeResponse requestSignCode(UUID projectId, UUID actorId, String clientIp) {
+        return signCodeService.sendForContract(projectId, actorId, clientIp);
     }
 
     /**
@@ -119,9 +142,10 @@ public class ContractServiceImpl implements ContractService {
      * {@inheritDoc}
      */
     @Override
-    public void verifyIdentity(UUID projectId, UUID adminId) {
+    public void verifyIdentity(UUID projectId, UUID adminId, IdentityVerificationRequest request) {
         log.info("verifyIdentity - start: project={}", projectId);
-        boolean recorded = contractSigningTx.verifyIdentity(projectId, adminId);
+        IdentityVerificationInput input = IdentityVerificationInput.from(request);
+        boolean recorded = contractSigningTx.verifyIdentity(projectId, adminId, input);
         log.info("verifyIdentity - end: project={} recorded={}", projectId, recorded);
     }
 
@@ -135,9 +159,7 @@ public class ContractServiceImpl implements ContractService {
     private void precheck(UUID projectId) {
         Project project = projectRepository.findById(projectId)
                 .orElseThrow(() -> new AppException(ErrorCode.PROJECT_NOT_FOUND));
-        if (project.getStatus() != ProjectStatus.ACTIVE) {
-            throw new AppException(ErrorCode.PROJECT_NOT_ACTIVE);
-        }
+        ProjectStatusPolicy.requireActive(project);
         boolean recordHasFile = contractRepository.findByProjectId(projectId)
                 .map(c -> c.getFileKey() != null && !c.getFileKey().isBlank())
                 .orElse(false);

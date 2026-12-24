@@ -1,7 +1,6 @@
 package com.orivo.OS.service.impl;
 
 import com.orivo.OS.entity.enums.InvoiceStatus;
-import com.orivo.OS.entity.enums.ProjectStatus;
 import com.orivo.OS.entity.enums.ReminderStage;
 import com.orivo.OS.repository.InvoiceRepository;
 import com.orivo.OS.service.AppTime;
@@ -24,8 +23,8 @@ import java.util.Optional;
 /**
  * Daily invoice reminder job (US-54-BE-1, SD-epic-5 §4.3). Runs on {@code app.reminders.cron} (default
  * {@code 0 0 9 * * *}, zone fixed Asia/Ho_Chi_Minh; QA may use {@code 0 * * * * *}); disabled with
- * {@code app.reminders.enabled=false}. Candidates are PENDING invoices with a due date on ACTIVE projects due before
- * the end of {@code today + 3}; for each, only the latest applicable stage is processed in its own transaction
+ * {@code app.reminders.enabled=false}. Candidates are PENDING invoices with a due date on ACTIVE projects (and
+ * Change Request invoices of COMPLETED projects; never while PAUSED, US-124) due before the end of {@code today + 3}; for each, only the latest applicable stage is processed in its own transaction
  * ({@link InvoiceReminderTx}). One failing invoice never stops the others. Invoice statuses are never changed.
  *
  * @author Claude Code
@@ -64,7 +63,7 @@ public class InvoiceReminderJob {
     public int runFor(LocalDate today) {
         log.info("runFor - start: today={}", today);
         List<ReminderCandidate> candidates = invoiceRepository.findReminderCandidates(InvoiceStatus.PENDING,
-                ProjectStatus.ACTIVE, dueBefore(today));
+                dueBefore(today));
         int reminded = 0;
         for (ReminderCandidate candidate : candidates) {
             if (processSafely(candidate, today)) {

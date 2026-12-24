@@ -4,6 +4,7 @@ import com.orivo.OS.entity.FeatureSpec;
 import com.orivo.OS.entity.NonFunctionalRequirement;
 import com.orivo.OS.entity.ProjectLinks;
 import com.orivo.OS.entity.enums.BudgetCurrency;
+import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.entity.enums.EmailOutboxStatus;
 import com.orivo.OS.entity.enums.EntityType;
 import com.orivo.OS.entity.enums.ProjectContractType;
@@ -45,6 +46,7 @@ public class ProjectLeadDetail {
     private ProjectTimeline timeline;
     private BigDecimal budget;
     private BudgetCurrency budgetCurrency;
+    private CustomerCountry country;
     private String currentWebsiteUrl;
     private String styleDescription;
     private String styleReferenceUrl;

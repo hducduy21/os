@@ -41,6 +41,10 @@ public class WebsiteLeadRequest {
     @Pattern(regexp = ValidationRules.PHONE_OR_BLANK_REGEX, message = ValidationRules.INVALID_PHONE)
     private String phone;
 
+    /** {@code VIETNAM} or {@code GLOBAL} (US-127); absent counts as VIETNAM. Also sets the lead currency. */
+    @Pattern(regexp = ValidationRules.COUNTRY_REGEX, message = ValidationRules.INVALID_COUNTRY)
+    private String country;
+
     /** Honeypot: hidden in the form, so only bots fill it. Deliberately not validated. */
     private String referralNote;
 

@@ -61,10 +61,8 @@ public class ResourceAccess {
         if (user == null) return false;
         if (user.getRole() == Role.ADMIN) return true;
         if (crId == null) return false;
-        return changeRequestRepository.findById(crId)
-                .map(cr -> cr.getProject() != null && cr.getProject().getCustomer() != null
-                        && user.getId().equals(cr.getProject().getCustomer().getId()))
-                .orElse(false);
+        // a query, not cr.getProject(): lazy loading fails on the paths without open-in-view (OpenInViewConfig)
+        return changeRequestRepository.existsByIdAndProjectCustomerId(crId, user.getId());
     }
 
     /**

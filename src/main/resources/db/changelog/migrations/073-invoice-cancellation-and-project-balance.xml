@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-122-BE-1 (SD-epic-13-project-lifecycle §3.3, §5). Additive only.
+        - invoices.cancelled_at: set when a project cancel cancels the invoice (US-125); unused until then
+        - uk_invoices_project_balance: at most one project FINAL_BALANCE invoice (safety net behind the project row
+          lock); CR balance invoices keep uk_invoices_cr_balance.
+        Pre-deploy, must return no rows (otherwise the index fails and startup stops):
+          SELECT project_id, count(*) FROM invoices
+          WHERE kind = 'FINAL_BALANCE' AND change_request_id IS NULL GROUP BY 1 HAVING count(*) > 1;
+    -->
+    <changeSet id="073-add-invoice-cancelled-at" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="invoices" columnName="cancelled_at"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="invoices">
+            <column name="cancelled_at" type="TIMESTAMP"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="invoices" columnName="cancelled_at"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="073-add-invoice-project-balance-unique" author="Claude Code" dbms="postgresql">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <indexExists tableName="invoices" indexName="uk_invoices_project_balance"/>
+            </not>
+        </preConditions>
+        <sql dbms="postgresql">
+            CREATE UNIQUE INDEX uk_invoices_project_balance ON invoices (project_id)
+                WHERE kind = 'FINAL_BALANCE' AND change_request_id IS NULL
+        </sql>
+        <rollback>
+            <sql>DROP INDEX IF EXISTS uk_invoices_project_balance</sql>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

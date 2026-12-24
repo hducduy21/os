@@ -158,7 +158,7 @@ class ContractRecordServiceImplTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ProjectContractType.class, names = "FIXED_PRICE", mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(value = ProjectContractType.class, names = {"TIME_MATERIAL", "RETAINER"})
     void ensureFor_unsupportedType_throwsBeforeAllocatingNumber(ProjectContractType type) {
         givenNewProject(type);
 

@@ -12,10 +12,13 @@ import com.orivo.OS.service.InvoiceService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -23,6 +26,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -120,5 +124,38 @@ class InvoiceControllerTest {
                 .amount(new BigDecimal("495"))
                 .status(status)
                 .build();
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /api/invoices/{id}/transfer-report
+    // -------------------------------------------------------------------------
+
+    @Test
+    void reportTransfer_withoutBody_returns200WithWaitingInvoice() throws Exception {
+        when(invoiceService.reportTransfer(INVOICE_ID))
+                .thenReturn(buildInvoiceResponse(INVOICE_ID, InvoiceStatus.AWAITING_CONFIRMATION));
+
+        mockMvc.perform(post("/api/invoices/" + INVOICE_ID + "/transfer-report"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("AWAITING_CONFIRMATION"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "PAYMENT_ALREADY_PROCESSED, 409", "INVOICE_CANCELLED, 409", "SWIFT_NOT_CONFIGURED, 409",
+            "PAYMENT_METHOD_NOT_AVAILABLE, 400"
+    })
+    void reportTransfer_serviceError_isMapped(ErrorCode code, int httpStatus) throws Exception {
+        when(invoiceService.reportTransfer(INVOICE_ID)).thenThrow(new AppException(code));
+
+        mockMvc.perform(post("/api/invoices/" + INVOICE_ID + "/transfer-report"))
+                .andExpect(status().is(httpStatus));
+    }
+
+    @Test
+    void reportTransfer_isRestrictedToTheInvoiceOwner() throws Exception {
+        assertThat(InvoiceController.class.getMethod("reportTransfer", UUID.class)
+                .getAnnotation(PreAuthorize.class).value())
+                .isEqualTo("@resourceAccess.isInvoiceOwner(#id, authentication)");
     }
 }

@@ -93,6 +93,10 @@
 		<description><![CDATA[true when the CR deposit is greater than 0]]></description>
 		<property name="net.sf.jasperreports.json.field.expression" value="changeRequest.hasDeposit"/>
 	</field>
+	<field name="payment_exchangeRate" class="java.lang.String">
+		<description><![CDATA[VND per 1 USD, only when the Change Request is priced in USD, else null]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="payment.exchangeRate"/>
+	</field>
 	<variable name="customerKind" class="java.lang.String">
 		<description><![CDATA[Groups the stored entity type: company = sole, small, medium, large; household = household, shop, store, restaurant; anything else (individual, null, unknown) = individual]]></description>
 		<expression><![CDATA[java.util.Arrays.asList("sole", "small", "medium", "large").contains($F{entity_type}) ? "company" : (java.util.Arrays.asList("household", "shop", "store", "restaurant").contains($F{entity_type}) ? "household" : "individual")]]></expression>
@@ -250,6 +254,13 @@
 				<expression><![CDATA["2.4. Hình thức thanh toán: chuyển khoản vào tài khoản số <b>6687721022002</b> tại <b>MB Bank</b>, chủ tài khoản: <b>Hoàng Đức Duy</b>; hoặc thanh toán qua cổng thanh toán trên Hệ thống Orivo."]]></expression>
 			</element>
 		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[$F{payment_exchangeRate} != null]]></printWhenExpression>
+			<element kind="textField" uuid="c2b7e0a4-6d15-4f39-8a7e-91d3f5b0c648" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["Đối với các khoản tiền tính bằng USD, Bên A thanh toán bằng VND theo tỷ giá quy đổi " + $F{payment_exchangeRate} + " VND cho 1 USD, làm tròn đến đồng."]]></expression>
+			</element>
+		</band>
 		<band height="17" splitType="Stretch">
 			<element kind="textField" uuid="641335aa-135d-474b-8188-e1292f6df942" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
 				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
@@ -272,6 +283,42 @@
 			<element kind="textField" uuid="520e0acd-9301-40fd-8644-62de8563c0c6" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
 				<expression><![CDATA["3.3. Phụ lục được lập và ký bằng phương thức điện tử trên Hệ thống Orivo; bản điện tử có giá trị pháp lý theo Luật Giao dịch điện tử."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="60b2cd35-be7b-4dbd-9b0e-8f092c186948" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["3.4. <b>Phương thức xác minh danh tính và ký điện tử:</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="b9f10ac8-ef38-4dcf-893b-f8191803c322" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["3.4.1. Hai Bên thống nhất giao kết Hợp đồng và các phụ lục bằng phương thức điện tử trên Hệ thống Orivo."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="b17e49bc-cb99-4061-b1ef-8c42cb3ae0ff" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["3.4.2. Trước khi Bên A ký, nhân sự của Bên B xác minh danh tính người ký của Bên A qua cuộc gọi video, gặp trực tiếp, điện thoại hoặc phương thức phù hợp khác, và ghi nhận kết quả trên Hệ thống Orivo."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="06180fb4-7e25-4138-8aba-92a50b91db21" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["3.4.3. Bên A ký bằng chữ ký vẽ trên Hệ thống Orivo và xác nhận bằng mã dùng một lần gửi đến địa chỉ email của tài khoản. Bên A chịu trách nhiệm bảo mật tài khoản, email và mã xác nhận của mình."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="c303d4df-10b6-442a-a6a3-c6e8b6be1805" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["3.4.4. Bên A đồng ý để Hệ thống Orivo ghi nhận địa chỉ email, thời điểm ký, địa chỉ IP, thông tin thiết bị và mã băm của tài liệu được ký, nhằm làm chứng cứ cho việc giao kết."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="3d2387f7-f5d1-44e9-a797-3adbdf086e05" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["3.4.5. Hai Bên công nhận giá trị ràng buộc của tài liệu được ký theo Điều này và không phủ nhận hiệu lực chỉ vì tài liệu được ký bằng phương thức điện tử."]]></expression>
 			</element>
 		</band>
 		<band height="148" splitType="Prevent">

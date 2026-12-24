@@ -1,11 +1,11 @@
 package com.orivo.OS.service.impl;
 
-import com.orivo.OS.dto.request.ValidationRules;
 import com.orivo.OS.entity.ChangeRequest;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.User;
 import com.orivo.OS.entity.enums.ChangeRequestStatus;
 import com.orivo.OS.entity.enums.ProjectStep;
+import com.orivo.OS.entity.enums.SigningOtpVoidReason;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.exception.FieldValidationException;
@@ -13,12 +13,13 @@ import com.orivo.OS.repository.ChangeRequestRepository;
 import com.orivo.OS.repository.UserRepository;
 import com.orivo.OS.service.AppTime;
 import com.orivo.OS.service.ChangeRequestGuard;
-import com.orivo.OS.service.ChangeRequestInput;
 import com.orivo.OS.service.ChangeRequestMapper;
 import com.orivo.OS.service.ChangeRequestWorkflowService;
 import com.orivo.OS.service.NotificationEvents;
 import com.orivo.OS.service.ProjectActivityService;
 import com.orivo.OS.service.ProjectStateMachine;
+import com.orivo.OS.service.ReasonText;
+import com.orivo.OS.service.SigningCodeTx;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -47,7 +48,6 @@ public class ChangeRequestWorkflowServiceImpl implements ChangeRequestWorkflowSe
             EnumSet.of(ProjectStep.REQUIREMENT_ANALYSIS, ProjectStep.CONFIRM_PRICE_ESTIMATING);
 
     private static final String REASON_FIELD = "reason";
-    private static final String REASON_TOO_LONG = "must be at most 1000 characters";
 
     private final ChangeRequestGuard guard;
     private final ChangeRequestRepository changeRequestRepository;
@@ -56,6 +56,7 @@ public class ChangeRequestWorkflowServiceImpl implements ChangeRequestWorkflowSe
     private final ProjectActivityService projectActivityService;
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
+    private final SigningCodeTx signingCodeTx;
 
     /**
      * {@inheritDoc}
@@ -116,6 +117,7 @@ public class ChangeRequestWorkflowServiceImpl implements ChangeRequestWorkflowSe
         cr.setCancelReason(WITHDRAWN_BY_CUSTOMER);
         cr.setCancelledAt(AppTime.nowUtc(clock));
         changeRequestRepository.save(cr);
+        signingCodeTx.voidOpen(crId, SigningOtpVoidReason.CR_CLOSED);
         Project project = cr.getProject();
         // the guard checked that the caller is the project owner
         projectActivityService.record(project, project.getCustomer(),
@@ -124,20 +126,17 @@ public class ChangeRequestWorkflowServiceImpl implements ChangeRequestWorkflowSe
     }
 
     /**
-     * Normalizes line endings (CRLF/CR -> LF, BUG-091), trims the rejection reason and checks it: not blank, at most {@value #REJECTION_REASON_MAX} code points.
+     * Normalizes and checks the reason ({@link ReasonText}). Shared by the CR and project lifecycle actions.
      *
      * @param raw the reason as sent
      * @return the trimmed reason
      * @throws FieldValidationException {@code VALIDATION_ERROR} with {@code fieldErrors.reason}
      */
     static String normalizeReason(String raw) {
-        String reason = raw == null ? null : ChangeRequestInput.normalizeLineEndings(raw).strip();
-        if (reason == null || reason.isEmpty()) {
-            throw new FieldValidationException(REASON_FIELD, ValidationRules.REQUIRED);
-        }
-        if (reason.codePointCount(0, reason.length()) > REJECTION_REASON_MAX) {
-            throw new FieldValidationException(REASON_FIELD, REASON_TOO_LONG);
-        }
+        String reason = ReasonText.normalize(raw);
+        ReasonText.error(reason).ifPresent(error -> {
+            throw new FieldValidationException(REASON_FIELD, error);
+        });
         return reason;
     }
 

@@ -1,5 +1,6 @@
 package com.orivo.OS.service;
 
+import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.dto.request.NotificationPreferenceRequest;
 import com.orivo.OS.dto.request.UpdateProfileRequest;
 import com.orivo.OS.dto.response.NotificationPreferenceResponse;
@@ -740,5 +741,40 @@ class UserServiceImplTest {
                 .productUpdates(false)
                 .productUpdatesEmail(false)
                 .build();
+    }
+
+    // -------------------------------------------------------------------------
+    // country (US-126)
+    // -------------------------------------------------------------------------
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+            "VIETNAM, GLOBAL,  GLOBAL",
+            "GLOBAL,  VIETNAM, VIETNAM",
+            "GLOBAL,  NULL,    GLOBAL"})
+    void updateProfile_country_changesOnlyWhenSent(CustomerCountry stored, String sent, CustomerCountry expected) {
+        User user = buildUser();
+        user.setCountry(stored);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
+        when(userRepository.save(user)).thenReturn(user);
+        UpdateProfileRequest req = new UpdateProfileRequest();
+        req.setCountry(sent);
+
+        UserProfileResponse response = userService.updateProfile(req);
+
+        assertThat(response.getCountry()).isEqualTo(expected);
+        verifyNoInteractions(notificationPreferenceRepository);
+    }
+
+    @Test
+    void updateProfile_unknownCountry_savesNothing() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(buildUser()));
+        UpdateProfileRequest req = new UpdateProfileRequest();
+        req.setCountry("US");
+
+        assertThatThrownBy(() -> userService.updateProfile(req))
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.VALIDATION_ERROR);
+        verify(userRepository, never()).save(any());
     }
 }

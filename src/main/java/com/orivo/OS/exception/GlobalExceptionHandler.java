@@ -2,7 +2,10 @@ package com.orivo.OS.exception;
 
 import com.orivo.OS.dto.response.ApiResponse;
 import com.orivo.OS.dto.response.ChangeRequestPriceChangedData;
+import com.orivo.OS.dto.response.PeriodOverlapData;
+import com.orivo.OS.dto.response.PointRateChangedData;
 import com.orivo.OS.dto.response.ProgressValidationErrorResponse;
+import com.orivo.OS.dto.response.SignCodeInvalidData;
 import com.orivo.OS.dto.response.ValidationErrorResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.exception.ConstraintViolationException;
@@ -74,6 +77,51 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(ex.getErrorCode().getStatus())
                 .body(ApiResponse.error(ex.getErrorCode(), ex.getMessage(), ex.getCurrent()));
+    }
+
+    /**
+     * Maps a stale rate confirmation (US-137) to 409 {@code POINT_RATE_CHANGED} with the current rate as {@code data}.
+     * More specific than {@link #handleAppException}.
+     *
+     * @param ex the stale-rate exception
+     * @return a 409 error response carrying the current rate and currency
+     */
+    @ExceptionHandler(PointRateChangedException.class)
+    public ResponseEntity<ApiResponse<PointRateChangedData>> handlePointRateChanged(PointRateChangedException ex) {
+        log.warn("handlePointRateChanged - {}", ex.getErrorCode());
+        return ResponseEntity
+                .status(ex.getErrorCode().getStatus())
+                .body(ApiResponse.error(ex.getErrorCode(), ex.getMessage(), ex.getCurrent()));
+    }
+
+    /**
+     * Maps an overlap the admin did not accept (US-140) to 409 {@code PERIOD_OVERLAP} with the overlapping invoices as
+     * {@code data}. More specific than {@link #handleAppException}.
+     *
+     * @param ex the overlap exception
+     * @return a 409 error response carrying the invoice numbers and dates
+     */
+    @ExceptionHandler(PeriodOverlapException.class)
+    public ResponseEntity<ApiResponse<PeriodOverlapData>> handlePeriodOverlap(PeriodOverlapException ex) {
+        log.warn("handlePeriodOverlap - {} invoice(s)", ex.getOverlap().invoices().size());
+        return ResponseEntity
+                .status(ex.getErrorCode().getStatus())
+                .body(ApiResponse.error(ex.getErrorCode(), ex.getMessage(), ex.getOverlap()));
+    }
+
+    /**
+     * Maps a wrong signing code (US-119) to 400 {@code SIGN_CODE_INVALID} with {@code data.attemptsLeft}. More specific
+     * than {@link #handleAppException}.
+     *
+     * @param ex the wrong-code exception
+     * @return a 400 error response carrying the tries left
+     */
+    @ExceptionHandler(SignCodeInvalidException.class)
+    public ResponseEntity<ApiResponse<SignCodeInvalidData>> handleSignCodeInvalid(SignCodeInvalidException ex) {
+        log.warn("handleSignCodeInvalid - attemptsLeft={}", ex.getAttemptsLeft());
+        return ResponseEntity
+                .status(ex.getErrorCode().getStatus())
+                .body(ApiResponse.error(ex.getErrorCode(), new SignCodeInvalidData(ex.getAttemptsLeft())));
     }
 
     /**

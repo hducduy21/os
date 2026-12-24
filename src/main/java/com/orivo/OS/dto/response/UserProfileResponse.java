@@ -1,5 +1,6 @@
 package com.orivo.OS.dto.response;
 
+import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.entity.enums.Role;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -26,6 +27,7 @@ public class UserProfileResponse {
     private String companyName;
     private String displayTitle;
     private Role role;
+    private CustomerCountry country;
 
     /** HSL hue (0-359) for avatar colour generation. */
     private int avatarHue;

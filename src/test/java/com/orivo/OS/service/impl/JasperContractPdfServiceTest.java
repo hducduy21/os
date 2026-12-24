@@ -3,12 +3,17 @@ package com.orivo.OS.service.impl;
 import com.orivo.OS.dto.report.ContractTemplateData;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
+import com.orivo.OS.entity.enums.CustomerCountry;
+import com.orivo.OS.entity.enums.ProjectContractType;
 import com.orivo.OS.service.ContractPdfService;
+import com.orivo.OS.service.DocumentTemplates;
 import com.orivo.OS.service.PdfPlaceholderLocator;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
@@ -33,6 +38,7 @@ import static org.mockito.Mockito.*;
 class JasperContractPdfServiceTest {
 
     private static final String LOCATION = "classpath:reports/test.jrxml";
+    private static final String LOCATION_EN = "classpath:reports/test-en.jrxml";
 
     private final ResourceLoader resourceLoader = mock(ResourceLoader.class);
     private final PdfPlaceholderLocator locator = new PdfPlaceholderLocator();
@@ -41,7 +47,7 @@ class JasperContractPdfServiceTest {
     void render_sampleTemplate_producesFilledPdfWithBothPlaceholders() throws IOException {
         templateIs(sample());
 
-        byte[] pdf = service(locator).render(data());
+        byte[] pdf = render(service(locator));
 
         try (PDDocument document = Loader.loadPDF(pdf)) {
             assertThat(new PDFTextStripper().getText(document))
@@ -51,6 +57,7 @@ class JasperContractPdfServiceTest {
         }
         assertThat(locator.findFirstToken(pdf, ContractPdfService.CUSTOMER_SIGN_PLACEHOLDER)).isPresent();
         assertThat(locator.findFirstToken(pdf, ContractPdfService.ORIVO_SIGN_PLACEHOLDER)).isPresent();
+        assertThat(locator.findFirstToken(pdf, ContractPdfService.SIGN_PLACE_PLACEHOLDER)).isPresent();
     }
 
     @Test
@@ -58,8 +65,8 @@ class JasperContractPdfServiceTest {
         templateIs(sample());
         JasperContractPdfService service = service(locator);
 
-        service.render(data());
-        service.render(data());
+        render(service);
+        render(service);
 
         verify(resourceLoader, times(1)).getResource(LOCATION);
     }
@@ -72,7 +79,7 @@ class JasperContractPdfServiceTest {
         assertError(service, ErrorCode.CONTRACT_TEMPLATE_MISSING);
         templateIs(sample());
 
-        assertThat(service.render(data())).isNotEmpty();
+        assertThat(render(service)).isNotEmpty();
     }
 
     @Test
@@ -83,9 +90,33 @@ class JasperContractPdfServiceTest {
     }
 
     @Test
-    void render_templateWithoutAPlaceholder_throwsGenerationFailed() throws IOException {
+    void render_globalProject_loadsTheEnglishTemplateOnly() {
+        when(resourceLoader.getResource(LOCATION_EN)).thenReturn(sample());
+
+        byte[] pdf = service(locator).render(data(), ProjectContractType.FIXED_PRICE, CustomerCountry.GLOBAL);
+
+        assertThat(pdf).isNotEmpty();
+        verify(resourceLoader, never()).getResource(LOCATION);
+    }
+
+    @Test
+    void render_missingEnglishTemplate_throwsWithoutVietnameseFallback() {
+        when(resourceLoader.getResource(LOCATION_EN))
+                .thenReturn(new ClassPathResource("reports/does-not-exist.jrxml"));
+        JasperContractPdfService service = service(locator);
+
+        assertThatThrownBy(() -> service.render(data(), null, CustomerCountry.GLOBAL))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.CONTRACT_TEMPLATE_MISSING);
+        verify(resourceLoader, never()).getResource(LOCATION);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"cus_sign_place", "orivo_sign_place", "sign_place"})
+    void render_templateWithoutAPlaceholder_throwsGenerationFailed(String token) throws IOException {
         String jrxml = sample().getContentAsString(StandardCharsets.UTF_8)
-                .replace("<![CDATA[orivo_sign_place]]>", "<![CDATA[no placeholder]]>");
+                .replace("<![CDATA[" + token + "]]>", "<![CDATA[no placeholder]]>");
         templateIs(new ByteArrayResource(jrxml.getBytes(StandardCharsets.UTF_8)));
 
         assertError(service(locator), ErrorCode.CONTRACT_GENERATION_FAILED);
@@ -109,6 +140,10 @@ class JasperContractPdfServiceTest {
         assertError(service(empty), ErrorCode.CONTRACT_GENERATION_FAILED);
     }
 
+    private static byte[] render(JasperContractPdfService service) {
+        return service.render(data(), ProjectContractType.FIXED_PRICE, CustomerCountry.VIETNAM);
+    }
+
     private static Resource sample() {
         return new ClassPathResource("reports/contract-sample.jrxml");
     }
@@ -118,7 +153,8 @@ class JasperContractPdfServiceTest {
     }
 
     private JasperContractPdfService service(PdfPlaceholderLocator placeholderLocator) {
-        return new JasperContractPdfService(resourceLoader, placeholderLocator, LOCATION);
+        return new JasperContractPdfService(resourceLoader, placeholderLocator,
+                new DocumentTemplates(LOCATION, LOCATION_EN, LOCATION, LOCATION_EN, LOCATION, LOCATION_EN));
     }
 
     private static ContractTemplateData data() {
@@ -132,11 +168,13 @@ class JasperContractPdfServiceTest {
                 new ContractTemplateData.Invoice("6.000.000", "6.000.000"),
                 List.of(), List.of(),
                 new ContractTemplateData.Entity("household", "Hoa Tươi", "Đà Nẵng", null, null, null, null),
-                ContractTemplateData.User.EMPTY);
+                ContractTemplateData.User.EMPTY,
+                new ContractTemplateData.Payment("VND", null), ContractTemplateData.Billing.EMPTY,
+                new ContractTemplateData.InitialScope(false, false, false));
     }
 
     private static void assertError(JasperContractPdfService service, ErrorCode code) {
-        assertThatThrownBy(() -> service.render(data()))
+        assertThatThrownBy(() -> render(service))
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode())
                 .isEqualTo(code);

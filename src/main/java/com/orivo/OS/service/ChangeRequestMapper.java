@@ -4,6 +4,7 @@ import com.orivo.OS.dto.response.ChangeRequestAttachmentResponse;
 import com.orivo.OS.dto.response.ChangeRequestDepositInvoiceResponse;
 import com.orivo.OS.dto.response.ChangeRequestDetail;
 import com.orivo.OS.dto.response.ChangeRequestSummary;
+import com.orivo.OS.dto.response.IdentityVerificationResponse;
 import com.orivo.OS.entity.ChangeRequest;
 import com.orivo.OS.entity.ChangeRequestAttachment;
 import com.orivo.OS.entity.Invoice;
@@ -48,7 +49,7 @@ public class ChangeRequestMapper {
     }
 
     /**
-     * Maps a CR with its attachments and deposit invoice to the detail view.
+     * Maps a CR with its attachments and deposit invoice to the customer's detail view.
      *
      * @param cr             the CR, may be null
      * @param attachments    the CR's attachments, may be null (mapped as an empty list)
@@ -57,7 +58,7 @@ public class ChangeRequestMapper {
      */
     public ChangeRequestDetail toDetail(ChangeRequest cr, List<ChangeRequestAttachment> attachments,
                                         Invoice depositInvoice) {
-        return toDetail(cr, attachments, depositInvoice, null);
+        return toDetail(cr, attachments, depositInvoice, null, false);
     }
 
     /**
@@ -67,10 +68,11 @@ public class ChangeRequestMapper {
      * @param attachments    the CR's attachments, may be null (mapped as an empty list)
      * @param depositInvoice the CR deposit invoice, or null when none exists
      * @param balanceInvoice the CR balance invoice, or null when none exists
+     * @param admin          whether the caller is an admin; the identity verification record is mapped only then
      * @return the detail, or null when {@code cr} is null
      */
     public ChangeRequestDetail toDetail(ChangeRequest cr, List<ChangeRequestAttachment> attachments,
-                                        Invoice depositInvoice, Invoice balanceInvoice) {
+                                        Invoice depositInvoice, Invoice balanceInvoice, boolean admin) {
         if (cr == null) {
             return null;
         }
@@ -90,14 +92,21 @@ public class ChangeRequestMapper {
                 .priceConfirmedAt(AppTime.toInstant(cr.getPriceConfirmedAt()))
                 .appendixAvailable(cr.getAppendixFileKey() != null && !cr.getAppendixFileKey().isBlank())
                 .appendixGeneratedAt(AppTime.toInstant(cr.getAppendixGeneratedAt()))
+                .appendixRevision(cr.getAppendixRevision())
                 .signPlace(cr.getSignPlace())
                 .customerSignedAt(AppTime.toInstant(cr.getCustomerSignedAt()))
                 .identityVerifiedAt(AppTime.toInstant(cr.getIdentityVerifiedAt()))
+                .identityVerification(admin
+                        ? IdentityVerificationResponse.of(cr.getIdentityVerificationMethod(),
+                                cr.getIdentityVerificationNote(), cr.getIdentityVerifiedBy(),
+                                cr.getIdentityVerifiedAt())
+                        : null)
                 .orivoSignedAt(AppTime.toInstant(cr.getOrivoSignedAt()))
                 .depositInvoice(toInvoice(depositInvoice))
                 .completedAt(AppTime.toInstant(cr.getCompletedAt()))
                 .balanceInvoice(toInvoice(balanceInvoice))
                 .projectCancelled(project != null && project.getStatus() == ProjectStatus.CANCELLED)
+                .projectStatus(project != null ? project.getStatus() : null)
                 .updatedAt(AppTime.toInstant(cr.getUpdatedAt()))
                 .build();
     }

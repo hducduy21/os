@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-116-BE-1, also used by US-117 (SD-epic-3-contract-signing §24.6). Additive only, no row is rewritten.
+        - identity_verification_method: VIDEO_CALL, IN_PERSON, PHONE_CALL, OTHER; null on a verified row = verified
+          before this release ("not recorded"). projects.identity_verification_note already exists (036).
+        - revision / appendix_revision: version of the unsigned document; 0 = generated before this release.
+        Runs after 072/073 where those are already applied (numbers were reserved per story); there is no dependency.
+    -->
+    <changeSet id="069-add-project-identity-verification-method" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="projects" columnName="identity_verification_method"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="projects">
+            <column name="identity_verification_method" type="VARCHAR(20)"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="projects" columnName="identity_verification_method"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="069-add-contract-revision" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="contracts" columnName="revision"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="contracts">
+            <column name="revision" type="INTEGER" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="contracts" columnName="revision"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="069-add-change-request-verification-and-revision" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="change_requests" columnName="appendix_revision"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="change_requests">
+            <column name="identity_verification_method" type="VARCHAR(20)"/>
+            <column name="identity_verification_note" type="VARCHAR(1000)"/>
+            <column name="appendix_revision" type="INTEGER" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="change_requests" columnName="appendix_revision"/>
+            <dropColumn tableName="change_requests" columnName="identity_verification_note"/>
+            <dropColumn tableName="change_requests" columnName="identity_verification_method"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

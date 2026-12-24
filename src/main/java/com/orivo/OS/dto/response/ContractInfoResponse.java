@@ -26,6 +26,8 @@ public class ContractInfoResponse {
     /** Contract number, e.g. {@code FP-2026-0001}. */
     private String number;
     private ProjectContractType type;
+    /** Document version; +1 per regeneration (US-116). The admin sends it back when verifying the identity. */
+    private int revision;
     /** Date of the latest generation before customer sign; null until the first successful generation. */
     private LocalDate signDate;
     /** Place of signing entered by the customer (US-21); null until signed. */
@@ -49,6 +51,7 @@ public class ContractInfoResponse {
         return ContractInfoResponse.builder()
                 .number(contract.getContractNumber())
                 .type(contract.getContractType())
+                .revision(contract.getRevision())
                 .signDate(contract.getSignDate())
                 .signPlace(contract.getSignPlace())
                 .generatedAt(AppTime.toInstant(contract.getGeneratedAt()))

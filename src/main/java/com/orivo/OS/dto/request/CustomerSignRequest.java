@@ -9,8 +9,8 @@ import lombok.ToString;
 
 /**
  * Body of the owner's contract signature (US-21, {@code POST /api/projects/{id}/contract/customer-sign},
- * SD-epic-3 §5.3, §20.2). Rules are applied by {@link com.orivo.OS.service.CustomerSignValidator}. The image is
- * never part of {@code toString}.
+ * SD-epic-3 §5.3, §20.2). Rules are applied by {@link com.orivo.OS.service.CustomerSignValidator}. The image
+ * and the code are never part of {@code toString}.
  *
  * @author Claude Code
  */
@@ -19,7 +19,7 @@ import lombok.ToString;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@ToString(exclude = "signatureImage")
+@ToString(exclude = {"signatureImage", "otpCode"})
 public class CustomerSignRequest {
     /** Base64 PNG, optionally as a {@code data:image/png;base64,} URL; at most 200 KB decoded. */
     private String signatureImage;
@@ -27,4 +27,6 @@ public class CustomerSignRequest {
     private Boolean agreed;
     /** Place of signing (a city name), 1..30 characters after NFC normalisation and trimming. */
     private String signPlace;
+    /** Code emailed for this document (6 digits; US-119, US-120). */
+    private String otpCode;
 }

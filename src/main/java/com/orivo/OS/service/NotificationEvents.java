@@ -39,6 +39,7 @@ public final class NotificationEvents {
     static final String P_REVISION = "revision";
     static final String P_STAGE = "stage";
     static final String P_STATUS = "status";
+    static final String P_REASON = "reason";
     static final String P_INVOICE_KIND = "invoiceKind";
     static final String P_DUE_DATE = "dueDate";
     static final String P_DAYS_LEFT = "daysLeft";
@@ -48,6 +49,10 @@ public final class NotificationEvents {
     static final String P_DEPOSIT = "deposit";
     static final String P_LEAD_ID = "leadId";
     static final String P_PROJECT_TYPE = "projectType";
+    static final String P_CUSTOMER_NAME = "customerName";
+    static final String P_PROJECT_NAME = "projectName";
+    static final String P_PAYMENT_AMOUNT = "paymentAmount";
+    static final String P_PAYMENT_CURRENCY = "paymentCurrency";
 
     private NotificationEvents() {
     }
@@ -103,6 +108,89 @@ public final class NotificationEvents {
     }
 
     /**
+     * {@code ADMIN_PAYMENT_AFTER_CANCEL} (US-125): a PayOS payment arrived for a cancelled invoice, or an admin
+     * confirmed its reported transfer (US-134); a manual refund is needed. No actor, so the confirming admin is
+     * alerted too. Published instead of {@link #paymentReceived}, so the customer gets no "payment received". All ACTIVE
+     * admins, in-app and email, also for a Change Request invoice. Dedup per invoice.
+     *
+     * @param invoice the invoice, now PAID
+     * @param project the cancelled project
+     * @return the event
+     */
+    public static NotificationEvent paymentAfterCancel(Invoice invoice, Project project) {
+        Map<String, String> params = new LinkedHashMap<>();
+        params.put(P_INVOICE_NUMBER, invoice.getInvoiceNumber());
+        putMoney(params, invoice.getAmount(), project);
+        return event(List.of(NotificationType.ADMIN_PAYMENT_AFTER_CANCEL), project.getId(), invoice.getId(), null,
+                String.valueOf(invoice.getId()), params);
+    }
+
+    /**
+     * {@code ADMIN_TRANSFER_REPORTED} (US-132): the customer reported a SWIFT transfer. All ACTIVE admins, in-app and
+     * email, also for a Change Request invoice because money waits on them. Dedup per claim: an invoice can be
+     * returned and claimed again.
+     *
+     * @param invoice    the waiting invoice, carrying the claim
+     * @param project    the project
+     * @param customerId the reporting customer (actor)
+     * @return the event
+     */
+    public static NotificationEvent transferReported(Invoice invoice, Project project, UUID customerId) {
+        Map<String, String> params = new LinkedHashMap<>();
+        params.put(P_CUSTOMER_NAME, project.getCustomer().getFullName());
+        params.put(P_PROJECT_NAME, project.getName());
+        params.put(P_INVOICE_NUMBER, invoice.getInvoiceNumber());
+        putMoney(params, invoice.getAmount(), project);
+        params.put(P_PAYMENT_AMOUNT, invoice.getPaymentAmount().toPlainString());
+        params.put(P_PAYMENT_CURRENCY, invoice.getPaymentCurrency().name());
+        return event(List.of(NotificationType.ADMIN_TRANSFER_REPORTED), project.getId(), invoice.getId(), customerId,
+                claimScope(invoice), params);
+    }
+
+    /**
+     * {@code TRANSFER_NOT_RECEIVED} (US-133): an admin returned the reported transfer. Owner, in-app and email, also for
+     * a Change Request invoice. Dedup per claim, so call it before the claim is cleared.
+     *
+     * @param invoice      the invoice, still carrying the claim
+     * @param project      the project
+     * @param reason       the customer-visible reason
+     * @param actorAdminId the acting admin
+     * @return the event
+     */
+    public static NotificationEvent transferNotReceived(Invoice invoice, Project project, String reason,
+                                                        UUID actorAdminId) {
+        Map<String, String> params = new LinkedHashMap<>();
+        params.put(P_INVOICE_NUMBER, invoice.getInvoiceNumber());
+        putMoney(params, invoice.getAmount(), project);
+        params.put(P_REASON, reason);
+        return event(List.of(NotificationType.TRANSFER_NOT_RECEIVED), project.getId(), invoice.getId(), actorAdminId,
+                claimScope(invoice), params);
+    }
+
+    /**
+     * {@code INVOICE_VOIDED} (US-140): an admin voided an unpaid period invoice. Owner, in-app and email. Dedup per
+     * invoice, because a voided invoice is never open again.
+     *
+     * @param invoice      the voided invoice
+     * @param project      the invoice's project
+     * @param reason       the reason, shown to the owner
+     * @param actorAdminId the acting admin
+     * @return the event
+     */
+    public static NotificationEvent invoiceVoided(Invoice invoice, Project project, String reason, UUID actorAdminId) {
+        Map<String, String> params = new LinkedHashMap<>();
+        params.put(P_INVOICE_NUMBER, invoice.getInvoiceNumber());
+        putMoney(params, invoice.getAmount(), project);
+        params.put(P_REASON, reason);
+        return event(List.of(NotificationType.INVOICE_VOIDED), project.getId(), invoice.getId(), actorAdminId,
+                String.valueOf(invoice.getId()), params);
+    }
+
+    private static String claimScope(Invoice invoice) {
+        return invoice.getId() + ":" + invoice.getTransferReportedAt();
+    }
+
+    /**
      * C1 {@code PRICE_ESTIMATED}: an admin set or revised the price; it waits for the customer's confirmation.
      * Dedup per event (every estimate is a new fact).
      *
@@ -121,6 +209,41 @@ public final class NotificationEvents {
         params.put(P_REVISION, String.valueOf(revision));
         return eventScopedById(List.of(NotificationType.PRICE_ESTIMATED), project.getId(), null, actorAdminId,
                 params);
+    }
+
+    /**
+     * {@code POINT_RATE_PROPOSED} (US-137): an admin set or revised the rate per story point; it waits for the
+     * customer's confirmation. Dedup per event.
+     *
+     * @param project      the project, already carrying the new rate
+     * @param revision     true when a previous rate was replaced
+     * @param actorAdminId the admin who set the rate
+     * @return the event
+     */
+    public static NotificationEvent pointRateProposed(Project project, boolean revision, UUID actorAdminId) {
+        Map<String, String> params = new LinkedHashMap<>();
+        putMoney(params, project.getPointRate(), project);
+        params.put(P_REVISION, String.valueOf(revision));
+        return eventScopedById(List.of(NotificationType.POINT_RATE_PROPOSED), project.getId(), null, actorAdminId,
+                params);
+    }
+
+    /**
+     * {@code ADMIN_POINT_RATE_CONFIRMED} / {@code ADMIN_POINT_RATE_RE_ESTIMATE_REQUESTED} (US-137): the customer
+     * answered the rate per story point; ACTIVE admins are notified. Dedup per event.
+     *
+     * @param project    the project
+     * @param confirmed  true for a confirmation, false for a re-estimate request
+     * @param customerId the deciding customer (actor)
+     * @return the event
+     */
+    public static NotificationEvent pointRateDecision(Project project, boolean confirmed, UUID customerId) {
+        Map<String, String> params = new LinkedHashMap<>();
+        putMoney(params, project.getPointRate(), project);
+        NotificationType type = confirmed
+                ? NotificationType.ADMIN_POINT_RATE_CONFIRMED
+                : NotificationType.ADMIN_POINT_RATE_RE_ESTIMATE_REQUESTED;
+        return eventScopedById(List.of(type), project.getId(), null, customerId, params);
     }
 
     /**
@@ -174,17 +297,20 @@ public final class NotificationEvents {
     }
 
     /**
-     * C4 {@code PROJECT_STATUS_CHANGED}: the project status changed (producers publish it only for COMPLETED and
-     * CANCELLED, and only when the status really changed). Dedup per event.
+     * C4 {@code PROJECT_STATUS_CHANGED}: an admin changed the project status ({@code ProjectLifecycleService},
+     * US-123..US-125: COMPLETED, PAUSED, CANCELLED, or ACTIVE = resumed), once per change. Dedup per event.
      *
      * @param project     the project
      * @param status      the new status
-     * @param actorUserId the user who caused the change; null for the PayOS webhook
+     * @param reason      the admin's customer-visible reason; null when the change has none
+     * @param actorUserId the user who caused the change
      * @return the event
      */
-    public static NotificationEvent projectStatusChanged(Project project, ProjectStatus status, UUID actorUserId) {
+    public static NotificationEvent projectStatusChanged(Project project, ProjectStatus status, String reason,
+                                                         UUID actorUserId) {
         Map<String, String> params = new LinkedHashMap<>();
         params.put(P_STATUS, status.name());
+        params.put(P_REASON, reason);
         return eventScopedById(List.of(NotificationType.PROJECT_STATUS_CHANGED), project.getId(), null, actorUserId,
                 params);
     }
@@ -259,7 +385,7 @@ public final class NotificationEvents {
     }
 
     /**
-     * C2 {@code CONTRACT_READY}: the contract was generated for the first time and awaits the customer's signature.
+     * C2 {@code CONTRACT_READY}: the contract was generated for the first time; the owner submits the signer information next.
      * Dedup per project.
      *
      * @param project  the project
@@ -283,6 +409,64 @@ public final class NotificationEvents {
     public static NotificationEvent customerSigned(Project project, Contract contract, UUID customerId) {
         return event(List.of(NotificationType.ADMIN_CUSTOMER_SIGNED), project.getId(), null, customerId,
                 String.valueOf(project.getId()), contractParams(contract));
+    }
+
+    /**
+     * {@code ADMIN_IDENTITY_VERIFICATION_REQUIRED} (US-116): the owner submitted or changed the signer information;
+     * ACTIVE admins must verify the identity. Dedup per project and document revision.
+     *
+     * @param project    the project
+     * @param contract   the regenerated contract record
+     * @param customerId the submitting customer (actor)
+     * @return the event
+     */
+    public static NotificationEvent identityVerificationRequired(Project project, Contract contract, UUID customerId) {
+        return event(List.of(NotificationType.ADMIN_IDENTITY_VERIFICATION_REQUIRED), project.getId(), null, customerId,
+                revisionScope(project, contract), contractParams(contract));
+    }
+
+    /**
+     * {@code IDENTITY_VERIFIED} (US-116): an admin verified the identity, the owner can sign the contract. Never
+     * carries the method or note. Dedup per project and document revision.
+     *
+     * @param project      the project
+     * @param contract     the project's contract record
+     * @param actorAdminId the verifying admin
+     * @return the event
+     */
+    public static NotificationEvent identityVerified(Project project, Contract contract, UUID actorAdminId) {
+        return event(List.of(NotificationType.IDENTITY_VERIFIED), project.getId(), null, actorAdminId,
+                revisionScope(project, contract), contractParams(contract));
+    }
+
+    /**
+     * {@code SIGNING_PROCESS_CHANGED} (US-118) for a contract generated before the release and not signed: the owner must
+     * confirm the signer information again. Dedup per project and document revision, so a restart never notifies twice.
+     *
+     * @param project  the project
+     * @param contract the project's contract record
+     * @return the event (no actor)
+     */
+    public static NotificationEvent signingProcessChanged(Project project, Contract contract) {
+        return event(List.of(NotificationType.SIGNING_PROCESS_CHANGED), project.getId(), null, null,
+                revisionScope(project, contract), contractParams(contract));
+    }
+
+    /**
+     * {@code SIGNING_PROCESS_CHANGED} (US-118) for an unsigned CR appendix that was generated again: Orivo verifies the
+     * identity first. Emailed too, unlike the other CR types. Dedup per CR and appendix revision.
+     *
+     * @param cr      the CR with its new appendix
+     * @param project the CR's project
+     * @return the event (no actor)
+     */
+    public static NotificationEvent crSigningProcessChanged(ChangeRequest cr, Project project) {
+        return event(List.of(NotificationType.SIGNING_PROCESS_CHANGED), project.getId(), null, null,
+                appendixScope(cr), crParams(cr));
+    }
+
+    private static String revisionScope(Project project, Contract contract) {
+        return project.getId() + ":" + contract.getRevision();
     }
 
     /**
@@ -390,6 +574,39 @@ public final class NotificationEvents {
     public static NotificationEvent crAppendixReady(ChangeRequest cr, Project project) {
         return event(List.of(NotificationType.CR_APPENDIX_READY), project.getId(), null, null,
                 String.valueOf(cr.getId()), crParams(cr));
+    }
+
+    /**
+     * Epic-4 {@code ADMIN_CR_VERIFICATION_REQUIRED} (US-117): an appendix was generated; ACTIVE admins must verify the
+     * identity before the owner can sign. In-app only. Params {@code crCode}, {@code changeRequestId}. Dedup per CR
+     * and appendix revision.
+     *
+     * @param cr      the CR whose appendix waits for the verification
+     * @param project the CR's project
+     * @return the event (no actor: every ACTIVE admin is notified, also the one who retried the generation)
+     */
+    public static NotificationEvent crVerificationRequired(ChangeRequest cr, Project project) {
+        return event(List.of(NotificationType.ADMIN_CR_VERIFICATION_REQUIRED), project.getId(), null, null,
+                appendixScope(cr), crParams(cr));
+    }
+
+    /**
+     * Epic-4 {@code CR_IDENTITY_VERIFIED} (US-117): an admin verified the identity, the owner can sign the appendix.
+     * In-app only, never carries the method or note. Params {@code crCode}, {@code changeRequestId}. Dedup per CR and
+     * appendix revision.
+     *
+     * @param cr           the verified CR
+     * @param project      the CR's project
+     * @param actorAdminId the verifying admin
+     * @return the event
+     */
+    public static NotificationEvent crIdentityVerified(ChangeRequest cr, Project project, UUID actorAdminId) {
+        return event(List.of(NotificationType.CR_IDENTITY_VERIFIED), project.getId(), null, actorAdminId,
+                appendixScope(cr), crParams(cr));
+    }
+
+    private static String appendixScope(ChangeRequest cr) {
+        return cr.getId() + ":" + cr.getAppendixRevision();
     }
 
     /**

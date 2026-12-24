@@ -1,5 +1,10 @@
 package com.orivo.OS.controller;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verify;
+import static org.mockito.ArgumentMatchers.startsWith;
+import com.orivo.OS.dto.request.IdentityVerificationRequest;
 import com.orivo.OS.dto.event.NotificationEvent;
 import com.orivo.OS.entity.enums.NotificationType;
 import org.mockito.ArgumentCaptor;
@@ -33,6 +38,7 @@ import jakarta.persistence.EntityManager;
 import com.orivo.OS.service.InvoiceService;
 import com.orivo.OS.service.ProjectService;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -305,8 +311,11 @@ class AdminControllerTest {
                 contractRecordService, new ContractGenerationTxImpl(projectRepository, contractRepository,
                 new ProjectStateMachine(), contractPdfService, mock(ContractTemplateDataBuilder.class),
                 storageService, eventPublisher,
-                mock(EntityManager.class), Clock.systemUTC(), mock(ProjectActivityService.class)),
-                storageService, mock(CustomerSignValidator.class), mock(ContractSigningTx.class));
+                mock(EntityManager.class), Clock.systemUTC(), mock(ProjectActivityService.class),
+                mock(com.orivo.OS.service.SigningCodeTx.class),
+                mock(com.orivo.OS.service.SignerInfoPrintCheck.class)),
+                storageService, mock(CustomerSignValidator.class), mock(ContractSigningTx.class),
+                mock(com.orivo.OS.service.SignCodeService.class));
         Project project = Project.builder().id(PROJECT_ID).name("Shop")
                 .customer(User.builder().email("c@example.com").build())
                 .status(ProjectStatus.ACTIVE).step(ProjectStep.CONFIRM_CONTRACT_GENERATING).build();
@@ -314,7 +323,7 @@ class AdminControllerTest {
         when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
         when(contractRepository.findByProjectId(PROJECT_ID)).thenReturn(Optional.of(contract));
         when(contractRecordService.ensureFor(PROJECT_ID)).thenReturn(contract);
-        when(contractPdfService.render(any())).thenReturn(new byte[]{1});
+        when(contractPdfService.render(any(), any(), any())).thenReturn(new byte[]{1});
         when(projectService.getProjectById(PROJECT_ID))
                 .thenReturn(ProjectDetailResponse.builder().id(PROJECT_ID).build());
         MockMvc mvc = MockMvcBuilders
@@ -328,8 +337,9 @@ class AdminControllerTest {
                 .andExpect(jsonPath("$.success").value(false));
 
         verify(contractRecordService).ensureFor(PROJECT_ID);
-        verify(contractPdfService).render(any());
-        verify(storageService).putBytes(eq(ContractService.contractKey(PROJECT_ID)), any(), eq("application/pdf"));
+        verify(contractPdfService).render(any(), any(), any());
+        verify(storageService).putBytes(startsWith("project/" + PROJECT_ID + "/contract/"), any(),
+                eq("application/pdf"));
         ArgumentCaptor<NotificationEvent> event = ArgumentCaptor.forClass(NotificationEvent.class);
         verify(eventPublisher).publishEvent(event.capture());
         assertThat(event.getValue().types()).containsExactly(NotificationType.CONTRACT_READY);
@@ -344,7 +354,7 @@ class AdminControllerTest {
     @Test
     void getAllInvoices_returns200WithList() throws Exception {
         InvoiceResponse invoice = buildInvoiceResponse(INVOICE_ID);
-        when(invoiceService.getAllInvoices()).thenReturn(List.of(invoice));
+        when(invoiceService.getAllInvoices(null)).thenReturn(List.of(invoice));
 
         mockMvc.perform(get("/api/admin/invoices"))
                 .andExpect(status().isOk())
@@ -390,8 +400,12 @@ class AdminControllerTest {
     // POST /api/admin/projects/{id}/contract/identity-verification
     // -------------------------------------------------------------------------
 
-    private String verifyUrl(UUID id) {
-        return "/api/admin/projects/" + id + "/contract/identity-verification";
+    private static final String VERIFY_BODY =
+            "{\"method\":\"VIDEO_CALL\",\"note\":\"checked\",\"documentRevision\":2}";
+
+    private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder verifyRequest(UUID id) {
+        return post("/api/admin/projects/" + id + "/contract/identity-verification")
+                .contentType(MediaType.APPLICATION_JSON).content(VERIFY_BODY);
     }
 
     @Test
@@ -402,7 +416,7 @@ class AdminControllerTest {
                 .id(PROJECT_ID).step(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION)
                 .identityVerifiedAt(java.time.Instant.parse("2026-12-15T10:00:00Z")).build());
 
-        mockMvc.perform(post(verifyUrl(PROJECT_ID)).principal(adminAuth(admin)))
+        mockMvc.perform(verifyRequest(PROJECT_ID).principal(adminAuth(admin)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.message").value("Identity verified"))
@@ -410,13 +424,17 @@ class AdminControllerTest {
                 .andExpect(jsonPath("$.data.identityVerifiedAt").value("2026-12-15T10:00:00Z"));
 
         InOrder order = inOrder(contractService, projectService);
-        order.verify(contractService).verifyIdentity(PROJECT_ID, admin.getId());
+        ArgumentCaptor<IdentityVerificationRequest> body = ArgumentCaptor.forClass(IdentityVerificationRequest.class);
+        order.verify(contractService).verifyIdentity(eq(PROJECT_ID), eq(admin.getId()), body.capture());
+        assertThat(body.getValue().getMethod()).isEqualTo("VIDEO_CALL");
+        assertThat(body.getValue().getNote()).isEqualTo("checked");
+        assertThat(body.getValue().getDocumentRevision()).isEqualTo(2);
         order.verify(projectService).getProjectById(PROJECT_ID);
     }
 
     @Test
     void verifyIdentity_noAuthentication_returns401NothingCalled() throws Exception {
-        mockMvc.perform(post(verifyUrl(PROJECT_ID)))
+        mockMvc.perform(verifyRequest(PROJECT_ID))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
 
@@ -426,6 +444,8 @@ class AdminControllerTest {
     @ParameterizedTest
     @CsvSource({
             "INVALID_STEP, 400",
+            "SIGNER_INFO_REQUIRED, 400",
+            "DOCUMENT_CHANGED, 409",
             "PROJECT_NOT_ACTIVE, 400",
             "PROJECT_NOT_FOUND, 404",
             "UNAUTHORIZED, 401"
@@ -434,9 +454,9 @@ class AdminControllerTest {
             throws Exception {
         User admin = User.builder().email("admin@example.com").role(Role.ADMIN).build();
         admin.setId(UUID.randomUUID());
-        doThrow(new AppException(code)).when(contractService).verifyIdentity(PROJECT_ID, admin.getId());
+        doThrow(new AppException(code)).when(contractService).verifyIdentity(eq(PROJECT_ID), eq(admin.getId()), any());
 
-        mockMvc.perform(post(verifyUrl(PROJECT_ID)).principal(adminAuth(admin)))
+        mockMvc.perform(verifyRequest(PROJECT_ID).principal(adminAuth(admin)))
                 .andExpect(status().is(httpStatus))
                 .andExpect(jsonPath("$.code").value(code.name()));
 
@@ -560,5 +580,63 @@ class AdminControllerTest {
                 .amount(new BigDecimal("495"))
                 .status(InvoiceStatus.PAID)
                 .build();
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /api/admin/invoices/{id}/transfer-rejection, status filter (US-133)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void rejectTransfer_passesReasonToServiceAndReturns200() throws Exception {
+        when(invoiceService.rejectTransfer(INVOICE_ID, "No money")).thenReturn(buildInvoiceResponse(INVOICE_ID));
+
+        mockMvc.perform(post("/api/admin/invoices/" + INVOICE_ID + "/transfer-rejection")
+                        .contentType("application/json").content("{\"reason\":\"No money\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(INVOICE_ID.toString()));
+    }
+
+    @Test
+    void rejectTransfer_notWaiting_returns409() throws Exception {
+        when(invoiceService.rejectTransfer(INVOICE_ID, "x"))
+                .thenThrow(new AppException(ErrorCode.TRANSFER_NOT_REPORTED));
+
+        mockMvc.perform(post("/api/admin/invoices/" + INVOICE_ID + "/transfer-rejection")
+                        .contentType("application/json").content("{\"reason\":\"x\"}"))
+                .andExpect(status().isConflict());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"reason\":\"   \"}"})
+    void rejectTransfer_missingReason_returns400WithoutCallingService(String body) throws Exception {
+        mockMvc.perform(post("/api/admin/invoices/" + INVOICE_ID + "/transfer-rejection")
+                        .contentType("application/json").content(body))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(invoiceService);
+    }
+
+    @Test
+    void getAllInvoices_withStatus_passesItToService() throws Exception {
+        when(invoiceService.getAllInvoices(InvoiceStatus.AWAITING_CONFIRMATION)).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/admin/invoices").param("status", "AWAITING_CONFIRMATION"))
+                .andExpect(status().isOk());
+
+        verify(invoiceService).getAllInvoices(InvoiceStatus.AWAITING_CONFIRMATION);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "WAITING", "paid"})
+    void getAllInvoices_invalidStatus_returns400(String value) throws Exception {
+        mockMvc.perform(get("/api/admin/invoices").param("status", value))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(invoiceService);
+    }
+
+    @Test
+    void invoiceAdminEndpoints_areAdminOnly() {
+        assertThat(AdminController.class.getAnnotation(PreAuthorize.class).value()).contains("ADMIN");
     }
 }

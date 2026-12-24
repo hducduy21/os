@@ -35,9 +35,23 @@ class ContractNumberingTest {
         assertThat(ContractNumbering.prefixOf(resolved)).isEqualTo("FP");
     }
 
+    @Test
+    void resolveTypeAndPrefix_continuous_usesCdPrefix() {
+        ProjectContractType resolved = ContractNumbering.resolveType(ProjectContractType.CONTINUOUS);
+
+        assertThat(resolved).isEqualTo(ProjectContractType.CONTINUOUS);
+        assertThat(ContractNumbering.prefixOf(resolved)).isEqualTo("CD");
+    }
+
     @ParameterizedTest
-    @EnumSource(value = ProjectContractType.class, names = "FIXED_PRICE", mode = EnumSource.Mode.EXCLUDE)
-    void resolveTypeAndPrefix_otherTypes_throwInvalidContractType(ProjectContractType type) {
+    @CsvSource({"1,CD-2026-0001", "9999,CD-2026-9999", "10000,CD-2026-10000"})
+    void format_continuous_padsSequence(int seq, String expected) {
+        assertThat(ContractNumbering.format(ProjectContractType.CONTINUOUS, 2026, seq)).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectContractType.class, names = {"TIME_MATERIAL", "RETAINER"})
+    void resolveTypeAndPrefix_unavailableTypes_throwInvalidContractType(ProjectContractType type) {
         assertThatThrownBy(() -> ContractNumbering.resolveType(type))
                 .isInstanceOfSatisfying(AppException.class,
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.INVALID_CONTRACT_TYPE));

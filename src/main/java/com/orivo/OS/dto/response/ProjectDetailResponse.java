@@ -4,6 +4,7 @@ import com.orivo.OS.entity.FeatureSpec;
 import com.orivo.OS.entity.NonFunctionalRequirement;
 import com.orivo.OS.entity.ProjectLinks;
 import com.orivo.OS.entity.enums.*;
+import com.orivo.OS.entity.enums.CustomerCountry;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -30,6 +31,11 @@ public class ProjectDetailResponse {
     private String name;
     private ProjectType type;
     private ProjectStatus status;
+    /**
+     * Reason and date of the current status (US-124), for the owner and admins; null when no change to it was recorded
+     * (never paused, or finished before the history existed). After a resume it holds the resume reason.
+     */
+    private ProjectStatusInfoResponse statusInfo;
 
     /** Overall progress percentage derived from the step's stage. */
     private int progress;
@@ -39,6 +45,10 @@ public class ProjectDetailResponse {
 
     /** Admin-quoted price; null until admin reviews and sets it. */
     private BigDecimal price;
+    /** Rate per story point (US-137); null for Fixed Price and until the first rate. */
+    private BigDecimal pointRate;
+    /** Suggested first rate; admins only, on continuous projects without a rate. */
+    private BigDecimal defaultPointRate;
     /** Development time in days set with the price (US-40); null until set (old rows stay null). */
     private Integer developmentDays;
     private BigDecimal paid;
@@ -96,6 +106,9 @@ public class ProjectDetailResponse {
     /** Effective project currency (US-32): {@code budgetCurrency}, null -> VND. */
     private BudgetCurrency currency;
 
+    /** Owner's country when the project was created (US-127). */
+    private CustomerCountry country;
+
     /** Lifecycle step, never null; the stage is its prefix (US-67). */
     private ProjectStep step;
 
@@ -109,10 +122,19 @@ public class ProjectDetailResponse {
      */
     private boolean contractDataLocked;
     /**
-     * When an admin verified the customer's identity (US-22, SD-epic-3 §22.6, UTC instant); null when not verified.
-     * Gates Orivo signing (US-23). The verifying admin is not exposed.
+     * When an admin verified the customer's identity (UTC instant); null when not verified, also after the owner
+     * changed the signer information. The owner can sign only when it is set (US-116).
      */
     private Instant identityVerifiedAt;
+    /** Method, note, verifier and time (US-116); admins only, null for customers and when not verified. */
+    private IdentityVerificationResponse identityVerification;
+
+    /** Whether the project can be completed (US-123); admins only, null for customers. */
+    private ProjectCompletionResponse completion;
+    /** Final balance to bill (US-122); admins only, null for customers and on continuous projects (US-141). */
+    private ProjectBalanceResponse projectBalance;
+    /** Totals of the period invoices (US-140), for the owner and admins; null for Fixed Price. */
+    private ProjectBillingResponse billing;
 
     // ── Extended: style & detail ──────────────────────────────────────────────
 

@@ -31,7 +31,7 @@ public class ProjectRegistrar {
     private final ChatService chatService;
 
     /**
-     * Sets the start state and the code, saves the project, records "Project created" and creates its chat channel.
+     * Sets the start state, the code and the owner's country, saves the project, records "Project created" and creates its chat channel.
      *
      * @param project  the unsaved project holding the requirement data
      * @param customer the owner
@@ -41,6 +41,8 @@ public class ProjectRegistrar {
     public Project register(Project project, User customer) {
         log.info("register - start");
         project.setCustomer(customer);
+        // snapshot (US-127): a later profile change must not alter payment method or document language
+        project.setCountry(customer.getCountry());
         project.setStatus(ProjectStatus.ACTIVE);
         project.setStep(ProjectStep.REQUIREMENT_ANALYSIS);
         project.setPaid(BigDecimal.ZERO);

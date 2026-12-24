@@ -1,5 +1,7 @@
 package com.orivo.OS.service.impl;
 
+import com.orivo.OS.entity.enums.CustomerCountry;
+import com.orivo.OS.entity.enums.EmailLanguage;
 import com.orivo.OS.service.AppTime;
 import com.orivo.OS.config.JwtService;
 import com.orivo.OS.dto.request.LoginRequest;
@@ -18,6 +20,7 @@ import com.orivo.OS.repository.NotificationPreferenceRepository;
 import com.orivo.OS.repository.UserRepository;
 import com.orivo.OS.service.AuthService;
 import com.orivo.OS.service.ChatService;
+import com.orivo.OS.service.CustomerCountries;
 import com.orivo.OS.service.EmailNormalizer;
 import com.orivo.OS.service.LoginAttemptService;
 import com.orivo.OS.service.RefreshTokenService;
@@ -126,7 +129,8 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
     /**
      * Registers a new customer account and returns JWT and refresh tokens. The email is stored normalized
      * (trimmed, lower-case) and checked case-insensitively (BUG-063); a parallel duplicate that loses the
-     * {@code users.email} unique constraint also gets 409 {@code EMAIL_ALREADY_EXISTS}.
+     * {@code users.email} unique constraint also gets 409 {@code EMAIL_ALREADY_EXISTS}. Saves the country (absent =
+     * VIETNAM) and starts the email language from the chosen language, else from the country (US-126).
      *
      * @param request registration details
      * @return authentication response with both tokens and new user details
@@ -138,6 +142,8 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
             // US-13 (Decree 13/2023): consent is required before any account is created
             throw new AppException(ErrorCode.PRIVACY_POLICY_NOT_ACCEPTED);
         }
+        CustomerCountry country = CustomerCountries.parse(request.getCountry(), CustomerCountry.DEFAULT);
+        EmailLanguage emailLanguage = CustomerCountries.emailLanguage(request.getLanguage(), country);
         String email = EmailNormalizer.normalize(request.getEmail());
         if (userRepository.existsByEmail(email)) {
             throw new AppException(ErrorCode.EMAIL_ALREADY_EXISTS);
@@ -150,6 +156,7 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
                 .fullName(request.getFullName())
                 .phone(request.getPhone())
                 .companyName(request.getCompanyName())
+                .country(country)
                 .role(Role.CUSTOMER)
                 .status(UserStatus.ACTIVE)
                 .privacyPolicyAccepted(true)
@@ -158,7 +165,10 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
 
         User savedUser = saveNewUser(user);
 
-        notificationPreferenceRepository.save(NotificationPreference.builder().user(savedUser).build());
+        notificationPreferenceRepository.save(NotificationPreference.builder()
+                .user(savedUser)
+                .emailLanguage(emailLanguage)
+                .build());
         chatService.createSupportChannel(savedUser);
 
         String accessToken = jwtService.generateAccessToken(savedUser);
@@ -240,6 +250,7 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
                 .email(user.getEmail())
                 .fullName(user.getFullName())
                 .role(user.getRole().name())
+                .country(user.getCountry())
                 .build();
     }
 

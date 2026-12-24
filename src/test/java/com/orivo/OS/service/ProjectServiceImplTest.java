@@ -1,5 +1,8 @@
 package com.orivo.OS.service;
 
+import com.orivo.OS.entity.enums.InvoiceKind;
+import com.orivo.OS.entity.enums.ProjectContractType;
+import com.orivo.OS.entity.enums.IdentityVerificationMethod;
 import java.util.Map;
 import com.orivo.OS.entity.enums.NotificationType;
 import com.orivo.OS.dto.event.NotificationEvent;
@@ -9,6 +12,7 @@ import java.io.IOException;
 import org.springframework.mock.web.MockMultipartFile;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.ObjectMapper;
+import com.orivo.OS.config.PaymentProperties;
 import com.orivo.OS.dto.event.ContractGenerationRequestedEvent;
 import com.orivo.OS.dto.request.AssignLeadRequest;
 import com.orivo.OS.dto.request.CreateProjectRequest;
@@ -22,9 +26,12 @@ import com.orivo.OS.entity.enums.*;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.exception.FieldValidationException;
+import com.orivo.OS.exception.PointRateChangedException;
 import com.orivo.OS.repository.*;
 import com.orivo.OS.service.ChatService;
 import com.orivo.OS.service.InvoiceNumberAllocator;
+import com.orivo.OS.service.ProjectBalanceInvoiceService;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import com.orivo.OS.service.ProjectActivityService;
 import com.orivo.OS.service.ProjectStateMachine;
 import com.orivo.OS.service.impl.ProjectServiceImpl;
@@ -65,7 +72,6 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -104,6 +110,10 @@ class ProjectServiceImplTest {
     @Mock
     private ProjectCodeAllocator projectCodeAllocator;
     @Mock
+    private ProjectBalanceInvoiceService projectBalanceInvoiceService;
+    @Mock
+    private ProjectStatusChangeRepository projectStatusChangeRepository;
+    @Mock
     private Clock clock;
 
     @Spy
@@ -125,6 +135,8 @@ class ProjectServiceImplTest {
     @BeforeEach
     void setUp() {
         lenient().when(clock.instant()).thenReturn(NOW);
+        ReflectionTestUtils.setField(projectService, "paymentProperties", new PaymentProperties(
+                new BigDecimal("26000"), new BigDecimal("2"), new PaymentProperties.Payos(1L, 1_000_000_000L)));
         // US-105: createProject delegates to the real registrar, wired with the same mocks
         ReflectionTestUtils.setField(projectService, "projectRegistrar", new ProjectRegistrar(projectRepository,
                 projectCodeAllocator, projectActivityService, chatService));
@@ -362,6 +374,33 @@ class ProjectServiceImplTest {
         assertThat(result.getStep()).isEqualTo(ProjectStep.HANDOVER);
         assertThat(result.getProgress()).isEqualTo(100);
         assertThat(project.getStep()).isEqualTo(ProjectStep.HANDOVER);
+        InOrder order = inOrder(projectRepository, projectBalanceInvoiceService);
+        order.verify(projectRepository).save(project);
+        order.verify(projectBalanceInvoiceService).issueAtHandover(project);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStatus.class, names = {"ACTIVE", "PAUSED"}, mode = EnumSource.Mode.EXCLUDE)
+    void advanceStage_notActive_isRejectedAndNothingChanges(ProjectStatus status) {
+        Project project = buildProjectAt(ProjectStep.BUILD);
+        project.setStatus(status);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+
+        assertErrorCode(() -> projectService.advanceStage(PROJECT_ID), ErrorCode.PROJECT_NOT_ACTIVE);
+
+        assertThat(project.getStep()).isEqualTo(ProjectStep.BUILD);
+        verify(projectRepository, never()).save(any(Project.class));
+        verifyNoInteractions(projectBalanceInvoiceService, eventPublisher);
+    }
+
+    @Test
+    void advanceStage_beforeBuild_issuesNoBalanceInvoice() {
+        stubAdvance(buildProjectAt(ProjectStep.REQUIREMENT_ANALYSIS));
+
+        projectService.advanceStage(PROJECT_ID);
+
+        verifyNoInteractions(projectBalanceInvoiceService);
     }
 
     @Test
@@ -409,7 +448,7 @@ class ProjectServiceImplTest {
 
         projectService.advanceStage(PROJECT_ID);
 
-        verify(projectActivityService).record(eq(project), any(), eq("Stage advanced to CONFIRM"));
+        verify(projectActivityService).record(eq(project), any(), eq("Stage advanced to Confirmation"));
     }
 
     // -------------------------------------------------------------------------
@@ -791,6 +830,21 @@ class ProjectServiceImplTest {
         assertThat(project.getName()).isEqualTo("Renamed");
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "CONFIRMED, 'Confirmed the price estimate of USD 3,000.00'",
+            "RE_ESTIMATE, 'Requested a re-estimate of the price USD 3,000.00'"
+    })
+    void submitPriceDecision_usdProject_logsTheEnglishAmount(PriceDecision decision, String text) {
+        Project project = buildPricedProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
+        project.setBudgetCurrency(BudgetCurrency.USD);
+        stubPriceDecision(project);
+
+        projectService.submitPriceDecision(PROJECT_ID, buildDecision(decision));
+
+        verify(projectActivityService).record(project, customer, text);
+    }
+
     @Test
     void submitPriceDecision_reEstimate_setsReEstimateWithoutInvoice() {
         Project project = buildPricedProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
@@ -1000,7 +1054,7 @@ class ProjectServiceImplTest {
         assertThat(project.getPrice()).isEqualByComparingTo("1000");
         verify(projectRepository).save(project);
         verify(projectActivityService).record(project, customer,
-                "Estimated the project cost at 1.000 VND with " + days + " development days");
+                "Estimated the project cost at VND 1,000 with " + days + " development days");
     }
 
     @ParameterizedTest
@@ -1018,7 +1072,7 @@ class ProjectServiceImplTest {
 
         assertThat(project.getDevelopmentDays()).isEqualTo(45);
         verify(projectActivityService).record(project, customer,
-                "Revised the project cost estimate to 2.500 VND with 45 development days");
+                "Revised the project cost estimate to VND 2,500 with 45 development days");
     }
 
     @ParameterizedTest
@@ -1259,11 +1313,11 @@ class ProjectServiceImplTest {
         verify(projectActivityService).record(eq(project), any(), eq("Project links updated"));
     }
 
-    @Test
-    void updateProject_unsupportedContractType_throwsInvalidContractType() {
+    @ParameterizedTest
+    @EnumSource(value = ProjectContractType.class, names = {"TIME_MATERIAL", "RETAINER"})
+    void updateProject_unsupportedContractType_throwsInvalidContractType(ProjectContractType type) {
         UpdateProjectRequest req = new UpdateProjectRequest();
-        req.setContractType(ProjectContractType.values()[ProjectContractType.values().length - 1]);
-        assumeTrue(req.getContractType() != ProjectContractType.FIXED_PRICE);
+        req.setContractType(type);
 
         assertThatThrownBy(() -> projectService.updateProject(PROJECT_ID, req))
                 .isInstanceOf(AppException.class)
@@ -1993,10 +2047,10 @@ class ProjectServiceImplTest {
 
     @ParameterizedTest
     @CsvSource(nullValues = "NULL", value = {
-            "VND, 100.00, 100.00, 100 VND",
-            "NULL, 100.00, 100.00, 100 VND",
-            "USD, 100.25, 100.25, '100,25 USD'",
-            "USD, 1234.567, 1234.57, '1.234,57 USD'"
+            "VND, 100.00, 100.00, VND 100",
+            "NULL, 100.00, 100.00, VND 100",
+            "USD, 100.25, 100.25, USD 100.25",
+            "USD, 1234.567, 1234.57, 'USD 1,234.57'"
     })
     void setPrice_allowedDecimals_storesTwoDecimalsAndFormatsActivity(
             BudgetCurrency currency, String price, String stored, String text) {
@@ -2471,26 +2525,27 @@ class ProjectServiceImplTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"ACTIVE, COMPLETED", "ACTIVE, CANCELLED", "CANCELLED, COMPLETED"})
-    void updateProject_statusChangedToFinal_publishesStatusChanged(ProjectStatus from, ProjectStatus to) {
+    @CsvSource({"ACTIVE, COMPLETED", "ACTIVE, CANCELLED", "ACTIVE, PAUSED", "COMPLETED, ACTIVE"})
+    void updateProject_differentStatus_isRejectedAndNothingSaved(ProjectStatus from, ProjectStatus to) {
         Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
         project.setStatus(from);
-        stubPriceDecision(project);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
         UpdateProjectRequest req = new UpdateProjectRequest();
         req.setStatus(to);
 
-        projectService.updateProject(PROJECT_ID, req);
+        assertErrorCode(() -> projectService.updateProject(PROJECT_ID, req), ErrorCode.STATUS_NOT_CHANGEABLE);
 
-        NotificationEvent event = onlyNotification(NotificationType.PROJECT_STATUS_CHANGED);
-        assertThat(event.params()).isEqualTo(Map.of("status", to.name()));
-        assertThat(event.actorUserId()).isEqualTo(customer.getId());
+        assertThat(project.getStatus()).isEqualTo(from);
+        verify(projectRepository, never()).save(any(Project.class));
+        verifyNoInteractions(projectActivityService, eventPublisher);
     }
 
     @ParameterizedTest
     @CsvSource(nullValues = "NULL", value = {
-            "ACTIVE, NULL", "ACTIVE, ACTIVE", "COMPLETED, COMPLETED", "CANCELLED, CANCELLED", "COMPLETED, ACTIVE"
+            "ACTIVE, NULL", "ACTIVE, ACTIVE", "COMPLETED, COMPLETED"
     })
-    void updateProject_statusUnchangedOrNotFinal_publishesNothing(ProjectStatus from, ProjectStatus to) {
+    void updateProject_statusAbsentOrUnchanged_isAcceptedAndPublishesNothing(ProjectStatus from, ProjectStatus to) {
         Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
         project.setStatus(from);
         stubPriceDecision(project);
@@ -2499,7 +2554,147 @@ class ProjectServiceImplTest {
 
         projectService.updateProject(PROJECT_ID, req);
 
+        assertThat(project.getStatus()).isEqualTo(from);
+        verify(projectRepository).save(project);
         verifyNoInteractions(eventPublisher);
+    }
+
+    // -------------------------------------------------------------------------
+    // admin-only completion and projectBalance of the detail (US-122, US-123)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void getProjectById_admin_returnsCompletionAndProjectBalance() {
+        Project project = buildPricedProject(ProjectStep.HANDOVER);
+        stubDetail(project);
+        authenticateWith("ROLE_ADMIN");
+        when(invoiceRepository.findByProjectIdAndChangeRequestIsNull(PROJECT_ID)).thenReturn(List.of(Invoice.builder()
+                .project(project).kind(InvoiceKind.DEPOSIT).status(InvoiceStatus.PAID)
+                .amount(new BigDecimal("900")).build()));
+
+        ProjectDetailResponse result = projectService.getProjectById(PROJECT_ID);
+
+        assertThat(result.getProjectBalance().amount()).isEqualByComparingTo("2100");
+        assertThat(result.getProjectBalance().issued()).isFalse();
+        assertThat(result.getCompletion().ready()).isFalse();
+        assertThat(result.getCompletion().blocker()).isEqualTo(ProjectCompletionBlocker.BALANCE_NOT_ISSUED);
+    }
+
+    @Test
+    void getProjectById_adminNothingLeftToDo_completionIsReady() {
+        Project project = buildProjectAt(ProjectStep.HANDOVER);
+        stubDetail(project);
+        authenticateWith("ROLE_ADMIN");
+        when(invoiceRepository.findByProjectIdAndChangeRequestIsNull(PROJECT_ID)).thenReturn(List.of());
+
+        ProjectDetailResponse result = projectService.getProjectById(PROJECT_ID);
+
+        assertThat(result.getCompletion().ready()).isTrue();
+        assertThat(result.getCompletion().blocker()).isNull();
+        assertThat(result.getProjectBalance().amount()).isNull();
+    }
+
+    @Test
+    void getProjectById_customer_getsNoAdminFieldsAndNoInvoiceQuery() {
+        Project project = buildPricedProject(ProjectStep.HANDOVER);
+        stubDetail(project);
+        authenticateWith("ROLE_CUSTOMER");
+
+        ProjectDetailResponse result = projectService.getProjectById(PROJECT_ID);
+
+        assertThat(result.getCompletion()).isNull();
+        assertThat(result.getProjectBalance()).isNull();
+        verify(invoiceRepository, never()).findByProjectIdAndChangeRequestIsNull(any());
+    }
+
+    // -------------------------------------------------------------------------
+    // identity verification record (US-116): admins only
+    // -------------------------------------------------------------------------
+
+    @Test
+    void getProjectById_admin_returnsTheIdentityVerificationRecord() {
+        Project project = verifiedProject();
+        stubDetail(project);
+        authenticateWith("ROLE_ADMIN");
+
+        ProjectDetailResponse result = projectService.getProjectById(PROJECT_ID);
+
+        assertThat(result.getIdentityVerification().method()).isEqualTo(IdentityVerificationMethod.VIDEO_CALL);
+        assertThat(result.getIdentityVerification().note()).isEqualTo("SECRET-NOTE");
+        assertThat(result.getIdentityVerification().verifiedByName()).isEqualTo("Admin An");
+        assertThat(result.getIdentityVerification().verifiedAt())
+                .isEqualTo(java.time.Instant.parse("2026-12-01T08:00:00Z"));
+    }
+
+    @Test
+    void getProjectById_owner_neverReceivesTheVerificationNote() {
+        Project project = verifiedProject();
+        stubDetail(project);
+        authenticateWith("ROLE_CUSTOMER");
+
+        ProjectDetailResponse result = projectService.getProjectById(PROJECT_ID);
+
+        assertThat(result.getIdentityVerification()).isNull();
+        // the owner still learns that signing is possible
+        assertThat(result.getIdentityVerifiedAt()).isEqualTo(java.time.Instant.parse("2026-12-01T08:00:00Z"));
+        assertThat(tools.jackson.databind.json.JsonMapper.builder().build().writeValueAsString(result))
+                .doesNotContain("SECRET-NOTE", "VIDEO_CALL", "Admin An");
+    }
+
+    @Test
+    void getProjectById_adminLegacyVerificationWithoutRecord_hasNullMethodNoteAndName() {
+        Project project = buildProjectAt(ProjectStep.BUILD);
+        project.setIdentityVerifiedAt(java.time.LocalDateTime.of(2026, 12, 1, 8, 0));
+        stubDetail(project);
+        authenticateWith("ROLE_ADMIN");
+
+        ProjectDetailResponse result = projectService.getProjectById(PROJECT_ID);
+
+        assertThat(result.getIdentityVerification().method()).isNull();
+        assertThat(result.getIdentityVerification().note()).isNull();
+        assertThat(result.getIdentityVerification().verifiedByName()).isNull();
+    }
+
+    @Test
+    void getProjectById_adminNotVerified_hasNoRecord() {
+        stubDetail(buildProjectAt(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION));
+        authenticateWith("ROLE_ADMIN");
+
+        assertThat(projectService.getProjectById(PROJECT_ID).getIdentityVerification()).isNull();
+    }
+
+    @Test
+    void getProjectById_returnsTheContractRevision() {
+        stubDetail(buildProjectAt(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION));
+        authenticateWith("ROLE_ADMIN");
+        com.orivo.OS.entity.Contract contract = com.orivo.OS.entity.Contract.builder().contractNumber("FP-1").build();
+        contract.setRevision(3);
+        when(contractRepository.findByProjectId(PROJECT_ID)).thenReturn(Optional.of(contract));
+
+        assertThat(projectService.getProjectById(PROJECT_ID).getContract().getRevision()).isEqualTo(3);
+    }
+
+    private Project verifiedProject() {
+        Project project = buildProjectAt(ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
+        User admin = User.builder().email("admin@example.com").fullName("Admin An").build();
+        project.setIdentityVerifiedAt(java.time.LocalDateTime.of(2026, 12, 1, 8, 0));
+        project.setIdentityVerifiedBy(admin);
+        project.setIdentityVerificationMethod(IdentityVerificationMethod.VIDEO_CALL);
+        project.setIdentityVerificationNote("SECRET-NOTE");
+        return project;
+    }
+
+    private void stubDetail(Project project) {
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        when(projectReferenceRepository.findByProject(project)).thenReturn(List.of());
+        when(projectActivityRepository.findByProjectOrderByCreatedAtDesc(project)).thenReturn(List.of());
+    }
+
+    private void authenticateWith(String authority) {
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(new UsernamePasswordAuthenticationToken(EMAIL, null,
+                List.of(new SimpleGrantedAuthority(authority))));
+        SecurityContextHolder.setContext(context);
     }
 
     @Test
@@ -2532,5 +2727,391 @@ class ProjectServiceImplTest {
         assertThat(events).hasSize(1);
         assertThat(events.get(0).types()).containsExactly(type);
         return events.get(0);
+    }
+
+    // -------------------------------------------------------------------------
+    // pause (US-124)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void getProjectById_mapsStatusInfoFromTheLatestChangeToTheCurrentStatus() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        project.setStatus(ProjectStatus.PAUSED);
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        when(projectStatusChangeRepository.findFirstByProjectIdAndToStatusOrderByChangedAtDesc(PROJECT_ID,
+                ProjectStatus.PAUSED)).thenReturn(Optional.of(ProjectStatusChange.builder().reason("On hold")
+                .changedBy(UUID.randomUUID()).changedAt(LocalDateTime.of(2026, 12, 12, 8, 0)).build()));
+
+        ProjectDetailResponse result = projectService.getProjectById(PROJECT_ID);
+
+        assertThat(result.getStatusInfo().reason()).isEqualTo("On hold");
+        assertThat(result.getStatusInfo().changedAt()).isEqualTo(Instant.parse("2026-12-12T08:00:00Z"));
+    }
+
+    @Test
+    void getProjectById_noRecordedChange_hasNoStatusInfo() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+
+        assertThat(projectService.getProjectById(PROJECT_ID).getStatusInfo()).isNull();
+    }
+
+    @Test
+    void assignLead_pausedProject_isStillAllowed() {
+        User lead = User.builder().id(LEAD_ID).fullName("Lead Person").role(Role.ADMIN)
+                .status(UserStatus.ACTIVE).build();
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        project.setStatus(ProjectStatus.PAUSED);
+        stubAdvance(project);
+        when(userRepository.findById(LEAD_ID)).thenReturn(Optional.of(lead));
+        AssignLeadRequest req = new AssignLeadRequest();
+        req.setLeadId(LEAD_ID);
+
+        projectService.assignLead(PROJECT_ID, req);
+
+        assertThat(project.getLead()).isSameAs(lead);
+        assertThat(project.getStatus()).isEqualTo(ProjectStatus.PAUSED);
+    }
+
+    // -------------------------------------------------------------------------
+    // customer country (US-127)
+    // -------------------------------------------------------------------------
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+            "GLOBAL,  NULL, USD",
+            "GLOBAL,  VND,  VND",
+            "VIETNAM, NULL, VND",
+            "VIETNAM, USD,  USD"})
+    void createProject_currencyDefaultsFromCountry_sentCurrencyWins(CustomerCountry country, String requested,
+                                                                   BudgetCurrency expected) {
+        customer.setCountry(country);
+        CreateProjectRequest req = buildCreateRequest();
+        req.setBudgetCurrency(requested);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.save(any(Project.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ProjectSummaryResponse result = projectService.createProject(req, null);
+
+        assertThat(result.getCurrency()).isEqualTo(expected);
+        assertThat(result.getCountry()).isEqualTo(country);
+    }
+
+    @Test
+    void getProjectById_returnsTheProjectsCountry_notTheOwnersCurrentOne() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.CONFIRM);
+        project.setCountry(CustomerCountry.GLOBAL);
+        customer.setCountry(CustomerCountry.VIETNAM);
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+
+        assertThat(projectService.getProjectById(PROJECT_ID).getCountry()).isEqualTo(CustomerCountry.GLOBAL);
+    }
+
+    // -------------------------------------------------------------------------
+    // continuous development (US-137)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void createProject_continuous_isStoredAndReturnedInSummary() {
+        CreateProjectRequest req = buildCreateRequest();
+        req.setContractType(ProjectContractType.CONTINUOUS);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.save(any(Project.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ProjectSummaryResponse result = projectService.createProject(req, null);
+
+        assertThat(result.getContractType()).isEqualTo(ProjectContractType.CONTINUOUS);
+        verify(projectRepository, atLeastOnce())
+                .save(argThat(p -> p.getContractType() == ProjectContractType.CONTINUOUS));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectContractType.class, names = {"TIME_MATERIAL", "RETAINER"})
+    void createProject_unavailableContractType_savesNothing(ProjectContractType type) {
+        CreateProjectRequest req = buildCreateRequest();
+        req.setContractType(type);
+
+        assertErrorCode(() -> projectService.createProject(req, null), ErrorCode.INVALID_CONTRACT_TYPE);
+
+        verifyNoInteractions(projectRepository, storageService);
+    }
+
+    @Test
+    void updateProject_changeModelAtRequirementAnalysis_isApplied() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.REQUIREMENTS);
+        stubPriceDecision(project);
+        UpdateProjectRequest req = new UpdateProjectRequest();
+        req.setContractType(ProjectContractType.CONTINUOUS);
+
+        projectService.updateProject(PROJECT_ID, req);
+
+        assertThat(project.getContractType()).isEqualTo(ProjectContractType.CONTINUOUS);
+    }
+
+    @Test
+    void updateProject_changeModelAfterRequirementAnalysis_savesNothing() {
+        Project project = buildProject(PROJECT_ID, ProjectStage.CONFIRM);
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        UpdateProjectRequest req = new UpdateProjectRequest();
+        req.setContractType(ProjectContractType.CONTINUOUS);
+
+        assertErrorCode(() -> projectService.updateProject(PROJECT_ID, req),
+                ErrorCode.CONTRACT_TYPE_NOT_CHANGEABLE);
+
+        assertThat(project.getContractType()).isEqualTo(ProjectContractType.FIXED_PRICE);
+        verify(projectRepository, never()).save(any(Project.class));
+    }
+
+    @Test
+    void setPrice_continuousProject_isWrongContractModel() {
+        Project project = buildContinuousProject(ProjectStep.CONFIRM_PRICE_ESTIMATING, null);
+
+        assertSetPriceRejected(project, ErrorCode.WRONG_CONTRACT_MODEL);
+    }
+
+    @Test
+    void submitPriceDecision_continuousConfirm_issuesNoDepositAndNotifiesAdminsOfTheRate() {
+        Project project = buildContinuousProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION, "52000.00");
+        stubPriceDecision(project);
+        PriceConfirmationRequest req = buildDecision(PriceDecision.CONFIRMED);
+        req.setPointRate(new BigDecimal("52000"));
+
+        ProjectDetailResponse result = projectService.submitPriceDecision(PROJECT_ID, req);
+
+        assertThat(result.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_GENERATING);
+        assertThat(result.getPointRate()).isEqualByComparingTo("52000");
+        assertThat(result.getPrice()).isNull();
+        assertThat(result.getDevelopmentDays()).isNull();
+        verify(invoiceRepository, never()).save(any());
+        verifyNoInteractions(invoiceNumberAllocator);
+        verify(eventPublisher).publishEvent(new ContractGenerationRequestedEvent(PROJECT_ID));
+        assertThat(onlyNotification(NotificationType.ADMIN_POINT_RATE_CONFIRMED).actorUserId())
+                .isEqualTo(customer.getId());
+        verify(projectActivityService).record(eq(project), eq(customer),
+                eq("Confirmed the rate of VND 52,000 per story point"));
+    }
+
+    @Test
+    void submitPriceDecision_continuousConfirmStaleRate_isRejectedWithCurrentRate() {
+        Project project = buildContinuousProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION, "52000.00");
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        PriceConfirmationRequest req = buildDecision(PriceDecision.CONFIRMED);
+        req.setPointRate(new BigDecimal("50000"));
+
+        assertThatThrownBy(() -> projectService.submitPriceDecision(PROJECT_ID, req))
+                .isInstanceOfSatisfying(PointRateChangedException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.POINT_RATE_CHANGED);
+                    assertThat(e.getCurrent().pointRate()).isEqualByComparingTo("52000");
+                    assertThat(e.getCurrent().currency()).isEqualTo(BudgetCurrency.VND);
+                });
+
+        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION);
+        verify(projectRepository, never()).save(any(Project.class));
+        verifyNoInteractions(eventPublisher, projectActivityService, invoiceRepository);
+    }
+
+    @Test
+    void submitPriceDecision_continuousConfirmWithoutRate_isAFieldError() {
+        Project project = buildContinuousProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION, "52000.00");
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+
+        assertThatThrownBy(() -> projectService.submitPriceDecision(PROJECT_ID,
+                buildDecision(PriceDecision.CONFIRMED))).isInstanceOf(FieldValidationException.class);
+
+        verify(projectRepository, never()).save(any(Project.class));
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    void submitPriceDecision_continuousReEstimate_needsNoRate() {
+        Project project = buildContinuousProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION, "52000.00");
+        stubPriceDecision(project);
+
+        ProjectDetailResponse result = projectService.submitPriceDecision(PROJECT_ID,
+                buildDecision(PriceDecision.RE_ESTIMATE));
+
+        assertThat(result.getStep()).isEqualTo(ProjectStep.CONFIRM_PRICE_RE_ESTIMATE);
+        onlyNotification(NotificationType.ADMIN_POINT_RATE_RE_ESTIMATE_REQUESTED);
+        verify(invoiceRepository, never()).save(any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"VND, 52000", "USD, 2"})
+    void getProjectById_adminSeesDefaultRateInProjectCurrency(BudgetCurrency currency, String expected) {
+        authenticateWith("ROLE_ADMIN");
+        Project project = buildContinuousProject(ProjectStep.CONFIRM_PRICE_ESTIMATING, null);
+        project.setBudgetCurrency(currency);
+        stubDetail(project);
+
+        ProjectDetailResponse result = projectService.getProjectById(PROJECT_ID);
+
+        assertThat(result.getDefaultPointRate()).isEqualByComparingTo(expected);
+        assertThat(result.getPointRate()).isNull();
+    }
+
+    @Test
+    void getProjectById_noDefaultRateOnceSentOrForFixedPriceOrCustomer() {
+        authenticateWith("ROLE_ADMIN");
+        Project sent = buildContinuousProject(ProjectStep.CONFIRM_PRICE_WAITING_CONFIRMATION, "52000");
+        stubDetail(sent);
+        assertThat(projectService.getProjectById(PROJECT_ID).getDefaultPointRate()).isNull();
+
+        stubDetail(buildProject(PROJECT_ID, ProjectStage.CONFIRM));
+        assertThat(projectService.getProjectById(PROJECT_ID).getDefaultPointRate()).isNull();
+
+        authenticateWith("ROLE_CUSTOMER");
+        stubDetail(buildContinuousProject(ProjectStep.CONFIRM_PRICE_ESTIMATING, null));
+        assertThat(projectService.getProjectById(PROJECT_ID).getDefaultPointRate()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ROLE_ADMIN", "ROLE_CUSTOMER"})
+    void getProjectById_continuousProject_showsBillingToBothSides(String authority) {
+        authenticateWith(authority);
+        Project project = buildContinuousProject(ProjectStep.BUILD, "52000.00");
+        stubDetail(project);
+        when(invoiceRepository.findByProjectIdAndChangeRequestIsNull(PROJECT_ID)).thenReturn(List.of(
+                Invoice.builder().kind(InvoiceKind.PERIOD).status(InvoiceStatus.PENDING).storyPoints(5)
+                        .amount(new BigDecimal("260000.00")).build()));
+
+        ProjectDetailResponse result = projectService.getProjectById(PROJECT_ID);
+
+        assertThat(result.getBilling().invoiceCount()).isEqualTo(1);
+        assertThat(result.getBilling().pointsBilled()).isEqualTo(5);
+        assertThat(result.getBilling().outstandingAmount()).isEqualByComparingTo("260000");
+        if (authority.equals("ROLE_CUSTOMER")) {
+            assertThat(result.getCompletion()).isNull();
+            assertThat(result.getProjectBalance()).isNull();
+        }
+    }
+
+    @Test
+    void getProjectById_fixedPriceProject_hasNoBilling() {
+        authenticateWith("ROLE_CUSTOMER");
+        Project project = buildProject(PROJECT_ID, ProjectStage.BUILD);
+        stubDetail(project);
+
+        assertThat(projectService.getProjectById(PROJECT_ID).getBilling()).isNull();
+        verifyNoInteractions(invoiceRepository);
+    }
+
+    private Project buildContinuousProject(ProjectStep step, String rate) {
+        Project project = buildProject(PROJECT_ID, ProjectStage.CONFIRM);
+        project.setContractType(ProjectContractType.CONTINUOUS);
+        project.setStep(step);
+        project.setPointRate(rate == null ? null : new BigDecimal(rate));
+        return project;
+    }
+
+    // ---- continuous projects in lists and detail (US-141)
+
+    private Project continuousAt(UUID id) {
+        Project project = buildProject(id, ProjectStage.BUILD);
+        project.setContractType(ProjectContractType.CONTINUOUS);
+        project.setPointRate(new BigDecimal("2"));
+        return project;
+    }
+
+    private static PeriodInvoiceTotals totals(UUID projectId, String billed, String paid) {
+        return new PeriodInvoiceTotals(projectId, 1L, 5L, new BigDecimal(billed), new BigDecimal(paid));
+    }
+
+    @Test
+    void getAllProjects_mixedModels_usesOneGroupedQueryForTheContinuousOnesOnly() {
+        UUID fixedId = UUID.randomUUID();
+        Project fixedPrice = buildProject(fixedId, ProjectStage.BUILD);
+        fixedPrice.setPrice(new BigDecimal("3000"));
+        Project billed = continuousAt(PROJECT_ID);
+        Project notBilled = continuousAt(PROJECT_ID_2);
+        when(projectRepository.findAll()).thenReturn(List.of(billed, fixedPrice, notBilled));
+        when(invoiceRepository.sumPeriodInvoicesByProject(List.of(PROJECT_ID, PROJECT_ID_2)))
+                .thenReturn(List.of(totals(PROJECT_ID, "10", "4")));
+
+        List<ProjectSummaryResponse> result = projectService.getAllProjects();
+
+        assertThat(result).extracting(ProjectSummaryResponse::getId)
+                .containsExactly(PROJECT_ID, fixedId, PROJECT_ID_2);
+        assertThat(result.get(0).getPrice()).isNull();
+        assertThat(result.get(0).getPointRate()).isEqualByComparingTo("2");
+        assertThat(result.get(0).getBilling().billedAmount()).isEqualByComparingTo("10");
+        assertThat(result.get(0).getBilling().outstandingAmount()).isEqualByComparingTo("6");
+        assertThat(result.get(0).getFlag()).isEqualTo(ProjectFlag.UNPAID);
+        assertThat(result.get(1).getBilling()).isNull();
+        assertThat(result.get(1).getPointRate()).isNull();
+        assertThat(result.get(1).getPrice()).isEqualByComparingTo("3000");
+        assertThat(result.get(1).getFlag()).isEqualTo(ProjectFlag.UNPAID);
+        assertThat(result.get(2).getBilling().invoiceCount()).isZero();
+        assertThat(result.get(2).getFlag()).isNull();
+        verify(invoiceRepository).sumPeriodInvoicesByProject(any());
+        verifyNoMoreInteractions(invoiceRepository);
+    }
+
+    @Test
+    void getMyProjects_continuousProject_carriesBilling() {
+        when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(customer));
+        when(projectRepository.findByCustomerOrderByCreatedAtDesc(customer))
+                .thenReturn(List.of(continuousAt(PROJECT_ID)));
+        when(invoiceRepository.sumPeriodInvoicesByProject(List.of(PROJECT_ID)))
+                .thenReturn(List.of(totals(PROJECT_ID, "10", "10")));
+
+        ProjectSummaryResponse summary = projectService.getMyProjects().get(0);
+
+        assertThat(summary.getBilling().paidAmount()).isEqualByComparingTo("10");
+        assertThat(summary.getFlag()).isNull();
+    }
+
+    @Test
+    void getAllProjects_allFixedPrice_runsNoPeriodQuery() {
+        Project untyped = buildProject(PROJECT_ID_2, ProjectStage.BUILD);
+        untyped.setContractType(null);
+        when(projectRepository.findAll())
+                .thenReturn(List.of(buildProject(PROJECT_ID, ProjectStage.BUILD), untyped));
+
+        assertThat(projectService.getAllProjects())
+                .allSatisfy(summary -> assertThat(summary.getBilling()).isNull());
+
+        verifyNoInteractions(invoiceRepository);
+    }
+
+    @Test
+    void resolveFlag_continuousOverdueWinsOverUnpaid() {
+        Project project = continuousAt(PROJECT_ID);
+        project.setDueDate(TODAY.minusDays(1));
+        when(invoiceRepository.sumPeriodInvoicesByProject(List.of(PROJECT_ID)))
+                .thenReturn(List.of(totals(PROJECT_ID, "10", "0")));
+
+        assertThat(flagOf(project)).isEqualTo(ProjectFlag.OVERDUE);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStatus.class, names = "ACTIVE", mode = EnumSource.Mode.EXCLUDE)
+    void resolveFlag_continuousNotActive_hasNoFlag(ProjectStatus status) {
+        Project project = continuousAt(PROJECT_ID);
+        project.setStatus(status);
+        when(invoiceRepository.sumPeriodInvoicesByProject(List.of(PROJECT_ID)))
+                .thenReturn(List.of(totals(PROJECT_ID, "10", "0")));
+
+        assertThat(flagOf(project)).isNull();
+    }
+
+    @Test
+    void getProjectById_adminContinuousProject_hasCompletionAndBillingButNoBalance() {
+        Project project = continuousAt(PROJECT_ID);
+        stubDetail(project);
+        authenticateWith("ROLE_ADMIN");
+        when(invoiceRepository.findByProjectIdAndChangeRequestIsNull(PROJECT_ID)).thenReturn(List.of(Invoice.builder()
+                .project(project).kind(InvoiceKind.PERIOD).status(InvoiceStatus.PENDING).storyPoints(5)
+                .amount(new BigDecimal("10")).build()));
+
+        ProjectDetailResponse result = projectService.getProjectById(PROJECT_ID);
+
+        assertThat(result.getPrice()).isNull();
+        assertThat(result.getProjectBalance()).isNull();
+        assertThat(result.getBilling().outstandingAmount()).isEqualByComparingTo("10");
+        assertThat(result.getFlag()).isEqualTo(ProjectFlag.UNPAID);
+        assertThat(result.getCompletion().blocker()).isEqualTo(ProjectCompletionBlocker.INVOICES_NOT_PAID);
     }
 }

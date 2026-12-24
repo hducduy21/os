@@ -67,4 +67,19 @@ public class InvoiceController {
         log.info("createPayosPayment - end");
         return ResponseEntity.ok(ApiResponse.success(payment, "PayOS payment link created successfully"));
     }
+
+    /**
+     * Reports the SWIFT transfer of an invoice of a GLOBAL project ("I have transferred", US-132).
+     *
+     * @param id the invoice ID
+     * @return the invoice, now waiting for confirmation, wrapped in ApiResponse
+     */
+    @PostMapping("/{id}/transfer-report")
+    @PreAuthorize("@resourceAccess.isInvoiceOwner(#id, authentication)")
+    public ResponseEntity<ApiResponse<InvoiceResponse>> reportTransfer(@PathVariable UUID id) {
+        log.info("reportTransfer - start");
+        InvoiceResponse invoice = invoiceService.reportTransfer(id);
+        log.info("reportTransfer - end");
+        return ResponseEntity.ok(ApiResponse.success(invoice, "Transfer reported successfully"));
+    }
 }

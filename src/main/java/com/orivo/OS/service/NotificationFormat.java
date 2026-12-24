@@ -41,7 +41,7 @@ public final class NotificationFormat {
      * @param currency        the currency param ({@code VND|USD|…}); null or unknown uses {@code fallbackCurrency}
      * @param fallbackCurrency the project currency; null counts as VND
      * @param language        the language
-     * @return e.g. {@code 50.000.000 VND} (vi) / {@code 50,000,000 VND} (en); an unparsable amount is returned as is
+     * @return e.g. {@code 50.000.000 VND} (vi) / {@code VND 50,000,000} (en); an unparsable amount is returned as is
      */
     public static String money(String amount, String currency, BudgetCurrency fallbackCurrency,
                                EmailLanguage language) {

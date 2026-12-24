@@ -16,7 +16,7 @@ import java.time.ZoneId;
  * @author Claude Code
  */
 @Configuration
-@EnableConfigurationProperties({LoginThrottleProperties.class, LeadProperties.class})
+@EnableConfigurationProperties({LoginThrottleProperties.class, LeadProperties.class, SignCodeProperties.class})
 public class AppConfig {
 
     /**

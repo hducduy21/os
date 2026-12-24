@@ -62,7 +62,7 @@ class EmailTemplateRendererTest {
         RenderedEmail email = render(NotificationType.CONTRACT_READY, EmailLanguage.EN, Map.of(),
                 subject("Shop\r\nBcc: evil@example.com"), "An");
 
-        assertThat(email.subject()).isEqualTo("Contract ready to sign: Shop Bcc: evil@example.com");
+        assertThat(email.subject()).isEqualTo("Contract ready to review: Shop Bcc: evil@example.com");
     }
 
     @Test
@@ -118,7 +118,7 @@ class EmailTemplateRendererTest {
         RenderedEmail email = renderer.render(NotificationType.CONTRACT_READY, EmailLanguage.EN, null, null, null,
                 new RenderedNotification("Contract ready", "Please sign."));
 
-        assertThat(email.bodyText()).contains("Your contract is ready to sign", "https://portal.example.com/\n")
+        assertThat(email.bodyText()).contains("Your contract is ready to review", "https://portal.example.com/\n")
                 .doesNotContain("Project:", "Project code:", "Contract number:", "{", "email.detail",
                         "email.button");
     }
@@ -183,7 +183,8 @@ class EmailTemplateRendererTest {
             "ADMIN_PRICE_CONFIRMED, /admin/projects/",
             "ADMIN_RE_ESTIMATE_REQUESTED, /admin/projects/",
             "ADMIN_CUSTOMER_SIGNED, /admin/projects/",
-            "ADMIN_PAYMENT_RECEIVED, /admin/payments"
+            "ADMIN_PAYMENT_RECEIVED, /admin/payments",
+            "ADMIN_PAYMENT_AFTER_CANCEL, /admin/payments"
     })
     void everyType_linksToItsPageWithTheAudienceFooter(NotificationType type, String path) {
         RenderedEmail email = render(type, EmailLanguage.EN, allParams(), subject("Shop"), "An");
@@ -199,11 +200,11 @@ class EmailTemplateRendererTest {
                 "amount", "50000000.00", "currency", "VND", "dueDate", "2026-12-31");
 
         assertThat(render(NotificationType.INVOICE_CREATED, EmailLanguage.EN, vnd, subject("Shop"), "An").bodyText())
-                .contains("50,000,000 VND", "31 Dec 2026", "Invoice type: deposit");
+                .contains("VND 50,000,000", "31 Dec 2026", "Invoice type: deposit");
         assertThat(render(NotificationType.INVOICE_CREATED, EmailLanguage.VI, vnd, subject("Shop"), "An").bodyText())
                 .contains("50.000.000 VND", "31/12/2026", "đặt cọc");
         assertThat(render(NotificationType.PAYMENT_RECEIVED, EmailLanguage.EN, payment(), subject("Shop"), "An")
-                .bodyText()).contains("2,000.00 USD");
+                .bodyText()).contains("USD 2,000.00");
     }
 
     @Test
@@ -224,17 +225,21 @@ class EmailTemplateRendererTest {
                 .subject()).isEqualTo("Price estimate updated: Shop");
     }
 
-    @Test
-    void customerSigned_asksToVerifyIdentityWithoutSensitiveData() {
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "ADMIN_CUSTOMER_SIGNED                | countersign the contract",
+            "ADMIN_IDENTITY_VERIFICATION_REQUIRED | verify the customer's identity",
+            "IDENTITY_VERIFIED                    | You can now sign the contract"
+    })
+    void signingFlowEmails_tellTheNextStepWithoutSensitiveData(NotificationType type, String instruction) {
         Map<String, String> params = Map.of("contractNumber", "C-1", "idNumber", "079123456789",
-                "signatureImage", "data:image/png;base64,AAAA");
+                "signatureImage", "data:image/png;base64,AAAA", "note", "SECRET-NOTE", "method", "VIDEO_CALL");
 
-        RenderedEmail email = render(NotificationType.ADMIN_CUSTOMER_SIGNED, EmailLanguage.EN, params,
-                subject("Shop"), "Admin");
+        RenderedEmail email = render(type, EmailLanguage.EN, params, subject("Shop"), "Admin");
 
-        assertThat(email.bodyText()).contains("verify the customer's identity", "Contract number: C-1")
-                .doesNotContain("079123456789", "base64");
-        assertThat(email.bodyHtml()).doesNotContain("079123456789", "base64");
+        assertThat(email.bodyText()).contains(instruction, "Contract number: C-1")
+                .doesNotContain("079123456789", "base64", "SECRET-NOTE", "VIDEO_CALL");
+        assertThat(email.bodyHtml()).doesNotContain("079123456789", "base64", "SECRET-NOTE", "VIDEO_CALL");
     }
 
     @ParameterizedTest
@@ -295,5 +300,43 @@ class EmailTemplateRendererTest {
         PortalProperties properties = new PortalProperties();
         properties.setBaseUrl("https://portal.example.com/");
         return properties;
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "PAUSED, EN, Project paused: Shop, Project \"Shop\" has been paused., Reason:",
+            "ACTIVE, EN, Project resumed: Shop, Project \"Shop\" has been resumed., Reason:",
+            "PAUSED, VI, Dự án đã tạm dừng: Shop, Dự án \"Shop\" đã tạm dừng., Lý do:",
+            "ACTIVE, VI, Dự án đã hoạt động trở lại: Shop, Dự án \"Shop\" đã hoạt động trở lại., Lý do:"
+    })
+    void render_pauseAndResume_showTheReasonEscapedInHtml(String status, EmailLanguage language,
+            String expectedSubject, String sentence, String reasonLabel) {
+        String reason = "<script>alert(1)</script> \"A&B\"\nsecond {projectName}";
+
+        RenderedEmail email = renderer.render(NotificationType.PROJECT_STATUS_CHANGED, language,
+                Map.of("status", status, "reason", reason), subject("Shop"), "An",
+                new RenderedNotification("in-app title", "in-app body"));
+
+        assertThat(email.subject()).isEqualTo(expectedSubject);
+        assertThat(email.bodyText()).contains(sentence + "\n" + reasonLabel + " " + reason);
+        assertThat(email.bodyHtml()).doesNotContain("<script")
+                .contains("<br>" + reasonLabel,
+                        "&lt;script&gt;alert(1)&lt;/script&gt; &quot;A&amp;B&quot;<br>second {projectName}");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = NotificationType.class, names = {"POINT_RATE_PROPOSED", "ADMIN_POINT_RATE_CONFIRMED",
+            "ADMIN_POINT_RATE_RE_ESTIMATE_REQUESTED"})
+    void render_pointRateTypes_labelTheAmountAsARate(NotificationType type) {
+        Map<String, String> params = Map.of("amount", "2.5", "currency", "USD", "revision", "false");
+
+        RenderedEmail rate = render(type, EmailLanguage.EN, params, subject("Shop"), "An");
+        RenderedEmail price = render(NotificationType.PRICE_ESTIMATED, EmailLanguage.EN, params, subject("Shop"),
+                "An");
+
+        String rateLabel = messages.text("email." + type.name() + ".detail.amount", EmailLanguage.EN, null);
+        assertThat(rateLabel).isNotBlank();
+        assertThat(rate.bodyText()).contains(rateLabel + ": ");
+        assertThat(price.bodyText()).doesNotContain(rateLabel + ": ");
     }
 }

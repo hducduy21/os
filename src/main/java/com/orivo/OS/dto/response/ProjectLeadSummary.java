@@ -1,5 +1,6 @@
 package com.orivo.OS.dto.response;
 
+import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.entity.enums.ProjectLeadLinkState;
 import com.orivo.OS.entity.enums.ProjectLeadSource;
 import com.orivo.OS.entity.enums.ProjectLeadStatus;
@@ -22,9 +23,11 @@ import java.util.UUID;
  * @param linkState    the computed link state
  * @param projectId    the created project of a claimed lead, else null
  * @param createdAt    creation time
+ * @param country      the country of the prospect
  * @author Claude Code
  */
 public record ProjectLeadSummary(UUID id, String name, ProjectType type, String contactName, String contactEmail,
                                  String contactPhone, ProjectLeadSource source, ProjectLeadStatus status,
-                                 ProjectLeadLinkState linkState, UUID projectId, Instant createdAt) {
+                                 ProjectLeadLinkState linkState, UUID projectId, Instant createdAt,
+                                 CustomerCountry country) {
 }

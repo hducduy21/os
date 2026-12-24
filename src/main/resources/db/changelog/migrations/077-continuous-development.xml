@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-137-BE-1 (SD-epic-17-continuous-development §7). Additive only, all columns nullable, no backfill.
+        projects.point_rate: price per story point in the project currency, null for Fixed Price. The invoice columns are
+        used by period invoices (US-140). No DDL for the new enum values contract_type CONTINUOUS and invoices.kind PERIOD.
+    -->
+    <changeSet id="077-add-projects-point-rate" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="projects" columnName="point_rate"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="projects">
+            <column name="point_rate" type="DECIMAL(12,2)"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="projects" columnName="point_rate"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="077-add-invoices-period" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="invoices" columnName="period_start"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="invoices">
+            <column name="period_start" type="DATE"/>
+            <column name="period_end" type="DATE"/>
+            <column name="story_points" type="INTEGER"/>
+            <column name="point_rate" type="DECIMAL(12,2)"/>
+            <column name="note" type="VARCHAR(1000)"/>
+            <column name="cancel_reason" type="VARCHAR(1000)"/>
+            <column name="request_id" type="UUID"/>
+        </addColumn>
+        <addUniqueConstraint tableName="invoices" columnNames="request_id" constraintName="uk_invoices_request_id"/>
+        <rollback>
+            <dropUniqueConstraint tableName="invoices" constraintName="uk_invoices_request_id"/>
+            <dropColumn tableName="invoices" columnName="period_start"/>
+            <dropColumn tableName="invoices" columnName="period_end"/>
+            <dropColumn tableName="invoices" columnName="story_points"/>
+            <dropColumn tableName="invoices" columnName="point_rate"/>
+            <dropColumn tableName="invoices" columnName="note"/>
+            <dropColumn tableName="invoices" columnName="cancel_reason"/>
+            <dropColumn tableName="invoices" columnName="request_id"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

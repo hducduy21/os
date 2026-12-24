@@ -1,8 +1,10 @@
 package com.orivo.OS.controller;
 
 import com.orivo.OS.dto.request.AssignLeadRequest;
+import com.orivo.OS.dto.request.IdentityVerificationRequest;
 import com.orivo.OS.dto.request.OrivoSignRequest;
 import com.orivo.OS.dto.request.SetPriceRequest;
+import com.orivo.OS.dto.request.TransferRejectionRequest;
 import com.orivo.OS.dto.request.UpdateProjectRequest;
 import com.orivo.OS.dto.response.ProjectDetailResponse;
 import com.orivo.OS.dto.response.AdminDashboardResponse;
@@ -12,6 +14,7 @@ import com.orivo.OS.dto.response.InvoiceResponse;
 import com.orivo.OS.dto.response.ProjectSummaryResponse;
 import com.orivo.OS.controller.support.StrictEnumPropertyEditor;
 import com.orivo.OS.entity.User;
+import com.orivo.OS.entity.enums.InvoiceStatus;
 import com.orivo.OS.entity.enums.ProjectStage;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
@@ -75,14 +78,15 @@ public class AdminController {
     }
 
     /**
-     * Binds {@link ProjectStage} request parameters strictly (exact name, empty rejected) so an invalid
-     * {@code stage} filter becomes 400 {@code INVALID_REQUEST_PARAMETER} instead of silently meaning "all".
+     * Binds the {@code stage} and invoice {@code status} filters strictly (exact name, empty rejected) so an invalid
+     * filter becomes 400 {@code INVALID_REQUEST_PARAMETER} instead of silently meaning "all".
      *
      * @param binder the web data binder of the current request
      */
     @InitBinder
     public void initBinder(WebDataBinder binder) {
         binder.registerCustomEditor(ProjectStage.class, new StrictEnumPropertyEditor<>(ProjectStage.class));
+        binder.registerCustomEditor(InvoiceStatus.class, new StrictEnumPropertyEditor<>(InvoiceStatus.class));
     }
 
     /**
@@ -185,8 +189,8 @@ public class AdminController {
 
     /**
      * Signs the contract as Orivo (US-23, SD-epic-3 §22.3): allowed only at step
-     * {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION} once an admin verified the customer's identity
-     * ({@code identityVerifiedAt}, else {@code IDENTITY_NOT_VERIFIED}); draws the signature at {@code orivo_sign_place}, moves the step to {@code BUILD}
+     * {@code CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN} (or, for a contract signed before US-116, at
+     * {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION} once verified); draws the signature at {@code orivo_sign_place}, moves the step to {@code BUILD}
      * (US-67) in one transaction.
      *
      * @param id             the project ID
@@ -210,38 +214,41 @@ public class AdminController {
     }
 
     /**
-     * Records that the customer's identity was verified outside the system (US-22, SD-epic-3 §22.6): allowed only
-     * for an ACTIVE project at step {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION}. No request body.
-     * Idempotent: a repeated call keeps the first verification and returns the same body. The step is not changed
-     * and nobody is notified.
+     * Records that the customer's identity was verified outside the system, before the customer signs (US-116,
+     * SD-epic-3 §24.2): step -> {@code CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN} and the owner is notified. A repeated
+     * call keeps the first verification and returns the same body.
      *
      * @param id             the project ID
+     * @param request        method, note and the document revision on screen
      * @param authentication the current authentication (principal is the verifying admin {@link User})
      * @return the refreshed project detail ({@code identityVerifiedAt} set)
      */
     @PostMapping("/projects/{id}/contract/identity-verification")
     public ResponseEntity<ApiResponse<ProjectDetailResponse>> verifyIdentity(
             @PathVariable UUID id,
+            @RequestBody IdentityVerificationRequest request,
             Authentication authentication) {
         log.info("verifyIdentity - start: project={}", id);
         if (authentication == null || !(authentication.getPrincipal() instanceof User admin)) {
             throw new AppException(ErrorCode.UNAUTHORIZED);
         }
-        contractService.verifyIdentity(id, admin.getId());
+        contractService.verifyIdentity(id, admin.getId(), request);
         ProjectDetailResponse project = projectService.getProjectById(id);
         log.info("verifyIdentity - end: project={}", id);
         return ResponseEntity.ok(ApiResponse.success(project, "Identity verified"));
     }
 
     /**
-     * Returns all invoices across all customers.
+     * Returns the invoices of all customers.
      *
-     * @return list of all invoice responses wrapped in ApiResponse
+     * @param status only invoices with this status (US-133); absent = all
+     * @return list of invoice responses wrapped in ApiResponse
      */
     @GetMapping("/invoices")
-    public ResponseEntity<ApiResponse<List<InvoiceResponse>>> getAllInvoices() {
+    public ResponseEntity<ApiResponse<List<InvoiceResponse>>> getAllInvoices(
+            @RequestParam(required = false) InvoiceStatus status) {
         log.info("getAllInvoices - start");
-        List<InvoiceResponse> invoices = invoiceService.getAllInvoices();
+        List<InvoiceResponse> invoices = invoiceService.getAllInvoices(status);
         log.info("getAllInvoices - end");
         return ResponseEntity.ok(ApiResponse.success(invoices, "All invoices retrieved successfully"));
     }
@@ -258,5 +265,22 @@ public class AdminController {
         InvoiceResponse invoice = invoiceService.confirmPayment(id);
         log.info("confirmPayment - end");
         return ResponseEntity.ok(ApiResponse.success(invoice, "Payment confirmed successfully"));
+    }
+
+    /**
+     * Returns a reported SWIFT transfer as not received (US-133). The reason is shown to the customer.
+     *
+     * @param id      the invoice ID
+     * @param request the reason (trimmed, 1..1000 characters)
+     * @return the invoice, unpaid again, wrapped in ApiResponse
+     */
+    @PostMapping("/invoices/{id}/transfer-rejection")
+    public ResponseEntity<ApiResponse<InvoiceResponse>> rejectTransfer(
+            @PathVariable UUID id,
+            @Valid @RequestBody TransferRejectionRequest request) {
+        log.info("rejectTransfer - start");
+        InvoiceResponse invoice = invoiceService.rejectTransfer(id, request.getReason());
+        log.info("rejectTransfer - end");
+        return ResponseEntity.ok(ApiResponse.success(invoice, "Transfer returned as not received"));
     }
 }

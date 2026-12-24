@@ -8,6 +8,7 @@ import com.orivo.OS.exception.ErrorCode;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.Optional;
 
 /**
  * Currency and money rules of a project (US-32, SD-epic-3 §8). The project currency is
@@ -43,22 +44,22 @@ public final class ProjectMoney {
     }
 
     /**
-     * Parses the currency sent when a project is created: null (absent) -> VND; exactly {@code VND} or
-     * {@code USD} (exact, case-sensitive, no surrounding whitespace) -> that currency; anything else,
-     * including EUR/SGD/AUD, padded ({@code " VND "}, BUG-026), lowercase, blank and unknown values ->
-     * {@code UNSUPPORTED_CURRENCY}.
+     * Parses the currency sent when a project or lead is created: null (absent) -> empty, and the caller applies the
+     * default of the country (US-127); exactly {@code VND} or {@code USD} (exact, case-sensitive, no surrounding
+     * whitespace) -> that currency; anything else, including EUR/SGD/AUD, padded ({@code " VND "}, BUG-026),
+     * lowercase, blank and unknown values -> {@code UNSUPPORTED_CURRENCY}.
      *
      * @param raw the request value; may be null
-     * @return the project currency
+     * @return the requested currency, or empty when none was sent
      * @throws AppException {@code UNSUPPORTED_CURRENCY} for any value other than VND/USD
      */
-    public static ProjectCurrency parseCreateCurrency(String raw) {
+    public static Optional<ProjectCurrency> parseCreateCurrency(String raw) {
         if (raw == null) {
-            return ProjectCurrency.VND;
+            return Optional.empty();
         }
         for (ProjectCurrency currency : ProjectCurrency.values()) {
             if (currency.name().equals(raw)) {
-                return currency;
+                return Optional.of(currency);
             }
         }
         throw new AppException(ErrorCode.UNSUPPORTED_CURRENCY);

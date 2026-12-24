@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-119-BE-2 (SD-epic-3 §24.5): evidence of a customer signature, one row per contract and per CR appendix.
+        Rows are only inserted. Documents signed before this release get no row. Email and IP are personal data.
+        Additive only.
+    -->
+    <changeSet id="071-create-signature-evidence" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="signature_evidence"/>
+            </not>
+        </preConditions>
+        <createTable tableName="signature_evidence">
+            <column name="id" type="UUID" defaultValueComputed="gen_random_uuid()">
+                <constraints primaryKey="true" primaryKeyName="pk_signature_evidence" nullable="false"/>
+            </column>
+            <column name="project_id" type="UUID">
+                <constraints nullable="false"
+                             foreignKeyName="fk_signature_evidence_project" references="projects(id)"/>
+            </column>
+            <column name="change_request_id" type="UUID">
+                <constraints foreignKeyName="fk_signature_evidence_change_request" references="change_requests(id)"/>
+            </column>
+            <column name="signer_user_id" type="UUID">
+                <constraints nullable="false" foreignKeyName="fk_signature_evidence_signer" references="users(id)"/>
+            </column>
+            <column name="signer_email" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="signed_at" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="ip_address" type="VARCHAR(45)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="user_agent" type="VARCHAR(512)"/>
+            <column name="document_revision" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="source_sha256" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="signed_sha256" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="source_file_key" type="VARCHAR(512)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="signed_file_key" type="VARCHAR(512)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="otp_id" type="UUID">
+                <constraints nullable="false" unique="true" uniqueConstraintName="uk_signature_evidence_otp"
+                             foreignKeyName="fk_signature_evidence_otp" references="signing_otps(id)"/>
+            </column>
+            <column name="verification_method" type="VARCHAR(20)"/>
+            <column name="verified_at" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="verified_by" type="UUID">
+                <constraints nullable="false" foreignKeyName="fk_signature_evidence_verifier" references="users(id)"/>
+            </column>
+        </createTable>
+        <rollback>
+            <dropTable tableName="signature_evidence"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="071-add-signature-evidence-document-unique" author="Claude Code" dbms="postgresql">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <indexExists tableName="signature_evidence" indexName="uk_signature_evidence_contract"/>
+            </not>
+        </preConditions>
+        <sql dbms="postgresql">
+            CREATE UNIQUE INDEX uk_signature_evidence_contract ON signature_evidence (project_id)
+                WHERE change_request_id IS NULL;
+            CREATE UNIQUE INDEX uk_signature_evidence_cr ON signature_evidence (change_request_id)
+                WHERE change_request_id IS NOT NULL;
+        </sql>
+        <rollback>
+            <sql>
+                DROP INDEX IF EXISTS uk_signature_evidence_contract;
+                DROP INDEX IF EXISTS uk_signature_evidence_cr;
+            </sql>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

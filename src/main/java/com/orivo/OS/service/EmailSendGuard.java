@@ -21,7 +21,8 @@ import java.util.Set;
 /**
  * Send-time guard of the outbox worker (SD-epic-5 §4.2): a claimed email is sent only while it is still wanted.
  * The recipient must still exist and be ACTIVE; an invoice reminder ({@code INVOICE_DUE_SOON},
- * {@code INVOICE_OVERDUE}) additionally needs its invoice still PENDING on an ACTIVE project (US-54-BE-2). A chat
+ * {@code INVOICE_OVERDUE}) additionally needs its invoice still remindable
+ * ({@link ReminderStagePolicy#isRemindable}, US-54-BE-2, US-124). A chat
  * email ({@code CHAT_UNREAD_MESSAGES}, US-58, SD-epic-5 §14.4) needs the recipient still a member of its channel and
  * the channel not read since the email was queued. An email of a project lead (US-104, SD-epic-10 §4.4) needs only the
  * lead still {@code SHARED} with an active link; the user rules are skipped.
@@ -34,7 +35,7 @@ public class EmailSendGuard {
 
     /** Cancel reason stored in {@code last_error} when the recipient is gone or not ACTIVE. */
     public static final String RECIPIENT_NOT_ACTIVE = "RecipientNotActive";
-    /** Cancel reason when a reminder's invoice was paid, or its project is no longer ACTIVE, before sending. */
+    /** Cancel reason when a reminder's invoice was paid, or its project paused, cancelled or finished, before sending. */
     public static final String REMINDER_NO_LONGER_DUE = "ReminderNoLongerDue";
 
     /** Cancel reason when the recipient of a chat email is no longer a member of its channel (US-58). */

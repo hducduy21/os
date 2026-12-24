@@ -1,6 +1,8 @@
 package com.orivo.OS.dto.response;
 
 import com.orivo.OS.entity.enums.BudgetCurrency;
+import com.orivo.OS.entity.enums.CustomerCountry;
+import com.orivo.OS.entity.enums.ProjectContractType;
 import com.orivo.OS.entity.enums.ProjectFlag;
 import com.orivo.OS.entity.enums.ProjectStep;
 import com.orivo.OS.entity.enums.ProjectStatus;
@@ -43,8 +45,20 @@ public class ProjectSummaryResponse {
     /** Project currency (US-32) used by budget, price, paid and invoices; a null stored value is returned as VND. */
     private BudgetCurrency currency;
 
-    /** Admin-quoted price; null until admin reviews and sets it. */
+    /** Owner's country when the project was created (US-127). */
+    private CustomerCountry country;
+
+    /** Cooperation model (US-137); null on older projects = Fixed Price. */
+    private ProjectContractType contractType;
+
+    /** Admin-quoted price; null until admin reviews and sets it, and always on a continuous project. */
     private BigDecimal price;
+
+    /** Rate per story point (US-137); null for Fixed Price and before the first rate. */
+    private BigDecimal pointRate;
+
+    /** Totals of the period invoices (US-141); null for Fixed Price. */
+    private ProjectBillingResponse billing;
     private BigDecimal paid;
 
     /**

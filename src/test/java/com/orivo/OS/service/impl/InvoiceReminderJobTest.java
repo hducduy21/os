@@ -1,7 +1,7 @@
 package com.orivo.OS.service.impl;
 
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import com.orivo.OS.entity.enums.InvoiceStatus;
-import com.orivo.OS.entity.enums.ProjectStatus;
 import com.orivo.OS.entity.enums.ReminderStage;
 import com.orivo.OS.repository.InvoiceRepository;
 import com.orivo.OS.service.InvoiceReminderTx;
@@ -59,7 +59,7 @@ class InvoiceReminderJobTest {
         job.run();
 
         // start of 2026-12-20 in Vietnam
-        verify(invoiceRepository).findReminderCandidates(InvoiceStatus.PENDING, ProjectStatus.ACTIVE,
+        verify(invoiceRepository).findReminderCandidates(InvoiceStatus.PENDING,
                 LocalDateTime.of(2026, 12, 19, 17, 0));
         verifyNoInteractions(reminderTx);
     }
@@ -103,17 +103,29 @@ class InvoiceReminderJobTest {
 
     @Test
     void run_neverThrows() {
-        when(invoiceRepository.findReminderCandidates(any(), any(), any()))
+        when(invoiceRepository.findReminderCandidates(any(), any()))
                 .thenThrow(new IllegalStateException("db down"));
 
         assertThatCode(job::run).doesNotThrowAnyException();
     }
 
     private void candidates(ReminderCandidate... candidates) {
-        when(invoiceRepository.findReminderCandidates(any(), any(), any())).thenReturn(List.of(candidates));
+        when(invoiceRepository.findReminderCandidates(any(), any())).thenReturn(List.of(candidates));
     }
 
     private static ReminderCandidate candidate(LocalDateTime dueAt) {
         return new ReminderCandidate(UUID.randomUUID(), dueAt);
+    }
+
+    @Test
+    void runFor_longOverdueInvoiceAfterAResume_getsOnlyTheLatestStage() {
+        ReminderCandidate old = candidate(LocalDateTime.of(2026, 11, 1, 5, 0));
+        candidates(old);
+        when(reminderTx.remind(old.invoiceId(), ReminderStage.OVERDUE_7, TODAY)).thenReturn(true);
+
+        assertThat(job.runFor(TODAY)).isEqualTo(1);
+
+        verify(reminderTx).remind(old.invoiceId(), ReminderStage.OVERDUE_7, TODAY);
+        verifyNoMoreInteractions(reminderTx);
     }
 }

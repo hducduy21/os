@@ -1,6 +1,7 @@
 package com.orivo.OS.dto.response;
 
 import com.orivo.OS.entity.enums.BudgetCurrency;
+import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.entity.enums.UserStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -28,6 +29,7 @@ public class ClientSummaryResponse {
     private String fullName;
     private String companyName;
     private String email;
+    private CustomerCountry country;
 
     /** HSL hue (0-359) for avatar colour generation. */
     private int avatarHue;

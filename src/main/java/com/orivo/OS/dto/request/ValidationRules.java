@@ -159,6 +159,35 @@ public final class ValidationRules {
     /** Message for a budget with more than 2 decimals (or too many integer digits). */
     public static final String BUDGET_DIGITS = "must have at most 10 integer digits and 2 decimals";
 
+    /** Names of {@code CustomerCountry} (US-126). */
+    public static final String COUNTRY_REGEX = "VIETNAM|GLOBAL";
+
+    /** Message for an unknown country. */
+    public static final String INVALID_COUNTRY = "must be one of: VIETNAM, GLOBAL";
+
+    /** Codes of {@code EmailLanguage}. */
+    public static final String LANGUAGE_REGEX = "vi|en";
+
+    /** Message for an unknown language. */
+    public static final String INVALID_LANGUAGE = "must be one of: vi, en";
+
+    // ── SWIFT payment details (US-130, SD-epic-15 §6) ────────────────────────
+
+    /** Max length of a bank account number or IBAN. */
+    public static final int ACCOUNT_NUMBER_MAX = 64;
+
+    /** Max length of the note shown with the bank details. */
+    public static final int PAYMENT_NOTE_MAX = 1000;
+
+    /** Upper-case BIC of 8 or 11 letters or digits; an empty value passes, so only "is required" is reported. */
+    public static final String SWIFT_CODE_REGEX = "^$|^[A-Z0-9]{8}(?:[A-Z0-9]{3})?$";
+
+    /** Message for an invalid BIC. */
+    public static final String INVALID_SWIFT_CODE = "must be 8 or 11 letters or digits";
+
+    /** Message for a text longer than 1000 characters. */
+    public static final String MAX_1000 = "must be at most 1000 characters";
+
     private ValidationRules() {
     }
 }

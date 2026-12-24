@@ -1,11 +1,15 @@
 package com.orivo.OS.service.impl;
 
+import com.orivo.OS.entity.enums.SigningOtpVoidReason;
+import com.orivo.OS.service.SigningCodeTx;
 import com.orivo.OS.dto.event.NotificationEvent;
 import com.orivo.OS.dto.report.AppendixTemplateData;
 import com.orivo.OS.entity.ChangeRequest;
 import com.orivo.OS.entity.Contract;
 import com.orivo.OS.entity.SignerInfo;
 import com.orivo.OS.entity.User;
+import com.orivo.OS.entity.enums.CustomerCountry;
+import com.orivo.OS.entity.enums.IdentityVerificationMethod;
 import com.orivo.OS.entity.enums.NotificationType;
 import com.orivo.OS.entity.enums.ProjectStep;
 import com.orivo.OS.exception.AppException;
@@ -18,7 +22,6 @@ import com.orivo.OS.service.AppendixTemplateDataBuilder;
 import com.orivo.OS.service.ChangeRequestGuard;
 import com.orivo.OS.service.ProjectActivityService;
 import com.orivo.OS.service.ProjectStateMachine;
-import com.orivo.OS.service.StorageKeys;
 import com.orivo.OS.service.StorageService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -69,6 +72,8 @@ class ChangeRequestAppendixTxImplTest {
     private ProjectActivityService activityService;
     @Mock
     private ApplicationEventPublisher eventPublisher;
+    @Mock
+    private SigningCodeTx signingCodeTx;
 
     private final User owner = ChangeRequestActionFixture.user();
     private ChangeRequestAppendixTxImpl tx;
@@ -77,7 +82,7 @@ class ChangeRequestAppendixTxImplTest {
     void setUp() {
         tx = new ChangeRequestAppendixTxImpl(guard, changeRequestRepository, contractRepository, userRepository,
                 new ProjectStateMachine(), builder, pdfService, storageService, activityService, eventPublisher,
-                ChangeRequestActionFixture.CLOCK);
+                ChangeRequestActionFixture.CLOCK, signingCodeTx);
     }
 
     @ParameterizedTest
@@ -89,28 +94,45 @@ class ChangeRequestAppendixTxImplTest {
         when(contractRepository.findByProjectId(cr.getProject().getId()))
                 .thenReturn(Optional.of(Contract.builder().signerInfo(signer).contractNumber("FP-2026-0001").build()));
         when(userRepository.findById(admin.getId())).thenReturn(Optional.of(admin));
-        when(pdfService.render(any())).thenReturn(PDF);
+        when(pdfService.render(any(), any())).thenReturn(PDF);
 
         tx.generateLocked(cr.getId(), admin.getId());
 
-        String key = StorageKeys.changeRequestAppendix(cr.getProject().getId(), cr.getId());
         verify(builder).build(eq(cr), eq(cr.getProject()), eq(signer), any(), eq("FP-2026-0001"));
-        verify(storageService).putBytes(key, PDF, "application/pdf");
-        assertThat(cr.getAppendixFileKey()).isEqualTo(key);
+        ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
+        verify(storageService).putBytes(key.capture(), eq(PDF), eq("application/pdf"));
+        assertThat(key.getValue()).matches("project/" + cr.getProject().getId() + "/change-requests/" + cr.getId()
+                + "/appendix/[0-9a-f-]{36}\\.pdf");
+        assertThat(cr.getAppendixFileKey()).isEqualTo(key.getValue());
+        assertThat(cr.getAppendixRevision()).isEqualTo(1);
         assertThat(cr.getAppendixGeneratedAt()).isEqualTo(ChangeRequestActionFixture.NOW);
-        assertThat(cr.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
+        assertThat(cr.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
         verify(changeRequestRepository).save(cr);
+        verify(signingCodeTx).voidOpen(cr.getId(), SigningOtpVoidReason.DOCUMENT_CHANGED);
         verify(activityService).record(cr.getProject(), admin, "CR-01 appendix generated");
         ArgumentCaptor<NotificationEvent> event = ArgumentCaptor.forClass(NotificationEvent.class);
-        verify(eventPublisher).publishEvent(event.capture());
-        assertThat(event.getValue().types()).containsExactly(NotificationType.CR_APPENDIX_READY);
+        verify(eventPublisher, times(2)).publishEvent(event.capture());
+        assertThat(event.getAllValues()).flatExtracting(NotificationEvent::types)
+                .containsExactly(NotificationType.CR_APPENDIX_READY, NotificationType.ADMIN_CR_VERIFICATION_REQUIRED);
+    }
+
+    @ParameterizedTest
+    @EnumSource(CustomerCountry.class)
+    void generate_rendersInTheProjectCountry(CustomerCountry country) {
+        ChangeRequest cr = locked(ProjectStep.CONFIRM_CONTRACT_GENERATING);
+        cr.getProject().setCountry(country);
+        when(pdfService.render(any(), any())).thenReturn(PDF);
+
+        tx.generateLocked(cr.getId(), null);
+
+        verify(pdfService).render(any(), eq(country));
     }
 
     @Test
     void generate_noContractAndUnknownActor_usesNullSignerAndOwner() {
         ChangeRequest cr = locked(ProjectStep.CONFIRM_CONTRACT_GENERATING);
         when(contractRepository.findByProjectId(cr.getProject().getId())).thenReturn(Optional.empty());
-        when(pdfService.render(any())).thenReturn(PDF);
+        when(pdfService.render(any(), any())).thenReturn(PDF);
 
         tx.generateLocked(cr.getId(), null);
 
@@ -118,9 +140,65 @@ class ChangeRequestAppendixTxImplTest {
         verify(activityService).record(cr.getProject(), owner, "CR-01 appendix generated");
     }
 
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class, names = {"CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN",
+            "CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION"})
+    void generate_verifiedUnsignedRevisionZero_clearsVerificationAndRaisesRevision(ProjectStep step) {
+        ChangeRequest cr = locked(step);
+        cr.setAppendixFileKey("old.pdf");
+        cr.setIdentityVerifiedAt(ChangeRequestActionFixture.NOW.minusDays(1));
+        cr.setIdentityVerifiedBy(ChangeRequestActionFixture.user());
+        cr.setIdentityVerificationMethod(IdentityVerificationMethod.VIDEO_CALL);
+        cr.setIdentityVerificationNote("old note");
+        when(pdfService.render(any(), any())).thenReturn(PDF);
+
+        tx.generateLocked(cr.getId(), null);
+
+        assertThat(cr.getIdentityVerifiedAt()).isNull();
+        assertThat(cr.getIdentityVerifiedBy()).isNull();
+        assertThat(cr.getIdentityVerificationMethod()).isNull();
+        assertThat(cr.getIdentityVerificationNote()).isNull();
+        assertThat(cr.getAppendixRevision()).isEqualTo(1);
+        assertThat(cr.getAppendixFileKey()).isNotEqualTo("old.pdf");
+        assertThat(cr.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
+        verify(changeRequestRepository).save(cr);
+        // the owner was already asked to sign the old document: one "process changed" instead of "appendix ready"
+        ArgumentCaptor<NotificationEvent> event = ArgumentCaptor.forClass(NotificationEvent.class);
+        verify(eventPublisher, times(2)).publishEvent(event.capture());
+        assertThat(event.getAllValues()).flatExtracting(NotificationEvent::types).containsExactly(
+                NotificationType.SIGNING_PROCESS_CHANGED, NotificationType.ADMIN_CR_VERIFICATION_REQUIRED);
+        assertThat(event.getAllValues().getFirst().inAppOnly()).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class, names = {"CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN",
+            "CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION"})
+    void generate_appendixWithRevision_rejectedAndKeepsVerification(ProjectStep step) {
+        ChangeRequest cr = locked(step);
+        cr.setAppendixRevision(1);
+        cr.setIdentityVerifiedAt(ChangeRequestActionFixture.NOW);
+
+        assertError(() -> tx.generateLocked(cr.getId(), null), ErrorCode.INVALID_STEP);
+
+        assertThat(cr.getIdentityVerifiedAt()).isEqualTo(ChangeRequestActionFixture.NOW);
+        verifyNoInteractions(pdfService, storageService, eventPublisher, activityService, changeRequestRepository);
+    }
+
     @Test
-    void generate_wrongStep_rejectsSecondCallWithoutSideEffects() {
-        ChangeRequest cr = locked(ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
+    void generate_signedByCustomer_rejected() {
+        ChangeRequest cr = locked(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
+        cr.setCustomerSignedAt(ChangeRequestActionFixture.NOW);
+
+        assertError(() -> tx.generateLocked(cr.getId(), null), ErrorCode.INVALID_STEP);
+
+        verifyNoInteractions(pdfService, storageService, eventPublisher, activityService, changeRequestRepository);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class,
+            names = {"CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN", "CONFIRM_CONTRACT_SIGNED", "BUILD", "HANDOVER"})
+    void generate_wrongStep_rejectsWithoutSideEffects(ProjectStep step) {
+        ChangeRequest cr = locked(step);
 
         assertError(() -> tx.generateLocked(cr.getId(), null), ErrorCode.INVALID_STEP);
 
@@ -140,7 +218,7 @@ class ChangeRequestAppendixTxImplTest {
     @Test
     void generate_renderFailure_writesNothing() {
         ChangeRequest cr = locked(ProjectStep.CONFIRM_CONTRACT_GENERATING);
-        when(pdfService.render(any())).thenThrow(new AppException(ErrorCode.APPENDIX_TEMPLATE_MISSING));
+        when(pdfService.render(any(), any())).thenThrow(new AppException(ErrorCode.APPENDIX_TEMPLATE_MISSING));
 
         assertError(() -> tx.generateLocked(cr.getId(), null), ErrorCode.APPENDIX_TEMPLATE_MISSING);
 
@@ -151,7 +229,7 @@ class ChangeRequestAppendixTxImplTest {
     @Test
     void generate_uploadFailure_mapsToGenerationFailedAndWritesNothing() {
         ChangeRequest cr = locked(ProjectStep.CONFIRM_CONTRACT_GENERATING);
-        when(pdfService.render(any())).thenReturn(PDF);
+        when(pdfService.render(any(), any())).thenReturn(PDF);
         doThrow(new IllegalStateException("r2")).when(storageService).putBytes(anyString(), any(), anyString());
 
         assertError(() -> tx.generateLocked(cr.getId(), null), ErrorCode.CONTRACT_GENERATION_FAILED);
@@ -169,7 +247,7 @@ class ChangeRequestAppendixTxImplTest {
         ChangeRequest cr = ChangeRequestActionFixture.changeRequest(owner, step);
         when(guard.lockForAdmin(cr.getId())).thenReturn(cr);
         lenient().when(builder.build(any(), any(), any(), any(), any()))
-                .thenReturn(new AppendixTemplateData(null, null, null, null, null));
+                .thenReturn(new AppendixTemplateData(null, null, null, null, null, null));
         return cr;
     }
 }

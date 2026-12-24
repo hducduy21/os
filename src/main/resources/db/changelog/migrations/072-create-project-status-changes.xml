@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-123-BE-1 (SD-epic-13-project-lifecycle §5): append-only history of admin status changes of a project
+        (complete now; pause, resume and cancel with US-124/US-125). Rows are only inserted. reason is null only for
+        COMPLETED. Projects completed or cancelled before this release get no row. Additive only.
+    -->
+    <changeSet id="072-create-project-status-changes" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="project_status_changes"/>
+            </not>
+        </preConditions>
+        <createTable tableName="project_status_changes">
+            <column name="id" type="UUID" defaultValueComputed="gen_random_uuid()">
+                <constraints primaryKey="true" primaryKeyName="pk_project_status_changes" nullable="false"/>
+            </column>
+            <column name="project_id" type="UUID">
+                <constraints nullable="false"
+                             foreignKeyName="fk_project_status_changes_project" references="projects(id)"/>
+            </column>
+            <column name="from_status" type="VARCHAR(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="to_status" type="VARCHAR(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="reason" type="VARCHAR(1000)"/>
+            <column name="changed_by" type="UUID">
+                <constraints nullable="false"
+                             foreignKeyName="fk_project_status_changes_user" references="users(id)"/>
+            </column>
+            <column name="changed_at" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="project_status_changes" indexName="idx_project_status_changes_project_changed">
+            <column name="project_id"/>
+            <column name="changed_at"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="project_status_changes"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

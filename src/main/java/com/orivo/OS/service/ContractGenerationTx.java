@@ -19,12 +19,17 @@ public interface ContractGenerationTx {
     Set<ProjectStep> GENERATABLE_STEPS = EnumSet.of(
             ProjectStep.CONFIRM_PRICE_CONFIRMED, ProjectStep.CONFIRM_CONTRACT_GENERATING);
 
+    /** Steps at which the owner may submit the signer information, while the contract is not signed (US-116). */
+    Set<ProjectStep> SIGNER_INFO_STEPS = EnumSet.of(
+            ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN,
+            ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
+
     /**
      * Generates the contract PDF of a project whose contract record already exists, in its own
      * transaction ({@code REQUIRES_NEW}): locks the project row, re-checks status ACTIVE and the step
      * (a generatable step, or the legacy case {@code CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN} with a record
-     * without file), renders the template, uploads to {@link StorageKeys#projectContract(UUID)} (overwrite),
-     * stores {@code file_key}, {@code sign_date} (today, Asia/Ho_Chi_Minh) and {@code generated_at} on the
+     * without file), renders the template, uploads to a new {@link StorageKeys#projectContract(UUID)},
+     * stores {@code file_key}, {@code revision} + 1, {@code sign_date} (today, Asia/Ho_Chi_Minh) and {@code generated_at} on the
      * record, moves the step to {@code CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN} and notifies the owner only
      * when coming from a generatable step. Any failure rolls the transaction back (step and record unchanged).
      *
@@ -36,14 +41,15 @@ public interface ContractGenerationTx {
 
     /**
      * Regenerates the contract with the owner's signer information in its own transaction
-     * ({@code REQUIRES_NEW}, US-38, SD-epic-3 §5.2, §13). Order: lock the project row, guards (owner, ACTIVE,
-     * step {@code CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN}, record with file), render with the signer snapshot and
-     * {@code signDate} = today (Asia/Ho_Chi_Minh), overwrite the same storage key, then store the snapshot,
-     * {@code signer_info_submitted_at}, {@code sign_date}, {@code generated_at} on the record, the same values on
-     * the owner's profile ({@code users.signer_info}; login email, name and phone untouched) and the activity
-     * "Signer information submitted" (no values). The step is unchanged and no notification is sent. Any failure
-     * rolls the transaction back: profile, snapshot and PDF stay as they were (render/upload happen before any
-     * write).
+     * ({@code REQUIRES_NEW}, US-38, SD-epic-3 §24.2). Order: lock the project row, guards (owner, ACTIVE, a step of
+     * {@link #SIGNER_INFO_STEPS} and not signed by the customer, record with file), render with the signer snapshot and
+     * {@code signDate} = today (Asia/Ho_Chi_Minh), upload under a new key, then store {@code file_key},
+     * {@code revision} + 1, the snapshot, {@code signer_info_submitted_at}, {@code sign_date}, {@code generated_at} on
+     * the record and the same values on the owner's profile ({@code users.signer_info}; login email, name and phone
+     * untouched). Any identity verification is cleared (US-116), the step becomes
+     * {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION}, the activity "Signer information submitted" (no values)
+     * is recorded and the admins get {@code ADMIN_IDENTITY_VERIFICATION_REQUIRED}. Any failure rolls the transaction
+     * back: profile, snapshot, verification and current PDF stay as they were.
      *
      * @param projectId  the project ID
      * @param actorId    the calling user's ID; must be the project owner

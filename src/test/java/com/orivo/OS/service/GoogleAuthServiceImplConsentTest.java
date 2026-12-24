@@ -1,5 +1,10 @@
 package com.orivo.OS.service;
 
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
+import com.orivo.OS.entity.NotificationPreference;
+import com.orivo.OS.entity.enums.EmailLanguage;
+import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.config.JwtService;
 import com.orivo.OS.dto.request.GoogleAuthRequest;
 import com.orivo.OS.dto.response.AuthResponse;
@@ -173,5 +178,50 @@ class GoogleAuthServiceImplConsentTest {
                 .userInfoUri("https://accounts.example/userinfo")
                 .userNameAttributeName("sub")
                 .build();
+    }
+
+    // ---------------------------------------------------------------- country and language (US-126)
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {
+            "NULL,   NULL, VIETNAM, VI",
+            "GLOBAL, NULL, GLOBAL,  EN",
+            "GLOBAL, vi,   GLOBAL,  VI"})
+    void googleAuth_newUser_storesCountryAndLanguage(String country, String language,
+                                                    CustomerCountry expectedCountry, EmailLanguage expectedLanguage) {
+        stubGoogleUser("new@example.com");
+        when(userRepository.findByEmail("new@example.com")).thenReturn(Optional.empty());
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        GoogleAuthRequest req = request(true);
+        req.setCountry(country);
+        req.setLanguage(language);
+
+        AuthResponse response = service.googleAuth(req);
+
+        ArgumentCaptor<NotificationPreference> preference = ArgumentCaptor.forClass(NotificationPreference.class);
+        verify(notificationPreferenceRepository).save(preference.capture());
+        assertThat(preference.getValue().getEmailLanguage()).isEqualTo(expectedLanguage);
+        assertThat(preference.getValue().getUser().getCountry()).isEqualTo(expectedCountry);
+        assertThat(response.getCountry()).isEqualTo(expectedCountry);
+        assertThat(response.getToken()).isEqualTo("access");
+    }
+
+    @Test
+    void googleAuth_existingUser_keepsStoredCountry() {
+        User existing = User.builder().id(UUID.randomUUID()).email("alice@example.com").password("x")
+                .fullName("Alice").role(Role.CUSTOMER).status(UserStatus.ACTIVE)
+                .country(CustomerCountry.VIETNAM).build();
+        stubGoogleUser("alice@example.com");
+        when(userRepository.findByEmail("alice@example.com")).thenReturn(Optional.of(existing));
+        GoogleAuthRequest req = request(false);
+        req.setCountry("GLOBAL");
+        req.setLanguage("en");
+
+        AuthResponse response = service.googleAuth(req);
+
+        assertThat(response.getCountry()).isEqualTo(CustomerCountry.VIETNAM);
+        assertThat(existing.getCountry()).isEqualTo(CustomerCountry.VIETNAM);
+        verify(userRepository, never()).save(any());
+        verifyNoInteractions(notificationPreferenceRepository, chatService);
     }
 }

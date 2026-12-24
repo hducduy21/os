@@ -22,6 +22,10 @@ import com.orivo.OS.service.StorageService;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -245,6 +249,20 @@ class ChangeRequestServiceImplTest {
         assertThat(detail.getDepositInvoice()).isNull();
         assertThat(detail.getBalanceInvoice().getInvoiceNumber()).isEqualTo("INV-10");
         assertThat(detail.getBalanceInvoice().getPaymentMethod()).isEqualTo("MANUAL");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ROLE_ADMIN,true", "ROLE_CUSTOMER,false"})
+    void getDetail_showsTheVerificationRecordToAdminsOnly(String role, boolean visible) {
+        when(changeRequestRepository.findById(crId)).thenReturn(Optional.of(ChangeRequest.builder().id(crId).seq(1)
+                .identityVerifiedAt(LocalDateTime.of(2026, 12, 16, 3, 0)).identityVerificationNote("note").build()));
+        SecurityContextHolder.getContext()
+                .setAuthentication(new TestingAuthenticationToken("caller", null, role));
+        try {
+            assertThat(service.getDetail(crId).getIdentityVerification() != null).isEqualTo(visible);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @Test

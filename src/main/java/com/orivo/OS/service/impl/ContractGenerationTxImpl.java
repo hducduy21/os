@@ -5,8 +5,9 @@ import com.orivo.OS.entity.Contract;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.SignerInfo;
 import com.orivo.OS.entity.User;
-import com.orivo.OS.entity.enums.ProjectStatus;
+import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.entity.enums.ProjectStep;
+import com.orivo.OS.entity.enums.SigningOtpVoidReason;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.repository.ContractRepository;
@@ -17,6 +18,9 @@ import com.orivo.OS.service.ContractTemplateDataBuilder;
 import com.orivo.OS.service.NotificationEvents;
 import com.orivo.OS.service.ProjectActivityService;
 import com.orivo.OS.service.ProjectStateMachine;
+import com.orivo.OS.service.ProjectStatusPolicy;
+import com.orivo.OS.service.SignerInfoPrintCheck;
+import com.orivo.OS.service.SigningCodeTx;
 import com.orivo.OS.service.StorageKeys;
 import com.orivo.OS.service.StorageService;
 import jakarta.persistence.EntityManager;
@@ -60,6 +64,8 @@ public class ContractGenerationTxImpl implements ContractGenerationTx {
     private final EntityManager entityManager;
     private final Clock clock;
     private final ProjectActivityService projectActivityService;
+    private final SigningCodeTx signingCodeTx;
+    private final SignerInfoPrintCheck signerInfoPrintCheck;
 
     /**
      * {@inheritDoc}
@@ -69,9 +75,7 @@ public class ContractGenerationTxImpl implements ContractGenerationTx {
     public void generateLocked(UUID projectId) {
         log.info("generateLocked - start: project={}", projectId);
         Project project = lockProject(projectId);
-        if (project.getStatus() != ProjectStatus.ACTIVE) {
-            throw new AppException(ErrorCode.PROJECT_NOT_ACTIVE);
-        }
+        ProjectStatusPolicy.requireActive(project);
         Contract contract = contractRepository.findByProjectId(projectId)
                 .orElseThrow(() -> {
                     log.error("generateLocked - no contract record for project={}", projectId);
@@ -93,11 +97,12 @@ public class ContractGenerationTxImpl implements ContractGenerationTx {
 
         // generation never sends signer info (US-37): only the customer's regenerate (US-38) passes a snapshot
         LocalDate signDate = AppTime.businessToday(clock);
-        byte[] pdf = contractPdfService.render(templateDataBuilder.build(project, contract, null, signDate));
+        byte[] pdf = render(project, contract, null, signDate);
         String key = StorageKeys.projectContract(projectId);
         uploadContract(key, pdf, projectId);
 
         contract.setFileKey(key);
+        contract.setRevision(contract.getRevision() + 1);
         contract.setSignDate(signDate);
         contract.setGeneratedAt(AppTime.nowUtc(clock));
         contractRepository.save(contract);
@@ -127,20 +132,20 @@ public class ContractGenerationTxImpl implements ContractGenerationTx {
             log.warn("regenerate - rejected project={}: caller is not the owner", projectId);
             throw new AppException(ErrorCode.FORBIDDEN_ACCESS);
         }
-        if (project.getStatus() != ProjectStatus.ACTIVE) {
-            throw new AppException(ErrorCode.PROJECT_NOT_ACTIVE);
-        }
-        if (project.getStep() != ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN) {
+        ProjectStatusPolicy.requireActive(project);
+        if (!SIGNER_INFO_STEPS.contains(project.getStep()) || project.getCustomerSignedAt() != null) {
             log.warn("regenerate - rejected project={} step={}", projectId, project.getStep());
             throw new AppException(ErrorCode.INVALID_STEP);
         }
         Contract contract = contractRepository.findByProjectId(projectId)
                 .orElseThrow(() -> new AppException(ErrorCode.CONTRACT_NOT_FOUND));
         entityManager.refresh(contract);
-        String key = contract.getFileKey();
-        if (key == null || key.isBlank()) {
+        if (contract.getFileKey() == null || contract.getFileKey().isBlank()) {
             log.warn("regenerate - record of project={} has no file", projectId);
             throw new AppException(ErrorCode.CONTRACT_NOT_FOUND);
+        }
+        if (project.getCountry() == CustomerCountry.GLOBAL) {
+            signerInfoPrintCheck.requirePrintable(signerInfo);
         }
 
         LocalDateTime now = AppTime.nowUtc(clock);
@@ -148,28 +153,51 @@ public class ContractGenerationTxImpl implements ContractGenerationTx {
         LocalDate signDate = AppTime.businessToday(clock);
         SignerInfo snapshot = copyOf(signerInfo, now);
 
-        // render and upload before any DB write: a failure leaves record, profile and PDF untouched
+        // render and upload before any DB write; the new key becomes current only with the commit
         byte[] pdf = renderWithSigner(project, contract, snapshot, signDate, projectId);
+        String key = StorageKeys.projectContract(projectId);
         uploadContract(key, pdf, projectId);
 
+        contract.setFileKey(key);
+        contract.setRevision(contract.getRevision() + 1);
         contract.setSignerInfo(snapshot);
         contract.setSignerInfoSubmittedAt(now);
         contract.setSignDate(signDate);
         contract.setGeneratedAt(now);
         contractRepository.save(contract);
 
+        // an emailed signing code belongs to the previous document (US-119)
+        signingCodeTx.voidOpen(projectId, SigningOtpVoidReason.DOCUMENT_CHANGED);
+
         // separate instance: the profile may change later without touching the contract snapshot
         owner.setSignerInfo(copyOf(snapshot, now));
         entityManager.merge(owner);
 
+        // a verification belongs to the previous document; its activity entry stays
+        project.setIdentityVerifiedAt(null);
+        project.setIdentityVerifiedBy(null);
+        project.setIdentityVerificationMethod(null);
+        project.setIdentityVerificationNote(null);
+        projectStateMachine.transition(project, SIGNER_INFO_STEPS,
+                ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
+        projectRepository.save(project);
+
         projectActivityService.record(project, owner, SIGNER_INFO_SUBMITTED_ACTION);
+        eventPublisher.publishEvent(
+                NotificationEvents.identityVerificationRequired(project, contract, owner.getId()));
         log.info("regenerate - end: project={} number={}", projectId, contract.getContractNumber());
+    }
+
+    /** The only render call: first generation, regeneration and retry all choose the template here (US-135). */
+    private byte[] render(Project project, Contract contract, SignerInfo signer, LocalDate signDate) {
+        return contractPdfService.render(templateDataBuilder.build(project, contract, signer, signDate),
+                contract.getContractType(), project.getCountry());
     }
 
     private byte[] renderWithSigner(Project project, Contract contract, SignerInfo snapshot, LocalDate signDate,
                                     UUID projectId) {
         try {
-            return contractPdfService.render(templateDataBuilder.build(project, contract, snapshot, signDate));
+            return render(project, contract, snapshot, signDate);
         } catch (AppException e) {
             throw e;
         } catch (RuntimeException e) {

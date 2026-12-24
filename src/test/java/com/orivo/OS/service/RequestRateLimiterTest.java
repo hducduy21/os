@@ -67,6 +67,18 @@ class RequestRateLimiterTest {
     }
 
     @Test
+    void requireAvailable_neverCounts_andRefusesOnlyAFullOpenWindow() {
+        for (int i = 0; i < 5; i++) {
+            limiter.requireAvailable("view", "ip", 1);
+        }
+        limiter.acquire("view", "ip", 1, WINDOW);
+
+        assertThatThrownBy(() -> limiter.requireAvailable("view", "ip", 1)).isInstanceOf(RateLimitedException.class);
+        now = now.plus(WINDOW);
+        limiter.requireAvailable("view", "ip", 1);
+    }
+
+    @Test
     void bucketsAndKeys_areCountedSeparately() {
         limiter.acquire("view", "a", 1, WINDOW);
         limiter.acquire("view", "b", 1, WINDOW);

@@ -56,6 +56,13 @@ public class Contract {
     @Column(name = "file_key", length = 512)
     private String fileKey;
 
+    /**
+     * Version of the unsigned document: 1 for the first generation, +1 per regeneration, unchanged by signatures; 0 =
+     * generated before US-116.
+     */
+    @Column(name = "revision", nullable = false)
+    private int revision;
+
     /** Date of the latest generation before customer sign. */
     @Column(name = "sign_date")
     private LocalDate signDate;

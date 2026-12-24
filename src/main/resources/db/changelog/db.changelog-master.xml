@@ -68,5 +68,14 @@
     <include file="migrations/066-change-request-completion.xml" relativeToChangelogFile="true"/>
     <include file="migrations/067-create-project-leads.xml" relativeToChangelogFile="true"/>
     <include file="migrations/068-email-outbox-lead-recipient.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/069-verify-before-sign.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/070-create-signing-otps.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/071-create-signature-evidence.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/072-create-project-status-changes.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/073-invoice-cancellation-and-project-balance.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/074-add-country.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/075-create-swift-settings.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/076-invoice-payment-conversion-and-transfer.xml" relativeToChangelogFile="true"/>
+    <include file="migrations/077-continuous-development.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

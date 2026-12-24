@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-130-BE-1 (SD-epic-15-swift-payment §6): bank details for international transfers, maintained by admins.
+        At most one row (CHECK id = 1). No seed: the admin enters the real values. Additive only.
+    -->
+    <changeSet id="075-create-swift-settings" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="swift_settings"/>
+            </not>
+        </preConditions>
+        <createTable tableName="swift_settings">
+            <column name="id" type="SMALLINT" defaultValueNumeric="1">
+                <constraints primaryKey="true" primaryKeyName="pk_swift_settings" nullable="false"/>
+            </column>
+            <column name="beneficiary_name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="beneficiary_address" type="VARCHAR(500)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="account_number" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="bank_name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="bank_address" type="VARCHAR(500)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="swift_code" type="VARCHAR(11)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="intermediary_bank" type="VARCHAR(500)"/>
+            <column name="note" type="VARCHAR(1000)"/>
+            <column name="updated_by" type="UUID">
+                <constraints nullable="false" foreignKeyName="fk_swift_settings_updated_by" references="users(id)"/>
+            </column>
+            <column name="updated_at" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <sql>ALTER TABLE swift_settings ADD CONSTRAINT ck_swift_settings_single_row CHECK (id = 1)</sql>
+        <rollback>
+            <dropTable tableName="swift_settings"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

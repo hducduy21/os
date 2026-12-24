@@ -11,7 +11,6 @@ import com.orivo.OS.dto.response.ProjectProgressResponse;
 import com.orivo.OS.entity.ChangeRequest;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.ProjectProgress;
-import com.orivo.OS.entity.enums.ProjectStatus;
 import com.orivo.OS.entity.progress.ProgressDocument;
 import com.orivo.OS.entity.progress.ProgressTask;
 import com.orivo.OS.exception.AppException;
@@ -28,6 +27,7 @@ import com.orivo.OS.service.ProgressDocumentNormalizer;
 import com.orivo.OS.service.ProgressDocumentValidator;
 import com.orivo.OS.service.ProgressJsonReader;
 import com.orivo.OS.service.ProjectProgressService;
+import com.orivo.OS.service.ProjectStatusPolicy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
@@ -153,9 +153,7 @@ public class ProjectProgressServiceImpl implements ProjectProgressService {
 
         Project project = projectRepository.findByIdForUpdate(projectId)
                 .orElseThrow(() -> new AppException(ErrorCode.PROJECT_NOT_FOUND));
-        if (project.getStatus() == ProjectStatus.CANCELLED) {
-            throw new AppException(ErrorCode.PROJECT_CANCELLED);
-        }
+        ProjectStatusPolicy.requireEditable(project);
 
         LocalDateTime now = AppTime.nowUtc();
         ProjectProgress progress = progressRepository.findById(projectId)

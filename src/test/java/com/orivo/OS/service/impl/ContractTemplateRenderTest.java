@@ -1,5 +1,6 @@
 package com.orivo.OS.service.impl;
 
+import org.junit.jupiter.api.Test;
 import com.orivo.OS.entity.Contract;
 import com.orivo.OS.entity.FeatureSpec;
 import com.orivo.OS.entity.NonFunctionalRequirement;
@@ -8,7 +9,10 @@ import com.orivo.OS.entity.ProjectEntityInfo;
 import com.orivo.OS.entity.SignerInfo;
 import com.orivo.OS.entity.enums.BudgetCurrency;
 import com.orivo.OS.entity.enums.EntityType;
+import com.orivo.OS.config.PaymentProperties;
+import com.orivo.OS.entity.enums.ProjectContractType;
 import com.orivo.OS.entity.enums.ProjectType;
+import com.orivo.OS.service.DocumentTemplates;
 import com.orivo.OS.entity.enums.SignerIdType;
 import com.orivo.OS.repository.InvoiceRepository;
 import com.orivo.OS.service.ContractTemplateDataBuilder;
@@ -62,10 +66,13 @@ class ContractTemplateRenderTest {
     @BeforeAll
     static void setUp() {
         builder = new ContractTemplateDataBuilder(mock(InvoiceRepository.class),
-                new NotificationMessages());
+                new NotificationMessages(), new PaymentProperties(new BigDecimal("26000"), new BigDecimal("2"),
+                new PaymentProperties.Payos(1L, 10_000_000_000L)));
         // shared: the template is compiled only once for all cases
         service = new JasperContractPdfService(new DefaultResourceLoader(), new PdfPlaceholderLocator(),
-                JasperContractPdfService.DEFAULT_TEMPLATE_LOCATION);
+                new DocumentTemplates(DocumentTemplates.CONTRACT_VI, DocumentTemplates.CONTRACT_EN,
+                        DocumentTemplates.CONTINUOUS_VI, DocumentTemplates.CONTINUOUS_EN,
+                        DocumentTemplates.APPENDIX_VI, DocumentTemplates.APPENDIX_EN));
     }
 
     /** Every entity type plus null, each as first generation and as regeneration. */
@@ -225,6 +232,37 @@ class ContractTemplateRenderTest {
         assertThat(lines).noneMatch(l -> l.startsWith(","));
     }
 
+    @Test
+    void render_printsTheSigningMethodClauseAsArticle15() throws IOException {
+        // wrapping differs per layout, so whitespace is ignored
+        String text = String.join("", render(EntityType.household, null)).replaceAll("\\s", "");
+
+        assertThat(text).contains("Điều15.PHƯƠNGTHỨCXÁCMINHDANHTÍNHVÀKÝĐIỆNTỬ");
+        for (int i = 0; i < SigningClause.SENTENCES.size(); i++) {
+            assertThat(text).contains("15." + (i + 1) + "." + SigningClause.SENTENCES.get(i).replace(" ", ""));
+        }
+        assertThat(text.indexOf("14.9.")).isLessThan(text.indexOf("Điều15."));
+        assertThat(text.indexOf("15.5.")).isLessThan(text.indexOf("ĐẠIDIỆNBÊNA"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void render_printsTheConversionLineOnlyForAUsdProject(boolean usd) throws IOException {
+        Project project = project(EntityType.household);
+        if (usd) {
+            project.setBudgetCurrency(BudgetCurrency.USD);
+            project.setPrice(new BigDecimal("4000"));
+        }
+
+        String text = String.join(" ", render(project, null));
+
+        if (usd) {
+            assertThat(text).contains("tỷ giá quy đổi 26.000 VND cho 1 USD");
+        } else {
+            assertThat(text).doesNotContain("tỷ giá quy đổi");
+        }
+    }
+
     private static void assertCommonRules(String text) {
         for (String token : List.of("cus_sign_place", "orivo_sign_place", "sign_place")) {
             assertThat(Pattern.compile("(?<![\\p{L}\\p{N}_])" + token + "(?![\\p{L}\\p{N}_])")
@@ -261,7 +299,8 @@ class ContractTemplateRenderTest {
 
     private static List<String> render(Project project, SignerInfo signer) throws IOException {
         Contract contract = Contract.builder().contractNumber("FP-2026-0001").build();
-        byte[] pdf = service.render(builder.build(project, contract, signer, LocalDate.of(2026, 3, 5)));
+        byte[] pdf = service.render(builder.build(project, contract, signer, LocalDate.of(2026, 3, 5)),
+                ProjectContractType.FIXED_PRICE, project.getCountry());
         try (PDDocument document = Loader.loadPDF(pdf)) {
             PDFTextStripper stripper = new PDFTextStripper();
             stripper.setSortByPosition(true);

@@ -15,9 +15,6 @@ public interface ChangeRequestWorkflowService {
     /** Reason stored when the owner withdraws a CR. */
     String WITHDRAWN_BY_CUSTOMER = "Withdrawn by customer";
 
-    /** Maximum rejection reason length in code points, after trimming. */
-    int REJECTION_REASON_MAX = 1000;
-
     /**
      * Starts the analysis of a CR (ADMIN): step {@code REQUIREMENT_ANALYSIS} -> {@code CONFIRM_PRICE_ESTIMATING},
      * stage CONFIRM; activity "CR-0n analysis started".

@@ -1,5 +1,11 @@
 package com.orivo.OS.service.impl;
 
+import com.orivo.OS.entity.enums.SigningOtpVoidReason;
+import com.orivo.OS.service.SigningCodeTx;
+import com.orivo.OS.entity.enums.IdentityVerificationMethod;
+import com.orivo.OS.entity.enums.CustomerCountry;
+import com.orivo.OS.entity.enums.ProjectContractType;
+import com.orivo.OS.exception.FieldValidationException;
 import com.orivo.OS.entity.Contract;
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.SignerInfo;
@@ -17,6 +23,7 @@ import com.orivo.OS.service.ContractPdfService;
 import com.orivo.OS.service.ContractTemplateDataBuilder;
 import com.orivo.OS.service.ProjectActivityService;
 import com.orivo.OS.service.ProjectStateMachine;
+import com.orivo.OS.service.SignerInfoPrintCheck;
 import com.orivo.OS.service.StorageService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -45,6 +52,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -64,6 +73,10 @@ class ContractGenerationTxImplTest {
     private static final String NUMBER = "FP-2026-0001";
     private static final UUID OWNER_ID = UUID.randomUUID();
 
+    @Mock
+    private SigningCodeTx signingCodeTx;
+    @Mock
+    private SignerInfoPrintCheck signerInfoPrintCheck;
     @Mock
     private ProjectRepository projectRepository;
     @Mock
@@ -90,7 +103,7 @@ class ContractGenerationTxImplTest {
         Clock clock = Clock.fixed(Instant.parse("2026-12-31T17:30:00Z"), ZoneOffset.UTC);
         tx = new ContractGenerationTxImpl(projectRepository, contractRepository, new ProjectStateMachine(),
                 contractPdfService, templateDataBuilder, storageService, eventPublisher, entityManager, clock,
-                projectActivityService);
+                projectActivityService, signingCodeTx, signerInfoPrintCheck);
     }
 
     @ParameterizedTest
@@ -98,14 +111,15 @@ class ContractGenerationTxImplTest {
     void generateLocked_fromGeneratableStep_locksUploadsUpdatesRecordAndNotifies(ProjectStep step) {
         Project project = project(ProjectStatus.ACTIVE, step);
         Contract contract = record(null);
-        when(contractPdfService.render(any())).thenReturn(PDF);
+        when(contractPdfService.render(any(), any(), any())).thenReturn(PDF);
 
         tx.generateLocked(ID);
 
         assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
         assertThat(project.getContractFileKey()).isNull();
         assertThat(contract.getContractNumber()).isEqualTo(NUMBER);
-        assertThat(contract.getFileKey()).isEqualTo(KEY);
+        assertNewKey(contract.getFileKey());
+        assertThat(contract.getRevision()).isEqualTo(1);
         assertThat(contract.getSignDate()).isEqualTo(LocalDate.of(2027, 1, 1));
         assertThat(contract.getGeneratedAt()).isEqualTo(LocalDateTime.of(2026, 12, 31, 17, 30));
         InOrder order = inOrder(projectRepository, entityManager, contractRepository, contractPdfService,
@@ -114,8 +128,8 @@ class ContractGenerationTxImplTest {
         order.verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
         order.verify(contractRepository).findByProjectId(ID);
         order.verify(entityManager).refresh(contract);
-        order.verify(contractPdfService).render(any());
-        order.verify(storageService).putBytes(KEY, PDF, "application/pdf");
+        order.verify(contractPdfService).render(any(), any(), any());
+        order.verify(storageService).putBytes(contract.getFileKey(), PDF, "application/pdf");
         order.verify(contractRepository).save(contract);
         order.verify(projectRepository).save(project);
         ArgumentCaptor<NotificationEvent> captor = ArgumentCaptor.forClass(NotificationEvent.class);
@@ -136,10 +150,10 @@ class ContractGenerationTxImplTest {
         Clock boundary = Clock.fixed(Instant.parse(instant), ZoneOffset.UTC);
         tx = new ContractGenerationTxImpl(projectRepository, contractRepository, new ProjectStateMachine(),
                 contractPdfService, templateDataBuilder, storageService, eventPublisher, entityManager,
-                boundary, projectActivityService);
+                boundary, projectActivityService, signingCodeTx, signerInfoPrintCheck);
         project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_PRICE_CONFIRMED);
         Contract contract = record(null);
-        when(contractPdfService.render(any())).thenReturn(PDF);
+        when(contractPdfService.render(any(), any(), any())).thenReturn(PDF);
 
         tx.generateLocked(ID);
 
@@ -151,14 +165,15 @@ class ContractGenerationTxImplTest {
     void generateLocked_calledTwice_secondIsRejectedAndNotifiesOnlyOnce() {
         Project project = project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_CONTRACT_GENERATING);
         Contract contract = record(null);
-        when(contractPdfService.render(any())).thenReturn(PDF);
+        when(contractPdfService.render(any(), any(), any())).thenReturn(PDF);
 
         tx.generateLocked(ID);
         assertError(ErrorCode.INVALID_STEP);
 
         assertThat(contract.getContractNumber()).isEqualTo(NUMBER);
-        verify(contractPdfService).render(any());
-        verify(storageService).putBytes(KEY, PDF, "application/pdf");
+        verify(contractPdfService).render(any(), any(), any());
+        verify(storageService).putBytes(contract.getFileKey(), PDF, "application/pdf");
+        assertThat(contract.getRevision()).isEqualTo(1);
         verify(eventPublisher).publishEvent(any(NotificationEvent.class));
     }
 
@@ -169,13 +184,13 @@ class ContractGenerationTxImplTest {
         Project project = project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
         project.setContractFileKey("contracts/old/contract.pdf");
         Contract contract = record(fileKey);
-        when(contractPdfService.render(any())).thenReturn(PDF);
+        when(contractPdfService.render(any(), any(), any())).thenReturn(PDF);
 
         tx.generateLocked(ID);
 
         assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
         assertThat(project.getContractFileKey()).isEqualTo("contracts/old/contract.pdf");
-        assertThat(contract.getFileKey()).isEqualTo(KEY);
+        assertNewKey(contract.getFileKey());
         assertThat(contract.getSignDate()).isEqualTo(LocalDate.of(2027, 1, 1));
         verify(contractRepository).save(contract);
         verify(projectRepository, never()).save(any());
@@ -206,7 +221,7 @@ class ContractGenerationTxImplTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "ACTIVE")
+    @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = {"ACTIVE", "PAUSED"})
     void generateLocked_inactiveProject_isRejected(ProjectStatus status) {
         project(status, ProjectStep.CONFIRM_CONTRACT_GENERATING);
 
@@ -236,7 +251,7 @@ class ContractGenerationTxImplTest {
     void generateLocked_renderFails_propagatesWithoutSideEffects() {
         Project project = project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_CONTRACT_GENERATING);
         Contract contract = record(null);
-        when(contractPdfService.render(any())).thenThrow(new AppException(ErrorCode.CONTRACT_TEMPLATE_MISSING));
+        when(contractPdfService.render(any(), any(), any())).thenThrow(new AppException(ErrorCode.CONTRACT_TEMPLATE_MISSING));
 
         assertError(ErrorCode.CONTRACT_TEMPLATE_MISSING);
 
@@ -249,8 +264,8 @@ class ContractGenerationTxImplTest {
         Project project = project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_CONTRACT_GENERATING);
         Contract contract = record(null);
         RuntimeException cause = new RuntimeException("R2 down");
-        when(contractPdfService.render(any())).thenReturn(PDF);
-        when(storageService.putBytes(KEY, PDF, "application/pdf")).thenThrow(cause).thenReturn(KEY);
+        when(contractPdfService.render(any(), any(), any())).thenReturn(PDF);
+        when(storageService.putBytes(anyString(), eq(PDF), eq("application/pdf"))).thenThrow(cause).thenReturn(KEY);
 
         assertThatThrownBy(() -> tx.generateLocked(ID))
                 .isInstanceOf(AppException.class)
@@ -264,7 +279,7 @@ class ContractGenerationTxImplTest {
         tx.generateLocked(ID);
 
         assertThat(contract.getContractNumber()).isEqualTo(NUMBER);
-        assertThat(contract.getFileKey()).isEqualTo(KEY);
+        assertNewKey(contract.getFileKey());
         verify(eventPublisher).publishEvent(any(NotificationEvent.class));
     }
 
@@ -277,13 +292,15 @@ class ContractGenerationTxImplTest {
     }
 
     @Test
-    void regenerate_owner_overwritesPdfAndStoresSnapshotAndProfileWithoutNotifying() {
+    void regenerate_owner_writesNewKeyStoresSnapshotAndAsksAdminsToVerify() {
         Project project = signable();
         Contract contract = record(KEY);
-        when(contractPdfService.render(any())).thenReturn(PDF);
+        when(contractPdfService.render(any(), any(), any())).thenReturn(PDF);
         SignerInfo input = signer();
 
         tx.regenerate(ID, OWNER_ID, input);
+
+        verify(signingCodeTx).voidOpen(ID, SigningOtpVoidReason.DOCUMENT_CHANGED);
 
         LocalDateTime now = LocalDateTime.of(2026, 12, 31, 17, 30);
         // business date is the Vietnam one, not the date of the stored UTC time
@@ -296,28 +313,73 @@ class ContractGenerationTxImplTest {
         assertThat(contract.getGeneratedAt()).isEqualTo(now);
         assertThat(contract.getSignDate()).isEqualTo(vnDate);
         assertThat(contract.getContractNumber()).isEqualTo(NUMBER);
-        assertThat(contract.getFileKey()).isEqualTo(KEY);
-        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
+        assertNewKey(contract.getFileKey());
+        assertThat(contract.getRevision()).isEqualTo(1);
+        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
         assertThat(customer.getEmail()).isEqualTo("c@example.com");
         verify(templateDataBuilder).build(project, contract, contract.getSignerInfo(), vnDate);
         InOrder order = inOrder(entityManager, contractPdfService, storageService, contractRepository,
                 projectActivityService);
         order.verify(entityManager).refresh(project, LockModeType.PESSIMISTIC_WRITE);
-        order.verify(contractPdfService).render(any());
-        order.verify(storageService).putBytes(KEY, PDF, "application/pdf");
+        order.verify(contractPdfService).render(any(), any(), any());
+        order.verify(storageService).putBytes(contract.getFileKey(), PDF, "application/pdf");
         order.verify(contractRepository).save(contract);
         order.verify(entityManager).merge(customer);
         // exact action text: no submitted value (ID number) may appear in the activity
         order.verify(projectActivityService).record(project, customer, "Signer information submitted");
-        verify(projectRepository, never()).save(any());
-        verifyNoInteractions(eventPublisher);
+        verify(projectRepository).save(project);
+        ArgumentCaptor<NotificationEvent> captor = ArgumentCaptor.forClass(NotificationEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        NotificationEvent event = captor.getValue();
+        assertThat(event.types()).containsExactly(NotificationType.ADMIN_IDENTITY_VERIFICATION_REQUIRED);
+        assertThat(event.actorUserId()).isEqualTo(OWNER_ID);
+        assertThat(event.params()).isEqualTo(Map.of("contractNumber", NUMBER));
+        assertThat(event.dedupKey(NotificationType.ADMIN_IDENTITY_VERIFICATION_REQUIRED))
+                .isEqualTo("ADMIN_IDENTITY_VERIFICATION_REQUIRED:" + ID + ":1");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class,
+            names = {"CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN", "CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION"})
+    void regenerate_clearsAnEarlierVerificationAndRaisesTheRevision(ProjectStep step) {
+        customer.setId(OWNER_ID);
+        Project project = project(ProjectStatus.ACTIVE, step);
+        project.setIdentityVerifiedAt(LocalDateTime.of(2026, 12, 1, 8, 0));
+        project.setIdentityVerifiedBy(User.builder().email("admin@example.com").build());
+        project.setIdentityVerificationMethod(IdentityVerificationMethod.VIDEO_CALL);
+        project.setIdentityVerificationNote("note");
+        Contract contract = record(KEY);
+        contract.setRevision(4);
+        when(contractPdfService.render(any(), any(), any())).thenReturn(PDF);
+
+        tx.regenerate(ID, OWNER_ID, signer());
+
+        assertThat(project.getIdentityVerifiedAt()).isNull();
+        assertThat(project.getIdentityVerifiedBy()).isNull();
+        assertThat(project.getIdentityVerificationMethod()).isNull();
+        assertThat(project.getIdentityVerificationNote()).isNull();
+        assertThat(project.getStep()).isEqualTo(ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION);
+        assertThat(contract.getRevision()).isEqualTo(5);
+        assertNewKey(contract.getFileKey());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ProjectStep.class,
+            names = {"CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN", "CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION"})
+    void regenerate_customerAlreadySigned_isRejected(ProjectStep step) {
+        customer.setId(OWNER_ID);
+        project(ProjectStatus.ACTIVE, step).setCustomerSignedAt(LocalDateTime.of(2026, 12, 1, 8, 0));
+
+        assertRegenerateError(OWNER_ID, ErrorCode.INVALID_STEP);
+
+        verifyNoInteractions(contractRepository, contractPdfService, storageService, eventPublisher);
     }
 
     @Test
     void regenerate_laterProfileChange_doesNotAlterContractSnapshot() {
         signable();
         Contract contract = record(KEY);
-        when(contractPdfService.render(any())).thenReturn(PDF);
+        when(contractPdfService.render(any(), any(), any())).thenReturn(PDF);
 
         tx.regenerate(ID, OWNER_ID, signer());
         customer.getSignerInfo().setName("Changed");
@@ -338,7 +400,7 @@ class ContractGenerationTxImplTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "ACTIVE")
+    @EnumSource(value = ProjectStatus.class, mode = EnumSource.Mode.EXCLUDE, names = {"ACTIVE", "PAUSED"})
     void regenerate_inactiveProject_isRejected(ProjectStatus status) {
         customer.setId(OWNER_ID);
         project(status, ProjectStep.CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN);
@@ -351,7 +413,7 @@ class ContractGenerationTxImplTest {
     @ParameterizedTest
     @NullSource
     @EnumSource(value = ProjectStep.class, mode = EnumSource.Mode.EXCLUDE,
-            names = "CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN")
+            names = {"CONFIRM_CONTRACT_AWAITING_CUSTOMER_SIGN", "CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION"})
     void regenerate_wrongStep_isRejected(ProjectStep step) {
         customer.setId(OWNER_ID);
         project(ProjectStatus.ACTIVE, step);
@@ -386,7 +448,7 @@ class ContractGenerationTxImplTest {
     void regenerate_renderFails_keepsOldPdfAndProfile() {
         signable();
         Contract contract = record(KEY);
-        when(contractPdfService.render(any())).thenThrow(new IllegalStateException("jasper"));
+        when(contractPdfService.render(any(), any(), any())).thenThrow(new IllegalStateException("jasper"));
 
         assertRegenerateError(OWNER_ID, ErrorCode.CONTRACT_GENERATION_FAILED);
 
@@ -398,7 +460,7 @@ class ContractGenerationTxImplTest {
     void regenerate_templateMissing_keepsItsErrorCode() {
         signable();
         Contract contract = record(KEY);
-        when(contractPdfService.render(any())).thenThrow(new AppException(ErrorCode.CONTRACT_TEMPLATE_MISSING));
+        when(contractPdfService.render(any(), any(), any())).thenThrow(new AppException(ErrorCode.CONTRACT_TEMPLATE_MISSING));
 
         assertRegenerateError(OWNER_ID, ErrorCode.CONTRACT_TEMPLATE_MISSING);
 
@@ -410,12 +472,15 @@ class ContractGenerationTxImplTest {
     void regenerate_uploadFails_keepsRecordAndProfile() {
         signable();
         Contract contract = record(KEY);
-        when(contractPdfService.render(any())).thenReturn(PDF);
-        when(storageService.putBytes(KEY, PDF, "application/pdf")).thenThrow(new RuntimeException("R2 down"));
+        when(contractPdfService.render(any(), any(), any())).thenReturn(PDF);
+        when(storageService.putBytes(anyString(), eq(PDF), eq("application/pdf")))
+                .thenThrow(new RuntimeException("R2 down"));
 
         assertRegenerateError(OWNER_ID, ErrorCode.CONTRACT_GENERATION_FAILED);
 
         assertNothingStored(contract);
+        assertThat(contract.getFileKey()).isEqualTo(KEY);
+        assertThat(contract.getRevision()).isZero();
     }
 
     @Test
@@ -425,6 +490,62 @@ class ContractGenerationTxImplTest {
                 .getAnnotation(Transactional.class);
 
         assertThat(transactional.propagation()).isEqualTo(Propagation.REQUIRES_NEW);
+    }
+
+    @ParameterizedTest
+    @EnumSource(CustomerCountry.class)
+    void generateLocked_rendersWithContractTypeAndProjectCountry(CustomerCountry country) {
+        project(ProjectStatus.ACTIVE, ProjectStep.CONFIRM_CONTRACT_GENERATING).setCountry(country);
+        record(null).setContractType(ProjectContractType.FIXED_PRICE);
+        when(contractPdfService.render(any(), any(), any())).thenReturn(PDF);
+
+        tx.generateLocked(ID);
+
+        verify(contractPdfService).render(any(), eq(ProjectContractType.FIXED_PRICE), eq(country));
+        verifyNoInteractions(signerInfoPrintCheck);
+    }
+
+    @Test
+    void regenerate_globalProject_checksThatSignerValuesCanBePrintedAndRendersEnglish() {
+        signable().setCountry(CustomerCountry.GLOBAL);
+        record(KEY);
+        when(contractPdfService.render(any(), any(), any())).thenReturn(PDF);
+        SignerInfo input = signer();
+
+        tx.regenerate(ID, OWNER_ID, input);
+
+        InOrder order = inOrder(signerInfoPrintCheck, contractPdfService);
+        order.verify(signerInfoPrintCheck).requirePrintable(input);
+        order.verify(contractPdfService).render(any(), any(), eq(CustomerCountry.GLOBAL));
+    }
+
+    @Test
+    void regenerate_globalProjectWithUnprintableSigner_changesNothing() {
+        signable().setCountry(CustomerCountry.GLOBAL);
+        Contract contract = record(KEY);
+        doThrow(new FieldValidationException(ErrorCode.INVALID_SIGNER_INFO, Map.of("name", "x")))
+                .when(signerInfoPrintCheck).requirePrintable(any());
+
+        assertRegenerateError(OWNER_ID, ErrorCode.INVALID_SIGNER_INFO);
+
+        assertNothingStored(contract);
+        verifyNoInteractions(contractPdfService, storageService, signingCodeTx);
+    }
+
+    @Test
+    void regenerate_vietnamProject_doesNotCheckPrintability() {
+        signable();
+        record(KEY);
+        when(contractPdfService.render(any(), any(), any())).thenReturn(PDF);
+
+        tx.regenerate(ID, OWNER_ID, signer());
+
+        verifyNoInteractions(signerInfoPrintCheck);
+        verify(contractPdfService).render(any(), any(), eq(CustomerCountry.VIETNAM));
+    }
+
+    private static void assertNewKey(String key) {
+        assertThat(key).isNotEqualTo(KEY).matches("project/" + ID + "/contract/[0-9a-f-]{36}\\.pdf");
     }
 
     private Project signable() {

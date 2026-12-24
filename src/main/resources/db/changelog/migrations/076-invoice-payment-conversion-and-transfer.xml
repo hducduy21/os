@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-131-BE-1 (SD-epic-15-swift-payment §6). Additive only, all columns nullable, no backfill.
+        payment_*: what was really paid or claimed, amount stays in the invoice currency. payos_amount/_exchange_rate:
+        the current PayOS link (null on older links = invoice amount). transfer_*: SWIFT claim, used from US-132/US-133.
+        Timestamps are UTC.
+    -->
+    <changeSet id="076-add-invoices-payment-conversion" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="invoices" columnName="payment_currency"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="invoices">
+            <column name="payment_currency" type="VARCHAR(10)"/>
+            <column name="payment_amount" type="DECIMAL(18,2)"/>
+            <column name="exchange_rate" type="DECIMAL(12,4)"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="invoices" columnName="payment_currency"/>
+            <dropColumn tableName="invoices" columnName="payment_amount"/>
+            <dropColumn tableName="invoices" columnName="exchange_rate"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="076-add-invoices-payos-amount" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="invoices" columnName="payos_amount"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="invoices">
+            <column name="payos_amount" type="BIGINT"/>
+            <column name="payos_exchange_rate" type="DECIMAL(12,4)"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="invoices" columnName="payos_amount"/>
+            <dropColumn tableName="invoices" columnName="payos_exchange_rate"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="076-add-invoices-transfer-claim" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="invoices" columnName="transfer_reported_at"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="invoices">
+            <column name="transfer_reported_at" type="TIMESTAMP"/>
+            <column name="transfer_rejected_at" type="TIMESTAMP"/>
+            <column name="transfer_rejection_reason" type="VARCHAR(1000)"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="invoices" columnName="transfer_reported_at"/>
+            <dropColumn tableName="invoices" columnName="transfer_rejected_at"/>
+            <dropColumn tableName="invoices" columnName="transfer_rejection_reason"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

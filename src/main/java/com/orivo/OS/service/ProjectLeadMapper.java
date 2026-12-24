@@ -55,6 +55,7 @@ public class ProjectLeadMapper {
                 .timeline(lead.getTimeline())
                 .budget(lead.getBudget())
                 .budgetCurrency(ProjectMoney.orDefault(lead.getBudgetCurrency()))
+                .country(lead.getCountry())
                 .currentWebsiteUrl(lead.getCurrentWebsiteUrl())
                 .styleDescription(lead.getStyleDescription())
                 .styleReferenceUrl(lead.getStyleReferenceUrl())
@@ -100,7 +101,7 @@ public class ProjectLeadMapper {
                 lead.getContactEmail(), lead.getContactPhone(), lead.getSource(), lead.getStatus(),
                 lead.linkState(AppTime.nowUtc(clock)),
                 lead.getProject() == null ? null : lead.getProject().getId(),
-                AppTime.toInstant(lead.getCreatedAt()));
+                AppTime.toInstant(lead.getCreatedAt()), lead.getCountry());
     }
 
     /**
@@ -119,6 +120,7 @@ public class ProjectLeadMapper {
                 .timeline(lead.getTimeline())
                 .budget(lead.getBudget())
                 .budgetCurrency(ProjectMoney.orDefault(lead.getBudgetCurrency()))
+                .country(lead.getCountry())
                 .features(lead.getFeatures())
                 .featureSpecs(lead.getFeatureSpecs())
                 .nonFunctional(lead.getNonFunctional())

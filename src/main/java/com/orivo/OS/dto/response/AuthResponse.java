@@ -1,5 +1,6 @@
 package com.orivo.OS.dto.response;
 
+import com.orivo.OS.entity.enums.CustomerCountry;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -23,4 +24,5 @@ public class AuthResponse {
     private String email;
     private String fullName;
     private String role;
+    private CustomerCountry country;
 }

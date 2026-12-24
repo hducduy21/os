@@ -3,8 +3,8 @@ package com.orivo.OS.dto.report;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 /**
- * JSON root passed to the Change Request appendix template {@code reports/appendix.jrxml} through a
- * {@code JsonDataSource} (US-27-BE-1, SD-epic-4-change-request §6). Missing values are JSON {@code null} (never the
+ * JSON root passed to the Change Request appendix templates {@code reports/appendix.jrxml} and
+ * {@code reports/appendix-en.jrxml} (US-136) through a {@code JsonDataSource} (US-27-BE-1, SD-epic-4-change-request §6). Missing values are JSON {@code null} (never the
  * text "null"). The appendix only references the original contract by its number ({@code appendix.contractNumber},
  * "Phụ lục của Hợp đồng số ..."); Bên A / Bên B details are not restated (user bug fix 2026-12-19, supersedes the
  * 2026-12-03 / 2026-12-16 "no reference" decision). Built by {@link com.orivo.OS.service.AppendixTemplateDataBuilder}.
@@ -14,6 +14,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param changeRequest CR content and money
  * @param entity        Bên A entity values (same paths as the contract template)
  * @param user          signer values from the project contract snapshot (all null when absent)
+ * @param payment       payment currency and conversion rate, by the same rules as the contract
  * @author Claude Code
  */
 @JsonInclude(JsonInclude.Include.ALWAYS)
@@ -22,13 +23,14 @@ public record AppendixTemplateData(
         Project project,
         ChangeRequest changeRequest,
         Entity entity,
-        User user) {
+        User user,
+        ContractTemplateData.Payment payment) {
 
     /**
      * Appendix values.
      *
      * @param code           the CR code, e.g. {@code CR-01}
-     * @param signDate       sign date {@code dd/MM/yyyy} (generation date, Asia/Ho_Chi_Minh)
+     * @param signDate       sign date {@code dd/MM/yyyy}, or {@code 24 December 2026} in English (generation date, Asia/Ho_Chi_Minh)
      * @param contractNumber number of the original project contract, e.g. {@code FP-2026-0001}; null when absent
      */
     @JsonInclude(JsonInclude.Include.ALWAYS)

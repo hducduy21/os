@@ -1,5 +1,6 @@
 package com.orivo.OS.entity;
 
+import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.service.AppTime;
 import com.orivo.OS.entity.enums.*;
 import jakarta.persistence.*;
@@ -90,6 +91,12 @@ public class Project implements StepHolder {
     @Builder.Default
     private BudgetCurrency budgetCurrency = BudgetCurrency.VND;
 
+    /** Owner's country when the project was created (074, US-127); never changes afterwards. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, updatable = false, length = 20)
+    @Builder.Default
+    private CustomerCountry country = CustomerCountry.DEFAULT;
+
     // ── Style & detail ────────────────────────────────────────────────────────
 
     @Column(name = "style_description", columnDefinition = "TEXT")
@@ -129,6 +136,13 @@ public class Project implements StepHolder {
     @Column(precision = 12, scale = 2)
     private BigDecimal price;
 
+    /**
+     * Agreed rate per story point in the project currency (077, US-137); null for Fixed Price and until the first rate.
+     * {@link #price} and {@link #developmentDays} stay null on a continuous project.
+     */
+    @Column(name = "point_rate", precision = 12, scale = 2)
+    private BigDecimal pointRate;
+
     /** Development time in days, entered by the admin with the price (US-40); null until then. */
     @Column(name = "development_days")
     private Integer developmentDays;
@@ -157,15 +171,21 @@ public class Project implements StepHolder {
     @Column(name = "customer_signed_at")
     private LocalDateTime customerSignedAt;
 
-    /** Admin who clicked "Verify identity" (US-22, SD-epic-3 §22.6); stored, not exposed. */
+    /** Admin who verified the identity; the name is shown to admins only. */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "identity_verified_by")
     private User identityVerifiedBy;
 
-    /** When the admin verified the customer's identity (US-22, UTC wall time); first time kept; gates Orivo sign. */
+    /** When the admin verified the customer's identity (UTC wall time); gates the customer's signature, cleared when the contract is regenerated (US-116). */
     @Column(name = "identity_verified_at")
     private LocalDateTime identityVerifiedAt;
 
+    /** How the identity was verified (US-116); null on rows verified before it. Admins only. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "identity_verification_method", length = 20)
+    private IdentityVerificationMethod identityVerificationMethod;
+
+    /** The verifying admin's note (US-116); admins only, never logged or put in an activity. */
     @Column(name = "identity_verification_note", length = 1000)
     private String identityVerificationNote;
 
@@ -217,6 +237,15 @@ public class Project implements StepHolder {
      */
     public boolean isContractDataLocked() {
         return step != null && step.locksContractData();
+    }
+
+    /**
+     * Tells whether this project is billed per story point (US-137); a null contract type counts as Fixed Price.
+     *
+     * @return true for a continuous development project
+     */
+    public boolean isContinuous() {
+        return ProjectContractType.orDefault(contractType).isContinuous();
     }
 
     @PrePersist

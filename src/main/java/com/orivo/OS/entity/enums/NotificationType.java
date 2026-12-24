@@ -14,7 +14,10 @@ public enum NotificationType {
     /** C1: price estimated (or re-estimated) by Orivo, awaiting the customer's decision. */
     PRICE_ESTIMATED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
             NotificationLinkTarget.CUSTOMER_PROJECT, List.of("amount", "currency", "developmentDays", "revision")),
-    /** C2: contract generated and ready for the customer to sign. */
+    /** US-137: rate per story point sent (or revised) by Orivo, awaiting the customer's decision. */
+    POINT_RATE_PROPOSED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.CUSTOMER_PROJECT, List.of("amount", "currency", "revision")),
+    /** C2: contract generated; the customer reviews it and submits the signer information. */
     CONTRACT_READY(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
             NotificationLinkTarget.CUSTOMER_PROJECT, List.of("contractNumber")),
     /** C3: contract signed by both parties, project moved to BUILD. */
@@ -23,9 +26,9 @@ public enum NotificationType {
     /** C4: project advanced to HANDOVER. */
     STAGE_ADVANCED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.BUILD,
             NotificationLinkTarget.CUSTOMER_PROJECT, List.of("stage")),
-    /** C4: project status changed to COMPLETED or CANCELLED. */
+    /** C4: project completed, paused, resumed (status ACTIVE) or cancelled; {@code reason} is absent for COMPLETED. */
     PROJECT_STATUS_CHANGED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
-            NotificationLinkTarget.CUSTOMER_PROJECT, List.of("status")),
+            NotificationLinkTarget.CUSTOMER_PROJECT, List.of("status", "reason")),
     /** C5: invoice issued to the customer. */
     INVOICE_CREATED(NotificationAudience.OWNER, NotificationCategory.PAYMENT_RECEIPTS, NotificationKind.PAYMENT,
             NotificationLinkTarget.CUSTOMER_PAYMENTS,
@@ -41,6 +44,12 @@ public enum NotificationType {
     INVOICE_OVERDUE(NotificationAudience.OWNER, NotificationCategory.PAYMENT_RECEIPTS, NotificationKind.PAYMENT,
             NotificationLinkTarget.CUSTOMER_PAYMENTS,
             List.of("invoiceNumber", "amount", "currency", "dueDate", "daysOverdue")),
+    /** US-133: an admin did not receive the reported SWIFT transfer. In-app and email, also for a CR invoice. */
+    TRANSFER_NOT_RECEIVED(NotificationAudience.OWNER, NotificationCategory.PAYMENT_RECEIPTS, NotificationKind.PAYMENT,
+            NotificationLinkTarget.CUSTOMER_PAYMENTS, List.of("invoiceNumber", "amount", "currency", "reason")),
+    /** US-140: an admin voided an unpaid period invoice; the reason is for the customer. */
+    INVOICE_VOIDED(NotificationAudience.OWNER, NotificationCategory.PAYMENT_RECEIPTS, NotificationKind.PAYMENT,
+            NotificationLinkTarget.CUSTOMER_PAYMENTS, List.of("invoiceNumber", "amount", "currency", "reason")),
     /** A1: new project submitted by a customer. */
     ADMIN_PROJECT_CREATED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
             NotificationLinkTarget.ADMIN_PROJECT, List.of()),
@@ -50,6 +59,25 @@ public enum NotificationType {
     /** A2: customer asked for a re-estimate. */
     ADMIN_RE_ESTIMATE_REQUESTED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES,
             NotificationKind.GENERAL, NotificationLinkTarget.ADMIN_PROJECT, List.of("amount", "currency")),
+    /** US-137: customer confirmed the rate per story point. */
+    ADMIN_POINT_RATE_CONFIRMED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES,
+            NotificationKind.GENERAL, NotificationLinkTarget.ADMIN_PROJECT, List.of("amount", "currency")),
+    /** US-137: customer asked for another rate per story point. */
+    ADMIN_POINT_RATE_RE_ESTIMATE_REQUESTED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES,
+            NotificationKind.GENERAL, NotificationLinkTarget.ADMIN_PROJECT, List.of("amount", "currency")),
+    /** US-116: signer information submitted or changed; admins verify the identity before the customer can sign. */
+    ADMIN_IDENTITY_VERIFICATION_REQUIRED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES,
+            NotificationKind.GENERAL, NotificationLinkTarget.ADMIN_PROJECT, List.of("contractNumber")),
+    /** US-116: an admin verified the identity; the owner can sign the contract. */
+    IDENTITY_VERIFIED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.CUSTOMER_PROJECT, List.of("contractNumber")),
+    /**
+     * US-118: a document waiting for the owner's signature at the release of the verify-first order. Contract: the owner
+     * confirms the signer information again; appendix ({@code crCode}, {@code changeRequestId}): it was generated again.
+     * In-app and email, also for an appendix.
+     */
+    SIGNING_PROCESS_CHANGED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.CUSTOMER_PROJECT, List.of("contractNumber", "crCode", "changeRequestId")),
     /** A3: customer signed the contract. */
     ADMIN_CUSTOMER_SIGNED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
             NotificationLinkTarget.ADMIN_PROJECT, List.of("contractNumber")),
@@ -57,6 +85,18 @@ public enum NotificationType {
     ADMIN_PAYMENT_RECEIVED(NotificationAudience.ADMINS, NotificationCategory.PAYMENT_RECEIPTS,
             NotificationKind.PAYMENT, NotificationLinkTarget.ADMIN_PAYMENTS,
             List.of("invoiceNumber", "amount", "currency")),
+    /** US-125: a PayOS payment arrived for a cancelled or voided invoice; the refund is manual. */
+    ADMIN_PAYMENT_AFTER_CANCEL(NotificationAudience.ADMINS, NotificationCategory.PAYMENT_RECEIPTS,
+            NotificationKind.PAYMENT, NotificationLinkTarget.ADMIN_PAYMENTS,
+            List.of("invoiceNumber", "amount", "currency")),
+    /**
+     * US-132: a customer reported a SWIFT transfer; an admin checks the bank account. In-app and email, also for a
+     * Change Request invoice.
+     */
+    ADMIN_TRANSFER_REPORTED(NotificationAudience.ADMINS, NotificationCategory.PAYMENT_RECEIPTS,
+            NotificationKind.PAYMENT, NotificationLinkTarget.ADMIN_PAYMENTS,
+            List.of("customerName", "projectName", "invoiceNumber", "amount", "currency", "paymentAmount",
+                    "paymentCurrency")),
     /** Epic-4 (US-24): a customer created a Change Request. In-app only (no email). */
     ADMIN_CR_CREATED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
             NotificationLinkTarget.ADMIN_CHANGE_REQUEST, List.of("crCode", "changeRequestId"), false),
@@ -67,10 +107,17 @@ public enum NotificationType {
     CR_PRICE_ESTIMATED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
             NotificationLinkTarget.CUSTOMER_CHANGE_REQUEST,
             List.of("crCode", "changeRequestId", "amount", "deposit", "currency", "revision"), false),
-    /** Epic-4 (US-27): the CR appendix was generated and is ready for the owner to sign. In-app only (no email). */
+    /** Epic-4 (US-27): the CR appendix was generated; Orivo verifies the identity before the owner signs. In-app only. */
     CR_APPENDIX_READY(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
             NotificationLinkTarget.CUSTOMER_CHANGE_REQUEST, List.of("crCode", "changeRequestId"), false),
-    /** Epic-4 (US-28): the owner signed the CR appendix; ACTIVE admins verify identity next. In-app only (no email). */
+    /** Epic-4 (US-117): a CR appendix waits for the identity verification. In-app only (no email). */
+    ADMIN_CR_VERIFICATION_REQUIRED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES,
+            NotificationKind.GENERAL, NotificationLinkTarget.ADMIN_CHANGE_REQUEST,
+            List.of("crCode", "changeRequestId"), false),
+    /** Epic-4 (US-117): an admin verified the identity; the owner can sign the CR appendix. In-app only (no email). */
+    CR_IDENTITY_VERIFIED(NotificationAudience.OWNER, NotificationCategory.STAGE_CHANGES, NotificationKind.GENERAL,
+            NotificationLinkTarget.CUSTOMER_CHANGE_REQUEST, List.of("crCode", "changeRequestId"), false),
+    /** Epic-4 (US-28): the owner signed the CR appendix; Orivo signs next. In-app only (no email). */
     ADMIN_CR_CUSTOMER_SIGNED(NotificationAudience.ADMINS, NotificationCategory.STAGE_CHANGES,
             NotificationKind.GENERAL, NotificationLinkTarget.ADMIN_CHANGE_REQUEST,
             List.of("crCode", "changeRequestId"), false),

@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-119-BE-1 (SD-epic-3 §24.4): emailed codes that confirm a customer signature. change_request_id null = main
+        contract. code_hash is an HMAC, the code itself is never stored. At most one open (not consumed, not voided)
+        code per document. Additive only.
+    -->
+    <changeSet id="070-create-signing-otps" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="signing_otps"/>
+            </not>
+        </preConditions>
+        <createTable tableName="signing_otps">
+            <column name="id" type="UUID">
+                <constraints primaryKey="true" primaryKeyName="pk_signing_otps" nullable="false"/>
+            </column>
+            <column name="user_id" type="UUID">
+                <constraints nullable="false" foreignKeyName="fk_signing_otps_user" references="users(id)"/>
+            </column>
+            <column name="project_id" type="UUID">
+                <constraints nullable="false" foreignKeyName="fk_signing_otps_project" references="projects(id)"/>
+            </column>
+            <column name="change_request_id" type="UUID">
+                <constraints foreignKeyName="fk_signing_otps_change_request" references="change_requests(id)"/>
+            </column>
+            <column name="document_revision" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="source_sha256" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="code_hash" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="failed_attempts" type="INTEGER" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_at" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="expires_at" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="sent_at" type="TIMESTAMP"/>
+            <column name="consumed_at" type="TIMESTAMP"/>
+            <column name="voided_at" type="TIMESTAMP"/>
+            <column name="void_reason" type="VARCHAR(30)"/>
+        </createTable>
+        <createIndex tableName="signing_otps" indexName="idx_signing_otps_user_created">
+            <column name="user_id"/>
+            <column name="created_at"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="signing_otps"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="070-add-signing-otps-open-unique" author="Claude Code" dbms="postgresql">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <indexExists tableName="signing_otps" indexName="uk_signing_otps_open_contract"/>
+            </not>
+        </preConditions>
+        <sql dbms="postgresql">
+            CREATE UNIQUE INDEX uk_signing_otps_open_contract ON signing_otps (project_id)
+                WHERE change_request_id IS NULL AND consumed_at IS NULL AND voided_at IS NULL;
+            CREATE UNIQUE INDEX uk_signing_otps_open_cr ON signing_otps (change_request_id)
+                WHERE change_request_id IS NOT NULL AND consumed_at IS NULL AND voided_at IS NULL;
+        </sql>
+        <rollback>
+            <sql>
+                DROP INDEX IF EXISTS uk_signing_otps_open_contract;
+                DROP INDEX IF EXISTS uk_signing_otps_open_cr;
+            </sql>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

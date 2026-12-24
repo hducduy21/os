@@ -2,6 +2,7 @@ package com.orivo.OS.service;
 
 import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.StepHolder;
+import com.orivo.OS.entity.enums.ProjectContractType;
 import com.orivo.OS.entity.enums.ProjectStep;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
@@ -57,28 +58,31 @@ public class ProjectStateMachine {
     }
 
     /**
-     * Completes contract signing after the Orivo signature (US-23, US-67, SD-epic-3 §23.1): step
-     * {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION} -> {@code BUILD} through the transition table (the
-     * stage, and so the progress, follows the step). This is the only path into BUILD; {@link #advanceStage(Project)}
-     * keeps rejecting every {@code CONFIRM_*} step. The deprecated {@code CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN} is not
-     * accepted as a start step.
-     *
-     * Also used for a change request appendix (US-30): the CR moves to {@code BUILD}.
+     * Completes contract signing after the Orivo signature (US-23, SD-epic-3 §24.1): {@code BUILD} from
+     * {@code CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN}, or from {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION}
+     * for a document signed in the old order, which must be customer-signed and verified. This is the only path into
+     * BUILD. Also used for a change request appendix (US-30).
      *
      * @param project the project or change request (mutated, not persisted)
-     * @throws AppException {@link ErrorCode#INVALID_STEP} if the holder is not at step
-     *                      {@code CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION}
+     * @throws AppException {@link ErrorCode#INVALID_STEP} in any other case
      */
     public void completeContractSigning(StepHolder project) {
         log.info("completeContractSigning - start");
-        transition(project, ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION, ProjectStep.BUILD);
+        boolean signedAndVerified = project.getCustomerSignedAt() != null && project.getIdentityVerifiedAt() != null;
+        if (project.getStep() == ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION && !signedAndVerified) {
+            log.warn("completeContractSigning - rejected holder={}: not signed or not verified", project.getId());
+            throw new AppException(ErrorCode.INVALID_STEP);
+        }
+        transition(project, EnumSet.of(ProjectStep.CONFIRM_CONTRACT_AWAITING_ORIVO_SIGN,
+                ProjectStep.CONFIRM_CONTRACT_AWAITING_IDENTITY_VERIFICATION), ProjectStep.BUILD);
         log.info("completeContractSigning - end");
     }
 
     /**
      * Advances the project through the admin "advance stage" action (US-67, SD-epic-3 §23.1):
      * {@code REQUIREMENT_ANALYSIS} -> {@code CONFIRM_PRICE_ESTIMATING} (analysis begins) and {@code BUILD} ->
-     * {@code HANDOVER}. BUILD is only reachable through the Orivo signature, and HANDOVER is final.
+     * {@code HANDOVER}. BUILD is only reachable through the Orivo signature, and HANDOVER is final. A continuous
+     * project has no HANDOVER: it stays at BUILD until it is completed or cancelled (US-141).
      *
      * @param project the project (mutated)
      * @return the new step
@@ -90,7 +94,8 @@ public class ProjectStateMachine {
         ProjectStep next;
         if (current == ProjectStep.REQUIREMENT_ANALYSIS) {
             next = ProjectStep.CONFIRM_PRICE_ESTIMATING;
-        } else if (current == ProjectStep.BUILD) {
+        } else if (current == ProjectStep.BUILD
+                && ProjectContractType.orDefault(project.getContractType()).hasHandover()) {
             next = ProjectStep.HANDOVER;
         } else {
             log.warn("advanceStage - rejected project={} step={}", project.getId(), current);

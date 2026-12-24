@@ -3,6 +3,7 @@ package com.orivo.OS.dto.response;
 import com.orivo.OS.entity.FeatureSpec;
 import com.orivo.OS.entity.NonFunctionalRequirement;
 import com.orivo.OS.entity.enums.BudgetCurrency;
+import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.entity.enums.EntityType;
 import com.orivo.OS.entity.enums.ProjectContractType;
 import com.orivo.OS.entity.enums.ProjectTimeline;
@@ -30,6 +31,8 @@ public class ProjectInviteProject {
     private ProjectTimeline timeline;
     private BigDecimal budget;
     private BudgetCurrency budgetCurrency;
+    /** Default of the register form only; the project takes the country of the claiming account. */
+    private CustomerCountry country;
     private List<String> features;
     private List<FeatureSpec> featureSpecs;
     private List<NonFunctionalRequirement> nonFunctional;

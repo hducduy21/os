@@ -34,6 +34,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Implementation of {@link AdminService} for admin dashboard and client roster aggregation.
@@ -61,7 +62,7 @@ public class AdminServiceImpl implements AdminService {
         log.info("getDashboard - start");
         List<ProjectSummaryResponse> projects = projectService.getAllProjects();
         // issued CR invoices per project (deposit + balance, US-30 Q4 / US-65): added to totalValue so outstanding
-        // includes unpaid CR invoices
+        // includes unpaid CR invoices; CANCELLED invoices are not in the sums (US-125)
         Map<UUID, BigDecimal> crInvoiced = crInvoicedByProject();
 
         Map<BudgetCurrency, DashboardCurrencyTotalsResponse> byCurrency = CurrencyTotals.mapGroups(
@@ -163,6 +164,7 @@ public class AdminServiceImpl implements AdminService {
                 .fullName(customer.getFullName())
                 .companyName(customer.getCompanyName())
                 .email(customer.getEmail())
+                .country(customer.getCountry())
                 .avatarHue(customer.getAvatarHue() != null ? customer.getAvatarHue() : 0)
                 .status(customer.getStatus())
                 .createdAt(AppTime.toInstant(customer.getCreatedAt()))
@@ -178,13 +180,28 @@ public class AdminServiceImpl implements AdminService {
      * Money totals of projects that all share one currency (US-32); never called with mixed currencies. A CR
      * invoice is in its project's currency (CR currency = project currency snapshot), so per-project sums can be
      * added to the group. {@code collected} includes paid CR deposits ({@code paid}); {@code totalValue} = Σ price +
-     * Σ issued CR deposit invoices (US-30, SD-epic-4 §2.1 Q4); {@code outstanding = totalValue - collected}.
+     * Σ issued CR invoices (US-30, SD-epic-4 §2.1 Q4); {@code outstanding = totalValue - collected}. A CANCELLED
+     * project counts only what was collected, so it adds nothing to {@code outstanding} (US-125, SD-epic-13 §3.6). A
+     * continuous project counts what was billed in every status: its period invoices stay payable after a cancel
+     * (US-141, SD-epic-17 §6).
      */
     private DashboardCurrencyTotalsResponse toDashboardTotals(List<ProjectSummaryResponse> projects,
                                                               Map<UUID, BigDecimal> crInvoicedByProject) {
         BigDecimal collected = CurrencyTotals.sum(projects, ProjectSummaryResponse::getPaid);
-        BigDecimal totalValue = CurrencyTotals.sum(projects, ProjectSummaryResponse::getPrice)
-                .add(CurrencyTotals.sum(projects, p -> crInvoicedByProject.get(p.getId())));
+        // billing is set exactly for continuous projects; they have no price and no CR invoices
+        Map<Boolean, List<ProjectSummaryResponse>> byContinuous = projects.stream()
+                .collect(Collectors.partitioningBy(p -> p.getBilling() != null));
+        List<ProjectSummaryResponse> fixedPrice = byContinuous.get(false);
+        List<ProjectSummaryResponse> cancelled = fixedPrice.stream()
+                .filter(p -> p.getStatus() == ProjectStatus.CANCELLED)
+                .toList();
+        List<ProjectSummaryResponse> billable = fixedPrice.stream()
+                .filter(p -> p.getStatus() != ProjectStatus.CANCELLED)
+                .toList();
+        BigDecimal totalValue = CurrencyTotals.sum(billable, ProjectSummaryResponse::getPrice)
+                .add(CurrencyTotals.sum(billable, p -> crInvoicedByProject.get(p.getId())))
+                .add(CurrencyTotals.sum(cancelled, ProjectSummaryResponse::getPaid))
+                .add(CurrencyTotals.sum(byContinuous.get(true), p -> p.getBilling().billedAmount()));
         return DashboardCurrencyTotalsResponse.builder()
                 .collectedAmount(collected)
                 .totalValue(totalValue)
@@ -193,7 +210,7 @@ public class AdminServiceImpl implements AdminService {
     }
 
     /**
-     * Issued CR invoice amounts per project (deposit + balance, any status; US-65), from one grouped query.
+     * Issued CR invoice amounts per project (deposit + balance, not CANCELLED; US-65, US-125), from one grouped query.
      */
     private Map<UUID, BigDecimal> crInvoicedByProject() {
         Map<UUID, BigDecimal> result = new HashMap<>();

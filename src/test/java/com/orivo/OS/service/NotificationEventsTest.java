@@ -10,6 +10,7 @@ import com.orivo.OS.entity.ChangeRequest;
 import com.orivo.OS.entity.Contract;
 import com.orivo.OS.entity.Invoice;
 import com.orivo.OS.entity.Project;
+import com.orivo.OS.entity.User;
 import com.orivo.OS.entity.enums.BudgetCurrency;
 import com.orivo.OS.entity.enums.NotificationType;
 import com.orivo.OS.entity.enums.ReminderStage;
@@ -83,6 +84,30 @@ class NotificationEventsTest {
     }
 
     @Test
+    void identityEvents_dedupPerDocumentRevisionAndNeverCarryTheNoteOrMethod() {
+        UUID actor = UUID.randomUUID();
+        project.setIdentityVerificationNote("SECRET-NOTE");
+        project.setIdentityVerificationMethod(com.orivo.OS.entity.enums.IdentityVerificationMethod.IN_PERSON);
+        Contract contract = Contract.builder().contractNumber("FP-1").build();
+        contract.setRevision(2);
+
+        NotificationEvent required = NotificationEvents.identityVerificationRequired(project, contract, actor);
+        NotificationEvent verified = NotificationEvents.identityVerified(project, contract, actor);
+
+        assertThat(required.types()).containsExactly(NotificationType.ADMIN_IDENTITY_VERIFICATION_REQUIRED);
+        assertThat(verified.types()).containsExactly(NotificationType.IDENTITY_VERIFIED);
+        assertThat(verified.dedupKey(NotificationType.IDENTITY_VERIFIED))
+                .isEqualTo("IDENTITY_VERIFIED:" + project.getId() + ":2");
+        assertThat(verified.params()).isEqualTo(Map.of("contractNumber", "FP-1"));
+        assertThat(required.params()).isEqualTo(verified.params());
+        assertThat(verified.toString()).doesNotContain("SECRET-NOTE", "IN_PERSON");
+        contract.setRevision(3);
+        assertThat(NotificationEvents.identityVerificationRequired(project, contract, actor)
+                .dedupKey(NotificationType.ADMIN_IDENTITY_VERIFICATION_REQUIRED))
+                .isNotEqualTo(required.dedupKey(NotificationType.ADMIN_IDENTITY_VERIFICATION_REQUIRED));
+    }
+
+    @Test
     void event_copiesCollectionsAndNormalisesNulls() {
         Map<String, String> params = new HashMap<>(Map.of("stage", "BUILD"));
 
@@ -114,8 +139,8 @@ class NotificationEventsTest {
 
     @Test
     void perEventTypes_dedupByEventIdSoRepeatedFactsAreNotCollapsed() {
-        NotificationEvent first = NotificationEvents.projectStatusChanged(project, ProjectStatus.CANCELLED, null);
-        NotificationEvent second = NotificationEvents.projectStatusChanged(project, ProjectStatus.CANCELLED, null);
+        NotificationEvent first = NotificationEvents.projectStatusChanged(project, ProjectStatus.CANCELLED, null, null);
+        NotificationEvent second = NotificationEvents.projectStatusChanged(project, ProjectStatus.CANCELLED, null, null);
 
         assertThat(first.dedupKey(NotificationType.PROJECT_STATUS_CHANGED))
                 .isNotEqualTo(second.dedupKey(NotificationType.PROJECT_STATUS_CHANGED));
@@ -208,6 +233,29 @@ class NotificationEventsTest {
     }
 
     @Test
+    void crIdentityEvents_dedupPerAppendixRevisionAndNeverCarryTheNoteOrMethod() {
+        UUID admin = UUID.randomUUID();
+        ChangeRequest cr = ChangeRequest.builder().id(UUID.randomUUID()).seq(3).appendixRevision(1)
+                .identityVerificationNote("SECRET-NOTE")
+                .identityVerificationMethod(com.orivo.OS.entity.enums.IdentityVerificationMethod.IN_PERSON).build();
+        Map<String, String> params = Map.of("crCode", "CR-03", "changeRequestId", cr.getId().toString());
+
+        NotificationEvent required = NotificationEvents.crVerificationRequired(cr, project);
+        NotificationEvent verified = NotificationEvents.crIdentityVerified(cr, project, admin);
+
+        assertThat(required.types()).containsExactly(NotificationType.ADMIN_CR_VERIFICATION_REQUIRED);
+        assertThat(required.actorUserId()).isNull();
+        assertThat(required.params()).isEqualTo(params);
+        assertThat(required.dedupKey(NotificationType.ADMIN_CR_VERIFICATION_REQUIRED))
+                .isEqualTo("ADMIN_CR_VERIFICATION_REQUIRED:" + cr.getId() + ":1");
+        assertThat(verified.types()).containsExactly(NotificationType.CR_IDENTITY_VERIFIED);
+        assertThat(verified.actorUserId()).isEqualTo(admin);
+        assertThat(verified.params()).isEqualTo(params);
+        assertThat(verified.dedupKey(NotificationType.CR_IDENTITY_VERIFIED))
+                .isEqualTo("CR_IDENTITY_VERIFIED:" + cr.getId() + ":1");
+    }
+
+    @Test
     void crCustomerSigned_targetsAdminsOncePerChangeRequest() {
         UUID customer = UUID.randomUUID();
         ChangeRequest cr = ChangeRequest.builder().id(UUID.randomUUID()).seq(4).build();
@@ -286,5 +334,86 @@ class NotificationEventsTest {
         assertThat(claimed.types()).containsExactly(NotificationType.ADMIN_LEAD_CLAIMED);
         assertThat(claimed.projectId()).isEqualTo(project.getId());
         assertThat(claimed.params()).containsOnly(Map.entry("leadId", lead.getId().toString()));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"PAUSED", "ACTIVE", "CANCELLED"})
+    void projectStatusChanged_pauseAndResume_carryStatusAndReason(ProjectStatus status) {
+        UUID admin = UUID.randomUUID();
+
+        NotificationEvent event = NotificationEvents.projectStatusChanged(project, status, "Waiting <b>", admin);
+
+        assertThat(event.types()).containsExactly(NotificationType.PROJECT_STATUS_CHANGED);
+        assertThat(event.projectId()).isEqualTo(project.getId());
+        assertThat(event.actorUserId()).isEqualTo(admin);
+        assertThat(event.params()).isEqualTo(Map.of("status", status.name(), "reason", "Waiting <b>"));
+    }
+
+    @Test
+    void projectStatusChanged_withoutReason_omitsTheParam() {
+        assertThat(NotificationEvents.projectStatusChanged(project, ProjectStatus.COMPLETED, null, null).params())
+                .isEqualTo(Map.of("status", "COMPLETED"));
+    }
+
+    @Test
+    void paymentAfterCancel_targetsAdminsByEmailTooAndDedupsPerInvoice() {
+        ChangeRequest cr = ChangeRequest.builder().id(UUID.randomUUID()).seq(1).build();
+        Invoice invoice = Invoice.builder().id(UUID.randomUUID()).invoiceNumber("INV-2026-0009")
+                .amount(new java.math.BigDecimal("500")).changeRequest(cr).build();
+
+        var event = NotificationEvents.paymentAfterCancel(invoice, project);
+
+        assertThat(event.types()).containsExactly(NotificationType.ADMIN_PAYMENT_AFTER_CANCEL);
+        assertThat(event.projectId()).isEqualTo(project.getId());
+        assertThat(event.invoiceId()).isEqualTo(invoice.getId());
+        assertThat(event.actorUserId()).isNull();
+        assertThat(event.inAppOnly()).isFalse();
+        assertThat(event.params()).containsEntry("invoiceNumber", "INV-2026-0009").containsKeys("amount", "currency");
+        assertThat(event.dedupKey(NotificationType.ADMIN_PAYMENT_AFTER_CANCEL))
+                .isEqualTo("ADMIN_PAYMENT_AFTER_CANCEL:" + invoice.getId());
+    }
+
+    @Test
+    void transferEvents_emailAlsoForCrInvoicesAndDedupPerClaim() {
+        UUID invoiceId = UUID.randomUUID();
+        UUID actor = UUID.randomUUID();
+        LocalDateTime claimedAt = LocalDateTime.of(2026, 12, 23, 3, 0);
+        project.setCustomer(User.builder().fullName("An").build());
+        Invoice invoice = Invoice.builder().id(invoiceId).invoiceNumber("INV-1").amount(new BigDecimal("100000"))
+                .paymentAmount(new BigDecimal("3.85")).paymentCurrency(BudgetCurrency.USD)
+                .transferReportedAt(claimedAt)
+                .changeRequest(ChangeRequest.builder().id(UUID.randomUUID()).seq(1).build()).build();
+
+        NotificationEvent reported = NotificationEvents.transferReported(invoice, project, actor);
+        NotificationEvent returned = NotificationEvents.transferNotReceived(invoice, project, "why", actor);
+
+        assertThat(reported.types()).containsExactly(NotificationType.ADMIN_TRANSFER_REPORTED);
+        assertThat(reported.params()).isEqualTo(Map.of("customerName", "An", "projectName", "Shop",
+                "invoiceNumber", "INV-1", "amount", "100000", "currency", "USD",
+                "paymentAmount", "3.85", "paymentCurrency", "USD"));
+        assertThat(returned.types()).containsExactly(NotificationType.TRANSFER_NOT_RECEIVED);
+        assertThat(returned.params()).isEqualTo(Map.of("invoiceNumber", "INV-1", "amount", "100000",
+                "currency", "USD", "reason", "why"));
+        for (NotificationEvent event : List.of(reported, returned)) {
+            NotificationType type = event.types().get(0);
+            assertThat(event.inAppOnly()).isFalse();
+            assertThat(event.invoiceId()).isEqualTo(invoiceId);
+            assertThat(event.actorUserId()).isEqualTo(actor);
+            assertThat(event.dedupKey(type)).isEqualTo(type + ":" + invoiceId + ":" + claimedAt);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, ADMIN_POINT_RATE_CONFIRMED", "false, ADMIN_POINT_RATE_RE_ESTIMATE_REQUESTED"})
+    void pointRateDecision_picksTheTypeAndCarriesTheRate(boolean confirmed, NotificationType type) {
+        UUID customerId = UUID.randomUUID();
+        Project rated = Project.builder().id(UUID.randomUUID()).pointRate(new BigDecimal("52000.00")).build();
+
+        NotificationEvent event = NotificationEvents.pointRateDecision(rated, confirmed, customerId);
+
+        assertThat(event.types()).containsExactly(type);
+        assertThat(event.params()).containsOnlyKeys("amount", "currency").containsEntry("currency", "VND");
+        assertThat(new BigDecimal(event.params().get("amount"))).isEqualByComparingTo("52000");
+        assertThat(event.actorUserId()).isEqualTo(customerId);
     }
 }

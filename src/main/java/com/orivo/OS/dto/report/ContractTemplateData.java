@@ -5,7 +5,9 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 
 /**
- * JSON root passed to the contract template {@code reports/contract.jrxml} through a {@code JsonDataSource}
+ * JSON root passed to the contract templates {@code reports/contract.jrxml} (Vietnamese) and
+ * {@code reports/contract-en.jrxml} (English, US-135), and to the continuous contracts {@code reports/continuous.jrxml}
+ * and {@code reports/continuous-en.jrxml} (US-138, US-139), through a {@code JsonDataSource}
  * (US-37, SD-epic-3 §10). It carries both the template paths ({@code contract}, {@code customer},
  * {@code provider}, {@code project}, {@code invoice}, {@code features}, {@code nonFunctional}) and the sample
  * paths of {@code input-contract.json} ({@code entity}, {@code user}). Missing values are JSON {@code null}
@@ -21,6 +23,9 @@ import java.util.List;
  * @param nonFunctional non-functional requirements in saved order
  * @param entity        entity values in sample paths
  * @param user          signer values in sample paths (all null on first generation)
+ * @param payment       payment currency and conversion rate
+ * @param billing       rate per story point of a continuous project; null values for Fixed Price
+ * @param initialScope  what Appendix 01 of a continuous contract prints
  * @author Claude Code
  */
 @JsonInclude(JsonInclude.Include.ALWAYS)
@@ -33,7 +38,10 @@ public record ContractTemplateData(
         List<Feature> features,
         List<NonFunctional> nonFunctional,
         Entity entity,
-        User user) {
+        User user,
+        Payment payment,
+        Billing billing,
+        InitialScope initialScope) {
 
     /**
      * Canonical constructor: copies the lists (null -> empty).
@@ -47,7 +55,7 @@ public record ContractTemplateData(
      * Contract values.
      *
      * @param number   contract number, e.g. {@code FP-2026-0001}
-     * @param signDate sign date {@code dd/MM/yyyy}
+     * @param signDate sign date in the document language: {@code dd/MM/yyyy}, or {@code 24 December 2026} in English
      */
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record Contract(String number, String signDate) {
@@ -96,7 +104,7 @@ public record ContractTemplateData(
      *
      * @param code              project code
      * @param name              project name
-     * @param type              project type label in Vietnamese
+     * @param type              project type label in the document language
      * @param description       description
      * @param currentWebsiteUrl current website URL
      * @param styleDescription  style description
@@ -120,6 +128,40 @@ public record ContractTemplateData(
      */
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record Invoice(String depositAmount, String finalBalanceAmount) {
+    }
+
+    /**
+     * How the customer pays (SD-epic-16 §3).
+     *
+     * @param currency     payment currency: VND for VIETNAM projects, USD for GLOBAL projects
+     * @param exchangeRate formatted VND per 1 USD, null when the project currency is the payment currency
+     */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record Payment(String currency, String exchangeRate) {
+    }
+
+    /**
+     * Billing terms of a continuous project (SD-epic-17 §3).
+     *
+     * @param pointRate      rate per story point, formatted in the project currency
+     * @param invoiceDueDays days until a period invoice is due
+     */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record Billing(String pointRate, Integer invoiceDueDays) {
+
+        /** Billing with every value null (Fixed Price). */
+        public static final Billing EMPTY = new Billing(null, null);
+    }
+
+    /**
+     * Initial scope of a continuous project. The Fixed Price templates do not read it.
+     *
+     * @param present        true when Appendix 01 is printed: at least one of the two parts below exists
+     * @param specifications true when there are feature specifications
+     * @param nonFunctional  true when there are non-functional requirements
+     */
+    @JsonInclude(JsonInclude.Include.ALWAYS)
+    public record InitialScope(boolean present, boolean specifications, boolean nonFunctional) {
     }
 
     /**

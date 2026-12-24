@@ -3,7 +3,9 @@ package com.orivo.OS.service;
 import com.orivo.OS.entity.ChangeRequest;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.orivo.OS.config.PaymentProperties;
 import com.orivo.OS.dto.report.ContractTemplateData;
+import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.entity.Contract;
 import com.orivo.OS.entity.FeatureSpec;
 import com.orivo.OS.entity.Invoice;
@@ -14,17 +16,17 @@ import com.orivo.OS.entity.SignerInfo;
 import com.orivo.OS.entity.enums.BudgetCurrency;
 import com.orivo.OS.entity.enums.EntityType;
 import com.orivo.OS.entity.enums.InvoiceKind;
+import com.orivo.OS.entity.enums.ProjectContractType;
 import com.orivo.OS.entity.enums.ProjectType;
 import com.orivo.OS.entity.enums.SignerIdType;
 import com.orivo.OS.repository.InvoiceRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
@@ -51,10 +53,18 @@ class ContractTemplateDataBuilderTest {
 
     @Mock
     private InvoiceRepository invoiceRepository;
-    @Spy
-    private NotificationMessages messages = new NotificationMessages();
-    @InjectMocks
+    private final NotificationMessages messages = new NotificationMessages();
     private ContractTemplateDataBuilder builder;
+
+    @BeforeEach
+    void setUp() {
+        builder = builderWithRate("26000");
+    }
+
+    private ContractTemplateDataBuilder builderWithRate(String rate) {
+        return new ContractTemplateDataBuilder(invoiceRepository, messages,
+                new PaymentProperties(new BigDecimal(rate), new BigDecimal("2"), new PaymentProperties.Payos(1L, 10_000_000_000L)));
+    }
 
     private final Contract contract = Contract.builder().contractNumber("FP-2026-0001").build();
 
@@ -279,7 +289,7 @@ class ContractTemplateDataBuilderTest {
         List<String> rootKeys = new java.util.ArrayList<>();
         json.fieldNames().forEachRemaining(rootKeys::add);
         assertThat(rootKeys).containsExactlyInAnyOrder("contract", "customer", "provider", "project", "invoice",
-                "features", "nonFunctional", "entity", "user");
+                "features", "nonFunctional", "entity", "user", "payment", "billing", "initialScope");
         assertThat(json.at("/contract").has("signPlace")).isFalse();
         assertThat(json.toString()).doesNotContain("signPlace");
     }
@@ -338,5 +348,121 @@ class ContractTemplateDataBuilderTest {
         assertThat(data.contract()).isEqualTo(new ContractTemplateData.Contract("FP&<1>", "05/03/2026"));
         assertThat(data.project().type()).isEqualTo("Web app");
         assertThat(data.user().idTitle()).isEqualTo("ID number");
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {
+            "VIETNAM; VND; VND; null",
+            "VIETNAM; USD; VND; 26.000",
+            "GLOBAL; USD; USD; null",
+            "GLOBAL; VND; USD; 26,000",
+            "VIETNAM; null; VND; null",
+            "GLOBAL; null; USD; 26,000"
+    }, delimiter = ';', nullValues = "null")
+    void buildSetsThePaymentCurrencyAndSendsTheRateOnlyWhenConverting(CustomerCountry country,
+                                                                      BudgetCurrency currency,
+                                                                      String paymentCurrency, String rate) {
+        Project project = project(currency, "100");
+        project.setCountry(country);
+
+        ContractTemplateData data = builder.build(project, contract, null, SIGN_DATE);
+
+        assertThat(data.payment()).isEqualTo(new ContractTemplateData.Payment(paymentCurrency, rate));
+    }
+
+    @Test
+    void buildPrintsTheConfiguredRate() {
+        Project project = project(BudgetCurrency.USD, "100");
+
+        ContractTemplateData data = builderWithRate("25450.5").build(project, contract, null, SIGN_DATE);
+
+        assertThat(data.payment().exchangeRate()).isEqualTo("25.450,5");
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {
+            "VND; 100000000; 100,000,000; 50,000,000",
+            "USD; 4000; 4,000.00; 2,000.00"
+    }, delimiter = ';')
+    void buildUsesEnglishFormatsAndLabelsForAGlobalProject(BudgetCurrency currency, String price,
+                                                           String formatted, String half) {
+        Project project = project(currency, price);
+        project.setCountry(CustomerCountry.GLOBAL);
+        project.setType(ProjectType.BOT);
+
+        ContractTemplateData data = builder.build(project, contract, null, LocalDate.of(2026, 9, 4));
+
+        assertThat(data.contract().signDate()).isEqualTo("4 September 2026");
+        assertThat(data.project().price()).isEqualTo(formatted);
+        assertThat(data.project().budgetCurrency()).isEqualTo(currency.name());
+        assertThat(data.invoice()).isEqualTo(new ContractTemplateData.Invoice(half, half));
+        assertThat(data.project().type()).isEqualTo("AI &amp; Chatbot");
+    }
+
+    @Test
+    void buildSendsNoDateForAGlobalProjectWithoutASignDate() {
+        Project project = project(BudgetCurrency.USD, "100");
+        project.setCountry(CustomerCountry.GLOBAL);
+
+        assertThat(builder.build(project, contract, null, null).contract().signDate()).isNull();
+    }
+
+    private static Project continuous(BudgetCurrency currency, String rate) {
+        Project project = project(currency, null);
+        project.setContractType(ProjectContractType.CONTINUOUS);
+        project.setPointRate(rate != null ? new BigDecimal(rate) : null);
+        project.setDevelopmentDays(null);
+        return project;
+    }
+
+    @Test
+    void buildSendsEmptyBillingForAFixedPriceProjectEvenWithAStoredRate() {
+        Project project = project(BudgetCurrency.VND, "100");
+        project.setPointRate(new BigDecimal("500000"));
+
+        assertThat(builder.build(project, contract, null, SIGN_DATE).billing())
+                .isEqualTo(ContractTemplateData.Billing.EMPTY);
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {
+            "VIETNAM; VND; 500000; 500.000",
+            "GLOBAL; USD; 2; 2.00",
+            "GLOBAL; VND; 500000; 500,000",
+            "VIETNAM; VND; null; null"
+    }, delimiter = ';', nullValues = "null")
+    void buildFormatsTheRateOfAContinuousProjectWithSevenDaysDue(CustomerCountry country, BudgetCurrency currency,
+                                                                  String rate, String formatted) {
+        Project project = continuous(currency, rate);
+        project.setCountry(country);
+
+        ContractTemplateData data = builder.build(project, contract, null, SIGN_DATE);
+
+        assertThat(data.billing()).isEqualTo(new ContractTemplateData.Billing(formatted, 7));
+        assertThat(data.project().price()).isNull();
+        assertThat(data.project().developmentTime()).isNull();
+        verifyNoInteractions(invoiceRepository);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,false,false", "true,false,true", "false,true,true", "true,true,true"})
+    void buildMarksTheInitialScopePresentWhenAnyPartExists(boolean specs, boolean nonFunctional, boolean present) {
+        Project project = continuous(BudgetCurrency.VND, "1");
+        project.setFeatures(null);
+        project.setFeatureSpecs(specs ? List.of(new FeatureSpec("n", "d", "a")) : List.of());
+        project.setNonFunctional(nonFunctional
+                ? List.of(new NonFunctionalRequirement("i", "r", "t")) : List.of());
+
+        assertThat(builder.build(project, contract, null, SIGN_DATE).initialScope())
+                .isEqualTo(new ContractTemplateData.InitialScope(present, specs, nonFunctional));
+    }
+
+    @Test
+    void buildHasNoInitialScopeWhenOnlyRequestedFeaturesExist() {
+        Project project = continuous(BudgetCurrency.VND, "1");
+        project.setFeatures(List.of("Online booking"));
+
+        assertThat(builder.build(project, contract, null, SIGN_DATE).initialScope())
+                .isEqualTo(new ContractTemplateData.InitialScope(false, false, false));
     }
 }

@@ -76,6 +76,8 @@ class ProjectContractDataLockServiceTest {
     private ProjectStateMachine projectStateMachine;
 
     @Mock
+    private ProjectStatusChangeRepository projectStatusChangeRepository;
+    @Mock
     private Clock clock;
 
     @InjectMocks
@@ -208,7 +210,7 @@ class ProjectContractDataLockServiceTest {
         when(projectRepository.save(project)).thenReturn(project);
         UpdateProjectRequest request = new UpdateProjectRequest();
         request.setLinks(ProjectLinks.builder().repoLink("https://repo").build());
-        request.setStatus(ProjectStatus.COMPLETED);
+        request.setStatus(ProjectStatus.ACTIVE);
         request.setDueDate(LocalDate.of(2027, 1, 1));
         request.setTimeline(ProjectTimeline.ORIVO_ESTIMATE);
         request.setBudget(new BigDecimal("5000"));
@@ -218,7 +220,7 @@ class ProjectContractDataLockServiceTest {
         projectService.updateProject(PROJECT_ID, request);
 
         assertThat(project.getLinks().getRepoLink()).isEqualTo("https://repo");
-        assertThat(project.getStatus()).isEqualTo(ProjectStatus.COMPLETED);
+        assertThat(project.getStatus()).isEqualTo(ProjectStatus.ACTIVE);
         assertThat(project.getDueDate()).isEqualTo(LocalDate.of(2027, 1, 1));
         assertThat(project.getBudget()).isEqualByComparingTo("5000");
         assertThat(project.getStyleReferenceUrl()).isEqualTo("https://style");

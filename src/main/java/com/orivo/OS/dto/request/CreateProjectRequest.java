@@ -87,7 +87,8 @@ public class CreateProjectRequest {
     private BigDecimal budget;
 
     /**
-     * Project currency (US-32): {@code VND} or {@code USD}; absent/null -> VND. Stored even without a budget.
+     * Project currency (US-32): {@code VND} or {@code USD}; absent/null -> default of the owner's
+     * country (US-127). Stored even without a budget.
      * Kept as text so any other value (EUR, SGD, AUD, unknown, blank) is answered with 400
      * {@code UNSUPPORTED_CURRENCY} instead of a deserialisation error; parsed by
      * {@code ProjectMoney.parseCreateCurrency}.
@@ -111,7 +112,7 @@ public class CreateProjectRequest {
 
     // ── Step 4: Collab ────────────────────────────────────────────────────────
 
-    /** Required. Preferred commercial arrangement. */
+    /** Cooperation model: FIXED_PRICE (default when null) or CONTINUOUS. */
     private ProjectContractType contractType;
 
     /** When true, the team will send an NDA before discussing the project. */

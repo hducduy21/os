@@ -73,7 +73,14 @@ public class ProjectLeadRequest {
             message = ValidationRules.BUDGET_DIGITS)
     private BigDecimal budget;
 
-    /** {@code VND} (default) or {@code USD}; text, so a bad value is a field error instead of an unreadable body. */
+    /** {@code VIETNAM} or {@code GLOBAL} (US-127); absent = VIETNAM on create, unchanged on update. */
+    @Pattern(regexp = ValidationRules.COUNTRY_REGEX, message = ValidationRules.INVALID_COUNTRY)
+    private String country;
+
+    /**
+     * {@code VND} or {@code USD}; absent = default of the country. Text, so a bad value is a field error instead of an
+     * unreadable body.
+     */
     private String budgetCurrency;
 
     @Size(max = ValidationRules.URL_MAX, message = ValidationRules.MAX_2048)
@@ -88,7 +95,7 @@ public class ProjectLeadRequest {
     @Size(max = ValidationRules.EXPECTED_USERS_MAX, message = ValidationRules.MAX_500)
     private String expectedUsers;
 
-    /** {@code FIXED_PRICE} or none; text for the same reason as {@link #budgetCurrency}. */
+    /** {@code FIXED_PRICE}, {@code CONTINUOUS} or none; text for the same reason as {@link #budgetCurrency}. */
     private String contractType;
 
     private Boolean nda;

@@ -1,0 +1,2379 @@
+<!-- Created with Jaspersoft Studio version 7.0.8.final using JasperReports Library version 7.0.8-6f896111  -->
+<jasperReport name="ContinuousContract" language="groovy" pageWidth="595" pageHeight="842" columnWidth="467" leftMargin="71" rightMargin="57" topMargin="57" bottomMargin="50" whenResourceMissingType="Empty" uuid="4d9c25b6-4516-563e-8f30-e779db88a077">
+	<property name="net.sf.jasperreports.export.pdf.tagged" value="false"/>
+	<property name="com.jaspersoft.studio.data.defaultdataadapter" value="continuous"/>
+	<style name="Base" default="true" fontName="DejaVu Serif" fontSize="10.5" pdfEncoding="Identity-H" pdfEmbedded="true">
+		<paragraph lineSpacing="Proportional" lineSpacingSize="1.15"/>
+	</style>
+	<style name="Body" style="Base"/>
+	<style name="H1" style="Base" fontSize="14.0"/>
+	<style name="H2" style="Base" fontSize="11.5"/>
+	<style name="Table" style="Base" fontSize="9.0">
+		<paragraph lineSpacing="Single"/>
+	</style>
+	<style name="Footer" style="Base" forecolor="#555555" fontSize="8.0"/>
+	<dataset name="FeatureDataset" uuid="97a1bcb2-8291-53e7-bbd0-b3aaa03a4f56">
+		<field name="name" class="java.lang.String">
+			<property name="net.sf.jasperreports.json.field.expression" value="name"/>
+		</field>
+		<field name="description" class="java.lang.String">
+			<property name="net.sf.jasperreports.json.field.expression" value="description"/>
+		</field>
+		<field name="acceptance" class="java.lang.String">
+			<property name="net.sf.jasperreports.json.field.expression" value="acceptance"/>
+		</field>
+	</dataset>
+	<dataset name="NonFunctionalDataset" uuid="e991c9ec-03ea-5f4f-9a82-409016f258eb">
+		<field name="item" class="java.lang.String">
+			<property name="net.sf.jasperreports.json.field.expression" value="item"/>
+		</field>
+		<field name="requirement" class="java.lang.String">
+			<property name="net.sf.jasperreports.json.field.expression" value="requirement"/>
+		</field>
+		<field name="testMethod" class="java.lang.String">
+			<property name="net.sf.jasperreports.json.field.expression" value="testMethod"/>
+		</field>
+	</dataset>
+	<query language="json"><![CDATA[]]></query>
+	<field name="contract_number" class="java.lang.String">
+		<description><![CDATA[Placeholder {{contract.number}}]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="contract.number"/>
+	</field>
+	<field name="project_name" class="java.lang.String">
+		<description><![CDATA[Placeholder {{project.name}}]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="project.name"/>
+	</field>
+	<field name="project_code" class="java.lang.String">
+		<description><![CDATA[Placeholder {{project.code}}]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="project.code"/>
+	</field>
+	<field name="contract_signDate" class="java.lang.String">
+		<description><![CDATA[Placeholder {{contract.signDate}}]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="contract.signDate"/>
+	</field>
+	<field name="entity_type" class="java.lang.String">
+		<description><![CDATA[individual | household | shop | store | restaurant | sole | small | medium | large]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.type"/>
+	</field>
+	<field name="entity_name" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.name"/>
+	</field>
+	<field name="entity_address" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.address"/>
+	</field>
+	<field name="entity_taxId" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.taxId"/>
+	</field>
+	<field name="entity_phone" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.phone"/>
+	</field>
+	<field name="entity_email" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.email"/>
+	</field>
+	<field name="entity_userPosition" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="entity.userPosition"/>
+	</field>
+	<field name="user_name" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="user.name"/>
+	</field>
+	<field name="user_idNumber" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="user.idNumber"/>
+	</field>
+	<field name="user_idTitle" class="java.lang.String">
+		<description><![CDATA[SignerIdType.title(): ID number | Passport number | Other ID number; null on first generation]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="user.idTitle"/>
+	</field>
+	<field name="user_idType" class="java.lang.String">
+		<description><![CDATA[SignerIdType name: CCCD | PASSPORT | OTHER; null on first generation]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="user.idType"/>
+	</field>
+	<field name="user_address" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="user.address"/>
+	</field>
+	<field name="user_phone" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="user.phone"/>
+	</field>
+	<field name="user_email" class="java.lang.String">
+		<property name="net.sf.jasperreports.json.field.expression" value="user.email"/>
+	</field>
+	<field name="project_type" class="java.lang.String">
+		<description><![CDATA[Vietnamese label of the project type]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="project.type"/>
+	</field>
+	<field name="project_description" class="java.lang.String">
+		<description><![CDATA[Placeholder {{project.description}}]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="project.description"/>
+	</field>
+	<field name="project_currentWebsiteUrl" class="java.lang.String">
+		<description><![CDATA[Placeholder {{project.currentWebsiteUrl}}]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="project.currentWebsiteUrl"/>
+	</field>
+	<field name="project_styleDescription" class="java.lang.String">
+		<description><![CDATA[Placeholder {{project.styleDescription}}]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="project.styleDescription"/>
+	</field>
+	<field name="project_budgetCurrency" class="java.lang.String">
+		<description><![CDATA[Placeholder {{project.budgetCurrency}}]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="project.budgetCurrency"/>
+	</field>
+	<field name="project_expectedUsers" class="java.lang.String">
+		<description><![CDATA[Placeholder {{project.expectedUsers}}]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="project.expectedUsers"/>
+	</field>
+	<field name="project_nda" class="java.lang.Boolean">
+		<description><![CDATA[true nếu áp dụng bảo mật mở rộng (NDA)]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="project.nda"/>
+	</field>
+	<field name="payment_exchangeRate" class="java.lang.String">
+		<description><![CDATA[VND per 1 USD, only for a USD project; null prints no line]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="payment.exchangeRate"/>
+	</field>
+	<field name="billing_pointRate" class="java.lang.String">
+		<description><![CDATA[Rate per story point, formatted in the project currency]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="billing.pointRate"/>
+	</field>
+	<field name="billing_invoiceDueDays" class="java.lang.String">
+		<description><![CDATA[Days until a period invoice is due]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="billing.invoiceDueDays"/>
+	</field>
+	<field name="initialScope_present" class="java.lang.Boolean">
+		<description><![CDATA[true when Appendix 01 is printed]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="initialScope.present"/>
+	</field>
+	<field name="initialScope_specifications" class="java.lang.Boolean">
+		<description><![CDATA[true when there are feature specifications]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="initialScope.specifications"/>
+	</field>
+	<field name="initialScope_nonFunctional" class="java.lang.Boolean">
+		<description><![CDATA[true when there are non-functional requirements]]></description>
+		<property name="net.sf.jasperreports.json.field.expression" value="initialScope.nonFunctional"/>
+	</field>
+	<variable name="customerKind" class="java.lang.String">
+		<description><![CDATA[Groups the stored entity type: company = sole, small, medium, large; household = household, shop, store, restaurant; anything else (individual, null, unknown) = individual]]></description>
+		<expression><![CDATA[java.util.Arrays.asList("sole", "small", "medium", "large").contains($F{entity_type}) ? "company" : (java.util.Arrays.asList("household", "shop", "store", "restaurant").contains($F{entity_type}) ? "household" : "individual")]]></expression>
+	</variable>
+	<variable name="idTitle" class="java.lang.String">
+		<description><![CDATA[Row label of the signer ID document in the Bên A table: the stored document type (CCCD, Hộ chiếu, Giấy tờ khác); "Số giấy tờ" when no type is stored yet]]></description>
+		<expression><![CDATA["CCCD".equals($F{user_idType}) ? "CCCD" : ("PASSPORT".equals($F{user_idType}) ? "Hộ chiếu" : ("OTHER".equals($F{user_idType}) ? "Giấy tờ khác" : "Số giấy tờ"))]]></expression>
+	</variable>
+	<detail>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="a13d9d8c-5e5e-57e8-a336-d03c2bd51b20" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["<b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br/><b>Độc lập – Tự do – Hạnh phúc</b><br/>───────────────"]]></expression>
+			</element>
+		</band>
+		<band height="20" splitType="Stretch">
+			<element kind="textField" uuid="0b9a4381-29e1-5104-91e5-517b87d81c0a" x="0" y="0" width="467" height="20" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="H1">
+				<box topPadding="8" leftPadding="0" bottomPadding="6" style="H1"/>
+				<expression><![CDATA["<b>HỢP ĐỒNG DỊCH VỤ PHÁT TRIỂN PHẦN MỀM LIÊN TỤC</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="a5a80a79-7474-58ef-af11-87182f058d95" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="6" style="Body"/>
+				<expression><![CDATA["<i>(Hình thức: Phát triển liên tục – tính phí theo story point)</i>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="8be60955-b309-56e5-8f11-3f6a56dc499d" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["Số: " + ($F{contract_number} != null ? $F{contract_number} : "…………")]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="5888dd4f-8b42-5eb1-889e-bead44552b36" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["Dự án: " + ($F{project_name} != null ? $F{project_name} : "…………") + " – Mã dự án: " + ($F{project_code} != null ? $F{project_code} : "…………")]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="15ae9867-d0ce-516c-a4e0-d1adffd40114" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["<b>Căn cứ:</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="fc45ae1f-e3e7-56d6-8624-88dc697f502a" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["•  Bộ luật Dân sự số 91/2015/QH13;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="3169e833-d801-520a-9bfb-ebb3ec0b2239" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["•  Luật Thương mại số 36/2005/QH11;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="03824dba-b673-5df6-9ba3-2fe781aa8860" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["•  Luật Sở hữu trí tuệ số 50/2005/QH11 và các luật sửa đổi, bổ sung;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="ffeee16d-071c-534e-984a-a64c16e1f069" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["•  Luật Giao dịch điện tử số 20/2023/QH15;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="cc4ffc3c-7de8-580c-b0ed-4edf92f5b36f" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["•  Luật Bảo vệ dữ liệu cá nhân năm 2025 và các văn bản hướng dẫn thi hành;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="46ade983-258e-5dc5-a4f5-f8425d907437" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="12" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["•  Nhu cầu của Bên A và khả năng cung cấp dịch vụ của Bên B."]]></expression>
+			</element>
+		</band>
+		<band height="17" splitType="Stretch">
+			<element kind="textField" uuid="e2b0b86f-1361-5c62-831c-b8359fcea5ea" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>BÊN THUÊ DỊCH VỤ (BÊN A)</b>"]]></expression>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="b3bbda91-ef25-53a9-9d11-a40187d6603f" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Họ và tên"]]></expression>
+				</element>
+				<element kind="textField" uuid="6dfff86b-99a3-5a49-a13b-db4b2bbef896" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{user_name} != null ? $F{user_name} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="77114e82-ed6c-5d56-8cea-37cce79847bb" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[$V{idTitle}]]></expression>
+				</element>
+				<element kind="textField" uuid="db1bbae8-ae3f-5b20-a24e-5148bedc244a" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{user_idNumber} != null ? $F{user_idNumber} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="99ff2cca-57a5-548f-a840-f03850aaf667" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Địa chỉ liên hệ"]]></expression>
+				</element>
+				<element kind="textField" uuid="d88bb93d-173b-5873-9aca-193214ad41f2" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{user_address} != null ? $F{user_address} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="397fcb89-ef93-564b-a85a-71d2e81c24e9" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Điện thoại"]]></expression>
+				</element>
+				<element kind="textField" uuid="e9255a52-c6ec-55a9-8c88-c0cc28144bdb" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{user_phone} != null ? $F{user_phone} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="13784c15-1de6-5688-8069-13241dea1278" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Email"]]></expression>
+				</element>
+				<element kind="textField" uuid="8ed2c2a0-e83c-5e0a-93c8-ed9a889ecdd0" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{user_email} != null ? $F{user_email} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="27">
+			<printWhenExpression><![CDATA[!"individual".equals($V{customerKind})]]></printWhenExpression>
+			<element kind="textField" uuid="5d47b456-3adb-5a5d-afeb-a5d49a311180" x="0" y="5" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<property name="com.jaspersoft.studio.unit.y" value="px"/>
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["Đại diện cho:"]]></expression>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["company".equals($V{customerKind}) && $F{entity_name} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="2dca24e0-d954-5084-b3f2-5c12addd09ad" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Tên"]]></expression>
+				</element>
+				<element kind="textField" uuid="af4a3045-bd79-5a9a-a279-3e4ebcad457b" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_name} != null ? $F{entity_name} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["company".equals($V{customerKind}) && $F{entity_address} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="b960c6e2-8555-5b5c-8c1c-2a48ebfa0169" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Địa chỉ"]]></expression>
+				</element>
+				<element kind="textField" uuid="19c6315c-23fd-574f-ada5-296ae20779d2" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_address} != null ? $F{entity_address} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["company".equals($V{customerKind}) && $F{entity_taxId} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="4d44a75f-1056-5e81-bf97-6597592b42fd" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Mã số thuế"]]></expression>
+				</element>
+				<element kind="textField" uuid="072caa0e-95e3-5026-a15c-3669c9473d9e" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_taxId} != null ? $F{entity_taxId} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["company".equals($V{customerKind}) && $F{entity_phone} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="b3cc7c14-9891-5823-8ea8-bb8cd2b9c2c7" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Điện thoại"]]></expression>
+				</element>
+				<element kind="textField" uuid="d67463fa-0013-5b99-b20d-9d7a7e74952f" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_phone} != null ? $F{entity_phone} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["company".equals($V{customerKind}) && $F{entity_email} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="a264704a-791c-5145-a5a2-516a82592646" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Email"]]></expression>
+				</element>
+				<element kind="textField" uuid="8e64e7e1-ef9a-5a59-9143-1035c8740090" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_email} != null ? $F{entity_email} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["company".equals($V{customerKind}) && $F{entity_userPosition} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="38f49dcc-e403-5253-85aa-b8d40572966b" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Chức vụ của người đại diện"]]></expression>
+				</element>
+				<element kind="textField" uuid="db9a05b4-d474-5b39-b6db-7b5f0b50393e" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_userPosition} != null ? $F{entity_userPosition} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="20">
+			<printWhenExpression><![CDATA["company".equals($V{customerKind})]]></printWhenExpression>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["household".equals($V{customerKind}) && $F{entity_name} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="86963e4f-adfe-560f-86b1-23ed5813f524" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Tên"]]></expression>
+				</element>
+				<element kind="textField" uuid="5988020b-1ddc-5915-97d2-5a06b069084a" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_name} != null ? $F{entity_name} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["household".equals($V{customerKind}) && $F{entity_address} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="a3438798-061b-50dc-aba4-adbb4087f22f" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Địa chỉ"]]></expression>
+				</element>
+				<element kind="textField" uuid="b8aea8f9-e5ce-5451-98d5-ea90a1570a73" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_address} != null ? $F{entity_address} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["household".equals($V{customerKind}) && $F{entity_taxId} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="ebb925a7-826b-5ced-b1f7-7a08a76d00f4" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Mã số thuế"]]></expression>
+				</element>
+				<element kind="textField" uuid="e2d72e88-993d-5b83-8318-a9e488d3da92" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_taxId} != null ? $F{entity_taxId} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["household".equals($V{customerKind})]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="cf0eaa07-2bcd-5aa7-9d52-c3f54a4fc1e2" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Chủ hộ kinh doanh"]]></expression>
+				</element>
+				<element kind="textField" uuid="a9ee3177-5dc6-5ecd-8374-fbf23c59e9e4" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{user_name} != null ? $F{user_name} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["household".equals($V{customerKind}) && $F{entity_phone} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="7447576d-9ef8-574c-ae62-a9dc45d2b079" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Điện thoại"]]></expression>
+				</element>
+				<element kind="textField" uuid="2871eeb6-98ba-50f0-b760-39bb9a7efce6" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_phone} != null ? $F{entity_phone} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA["household".equals($V{customerKind}) && $F{entity_email} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="8fbd173b-b70e-52a0-aa1b-6da6ceb5b7c3" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Email"]]></expression>
+				</element>
+				<element kind="textField" uuid="52d1adf7-3524-5693-b7e0-288111a4c538" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{entity_email} != null ? $F{entity_email} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="8">
+			<printWhenExpression><![CDATA["household".equals($V{customerKind})]]></printWhenExpression>
+		</band>
+		<band height="8">
+			<printWhenExpression><![CDATA["individual".equals($V{customerKind})]]></printWhenExpression>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="4fc5d73a-a678-5420-8f80-1ace536d9945" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["(Sau đây gọi là <b>\"Bên A\"</b>)"]]></expression>
+			</element>
+		</band>
+		<band height="17" splitType="Stretch">
+			<element kind="textField" uuid="b86d6054-1639-563e-843c-bc2ac59dd814" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>BÊN CUNG CẤP DỊCH VỤ (BÊN B)</b>"]]></expression>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="a656809d-da42-5037-b7f0-bf0e48ab011e" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Họ và tên"]]></expression>
+				</element>
+				<element kind="textField" uuid="c28ddcc0-672c-5418-8ba8-81ad107149ca" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Hoàng Đức Duy"]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="21f1d3c1-3920-54b4-a3fd-90de6fe3c4dc" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["CCCD"]]></expression>
+				</element>
+				<element kind="textField" uuid="c674289a-aee3-5153-9c80-18418812b216" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["066202013843"]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="eaf845c2-396b-5dc3-9a72-0854f09f6fe7" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Email"]]></expression>
+				</element>
+				<element kind="textField" uuid="096b8329-fe4b-5a71-9dc5-0a214a0072b1" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["duyhoang@orivo.asia"]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="d867b11a-e4fd-526f-bbf7-23552928a393" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Điện thoại"]]></expression>
+				</element>
+				<element kind="textField" uuid="3962d44b-c1ed-570f-84bb-36d4a73126f1" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["0898386550"]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="3ee54281-4f00-5d9b-baa9-7aab5e8b42bc" x="0" y="0" width="177" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Tài khoản ngân hàng"]]></expression>
+				</element>
+				<element kind="textField" uuid="e0a098e3-69dc-5d4b-978a-d3c781243a0f" x="177" y="0" width="290" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["6687721022002 - MB"]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="8"/>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="2e8907ba-161e-5d34-b06a-c5ab5eda861c" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["(Sau đây gọi là <b>\"Bên B\"</b>; Bên A và Bên B gọi riêng là <b>\"Bên\"</b>, gọi chung là <b>\"Hai Bên\"</b>)"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="f9342631-c919-50d6-b42f-d5a7c70e6bd1" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["Hai Bên thống nhất ký kết Hợp đồng dịch vụ thiết kế, phát triển và triển khai phần mềm theo hình thức phát triển liên tục (sau đây gọi là <b>\"Hợp đồng\"</b>) với các điều khoản sau:"]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="f9e327ff-95fa-59c9-9b0c-e1817789615d" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Điều 1. ĐỊNH NGHĨA</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="d63da7de-e6db-524a-be69-252aa5e81362" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["Trong Hợp đồng này, các từ ngữ dưới đây được hiểu như sau:"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="09be40f9-127f-5bce-b6c1-82bc47d3ea16" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.1. <b>\"Hệ thống Orivo\"</b>: nền tảng quản lý dự án trực tuyến do Bên B vận hành, nơi Hai Bên thống nhất yêu cầu, ký Hợp đồng, theo dõi tiến độ, thanh toán, báo lỗi, nghiệm thu và trao đổi thông tin về dự án."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="4ea0659a-5279-527a-ac47-fe3d607588ca" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.2. <b>\"Sản phẩm\"</b>: phần mềm (web app, website, hệ thống quản lý, AI &amp; chatbot, ứng dụng trên bảng tính, ứng dụng di động hoặc sản phẩm phần mềm khác, tùy loại dự án) mà Bên B thiết kế, phát triển và triển khai cho Bên A theo các hạng mục công việc được Hai Bên thống nhất, bao gồm giao diện, Mã nguồn, cấu trúc cơ sở dữ liệu và tài liệu đi kèm."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="3e264472-8d19-59c5-94c6-b23d3efb5c90" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.3. <b>\"Backlog\"</b>: danh sách các hạng mục công việc của Sản phẩm, sắp xếp theo thứ tự ưu tiên của Bên A, được ghi nhận trên Hệ thống Orivo hoặc trên công cụ khác do Hai Bên thống nhất. Mỗi hạng mục có mô tả, tiêu chí nghiệm thu và số story point."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="99e14a4b-d43f-5107-bd1b-0b188857f900" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.4. <b>\"Môi trường staging\"</b>: môi trường chạy thử do Bên B thiết lập để Bên A kiểm tra Sản phẩm trước khi đưa vào sử dụng chính thức."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="1ed1ad0b-b1e3-5e1c-9330-285a4215274b" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.5. <b>\"UAT\"</b> (kiểm thử chấp nhận người dùng): việc Bên A trực tiếp dùng thử Sản phẩm trên Môi trường staging để xác định hạng mục công việc có đáp ứng tiêu chí nghiệm thu hay không."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="60861260-5cab-5707-b9df-662893852e71" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.6. <b>\"Nghiệm thu\"</b>: việc Bên A xác nhận một hạng mục công việc đạt tiêu chí nghiệm thu bằng xác nhận trên Hệ thống Orivo hoặc được coi là đã nghiệm thu theo quy định tại Khoản 7.6."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="660c7e43-eaf1-5809-8b8f-fb50896e5610" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.7. <b>\"Lỗi\" (Bug)</b>: sai khác có thể tái hiện được giữa hoạt động thực tế của Sản phẩm và mô tả, tiêu chí nghiệm thu đã thống nhất của hạng mục công việc. Các trường hợp sau <b>không</b> phải là Lỗi: yêu cầu tính năng mới; thay đổi về sở thích thẩm mỹ sau khi thiết kế đã được duyệt; vấn đề phát sinh từ nội dung do Bên A cung cấp, từ hạ tầng hoặc dịch vụ của bên thứ ba không do Bên B quản lý. Lỗi được phân loại theo Khoản 7.4."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="49bad41d-e4b5-5e04-8e99-35f470553204" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.8. <b>\"Story point\"</b> (gọi tắt là điểm): đơn vị đo độ lớn tương đối của một hạng mục công việc, xét theo khối lượng, độ phức tạp và rủi ro. Story point không phải là đơn vị thời gian và không quy đổi ra số giờ làm việc."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="5f44fe8d-cf4f-5dcc-8b4e-a91570917f2b" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.9. <b>\"Điểm hoàn thành\"</b>: số story point đã thống nhất của các hạng mục công việc mà Bên B đã hoàn thành và đã được nghiệm thu theo Điều 7."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="be1de6dc-27ff-5012-8ee1-5fd933bcacdf" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.10. <b>\"Mã nguồn\"</b>: toàn bộ mã chương trình ở dạng con người đọc được của Sản phẩm, kèm tập tin cấu hình, script cơ sở dữ liệu và tài nguyên cần thiết để cài đặt, biên dịch, triển khai và chỉnh sửa Sản phẩm. Mã nguồn bao gồm cả phần Tài sản có sẵn của Bên B được tích hợp trong Sản phẩm, nhưng quyền đối với phần này được xác định theo Khoản 10.3."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="b0f80d18-eb81-569a-8163-0a64e87a1eb7" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.11. <b>\"Tài sản có sẵn của Bên B\"</b>: thư viện, framework, component, mẫu thiết kế, công cụ và bí quyết kỹ thuật do Bên B tạo ra hoặc sở hữu trước, hoặc độc lập với Hợp đồng này, và được Bên B dùng chung cho nhiều dự án."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="90e44344-2444-5602-8b22-bb57ab3f453a" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.12. <b>\"Kết quả công việc\"</b>: Mã nguồn, thiết kế giao diện và tài liệu do Bên B tạo ra riêng cho Sản phẩm theo Hợp đồng này, không bao gồm Tài sản có sẵn của Bên B và thư viện mã nguồn mở."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="f0a39661-e916-5d4e-918d-cc7d9eb06f21" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.13. <b>\"Ngày làm việc\"</b>: từ thứ Hai đến thứ Sáu, trừ các ngày nghỉ lễ, Tết theo quy định của pháp luật lao động Việt Nam. "]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="8f29f339-6f42-528e-a466-df8ac8e6f96b" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.14. <b>\"Đầu mối liên hệ\"</b>: người được mỗi Bên cử để trao đổi, phê duyệt và xác nhận các nội dung trong quá trình thực hiện Hợp đồng."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="9e074fe8-97cc-59f4-9788-be3e3ed13d74" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["1.15. <b>\"Kỳ\"</b>: khoảng thời gian có ngày bắt đầu và ngày kết thúc được ghi trên hóa đơn. <b>\"Hóa đơn kỳ\"</b>: hóa đơn Bên B phát hành trên Hệ thống Orivo cho các Điểm hoàn thành trong một Kỳ."]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="aa82defd-4675-5f55-9806-d2a437451a01" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Điều 2. PHẠM VI CÔNG VIỆC</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="639c7709-7f7b-5b70-ae81-b3f2e6a1853a" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["2.1. Bên B thiết kế, phát triển, kiểm thử và triển khai Sản phẩm <b>" + ($F{project_name} != null ? $F{project_name} : "…………") + "</b> cho Bên A theo hình thức liên tục. Phạm vi công việc không được ấn định toàn bộ khi ký Hợp đồng mà được Hai Bên thống nhất dần theo từng hạng mục trong Backlog, theo Điều 5 và Điều 6."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present})]]></printWhenExpression>
+			<element kind="textField" uuid="daeef397-c601-5ec6-907a-e1f718bf4004" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["Phạm vi ban đầu được nêu tại <b>Phụ lục 01</b>. Phụ lục 01 là cơ sở để lập Backlog và có thể thay đổi theo Điều 6."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="1b2058c4-d542-5abd-9215-806536f3474a" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["2.2. Công việc của Bên B gồm:"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="042d624a-486f-5ca7-b5ed-8805b2ecbc5a" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Phân tích, làm rõ yêu cầu với Bên A và ước lượng story point cho các hạng mục trong Backlog;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="1d3dcc62-2b33-5bb3-b95c-e312dbfd2481" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Thiết kế giao diện người dùng (UI) và trải nghiệm người dùng (UX);"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="16534993-e7c3-5cfa-be16-af6dbd9e75c4" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) Lập trình các hạng mục công việc đã được Hai Bên thống nhất;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="eb2712cd-3936-5cfd-9b18-41632ca30af3" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["d) Kiểm thử nội bộ trước khi giao cho Bên A kiểm tra;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="a34d3ae3-ee12-5760-8328-d7c6b600945b" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["e) Triển khai Sản phẩm lên Môi trường staging và hỗ trợ Bên A thực hiện UAT;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="d3190136-75e7-5664-8ca5-d4f949ffd2eb" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["f) Triển khai Sản phẩm lên môi trường chính thức (production) trên hạ tầng do Bên A cung cấp hoặc chỉ định;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="db8f0f1c-fa68-56a3-af64-38832a20b451" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["g) Chuyển giao Mã nguồn theo Điều 8 và bảo hành theo Điều 9."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="330fe100-f63e-5f37-a1e6-4e94dd3808e6" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["2.3. Các công việc, chi phí sau đây <b>không</b> thuộc phạm vi Hợp đồng, trừ khi Hai Bên thống nhất đưa vào Backlog:"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="0ef0cde7-7bd2-5a46-92c1-54828463750d" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Soạn thảo, biên tập, dịch thuật nội dung; chụp ảnh, quay phim; nhập liệu hàng loạt. Nội dung, hình ảnh, logo do Bên A cung cấp, và Bên A chịu trách nhiệm về bản quyền của các nội dung này;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="10636ae8-f63b-595a-bc01-06a28a684ae1" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Mua bản quyền hình ảnh, phông chữ, âm thanh, video, theme hoặc plugin trả phí;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="83846239-1027-5c43-8f28-f4358ca8e2b7" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) Phí đăng ký và duy trì tên miền, chứng chỉ SSL trả phí, hosting, máy chủ, dịch vụ đám mây, email doanh nghiệp;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="001afe97-b8b9-59d0-be58-935cb6bb4e83" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["d) Phí dịch vụ của bên thứ ba, như cổng thanh toán, SMS/OTP, dịch vụ gửi email, bản đồ, API trả phí, dịch vụ AI, tài khoản nhà phát triển trên App Store hoặc Google Play;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="4e0a7e30-91d2-51fe-875d-4dde0a829de0" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["e) SEO nâng cao, quảng cáo trực tuyến và các hoạt động marketing. Phạm vi chỉ bao gồm SEO cơ bản nếu được đưa vào Backlog;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="459dc906-3630-59ad-afb7-96fdea63a101" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["f) Thủ tục pháp lý liên quan đến hoạt động của Sản phẩm, như thông báo hoặc đăng ký website thương mại điện tử, giấy phép chuyên ngành. Bên B chỉ hỗ trợ cung cấp thông tin kỹ thuật khi được yêu cầu;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="02c83b33-a1ed-53bc-a10d-8982c56c0790" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["g) Vận hành và quản trị nội dung của Sản phẩm."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="3cd8feb5-5214-5dfd-bfab-711ea466ba12" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["2.4. Dịch vụ hosting, vận hành và các dịch vụ bổ sung khác (nếu Bên A có nhu cầu) được ký kết bằng hợp đồng riêng hoặc bằng phụ lục của Hợp đồng này."]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="51533b37-ac1b-5659-bb80-17b8faf92af0" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Điều 3. ĐƠN GIÁ STORY POINT</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="4df0807a-a82d-51e5-9bcb-4ed6c2dfe847" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["3.1. Đơn giá cho 01 (một) story point là: <b>" + ($F{billing_pointRate} != null ? $F{billing_pointRate} : "…………") + " " + ($F{project_budgetCurrency} != null ? $F{project_budgetCurrency} : "…………") + "</b> (sau đây gọi là <b>\"Đơn giá\"</b>), chưa bao gồm thuế giá trị gia tăng (nếu có)."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="278bfd63-831d-5a0a-a6cb-c945dcf73492" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["3.2. Đơn giá đã bao gồm chi phí nhân sự, quản lý dự án, công cụ phát triển của Bên B và không thay đổi vì lý do số giờ làm việc thực tế hoặc biến động chi phí của Bên B. Đơn giá chỉ được điều chỉnh bằng phụ lục Hợp đồng do Hai Bên ký."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="2413ca52-b0aa-56b0-ab78-d3290d8af620" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["3.3. Số tiền Bên A phải trả cho mỗi Kỳ bằng số Điểm hoàn thành trong Kỳ nhân với Đơn giá. Story point của hạng mục chưa hoàn thành hoặc chưa được nghiệm thu không được tính tiền."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="f9089648-d876-5a10-8375-d01e2f1d7019" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["3.4. Các chi phí của bên thứ ba nêu tại Khoản 2.3 do Bên A trực tiếp thanh toán cho nhà cung cấp."]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="5813e642-0dad-51fa-a06c-1dc70d5f1dd5" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Điều 4. THANH TOÁN</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="c9032234-ec87-5220-b3f0-bce74b19490c" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["4.1. Sau mỗi Kỳ, Bên B phát hành Hóa đơn kỳ trên Hệ thống Orivo. Hóa đơn kỳ ghi rõ ngày bắt đầu và ngày kết thúc của Kỳ, số Điểm hoàn thành, Đơn giá và số tiền phải trả. Mỗi Điểm hoàn thành chỉ được tính tiền một lần."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="eb45543f-8cef-5158-b36d-e2a4340b2460" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["4.2. Bên A thanh toán mỗi Hóa đơn kỳ trong vòng <b>" + ($F{billing_invoiceDueDays} != null ? $F{billing_invoiceDueDays} : "…………") + " ngày</b> kể từ ngày hóa đơn được phát hành."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="c2cdaae9-d3c8-50ac-a80a-43bf62a038d4" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["4.3. Hình thức thanh toán:"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="2041560f-ae43-558d-8d21-eb2364480a62" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Chuyển khoản vào tài khoản số <b>6687721022002</b> tại <b>MB Bank</b>, chủ tài khoản: <b>Hoàng Đức Duy</b>; hoặc"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="575d93f3-a224-5f0a-af96-4418e62f100a" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Thanh toán qua cổng thanh toán trên Hệ thống Orivo."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[$F{payment_exchangeRate} != null]]></printWhenExpression>
+			<element kind="textField" uuid="4f67ec1f-eb87-551d-a886-d4552d516396" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["Đối với các khoản tiền tính bằng USD, Bên A thanh toán bằng VND theo tỷ giá quy đổi " + $F{payment_exchangeRate} + " VND cho 1 USD, làm tròn đến đồng."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="92f26e66-61bc-520a-872c-79275a7bed20" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["4.4. Lãi chậm trả: Nếu Bên A chậm thanh toán, Bên A phải trả tiền lãi trên số tiền chậm trả theo Điều 306 Luật Thương mại, tương ứng với thời gian chậm trả. Trường hợp Luật Thương mại không được áp dụng cho Hợp đồng này, lãi chậm trả được xác định theo Bộ luật Dân sự. Khoản lãi này không loại trừ quyền áp dụng phạt vi phạm theo Điều 13."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="d65e139f-4bd1-5403-9f9d-a195753f93fe" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["4.5. Nếu Bên A chậm thanh toán bất kỳ khoản nào, Bên B có quyền tạm dừng thực hiện công việc (bao gồm cả bảo hành) sau khi thông báo cho Bên A. Thời hạn đã thống nhất cho các hạng mục công việc được gia hạn tương ứng với thời gian tạm dừng."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="5ebbcc33-ebf7-54c7-ac3a-3bc815208a36" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["4.6. Nếu không đồng ý với số Điểm hoàn thành hoặc số tiền trên Hóa đơn kỳ, Bên A thông báo cho Bên B trên Hệ thống Orivo trong vòng 5 ngày làm việc kể từ ngày hóa đơn được phát hành, nêu rõ hạng mục công việc liên quan. Nếu hóa đơn có sai sót, Bên B hủy hóa đơn đó và phát hành hóa đơn đúng; thời hạn thanh toán được tính lại từ ngày phát hành hóa đơn mới."]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="ec99e426-c4b7-5a20-a05a-f5d7b6f64396" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Điều 5. ƯỚC LƯỢNG, THỐNG NHẤT VÀ BÁO CÁO STORY POINT</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="4523d957-7825-5677-a6b4-5fa670304a8d" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["5.1. Bên B ước lượng số story point của từng hạng mục công việc theo khối lượng, độ phức tạp và rủi ro, trên cùng một thang đo trong suốt thời hạn Hợp đồng."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="159dfed3-35ef-5e57-ac96-aa015737ccd9" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["5.2. Trước khi bắt đầu một hạng mục, Bên B gửi cho Bên A mô tả, tiêu chí nghiệm thu và số story point của hạng mục đó. Bên B chỉ thực hiện sau khi Bên A đồng ý trên Hệ thống Orivo hoặc qua email."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="3652927f-2a09-56d8-aaea-5565b36b5cc1" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["5.3. Số story point đã thống nhất không thay đổi vì số giờ làm việc thực tế. Nếu nội dung hạng mục thay đổi hoặc thông tin do Bên A cung cấp không chính xác, Bên B ước lượng lại và chỉ tiếp tục sau khi Bên A đồng ý với số story point mới."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="70b87f61-2b91-5787-9eaf-11027a81e546" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["5.4. <b>Báo cáo:</b> Bên B cập nhật tiến độ trên Hệ thống Orivo. Khi phát hành Hóa đơn kỳ, Bên B cung cấp danh sách các hạng mục đã hoàn thành trong Kỳ và số story point của từng hạng mục."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="60fa0700-5fe9-56e6-87e7-214c8e0f22e1" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["5.5. Hai Bên có thể thống nhất thời hạn dự kiến cho từng hạng mục. Thời hạn này được <b>gia hạn tương ứng</b> khi Bên A chậm cung cấp thông tin, phản hồi hoặc thanh toán, khi có sự kiện bất khả kháng, hoặc khi bên thứ ba ngoài khả năng kiểm soát của Bên B chậm trễ."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="c2634893-71e2-57db-88a0-c1eade2b33e3" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["5.6. <b>Tạm dừng do Bên A không phản hồi:</b> Sau 3 ngày làm việc kể từ ngày gửi thông báo nhắc mà Bên A vẫn không phản hồi, Bên B có quyền tạm dừng dự án và thông báo cho Bên A. Khi Bên A đề nghị tiếp tục, Bên B bố trí lại nhân sự. Thời hạn của các hạng mục được gia hạn bằng thời gian tạm dừng cộng thời gian bố trí lại nhân sự. Nếu thời gian tạm dừng kéo dài quá 30 ngày, Bên B có quyền chấm dứt Hợp đồng theo Khoản 14.5."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="462c25c2-4a0a-57d2-b5ca-09b98029dc5e" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["5.7. Bên B phải thông báo sớm cho Bên A khi phát hiện rủi ro có thể làm chậm tiến độ, kèm đề xuất xử lý."]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="2624c6e6-ac35-57c9-97ce-873334a706d5" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Điều 6. THAY ĐỔI ƯU TIÊN QUA BACKLOG</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="a7af4b4d-deb3-53c0-a5d0-40fa9d7d8e96" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["6.1. Bên A có quyền bổ sung, sửa đổi, loại bỏ hoặc sắp xếp lại thứ tự ưu tiên của các hạng mục chưa bắt đầu tại bất kỳ thời điểm nào, bằng cách thông báo cho Bên B trên Hệ thống Orivo hoặc qua email."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="f97f7460-30e1-5639-9041-1e2ffe7bb400" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["6.2. Hạng mục mới hoặc được sửa đổi phải được ước lượng và thống nhất theo Điều 5 trước khi thực hiện. Hai Bên không cần ký phụ lục Hợp đồng cho các thay đổi này."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="a47252de-4b42-5165-b0b8-a8ad8d84524e" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["6.3. Nếu Bên A yêu cầu dừng một hạng mục đang thực hiện, Hai Bên thống nhất số story point tương ứng với phần việc đã làm; số story point này được tính là Điểm hoàn thành."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="0e7e76d5-03a6-5dac-9656-8c0acf33184f" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["6.4. Việc khắc phục Lỗi thuộc phạm vi bảo hành không phải là hạng mục mới và không được tính story point."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="f3191d27-0e07-5ba0-b67d-07c6d88b4081" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["6.5. Bên B có quyền từ chối hạng mục trái pháp luật hoặc không khả thi về kỹ thuật, và phải nêu rõ lý do."]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="4074e7b1-201b-53a0-92be-76d9acc52fc3" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Điều 7. NGHIỆM THU ĐIỂM HOÀN THÀNH</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="3a05a878-4f77-51e4-85df-61733aab1a86" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["7.1. Khi hoàn thành một hoặc nhiều hạng mục công việc, Bên B triển khai lên Môi trường staging và gửi thông báo sẵn sàng UAT trên Hệ thống Orivo, kèm đường dẫn truy cập và danh sách hạng mục."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="42c6523b-2c48-55cd-84c8-17c635fdf140" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["7.2. Bên A thực hiện UAT trong vòng 5 ngày làm việc kể từ ngày nhận thông báo. Bên A ghi nhận Lỗi trên Hệ thống Orivo, gồm mô tả, các bước tái hiện, ảnh chụp màn hình (nếu có) và mức độ đề xuất."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="ef118d9c-0907-55ef-b2df-c9a5c0443e34" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["7.3. <b>Tiêu chí nghiệm thu:</b> Một hạng mục công việc được coi là đạt khi:"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="9f2e316b-a4d2-5a24-b5eb-acc3564edf78" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Đáp ứng các tiêu chí nghiệm thu đã được Hai Bên thống nhất cho hạng mục đó;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="92e303e1-fcaa-5e94-9dfe-e46900a1e859" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Không còn Lỗi mức Critical hoặc Major."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="67c26bcf-1009-51fc-9e50-2faf3c1b17a8" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["Lỗi mức Minor còn tồn tại không cản trở việc nghiệm thu và được Bên B khắc phục sau nghiệm thu."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="3099e482-c428-5ad0-8b51-5e8cab2135e5" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["7.4. <b>Phân loại Lỗi</b> (áp dụng trong UAT và trong thời gian bảo hành):"]]></expression>
+			</element>
+		</band>
+		<band height="28" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="766d9d63-babe-571d-b7ea-faf7c4488000" x="0" y="0" width="69" height="14" backcolor="#ECEFF3" mode="Opaque" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["<b>Mức độ</b>"]]></expression>
+				</element>
+				<element kind="textField" uuid="f49bd670-7582-5082-b603-0e4c825e9ccf" x="69" y="0" width="187" height="14" backcolor="#ECEFF3" mode="Opaque" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["<b>Mô tả</b>"]]></expression>
+				</element>
+				<element kind="textField" uuid="85839391-caf9-5dfb-a5c7-ee0fb5e1027f" x="256" y="0" width="113" height="14" backcolor="#ECEFF3" mode="Opaque" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["<b>Ví dụ</b>"]]></expression>
+				</element>
+			</element>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="f601a126-6ba4-590d-8c7f-d4f8fad31be4" x="0" y="14" width="69" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["<b>Critical</b> (Nghiêm trọng)"]]></expression>
+				</element>
+				<element kind="textField" uuid="feeacede-aa68-5af7-a559-7ac0d4e8ac9e" x="69" y="14" width="187" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Sản phẩm không truy cập được, bị sập, mất hoặc sai lệch dữ liệu, lỗ hổng bảo mật nghiêm trọng, hoặc chức năng cốt lõi không hoạt động và không có cách xử lý tạm thời"]]></expression>
+				</element>
+				<element kind="textField" uuid="53a45139-2a68-5fde-93f4-c70c1c613cda" x="256" y="14" width="113" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Không đặt hàng được; không đăng nhập được; thanh toán ghi nhận sai"]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="7ac25824-c636-50e1-a3bf-00ce879d28a2" x="0" y="0" width="69" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["<b>Major</b> (Lớn)"]]></expression>
+				</element>
+				<element kind="textField" uuid="ded6541b-4ea2-56f1-a4bd-c906ddcb100a" x="69" y="0" width="187" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Một chức năng chính hoạt động sai so với mô tả đã thống nhất nhưng có cách xử lý tạm thời, hoặc không làm ngừng toàn bộ Sản phẩm"]]></expression>
+				</element>
+				<element kind="textField" uuid="d0fae7d4-d33d-58a7-8842-75ea2adea4a4" x="256" y="0" width="113" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Bộ lọc sản phẩm trả kết quả sai; email xác nhận không gửi được"]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<element kind="elementGroup">
+				<element kind="textField" uuid="b9e870e5-7539-5053-94fe-626574d62be6" x="0" y="0" width="69" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["<b>Minor</b> (Nhỏ)"]]></expression>
+				</element>
+				<element kind="textField" uuid="44ca1fb3-0cc9-5d56-a1c5-75c4503f4469" x="69" y="0" width="187" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Lỗi hiển thị, chính tả, căn lề, màu sắc hoặc lỗi nhỏ không ảnh hưởng đến việc sử dụng chức năng"]]></expression>
+				</element>
+				<element kind="textField" uuid="2ad6c530-57ce-548c-8420-c8dd04059020" x="256" y="0" width="113" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Chữ bị tràn trên một màn hình điện thoại; lỗi chính tả trên nút bấm"]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="8"/>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="ee5a7260-9892-598f-b054-6a9baec32721" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["7.5. Khi hạng mục công việc đạt tiêu chí nghiệm thu, Bên A xác nhận nghiệm thu trên Hệ thống Orivo."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="2628d819-852f-5726-b299-134727675514" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["7.6. <b>Nghiệm thu mặc nhiên:</b> Hạng mục công việc được coi là đã được Bên A nghiệm thu vào ngày xảy ra sớm nhất trong các trường hợp sau:"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="bc89c148-cda0-5f2b-8cb7-65a3c14c6aba" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Hết thời hạn UAT tại Khoản 7.2 mà Bên A không gửi phản hồi hoặc không báo Lỗi Critical/Major hợp lệ; hoặc"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="2ffd4957-444d-5a82-b09a-7ba6f127363a" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Bên A đưa hạng mục đó vào sử dụng thực tế cho người dùng cuối, trừ trường hợp Hai Bên đã thống nhất bằng văn bản việc chạy thử trên môi trường chính thức để kiểm thử."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="8d2c56ff-4944-5786-90a3-889121b770a7" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["Ngày nghiệm thu là căn cứ xác định Kỳ của Điểm hoàn thành và thời hạn bảo hành."]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="f9ccc4c6-a782-5083-bcd7-0e42126fbdde" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Điều 8. CHUYỂN GIAO MÃ NGUỒN VÀ QUYỀN TRUY CẬP</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="6553b333-f026-5a8a-8c31-05001dd55028" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["8.1. <b>Thời hạn chuyển giao:</b> trong vòng 5 ngày làm việc kể từ ngày Bên B nhận đủ thanh toán của một Hóa đơn kỳ, Bên B chuyển giao cho Bên A Mã nguồn của các hạng mục công việc thuộc hóa đơn đó."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="7f9dcaeb-b7d3-5ef3-a011-4be47f986191" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["8.2. <b>Hạng mục chuyển giao</b>, tương ứng với phần việc đã thanh toán:"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="7127db18-7a26-53fe-a218-5d2bdf915cc2" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Mã nguồn đầy đủ của phiên bản đã nghiệm thu, qua kho mã nguồn (Git) đứng tên Bên A hoặc tệp nén kèm mã kiểm tra toàn vẹn;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="cc55d8fd-6c8c-5874-8db2-544e6144d9a9" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Cấu trúc cơ sở dữ liệu và dữ liệu khởi tạo;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="079f7eb0-983c-5869-8910-8ec6585c29b7" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) Tài khoản quản trị cao nhất của Sản phẩm; mật khẩu được gửi qua kênh riêng và Bên A cần đổi mật khẩu ngay sau khi nhận;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="9620d789-da7c-5759-bd41-7cf6c14fafb2" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["d) Thông tin triển khai: yêu cầu môi trường, cấu hình, danh sách biến môi trường, hướng dẫn cài đặt và triển khai;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="3e7d3f29-62cf-52c2-a1f3-15a504cc7e4c" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["e) Tài liệu hướng dẫn sử dụng bằng tiếng Việt dành cho người quản trị;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="37186c2f-e4fa-5562-ae94-8cd454c60ee6" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["f) Tài liệu kỹ thuật: kiến trúc tổng quan, cấu trúc cơ sở dữ liệu, danh sách API (nếu có), danh sách thư viện và giấy phép (license) sử dụng;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="8dbf1234-9619-5f7d-b375-6a88b510e355" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["g) Danh sách tài khoản dịch vụ bên thứ ba đã thiết lập cho Sản phẩm;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="e827676e-59c7-5ea4-909d-7fe2fd834d3f" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["h) Tệp cài đặt (build) phiên bản đã nghiệm thu, khóa ký ứng dụng (keystore/certificate) và thông tin định danh ứng dụng trên kho ứng dụng (nếu có)."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="d3b84cab-9a79-59b3-8c95-af1cd8e19cf1" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["8.3. Việc chuyển giao được ghi nhận trên Hệ thống Orivo hoặc qua email. Bên A kiểm tra trong vòng 3 ngày làm việc; nếu không có phản hồi trong thời hạn này, việc chuyển giao được coi là đã hoàn tất."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="f4464fd4-3ff6-5a78-8cc3-c5ab5f4698ff" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["8.4. Trước khi Bên A thanh toán đủ một Hóa đơn kỳ, Bên B có quyền giữ lại Mã nguồn của các hạng mục thuộc hóa đơn đó. Phần Mã nguồn đã chuyển giao không bị ảnh hưởng. Tên miền, hosting và các tài khoản dịch vụ đứng tên Bên A luôn thuộc quyền quản lý của Bên A."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="4605b39e-362a-5019-88d4-3e71ddb10702" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["8.5. Bên A chịu trách nhiệm quản lý tài khoản, mật khẩu, Mã nguồn đã nhận và sao lưu dữ liệu. Khi Hợp đồng chấm dứt, Bên B thu hồi quyền truy cập của mình vào hệ thống của Bên A, trừ các quyền Bên A đồng ý duy trì để phục vụ bảo hành. Bên B được lưu một bản sao Mã nguồn để thực hiện Hợp đồng và phục vụ bảo hành, và không sử dụng bản sao này cho mục đích khác."]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="a17f2ae7-c9ec-5553-9f02-c4ea7a17c69a" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Điều 9. BẢO HÀNH</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="30f14d2c-240b-5981-bb3f-e35855fad8c0" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["9.1. <b>Thời hạn bảo hành:</b> 1 năm kể từ ngày nghiệm thu của từng hạng mục công việc (bao gồm nghiệm thu mặc nhiên)."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="03d009de-ac29-58c5-9fe0-316f3031a54c" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["9.2. <b>Phạm vi bảo hành:</b> Bên B khắc phục miễn phí, không tính story point, các Lỗi phát sinh từ Mã nguồn hoặc cấu hình do Bên B thực hiện trong các hạng mục đã nghiệm thu. Lỗi được xử lý theo thứ tự mức độ tại Khoản 7.4."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="3cf8a554-3a2a-58de-8e2f-698446c528c7" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["9.3. <b>Không thuộc phạm vi bảo hành:</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="79b8a0d7-5111-5e8e-9cc4-b59b5e9f6603" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Lỗi phát sinh do Bên A hoặc bên thứ ba tự ý sửa Mã nguồn, cơ sở dữ liệu, cấu hình, hoặc cài thêm plugin, theme, thư viện không qua Bên B (chỉ đối với phần bị ảnh hưởng);"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="c0a88365-a5ad-5f30-8880-59d1c2e486ca" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Lỗi do hạ tầng, hosting, máy chủ, tên miền, đường truyền không do Bên B quản lý;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="5bbace10-797b-541b-9783-02752ca3334f" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) Lỗi do dịch vụ bên thứ ba thay đổi API, chính sách, bảng giá hoặc ngừng cung cấp dịch vụ;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="a7d4e596-c646-54e1-bc51-57bc4db7bb39" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["d) Lỗi do cập nhật hệ điều hành, trình duyệt hoặc nền tảng phát hành sau ngày nghiệm thu;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="1f8f953a-d25f-58cc-95d1-f1dac0c8fef5" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["e) Lỗi do sử dụng không đúng tài liệu hướng dẫn, nhập liệu sai, hoặc do nội dung Bên A cung cấp;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="4e13c221-431a-544e-8b50-e7f3aa315864" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["f) Sự cố do bị tấn công mạng mà nguyên nhân không xuất phát từ lỗ hổng trong Kết quả công việc của Bên B;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="726a3bb4-5cb3-5ad6-9bb8-42204da0d62a" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["g) Sự kiện bất khả kháng;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="20ac63c8-13cd-52ad-a6fe-4c412d8a2ce1" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["h) Yêu cầu tính năng mới, cải tiến hoặc thay đổi giao diện (được xử lý như hạng mục mới trong Backlog)."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="a138a52d-b232-5d80-8973-dc23968ac53c" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["9.4. Các hỗ trợ ngoài phạm vi bảo hành được Bên B thực hiện như hạng mục công việc theo Điều 5 hoặc theo báo giá riêng khi Bên A yêu cầu."]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="810e080d-1102-5bfe-8d9f-2a1d76dfc994" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Điều 10. SỞ HỮU TRÍ TUỆ</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="7051c67b-844e-51b3-a5fc-144eededab4d" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["10.1. <b>Chuyển quyền sở hữu:</b> Kể từ thời điểm Bên A thanh toán đủ một Hóa đơn kỳ, toàn bộ quyền tài sản đối với Kết quả công việc của các hạng mục thuộc hóa đơn đó được chuyển cho Bên A. Bên B bảo đảm đã có thỏa thuận hợp pháp với nhân sự, cộng tác viên tham gia dự án để chuyển giao các quyền này, và bảo đảm việc Bên A sửa đổi, nâng cấp, sử dụng Sản phẩm không bị cản trở bởi các tác giả. Quyền nhân thân không thể chuyển giao của tác giả được tôn trọng theo Luật Sở hữu trí tuệ."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="8e0ff317-d5da-5d99-9133-f0642cd9dec9" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["10.2. Trước khi Bên A thanh toán đủ một Hóa đơn kỳ, quyền đối với Kết quả công việc tương ứng thuộc về Bên B. Trong thời hạn thanh toán, Bên A được sử dụng phần này để kiểm thử và vận hành Sản phẩm, nhưng không được chuyển nhượng hoặc cấp phép lại cho bên thứ ba."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="5c33d262-aca6-5e8b-a0cb-1657023b6b02" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["10.3. <b>Tài sản có sẵn của Bên B:</b> Bên B giữ quyền sở hữu đối với Tài sản có sẵn của Bên B. Kể từ khi Bên A thanh toán đủ Hóa đơn kỳ tương ứng, Bên B cấp cho Bên A quyền sử dụng <b>vĩnh viễn, không độc quyền, không thu thêm phí</b> đối với Tài sản có sẵn được tích hợp trong Sản phẩm, bao gồm quyền sửa đổi trong phạm vi vận hành, bảo trì và phát triển tiếp Sản phẩm. Bên A không được tách riêng Tài sản có sẵn để bán, cấp phép lại hoặc sử dụng cho sản phẩm khác."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="a94aa166-ff9f-5e90-bbba-cdf1683b512b" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["10.4. <b>Thư viện mã nguồn mở:</b> Các thư viện mã nguồn mở trong Sản phẩm tuân theo giấy phép gốc của chúng và được liệt kê trong tài liệu kỹ thuật. Bên B không sử dụng thư viện có giấy phép buộc Bên A phải công bố mã nguồn của Sản phẩm, trừ khi đã thông báo và được Bên A đồng ý trước."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="60211a5e-3a3f-5b4b-a46e-e7e176eaa70f" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["10.5. <b>Nội dung do Bên A cung cấp:</b> Bên A bảo đảm có đầy đủ quyền hợp pháp đối với nội dung, hình ảnh, logo, nhãn hiệu cung cấp cho Bên B. Bên A tự chịu trách nhiệm và bồi hoàn cho Bên B mọi thiệt hại phát sinh từ khiếu nại của bên thứ ba về các nội dung này."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="c8aeefb9-bb45-538c-8ca9-97aaf9a92f56" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["10.6. Bên B bảo đảm Kết quả công việc do Bên B tự tạo ra không xâm phạm quyền sở hữu trí tuệ của bên thứ ba. Nếu có khiếu nại về vấn đề này, Bên B chịu trách nhiệm xử lý và chi phí liên quan, với điều kiện Bên A thông báo kịp thời và phối hợp với Bên B."]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="c7d0b991-794e-59d9-a14b-f6da99fa1c4d" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Điều 11. BẢO MẬT VÀ BẢO VỆ DỮ LIỆU CÁ NHÂN</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="3c252b8c-6fbb-5a3f-a20d-48176adf54e6" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["11.1. <b>Thông tin mật</b> là mọi thông tin kinh doanh, kỹ thuật, tài chính mà một Bên nhận được từ Bên kia trong quá trình thực hiện Hợp đồng, bao gồm dữ liệu, tài khoản, mật khẩu, Mã nguồn chưa công bố, nội dung Hợp đồng và Đơn giá."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="28584551-c4e7-5eaf-8655-7a529f236d0c" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["11.2. Mỗi Bên có nghĩa vụ:"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="ca2a5532-74e0-5c85-b97d-d6581ea53975" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Chỉ sử dụng Thông tin mật cho mục đích thực hiện Hợp đồng;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="a81ba909-ebe2-5760-b2bf-90b647ed253b" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Chỉ tiết lộ cho nhân sự, cố vấn cần biết để thực hiện Hợp đồng và bảo đảm những người này tuân thủ nghĩa vụ bảo mật tương đương;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="0796b991-65f5-52be-95a1-b23459e700bf" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) Bảo vệ Thông tin mật với mức độ cẩn trọng không thấp hơn mức dùng để bảo vệ thông tin mật của chính mình;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="493bba67-776a-51bb-9da5-267c97a34eb7" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["d) Thông báo ngay cho Bên kia khi phát hiện Thông tin mật bị lộ."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="02a66677-48a0-587c-b815-77d8e8350b2d" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["11.3. Nghĩa vụ bảo mật không áp dụng cho thông tin: đã được công khai không do lỗi của bên nhận; bên nhận đã biết hợp pháp trước khi nhận; bên nhận có được hợp pháp từ bên thứ ba; hoặc phải cung cấp theo yêu cầu của cơ quan nhà nước có thẩm quyền (trong trường hợp này, bên nhận thông báo trước cho Bên kia nếu pháp luật cho phép)."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="01d8d07e-bfcf-53bf-9001-86ae2d0f2fc4" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["11.4. Nghĩa vụ bảo mật có hiệu lực trong suốt thời hạn Hợp đồng và 2 năm sau khi Hợp đồng chấm dứt, trừ trường hợp áp dụng Khoản 11.5."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{project_nda})]]></printWhenExpression>
+			<element kind="textField" uuid="e86f7973-25ab-58db-a2b7-4b1d8bb4166a" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["11.5. <b>Điều khoản bảo mật mở rộng (NDA):</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{project_nda})]]></printWhenExpression>
+			<element kind="textField" uuid="494c1100-d917-5a7d-83d0-a9a9c9b6b4f8" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Thông tin mật bao gồm cả ý tưởng kinh doanh, mô hình vận hành, kế hoạch ra mắt và bản thân việc tồn tại của dự án;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{project_nda})]]></printWhenExpression>
+			<element kind="textField" uuid="47b476ea-3950-5987-bbf4-0e127c8b1070" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Bên B không công bố với bên thứ ba việc Bên B là đơn vị thực hiện dự án;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{project_nda})]]></printWhenExpression>
+			<element kind="textField" uuid="250cc626-09dc-5159-9178-db40e2dae6ee" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) Nhân sự của Bên B tham gia dự án phải ký cam kết bảo mật cá nhân với Bên B với nội dung không thấp hơn Khoản này; Bên B không sử dụng nhà thầu phụ nếu chưa được Bên A đồng ý bằng văn bản;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{project_nda})]]></printWhenExpression>
+			<element kind="textField" uuid="4c8323e6-4e76-5ead-87f2-5d22c1bc4d27" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["d) Thời hạn bảo mật: trong suốt thời hạn Hợp đồng và 3 năm sau khi Hợp đồng chấm dứt; riêng đối với thông tin là bí mật kinh doanh, nghĩa vụ bảo mật kéo dài cho đến khi thông tin đó không còn là bí mật kinh doanh;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{project_nda})]]></printWhenExpression>
+			<element kind="textField" uuid="2f475900-ee35-5d22-8e7a-163bf68b5212" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["e) Khi Hợp đồng chấm dứt hoặc theo yêu cầu của Bên kia, bên nhận hoàn trả hoặc tiêu hủy Thông tin mật (trừ bản sao phải lưu theo pháp luật hoặc theo Khoản 8.5) và xác nhận bằng văn bản;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{project_nda})]]></printWhenExpression>
+			<element kind="textField" uuid="3a3ef922-da8f-5b35-a091-5a510a3c4be9" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["f) Bên vi phạm nghĩa vụ tại Khoản này chịu bồi thường toàn bộ thiệt hại thực tế phát sinh;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{project_nda})]]></printWhenExpression>
+			<element kind="textField" uuid="5ae91cd0-78a3-51ea-ab3d-4fd3a32c2e69" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["g) Trường hợp Hai Bên đã ký thỏa thuận bảo mật (NDA) riêng, thỏa thuận đó tiếp tục có hiệu lực; nếu có mâu thuẫn, áp dụng quy định có lợi hơn cho bên tiết lộ thông tin."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="448f0b5d-f980-5b56-9139-d917ae04d917" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["11.6. <b>Bảo vệ dữ liệu cá nhân của người dùng cuối:</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="d3712aff-a160-55b9-a92e-be6c7479681d" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) <b>Vai trò:</b> Bên A là bên kiểm soát dữ liệu cá nhân, quyết định mục đích và phương tiện xử lý dữ liệu cá nhân của người dùng cuối thu thập qua Sản phẩm. Bên B là bên xử lý dữ liệu cá nhân theo ủy quyền của Bên A, chỉ trong phạm vi phát triển, kiểm thử, triển khai và bảo hành Sản phẩm."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="59acac8b-1eb1-5752-8329-b8d6828cb8a9" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) <b>Trách nhiệm của Bên A:</b> bảo đảm có cơ sở pháp lý (bao gồm sự đồng ý của chủ thể dữ liệu khi cần) cho việc thu thập và xử lý dữ liệu cá nhân qua Sản phẩm; cung cấp nội dung chính sách quyền riêng tư và điều khoản sử dụng để hiển thị trên Sản phẩm (Bên B chỉ thực hiện cơ chế kỹ thuật như ô xác nhận đồng ý); thực hiện các thủ tục, hồ sơ mà pháp luật yêu cầu đối với bên kiểm soát dữ liệu; lựa chọn nơi lưu trữ dữ liệu và thực hiện thủ tục chuyển dữ liệu ra nước ngoài nếu có; trả lời yêu cầu của chủ thể dữ liệu."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="bad1ab2f-e41c-5293-b6ff-176e2bdb9db2" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) <b>Trách nhiệm của Bên B:</b> chỉ xử lý dữ liệu cá nhân theo chỉ dẫn của Bên A và cho mục đích của Hợp đồng; ưu tiên sử dụng dữ liệu giả lập trên Môi trường staging; áp dụng biện pháp bảo mật kỹ thuật phù hợp (mã hóa kết nối, băm mật khẩu, phân quyền truy cập); không cung cấp dữ liệu cho bên thứ ba ngoài các nhà cung cấp hạ tầng cần thiết đã được Bên A chấp thuận; thông báo cho Bên A trong vòng 24 giờ kể từ khi phát hiện sự cố lộ, mất dữ liệu; hỗ trợ kỹ thuật để Bên A đáp ứng yêu cầu của chủ thể dữ liệu; xóa hoặc trả lại dữ liệu cá nhân khi hết thời hạn bảo hành hoặc khi Hợp đồng chấm dứt."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="26effa96-0624-551e-9dd5-ebf7b893a181" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["d) Mỗi Bên chịu trách nhiệm trước chủ thể dữ liệu và cơ quan nhà nước đối với vi phạm do lỗi của mình."]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="8c0311e5-b16e-5c1b-8cdf-e0d2a992be64" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Điều 12. QUYỀN VÀ NGHĨA VỤ CỦA CÁC BÊN</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="2782ba2f-4df0-55f9-a5f6-908d66d80fd1" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["12.1. <b>Nghĩa vụ của Bên A:</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="ddc2238b-64f6-5a1d-9a3b-406adf86f06e" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Thanh toán đầy đủ, đúng hạn theo Điều 4;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="11e5c0d9-5e18-596a-a6ee-990daa409220" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Cung cấp nội dung (văn bản, hình ảnh, thông tin sản phẩm/dịch vụ), logo (ưu tiên định dạng vector) và tài liệu cần thiết cho các hạng mục công việc; bảo đảm quyền hợp pháp đối với các nội dung này;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="8826e63c-7031-5112-b57d-4d0ac8b35a4a" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) Đăng ký hoặc cung cấp các tài khoản dịch vụ bên thứ ba đứng tên Bên A (tên miền, hosting, cổng thanh toán, công cụ phân tích, tài khoản nhà phát triển ứng dụng, tài khoản nền tảng nhắn tin…) và cấp quyền truy cập cho Bên B trong phạm vi cần thiết;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="d8cd1a06-04d0-578c-a926-d5ad9cc0a071" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["d) Cử Đầu mối liên hệ có thẩm quyền quyết định về Backlog, story point, thiết kế và nghiệm thu. Ý kiến, phê duyệt của Đầu mối liên hệ trên Hệ thống Orivo hoặc email được coi là ý kiến của Bên A. Việc thay đổi Đầu mối liên hệ phải được thông báo cho Bên B;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="645ee74a-de02-534a-8818-fb121f85a681" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["e) Phản hồi các câu hỏi, yêu cầu duyệt của Bên B sớm nhất, trong vòng 3 ngày làm việc;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="81b138e5-a02e-5ea1-a765-0e9e3142fb37" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["f) Thực hiện UAT và xác nhận nghiệm thu đúng hạn;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="e00f97e6-ba35-523c-a821-4e748044526b" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["g) Chịu trách nhiệm về tính hợp pháp của hoạt động kinh doanh và nội dung đăng tải trên Sản phẩm, bao gồm việc xin giấy phép, thông báo hoặc đăng ký theo quy định pháp luật chuyên ngành."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="88f2ad4c-a592-54d5-943f-dd00e774dc03" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["12.2. <b>Quyền của Bên A:</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="70a9511b-e0bc-5e6f-abe9-8c541642412e" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Nhận các hạng mục công việc đúng nội dung và chất lượng đã thỏa thuận;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="dc708b25-8e4b-54f4-b25a-ddd25bf72c96" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Theo dõi tiến độ, trao đổi với Project Lead và nhận báo cáo trên Hệ thống Orivo;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="070a444a-5703-5b94-b0cd-4473b269e382" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) Yêu cầu Bên B khắc phục Lỗi và thực hiện bảo hành;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="fd4c9797-4c89-5acc-bf06-705bfb0d3494" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["d) Thay đổi nội dung và thứ tự ưu tiên của Backlog theo Điều 6;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="71a774eb-7aea-52e9-b2df-e06f010592b5" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["e) Sở hữu Kết quả công việc theo Điều 10;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="9f69ff36-d8e7-539d-a812-5bb06fde37bb" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["f) Tạm dừng hoặc chấm dứt Hợp đồng theo Điều 14."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="a637da38-93a5-5987-8caf-fbc4511886f0" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["12.3. <b>Nghĩa vụ của Bên B:</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="362b5623-005b-5dbe-adff-cc3835392488" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Thực hiện các hạng mục công việc đúng nội dung, chất lượng, thời hạn đã thỏa thuận và theo tiêu chuẩn nghề nghiệp thông thường trong lĩnh vực phát triển phần mềm;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="0be3f826-6e8f-561c-842d-327e25fb7200" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Ước lượng trung thực và báo cáo tiến độ, story point trên Hệ thống Orivo;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="cbbd7309-20ca-5e0b-a15c-8234040fe2aa" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) Tư vấn giải pháp kỹ thuật phù hợp và cảnh báo Bên A về rủi ro kỹ thuật, pháp lý mà Bên B nhận biết được từ yêu cầu của Bên A;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="fc5fcbfb-555b-5846-809f-cce2a0e706bf" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["d) Quản lý an toàn các tài khoản Bên A cung cấp và chỉ sử dụng cho dự án;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="a7251073-dfc3-5034-94ee-d86941c76caf" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["e) Tuân thủ nghĩa vụ bảo mật và bảo vệ dữ liệu cá nhân theo Điều 11;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="6a493aab-058b-5cb4-ad7a-d1341eb4d50d" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["f) Chuyển giao Mã nguồn theo Điều 8 và bảo hành theo Điều 9."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="260e0c33-1c63-5428-8730-7d54f4231c74" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["12.4. <b>Quyền của Bên B:</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="28283813-c4b1-5728-824b-399998b6c4d4" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Nhận thanh toán đầy đủ, đúng hạn;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="dd919bb0-4f55-526f-992f-4fd3124f4f37" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Yêu cầu Bên A cung cấp nội dung, thông tin, tài khoản cần thiết;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="794762c0-e9fd-560e-9625-f17ab1f96842" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) Tạm dừng công việc theo Khoản 4.5 và Khoản 5.6;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="3a2a0dba-5538-5b08-a14e-a2ca7bef0c94" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["d) Từ chối thực hiện hạng mục chưa được thống nhất theo Điều 5, hoặc yêu cầu trái pháp luật;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="25f63cfa-e9f4-54ae-80ae-8701271bec79" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["e) Giữ lại Mã nguồn của phần chưa thanh toán theo Khoản 8.4;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="9cc8acc3-19b4-5700-88c0-f27b493d266e" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["f) Sử dụng nhân sự, cộng tác viên để thực hiện công việc và chịu trách nhiệm trước Bên A về kết quả của họ (trừ trường hợp hạn chế tại Khoản 11.5);"]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="f3e9abb4-7b53-5d51-a8c0-5c8499890522" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Điều 13. PHẠT VI PHẠM VÀ BỒI THƯỜNG THIỆT HẠI</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="6feb8ab9-79d8-53fe-9398-91fcf4b0831c" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["13.1. <b>Bên B chậm thực hiện:</b> Nếu Bên B chậm thời hạn đã thống nhất cho một hạng mục công việc do lỗi của mình (không thuộc các trường hợp gia hạn tại Khoản 5.5), Bên B chịu phạt 1%/ngày trên giá trị của hạng mục đó, tính bằng số story point đã thống nhất nhân với Đơn giá. Tổng mức phạt không vượt quá <b>8%</b> giá trị của hạng mục bị chậm."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="8cbba313-c703-5bef-9aaa-c0c19f876ae9" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["13.2. <b>Bên A chậm thanh toán:</b> Ngoài lãi chậm trả theo Khoản 4.4, Bên A chịu phạt 1%/ngày trên số tiền chậm thanh toán. Tổng mức phạt không vượt quá <b>8%</b> số tiền chậm thanh toán."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="3013e16b-cc4f-5f48-958a-fb7da45cc52f" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["13.3. <b>Vi phạm khác:</b> Đối với vi phạm các nghĩa vụ khác của Hợp đồng, bên vi phạm chịu phạt theo mức Hai Bên thỏa thuận nhưng không vượt quá <b>8%</b> giá trị phần nghĩa vụ bị vi phạm."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="5be778d8-1bff-5fc1-a780-230f1b7603ab" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["13.4. <b>Bồi thường thiệt hại:</b> Ngoài phạt vi phạm, bên vi phạm phải bồi thường các thiệt hại thực tế, trực tiếp mà bên bị vi phạm chứng minh được. Bên bị vi phạm có nghĩa vụ áp dụng các biện pháp hợp lý để hạn chế thiệt hại."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="620bfcb9-2848-5907-9872-dd7b6839c5af" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["13.5. <b>Giới hạn trách nhiệm:</b> Tổng trách nhiệm của Bên B (bao gồm phạt vi phạm và bồi thường thiệt hại) phát sinh từ hoặc liên quan đến Hợp đồng không vượt quá tổng số tiền của các Hóa đơn kỳ đã phát hành theo Hợp đồng (không tính hóa đơn đã hủy). Giới hạn này không áp dụng đối với thiệt hại do Bên B cố ý gây ra, hoặc trường hợp pháp luật không cho phép giới hạn trách nhiệm."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="537743d3-eb2b-58de-8af6-01ec4c680ce5" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["13.6. <b>Loại trừ thiệt hại gián tiếp:</b> Không Bên nào chịu trách nhiệm đối với thiệt hại gián tiếp, bao gồm mất doanh thu, mất lợi nhuận, mất cơ hội kinh doanh, ảnh hưởng uy tín. Bên B không chịu trách nhiệm đối với việc mất dữ liệu do Bên A không sao lưu, do thao tác của Bên A hoặc bên thứ ba, hoặc do sự cố hạ tầng, dịch vụ bên thứ ba không do Bên B quản lý."]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="7802e9c8-2931-58e1-803c-451e386f8901" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Điều 14. TẠM DỪNG VÀ CHẤM DỨT HỢP ĐỒNG</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="c71c132a-7fb7-50b2-ae0e-367b7a424342" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["14.1. <b>Tạm dừng:</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="5d2abaf6-449c-5d61-af79-7185ac0fe4ca" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Bên B được tạm dừng thực hiện Hợp đồng theo Khoản 4.5 và Khoản 5.6;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="2f389557-9352-58b7-880e-2b2d735d6cf1" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Bên A được yêu cầu tạm dừng dự án bằng cách thông báo cho Bên B. Thời hạn của các hạng mục được gia hạn theo Khoản 5.5;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="aef38074-b5ea-50fa-ba32-7525b7814acc" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) Việc tạm dừng không làm thay đổi nghĩa vụ thanh toán các Hóa đơn kỳ đã phát hành."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="9e40c016-7cdb-5df0-b081-bce2018b8a37" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["14.2. Hợp đồng chấm dứt trong các trường hợp:"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="4d0fb7ec-272c-59e1-a1f3-1a63727e950f" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Hai Bên xác nhận đã hoàn thành công việc và Bên A đã thanh toán đủ các Hóa đơn kỳ;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="6b233335-f773-5665-9090-17a7a7b553e2" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Hai Bên thỏa thuận chấm dứt;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="d47d3a5d-80cb-51fc-86e6-c7d078cb70da" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) Một Bên đơn phương chấm dứt theo Khoản 14.3, 14.4 hoặc 14.5;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="524c606d-3d0b-5d61-865f-04abf8654297" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["d) Sự kiện bất khả kháng kéo dài."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="8f7fa4d7-6288-5da6-b65d-2685602e2469" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["14.3. <b>Chấm dứt có báo trước:</b> Mỗi Bên có quyền chấm dứt Hợp đồng vì bất kỳ lý do nào bằng cách thông báo cho Bên kia trước ít nhất <b>07 (bảy) ngày</b>. Khi đó:"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="5c9cacf1-b8df-5d26-90bd-b27b81cae1ec" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Trong thời hạn báo trước, Bên B tiếp tục các hạng mục đang thực hiện và chỉ bắt đầu hạng mục mới khi Bên A đồng ý;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="59cad72e-f5a7-5360-a3ff-0db7548f6098" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Bên A thanh toán toàn bộ Điểm hoàn thành đến ngày chấm dứt, bao gồm các Hóa đơn kỳ đã phát hành và Điểm hoàn thành chưa được lập hóa đơn;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="754e049b-2be8-5000-9d87-a2b901c28114" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) Hạng mục dở dang chỉ được tính tiền theo số story point Hai Bên thống nhất cho phần việc đã làm;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="ecfaca20-d522-5c7d-8413-453755672732" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["d) Không Bên nào phải chịu phạt chỉ vì việc chấm dứt theo Khoản này."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="5524182f-f7ff-5744-bade-7311219af03b" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["14.4. <b>Bên A chấm dứt do Bên B vi phạm nghiêm trọng:</b> Bên A có quyền chấm dứt Hợp đồng ngay, không cần báo trước 07 ngày, khi Bên B:"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="c7677b94-9e70-5f26-b42d-6a21962e1c36" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Chậm thời hạn đã thống nhất của một hạng mục công việc quá 10 ngày do lỗi của Bên B;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="51f149b9-8d2c-57b1-be03-98353138d5d0" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Không khắc phục Lỗi Critical trong vòng 3 ngày làm việc kể từ khi Bên A báo Lỗi hợp lệ; hoặc"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="42c5bda9-ed74-51d7-937b-0b84d8637d3e" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) Vi phạm nghĩa vụ bảo mật hoặc bảo vệ dữ liệu cá nhân gây thiệt hại cho Bên A."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="193b2417-02f2-5f01-9911-97bc3cf3de31" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["Khi đó, Bên B chịu phạt vi phạm và bồi thường thiệt hại theo Điều 13. Bên A chỉ phải thanh toán các Điểm hoàn thành đến ngày chấm dứt."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="24e0d39b-8277-5550-92e8-2831d5e6738a" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["14.5. <b>Bên B đơn phương chấm dứt:</b> Bên B có quyền chấm dứt Hợp đồng ngay, không cần báo trước 07 ngày, khi:"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="bc09ae26-28b4-5ebc-8f15-bbc0107d3a80" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["a) Bên A chậm thanh toán một Hóa đơn kỳ quá 3 ngày sau khi Bên B đã gửi thông báo nhắc;"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="df200ad5-3d69-5fec-904a-cac25e87a1f6" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["b) Dự án bị tạm dừng quá 30 ngày theo Khoản 5.6 hoặc Khoản 14.1; hoặc"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="1058237f-cc5a-54a8-899d-4c4715f9cea1" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["c) Bên A yêu cầu Bên B thực hiện hành vi trái pháp luật, hoặc đưa nội dung vi phạm pháp luật lên Sản phẩm."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="283ba21e-c8f4-5d78-9bc7-adc7fe3a26d2" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["Khi đó, Bên A thanh toán các Điểm hoàn thành đến ngày chấm dứt; trong các trường hợp tại điểm a và điểm c, Bên A còn chịu phạt vi phạm, bồi thường thiệt hại theo Điều 13."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="bf5e4f8e-67aa-5581-89de-ca828539f757" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["14.6. <b>Thủ tục chấm dứt:</b> Bên chấm dứt Hợp đồng phải thông báo cho Bên kia bằng văn bản hoặc trên Hệ thống Orivo, nêu rõ lý do và thời điểm chấm dứt. Bên không thông báo mà gây thiệt hại cho Bên kia phải bồi thường theo quy định của Bộ luật Dân sự."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="13a2387f-80ce-55ef-903b-0e648bae1174" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["14.7. <b>Xác định Điểm hoàn thành khi chấm dứt:</b> Các hạng mục đã gửi thông báo sẵn sàng UAT trước ngày chấm dứt vẫn được nghiệm thu theo Điều 7. Số tiền phải trả bằng số Điểm hoàn thành chưa thanh toán nhân với Đơn giá. Bên B phát hành Hóa đơn kỳ cuối cùng trước khi đóng dự án trên Hệ thống Orivo và Bên A thanh toán theo Khoản 4.2."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="fed9bfbc-d6f2-58ea-930d-b24ef86a6b12" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["14.8. <b>Chuyển giao khi chấm dứt:</b> Trong vòng 3 ngày làm việc kể từ khi Bên A thanh toán đủ, Bên B chuyển giao cho Bên A phần việc đã được thanh toán (thiết kế, Mã nguồn). Phần việc dở dang được chuyển giao theo hiện trạng và không được bảo hành. Quyền đối với phần việc này chuyển cho Bên A theo Điều 10."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="fe8e9f2f-503e-50e7-9920-0f108e87506c" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["14.9. Các quy định về thanh toán, bảo hành phần việc đã thanh toán, bảo mật, sở hữu trí tuệ, giới hạn trách nhiệm và giải quyết tranh chấp tiếp tục có hiệu lực sau khi Hợp đồng chấm dứt."]]></expression>
+			</element>
+		</band>
+		<band height="32" splitType="Prevent">
+			<element kind="textField" uuid="df4afeb6-1951-515d-872e-4f142190e6cd" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>Điều 15. PHƯƠNG THỨC XÁC MINH DANH TÍNH VÀ KÝ ĐIỆN TỬ</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="677773e2-ce13-5b4c-ae5a-d5c96306189d" x="0" y="17" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["15.1. Hai Bên thống nhất giao kết Hợp đồng và các phụ lục bằng phương thức điện tử trên Hệ thống Orivo."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="53c17840-4233-5ab7-982f-818344dac937" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["15.2. Trước khi Bên A ký, nhân sự của Bên B xác minh danh tính người ký của Bên A qua cuộc gọi video, gặp trực tiếp, điện thoại hoặc phương thức phù hợp khác, và ghi nhận kết quả trên Hệ thống Orivo."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="f5870a4e-14cd-599b-9e80-6d515be33a62" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["15.3. Bên A ký bằng chữ ký vẽ trên Hệ thống Orivo và xác nhận bằng mã dùng một lần gửi đến địa chỉ email của tài khoản. Bên A chịu trách nhiệm bảo mật tài khoản, email và mã xác nhận của mình."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="ce5652e6-180b-5c72-8065-0c07f55b9605" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["15.4. Bên A đồng ý để Hệ thống Orivo ghi nhận địa chỉ email, thời điểm ký, địa chỉ IP, thông tin thiết bị và mã băm của tài liệu được ký, nhằm làm chứng cứ cho việc giao kết."]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<element kind="textField" uuid="0c9c3d94-69b9-536c-a107-60ac3b1e5895" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["15.5. Hai Bên công nhận giá trị ràng buộc của tài liệu được ký theo Điều này và không phủ nhận hiệu lực chỉ vì tài liệu được ký bằng phương thức điện tử."]]></expression>
+			</element>
+		</band>
+		<band height="163" splitType="Prevent">
+			<element kind="textField" uuid="aad6c484-1ca9-5765-901c-aa055e481c2d" x="0" y="0" width="467" height="17" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<expression><![CDATA["<b>CHỮ KÝ CỦA HAI BÊN</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="f0b19f43-29fd-57fd-a369-3f78e54d95ac" x="277" y="20" width="190" height="15" textAdjust="StretchHeight" hTextAlign="Right" style="Body">
+				<expression><![CDATA["ngày " + ($F{contract_signDate} ==~ /\d{1,2}\/\d{1,2}\/\d{4}/ ? $F{contract_signDate}.split("/") : ["……", "……", "……"])[0] + " tháng " + ($F{contract_signDate} ==~ /\d{1,2}\/\d{1,2}\/\d{4}/ ? $F{contract_signDate}.split("/") : ["……", "……", "……"])[1] + " năm " + ($F{contract_signDate} ==~ /\d{1,2}\/\d{1,2}\/\d{4}/ ? $F{contract_signDate}.split("/") : ["……", "……", "……"])[2]]]></expression>
+			</element>
+			<element kind="textField" uuid="a15d9047-37b2-5be8-b10b-a3783b006e45" x="0" y="40" width="293" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA["<b>ĐẠI DIỆN BÊN A</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="4bf540ed-54e5-51c3-9d7f-2a092e51f3a9" x="293" y="40" width="174" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA["<b>ĐẠI DIỆN BÊN B</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="7e1b14cd-11d5-574c-9daa-085faa75be7e" x="0" y="53" width="293" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA[("company".equals($V{customerKind}) ? "<i>(Ký, ghi rõ họ tên, chức vụ và đóng dấu)</i>" : "") + " " + ("household".equals($V{customerKind}) ? "<i>(Chủ hộ kinh doanh ký, ghi rõ họ tên)</i>" : "") + " " + ("individual".equals($V{customerKind}) ? "<i>(Ký, ghi rõ họ tên)</i>" : "")]]></expression>
+			</element>
+			<element kind="textField" uuid="9eacd6e7-f598-596a-bf83-f8bf8feae118" x="293" y="53" width="174" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA["<i>(Ký, ghi rõ họ tên)</i>"]]></expression>
+			</element>
+			<element kind="textField" uuid="13a2b468-fb8b-5110-868c-b05e75acb79a" x="0" y="66" width="293" height="28" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA[""]]></expression>
+			</element>
+			<element kind="textField" uuid="fabc888f-d02c-5702-8712-41c011065cad" x="293" y="66" width="174" height="28" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA[""]]></expression>
+			</element>
+			<element kind="textField" uuid="7e713d63-6d61-5720-a36a-f5e8b9f3e962" x="0" y="94" width="293" height="28" forecolor="#FFFFFF" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA["cus_sign_place"]]></expression>
+			</element>
+			<element kind="textField" uuid="286e1bef-99b3-505f-9cd1-1e9c884dec24" x="293" y="94" width="174" height="28" forecolor="#FFFFFF" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA["orivo_sign_place"]]></expression>
+			</element>
+			<element kind="textField" uuid="44b99b26-0ecc-528d-aac3-c16d3b2a6d2d" x="0" y="122" width="293" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA["<b>" + ($F{user_name} != null ? $F{user_name} : "…………") + "</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="2e3aeb17-0270-5ed3-8d01-e33def9dba09" x="293" y="122" width="174" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA["<b>Hoàng Đức Duy</b>"]]></expression>
+			</element>
+			<element kind="textField" uuid="e7ce15ac-0339-502e-ab1d-aa3858ed7329" x="0" y="135" width="293" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA[("company".equals($V{customerKind}) ? ($F{entity_userPosition} != null ? $F{entity_userPosition} : "…………") : "")]]></expression>
+			</element>
+			<element kind="textField" uuid="6dacdbc0-0e6e-580c-8b86-7d94e7eee957" x="293" y="135" width="174" height="13" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+				<expression><![CDATA[""]]></expression>
+			</element>
+			<element kind="textField" uuid="246a5a03-8406-5e4f-a6ea-88da80785601" x="0" y="20" width="312" height="15" forecolor="#FFFFFF" textAdjust="StretchHeight" hTextAlign="Right" style="Body">
+				<expression><![CDATA["sign_place"]]></expression>
+			</element>
+			<element kind="textField" uuid="69965a6b-ab5f-5841-ab5e-c551d7a8e671" x="0" y="148" width="467" height="15" positionType="Float" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["<i>Trường hợp ký điện tử hoặc xác nhận trên Hệ thống Orivo: Hệ thống tự động ghi nhận họ tên người ký, thời điểm ký và mã xác thực giao dịch tại vị trí này.</i>"]]></expression>
+			</element>
+		</band>
+		<band height="1">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present})]]></printWhenExpression>
+			<element kind="break" uuid="b069570d-9f1d-5871-a0fa-b0138942a514" x="0" y="0" width="100" height="1"/>
+		</band>
+		<band height="20" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present})]]></printWhenExpression>
+			<element kind="textField" uuid="dc74511b-5dc1-5ee9-830c-fde569ac0264" x="0" y="0" width="467" height="20" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="H1">
+				<box topPadding="8" leftPadding="0" bottomPadding="6" style="H1"/>
+				<expression><![CDATA["<b>PHỤ LỤC 01 – PHẠM VI BAN ĐẦU</b>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present})]]></printWhenExpression>
+			<element kind="textField" uuid="28603a07-5b59-55d4-a5f7-fe2f0d7eaccf" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["<i>(Kèm theo Hợp đồng số " + ($F{contract_number} != null ? $F{contract_number} : "…………") + " ngày " + ($F{contract_signDate} != null ? $F{contract_signDate} : "…………") + ")</i>"]]></expression>
+			</element>
+		</band>
+		<band height="15" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present})]]></printWhenExpression>
+			<element kind="textField" uuid="3e36cafc-850e-5d54-8c11-76750ebe178c" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
+				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
+				<expression><![CDATA["Phụ lục này mô tả phạm vi ban đầu của Sản phẩm. Các hạng mục chỉ được thực hiện và tính tiền sau khi Hai Bên thống nhất số story point theo Điều 5."]]></expression>
+			</element>
+		</band>
+		<band height="17" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present})]]></printWhenExpression>
+			<element kind="textField" uuid="46eea9bd-d167-585c-9af4-b96aabb27c3e" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>I. THÔNG TIN CHUNG VỀ DỰ ÁN</b>"]]></expression>
+			</element>
+		</band>
+		<band height="28" splitType="Prevent">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present})]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="bc85e0ca-dcf6-5513-b274-95b50d8d27a4" x="0" y="0" width="261" height="14" backcolor="#ECEFF3" mode="Opaque" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["<b>Hạng mục</b>"]]></expression>
+				</element>
+				<element kind="textField" uuid="686c22c1-0907-5999-bf32-01073b6fe8ac" x="261" y="0" width="206" height="14" backcolor="#ECEFF3" mode="Opaque" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["<b>Nội dung</b>"]]></expression>
+				</element>
+			</element>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="c1100063-d1bb-540d-baeb-5b8a0c44b8c6" x="0" y="14" width="261" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Mã dự án"]]></expression>
+				</element>
+				<element kind="textField" uuid="26f09529-b35d-5567-8a3c-24317e4c54ac" x="261" y="14" width="206" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{project_code} != null ? $F{project_code} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present})]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="71cd4b4a-ddb8-5678-b884-2c775b068eaa" x="0" y="0" width="261" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Tên dự án"]]></expression>
+				</element>
+				<element kind="textField" uuid="624de6c4-170f-59a9-aadc-4eeaa81b4260" x="261" y="0" width="206" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{project_name} != null ? $F{project_name} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present}) && $F{project_type} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="f29dfb56-2b75-5315-9c07-cd3ec9ebb362" x="0" y="0" width="261" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Loại dự án"]]></expression>
+				</element>
+				<element kind="textField" uuid="506be45f-5e54-5857-a8d7-743984114547" x="261" y="0" width="206" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{project_type} != null ? $F{project_type} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present}) && $F{project_description} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="d7716051-2713-5ebf-9938-6f9a8d39a191" x="0" y="0" width="261" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Mô tả"]]></expression>
+				</element>
+				<element kind="textField" uuid="beaa62c8-262a-5590-a16b-187f57ad0f2f" x="261" y="0" width="206" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{project_description} != null ? $F{project_description} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present}) && $F{project_currentWebsiteUrl} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="cc5a89d1-9fd4-59c9-a175-ba85da1680e9" x="0" y="0" width="261" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Website/ứng dụng hiện tại"]]></expression>
+				</element>
+				<element kind="textField" uuid="185f108f-64e5-5685-a4c5-69d2e1f68e27" x="261" y="0" width="206" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{project_currentWebsiteUrl} != null ? $F{project_currentWebsiteUrl} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present}) && $F{project_styleDescription} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="4a1dca97-8ac4-561b-b562-4d88ab349d45" x="0" y="0" width="261" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Mô tả phong cách thiết kế"]]></expression>
+				</element>
+				<element kind="textField" uuid="2411f76d-f2e1-5092-aaea-7a8d1dc05781" x="261" y="0" width="206" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{project_styleDescription} != null ? $F{project_styleDescription} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present}) && $F{project_expectedUsers} != null]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="f706f414-31be-58df-9db2-821a714ffb77" x="0" y="0" width="261" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Số người dùng dự kiến"]]></expression>
+				</element>
+				<element kind="textField" uuid="6dcb9411-3dd1-568a-98dd-5b85a3ff924d" x="261" y="0" width="206" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[($F{project_expectedUsers} != null ? $F{project_expectedUsers} : "")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="14" splitType="Prevent">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present})]]></printWhenExpression>
+			<element kind="elementGroup">
+				<element kind="textField" uuid="ede5c48d-18d5-55e0-869c-31b084d42bcf" x="0" y="0" width="261" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA["Áp dụng bảo mật mở rộng (NDA)"]]></expression>
+				</element>
+				<element kind="textField" uuid="c246fb4f-45c9-5ffd-a09b-f4f0876c9d07" x="261" y="0" width="206" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+						<pen lineWidth="0.5" lineColor="#666666"/>
+					</box>
+					<expression><![CDATA[(Boolean.TRUE.equals($F{project_nda}) ? "Có" : "Không")]]></expression>
+				</element>
+			</element>
+		</band>
+		<band height="8">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_specifications})]]></printWhenExpression>
+		</band>
+		<band height="17" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_specifications})]]></printWhenExpression>
+			<element kind="textField" uuid="d02922c9-fcbd-5e4d-9337-6d8d7a2c7ab8" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>II. ĐẶC TẢ TÍNH NĂNG</b>"]]></expression>
+			</element>
+		</band>
+		<band height="18" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_specifications})]]></printWhenExpression>
+			<element kind="component" uuid="d393cf4d-1d05-5b1d-94d0-122b423f1076" x="0" y="0" width="467" height="18">
+				<component kind="table">
+					<datasetRun uuid="681a4e9c-e8f5-5298-956a-568c38aa5449" subDataset="FeatureDataset">
+						<dataSourceExpression><![CDATA[$P{REPORT_DATA_SOURCE}.subDataSource("features")]]></dataSourceExpression>
+					</datasetRun>
+					<column kind="single" uuid="36d850b9-7fed-5d74-8b7e-7bffb71fccb9" width="30">
+						<columnHeader height="18">
+							<element kind="textField" uuid="cc5e7325-8a76-5ae8-a732-4fefc9b14c73" x="0" y="0" width="30" height="18" backcolor="#ECEFF3" mode="Opaque" stretchType="ContainerHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA["<b>STT</b>"]]></expression>
+							</element>
+						</columnHeader>
+						<detailCell height="18">
+							<element kind="textField" uuid="467124eb-18e3-5a8d-9262-f77b8741a570" x="0" y="0" width="30" height="18" stretchType="ContainerHeight" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA[$V{REPORT_COUNT}]]></expression>
+							</element>
+						</detailCell>
+					</column>
+					<column kind="single" uuid="79d30a13-1b72-5d2e-ae97-6624bd257185" width="100">
+						<columnHeader height="18">
+							<element kind="textField" uuid="73fdbc3b-7629-58e8-99ef-05f10eb8a3a9" x="0" y="0" width="100" height="18" backcolor="#ECEFF3" mode="Opaque" stretchType="ContainerHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA["<b>Tên tính năng</b>"]]></expression>
+							</element>
+						</columnHeader>
+						<detailCell height="18">
+							<element kind="textField" uuid="1e260118-0299-5edc-a339-a1b0c1546757" x="0" y="0" width="100" height="18" stretchType="ContainerHeight" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA[$F{name} != null ? $F{name} : ""]]></expression>
+							</element>
+						</detailCell>
+					</column>
+					<column kind="single" uuid="0b657afb-972d-5727-ac0d-55b463403900" width="187">
+						<columnHeader height="18">
+							<element kind="textField" uuid="210ae5ce-671e-5fbe-b7f0-201996f57526" x="0" y="0" width="187" height="18" backcolor="#ECEFF3" mode="Opaque" stretchType="ContainerHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA["<b>Mô tả chi tiết</b>"]]></expression>
+							</element>
+						</columnHeader>
+						<detailCell height="18">
+							<element kind="textField" uuid="77eca279-9e33-5819-9de3-21238b638155" x="0" y="0" width="187" height="18" stretchType="ContainerHeight" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA[$F{description} != null ? $F{description} : ""]]></expression>
+							</element>
+						</detailCell>
+					</column>
+					<column kind="single" uuid="e9b5b89a-4894-544a-a31a-7692789ca00c" width="150">
+						<columnHeader height="18">
+							<element kind="textField" uuid="446b6c81-e6c3-58bb-9088-9ee27d7b26b0" x="0" y="0" width="150" height="18" backcolor="#ECEFF3" mode="Opaque" stretchType="ContainerHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA["<b>Tiêu chí nghiệm thu</b>"]]></expression>
+							</element>
+						</columnHeader>
+						<detailCell height="18">
+							<element kind="textField" uuid="7ef44601-ab93-5c1e-a687-eb73e721c2c0" x="0" y="0" width="150" height="18" stretchType="ContainerHeight" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA[$F{acceptance} != null ? $F{acceptance} : ""]]></expression>
+							</element>
+						</detailCell>
+					</column>
+				</component>
+			</element>
+		</band>
+		<band height="8">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_nonFunctional})]]></printWhenExpression>
+		</band>
+		<band height="17" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_nonFunctional})]]></printWhenExpression>
+			<element kind="textField" uuid="261a55c1-1c62-5018-8447-428aa1c1b5b6" x="0" y="0" width="467" height="17" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="H2">
+				<box topPadding="10" leftPadding="0" bottomPadding="4" style="H2"/>
+				<expression><![CDATA["<b>" + (Boolean.TRUE.equals($F{initialScope_specifications}) ? "III" : "II") + ". YÊU CẦU PHI CHỨC NĂNG</b>"]]></expression>
+			</element>
+		</band>
+		<band height="18" splitType="Stretch">
+			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_nonFunctional})]]></printWhenExpression>
+			<element kind="component" uuid="39127f34-c51a-5086-ae7a-99a19add780c" x="0" y="0" width="467" height="18">
+				<component kind="table">
+					<datasetRun uuid="d5a113d1-ae75-54ac-b17d-78be9a408b12" subDataset="NonFunctionalDataset">
+						<dataSourceExpression><![CDATA[$P{REPORT_DATA_SOURCE}.subDataSource("nonFunctional")]]></dataSourceExpression>
+					</datasetRun>
+					<column kind="single" uuid="039d21fc-caf3-56fc-8bbd-74c880b9101f" width="30">
+						<columnHeader height="18">
+							<element kind="textField" uuid="515afede-e154-5a1a-b820-dff99cadbfbb" x="0" y="0" width="30" height="18" backcolor="#ECEFF3" mode="Opaque" stretchType="ContainerHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA["<b>STT</b>"]]></expression>
+							</element>
+						</columnHeader>
+						<detailCell height="18">
+							<element kind="textField" uuid="fdd2d0ea-ba35-59bb-9fc7-599915603358" x="0" y="0" width="30" height="18" stretchType="ContainerHeight" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA[$V{REPORT_COUNT}]]></expression>
+							</element>
+						</detailCell>
+					</column>
+					<column kind="single" uuid="45028a70-0b82-5dd0-84cb-250dbdc15dfa" width="100">
+						<columnHeader height="18">
+							<element kind="textField" uuid="2bc22369-51fa-5c63-be20-d31984f52369" x="0" y="0" width="100" height="18" backcolor="#ECEFF3" mode="Opaque" stretchType="ContainerHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA["<b>Hạng mục</b>"]]></expression>
+							</element>
+						</columnHeader>
+						<detailCell height="18">
+							<element kind="textField" uuid="61e9bc99-1516-5c5d-9d03-06ea3c628651" x="0" y="0" width="100" height="18" stretchType="ContainerHeight" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA[$F{item} != null ? $F{item} : ""]]></expression>
+							</element>
+						</detailCell>
+					</column>
+					<column kind="single" uuid="f5c59c7e-801c-5fec-90df-68a770733262" width="187">
+						<columnHeader height="18">
+							<element kind="textField" uuid="bd25ef46-0279-513b-a0e3-0101f9217804" x="0" y="0" width="187" height="18" backcolor="#ECEFF3" mode="Opaque" stretchType="ContainerHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA["<b>Yêu cầu</b>"]]></expression>
+							</element>
+						</columnHeader>
+						<detailCell height="18">
+							<element kind="textField" uuid="946b657f-e3eb-5472-aeb3-b5f80d4e7759" x="0" y="0" width="187" height="18" stretchType="ContainerHeight" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA[$F{requirement} != null ? $F{requirement} : ""]]></expression>
+							</element>
+						</detailCell>
+					</column>
+					<column kind="single" uuid="f8d6717f-9bbb-5e13-b5b2-96426e90e544" width="150">
+						<columnHeader height="18">
+							<element kind="textField" uuid="1e0fc285-6ec1-5bf1-a3e1-2188872308d6" x="0" y="0" width="150" height="18" backcolor="#ECEFF3" mode="Opaque" stretchType="ContainerHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Center" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA["<b>Cách kiểm tra</b>"]]></expression>
+							</element>
+						</columnHeader>
+						<detailCell height="18">
+							<element kind="textField" uuid="e996c9ce-0394-5baf-aebb-d2b828d4cba6" x="0" y="0" width="150" height="18" stretchType="ContainerHeight" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
+								<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
+									<pen lineWidth="0.5" lineColor="#666666"/>
+								</box>
+								<expression><![CDATA[$F{testMethod} != null ? $F{testMethod} : ""]]></expression>
+							</element>
+						</detailCell>
+					</column>
+				</component>
+			</element>
+		</band>
+	</detail>
+	<pageFooter height="18">
+		<element kind="textField" uuid="aaf99c64-bc6c-53b0-8ee0-3bd65d720051" x="0" y="4" width="437" height="12" hTextAlign="Right" style="Footer">
+			<expression><![CDATA["Hợp đồng số " + ($F{contract_number} != null ? $F{contract_number} : "…………") + "  –  Trang " + $V{PAGE_NUMBER} + "/"]]></expression>
+		</element>
+		<element kind="textField" uuid="c87758c9-859f-5d74-8abb-5f72eeaa3d16" x="437" y="4" width="30" height="12" evaluationTime="Report" hTextAlign="Left" style="Footer">
+			<expression><![CDATA[$V{PAGE_NUMBER}]]></expression>
+		</element>
+	</pageFooter>
+</jasperReport>

@@ -58,7 +58,7 @@ class NotificationContentRendererTest {
                 subject);
         RenderedNotification vi = renderer.render(NotificationType.INVOICE_CREATED, null, ALL_PARAMS, subject);
 
-        assertThat(en.body()).contains("50,000,000 VND", "31 Dec 2026", "deposit", "INV-1", "Shop")
+        assertThat(en.body()).contains("VND 50,000,000", "31 Dec 2026", "deposit", "INV-1", "Shop")
                 .doesNotContain("$");
         assertThat(vi.title()).isEqualTo("Hóa đơn mới INV-1");
         assertThat(vi.body()).contains("50.000.000 VND", "31/12/2026", "đặt cọc");
@@ -79,6 +79,18 @@ class NotificationContentRendererTest {
     }
 
     @Test
+    void signingProcessChanged_usesTheAppendixTextOnlyForAChangeRequest() {
+        RenderedNotification contract = renderer.render(NotificationType.SIGNING_PROCESS_CHANGED, EmailLanguage.EN,
+                Map.of("contractNumber", "FP-2026-0001"), subject);
+        RenderedNotification appendix = renderer.render(NotificationType.SIGNING_PROCESS_CHANGED, EmailLanguage.EN,
+                Map.of("crCode", "CR-01", "changeRequestId", "id"), subject);
+
+        assertThat(contract.body()).contains("FP-2026-0001", "confirm the signer information");
+        assertThat(appendix.title()).contains("CR-01");
+        assertThat(appendix.body()).contains("CR-01", "nothing to do now").doesNotContain("signer information");
+    }
+
+    @Test
     void crPrice_formatsAmountAndDepositAndHasARevisedVariant() {
         Map<String, String> revised = new HashMap<>(ALL_PARAMS);
         revised.put("revision", "true");
@@ -89,9 +101,9 @@ class NotificationContentRendererTest {
                 revised, subject);
 
         assertThat(first.title()).isEqualTo("Change request CR-01 priced");
-        assertThat(first.body()).contains("50,000,000 VND", "10,000,000 VND");
+        assertThat(first.body()).contains("VND 50,000,000", "VND 10,000,000");
         assertThat(again.title()).isEqualTo("Change request CR-01 re-priced");
-        assertThat(again.body()).contains("new price of 50,000,000 VND");
+        assertThat(again.body()).contains("new price of VND 50,000,000");
     }
 
     @Test
@@ -169,5 +181,51 @@ class NotificationContentRendererTest {
                 .doesNotContain("MOBILE_APP", "{", "notification.");
         assertThat(created.title() + claimed.title()).doesNotContain("notification.");
         assertThat(claimed.body()).contains(subject.projectName(), subject.projectCode()).doesNotContain("{");
+    }
+
+    @Test
+    void variant_reasonParamPicksTheReasonText() {
+        assertThat(NotificationContentRenderer.variant(Map.of("status", "PAUSED", "reason", "why")))
+                .isEqualTo("reason.");
+        assertThat(NotificationContentRenderer.variant(Map.of("status", "COMPLETED"))).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "PAUSED, EN, Project paused, paused, Reason:",
+            "ACTIVE, EN, Project resumed, resumed, Reason:",
+            "PAUSED, VI, Dự án đã tạm dừng, đã tạm dừng, Lý do:",
+            "ACTIVE, VI, Dự án đã hoạt động trở lại, đã hoạt động trở lại, Lý do:"
+    })
+    void pauseAndResume_inAppTextCarriesTheReason(String status, EmailLanguage language, String title,
+                                                  String verb, String reasonLabel) {
+        RenderedNotification text = renderer.render(NotificationType.PROJECT_STATUS_CHANGED, language,
+                Map.of("status", status, "reason", "Waiting for <assets>"), subject);
+
+        assertThat(text.title()).isEqualTo(title);
+        assertThat(text.body()).contains("Shop", verb, reasonLabel + " Waiting for <assets>");
+    }
+
+    @Test
+    void transferReported_formatsThePaymentAmountInItsOwnCurrency() {
+        Map<String, String> params = new HashMap<>(ALL_PARAMS);
+        params.put("paymentAmount", "1923.08");
+        params.put("paymentCurrency", "USD");
+
+        RenderedNotification text = renderer.render(NotificationType.ADMIN_TRANSFER_REPORTED, EmailLanguage.EN,
+                params, subject);
+
+        assertThat(text.body()).contains("1,923.08", "USD", "INV-1", "An").doesNotContain("50,000,000");
+    }
+
+    @Test
+    void transferNotReceived_showsTheReason() {
+        Map<String, String> params = new HashMap<>(ALL_PARAMS);
+        params.put("reason", "No money arrived");
+
+        for (EmailLanguage language : EmailLanguage.values()) {
+            assertThat(renderer.render(NotificationType.TRANSFER_NOT_RECEIVED, language, params, subject).body())
+                    .contains("No money arrived", "INV-1");
+        }
     }
 }

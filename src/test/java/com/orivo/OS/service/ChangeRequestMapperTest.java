@@ -1,16 +1,20 @@
 package com.orivo.OS.service;
 
+import org.junit.jupiter.params.provider.EnumSource;
 import com.orivo.OS.dto.response.ChangeRequestDetail;
 import com.orivo.OS.dto.response.ChangeRequestSummary;
 import com.orivo.OS.entity.ChangeRequest;
 import com.orivo.OS.entity.ChangeRequestAttachment;
 import com.orivo.OS.entity.Invoice;
 import com.orivo.OS.entity.Project;
+import com.orivo.OS.entity.User;
+import com.orivo.OS.entity.enums.IdentityVerificationMethod;
 import com.orivo.OS.entity.enums.BudgetCurrency;
 import com.orivo.OS.entity.enums.ProjectStatus;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -109,5 +113,37 @@ class ChangeRequestMapperTest {
         assertThat(detail.isProjectCancelled()).isFalse();
         assertThat(detail.isAppendixAvailable()).isFalse();
         assertThat(detail.getCreatedAt()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void toDetail_identityVerificationRecordIsForAdminsOnly(boolean admin) {
+        User verifier = User.builder().fullName("Admin A").build();
+        ChangeRequest cr = ChangeRequest.builder().id(UUID.randomUUID()).seq(1).appendixRevision(2)
+                .identityVerifiedAt(AT).identityVerifiedBy(verifier)
+                .identityVerificationMethod(IdentityVerificationMethod.PHONE_CALL).identityVerificationNote("note")
+                .build();
+
+        ChangeRequestDetail detail = mapper.toDetail(cr, List.of(), null, null, admin);
+
+        assertThat(detail.getAppendixRevision()).isEqualTo(2);
+        assertThat(detail.getIdentityVerifiedAt()).isEqualTo(AppTime.toInstant(AT));
+        if (admin) {
+            assertThat(detail.getIdentityVerification().method()).isEqualTo(IdentityVerificationMethod.PHONE_CALL);
+            assertThat(detail.getIdentityVerification().note()).isEqualTo("note");
+            assertThat(detail.getIdentityVerification().verifiedByName()).isEqualTo("Admin A");
+            assertThat(detail.getIdentityVerification().verifiedAt()).isEqualTo(AppTime.toInstant(AT));
+        } else {
+            assertThat(detail.getIdentityVerification()).isNull();
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(ProjectStatus.class)
+    void toDetail_exposesTheProjectStatus(ProjectStatus status) {
+        ChangeRequest cr = ChangeRequest.builder().id(UUID.randomUUID()).seq(1)
+                .project(Project.builder().id(UUID.randomUUID()).status(status).build()).build();
+
+        assertThat(mapper.toDetail(cr, List.of(), null, null, false).getProjectStatus()).isEqualTo(status);
     }
 }

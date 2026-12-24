@@ -1,5 +1,6 @@
 package com.orivo.OS.service;
 
+import com.orivo.OS.config.PaymentProperties;
 import com.orivo.OS.dto.report.ContractTemplateData;
 import com.orivo.OS.entity.Contract;
 import com.orivo.OS.entity.FeatureSpec;
@@ -19,15 +20,15 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Objects;
 
 /**
  * Builds the JSON data of the contract template (US-37, SD-epic-3 §10.2) from the project, its contract
  * record and, on regeneration, the signer snapshot. Missing values stay null (blank text counts as missing);
- * lists are always arrays, in saved order. Entity type is passed as stored, with no mapping; the
- * project type is sent as its Vietnamese label (FIX-2). User/admin text
+ * lists are always arrays, in saved order. Entity type is passed as stored, with no mapping. The
+ * project country decides the language of the money, the date and the project type label, and the payment currency
+ * (US-135, SD-epic-16 §3). User/admin text
  * printed by the template's HTML-markup fields (entity, signer and project values) is escaped with
  * {@link ContractMarkup} so it prints literally with its line breaks (BUG-030); feature and non-functional
  * values stay raw because the template prints them in plain-text table cells.
@@ -39,11 +40,9 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class ContractTemplateDataBuilder {
 
-    /** Format of {@code contract.signDate}. */
-    public static final DateTimeFormatter SIGN_DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-
     private final InvoiceRepository invoiceRepository;
     private final NotificationMessages messages;
+    private final PaymentProperties paymentProperties;
 
     /**
      * Builds the template data. Must be called inside a transaction (reads the project's invoices).
@@ -58,58 +57,79 @@ public class ContractTemplateDataBuilder {
     public ContractTemplateData build(Project project, Contract contract, SignerInfo signerSnapshot,
                                       LocalDate signDate) {
         log.info("build - start: project={} signer={}", project.getId(), signerSnapshot != null);
+        EmailLanguage language = project.getCountry().documentLanguage();
         ProjectEntityInfo entity = project.getEntity() != null ? project.getEntity() : new ProjectEntityInfo();
         String entityType = entity.getType() != null ? entity.getType().name() : null;
         SignerInfo signer = signerSnapshot != null ? signerSnapshot : new SignerInfo();
         String idType = signer.getIdType() != null ? signer.getIdType().name() : null;
         String idTitle = signer.getIdType() != null ? signer.getIdType().title() : null;
 
+        List<ContractTemplateData.Feature> features = features(project.getFeatureSpecs());
+        List<ContractTemplateData.NonFunctional> nonFunctional = nonFunctional(project.getNonFunctional());
         ContractTemplateData data = new ContractTemplateData(
                 new ContractTemplateData.Contract(
                         contract != null ? text(contract.getContractNumber()) : null,
-                        signDate != null ? signDate.format(SIGN_DATE_FORMAT) : null),
+                        DocumentValues.signDate(signDate, language)),
                 new ContractTemplateData.Customer(entityType, markup(entity.getName()), markup(entity.getAddress()),
                         markup(entity.getTaxId()), markup(entity.getPhone()), markup(entity.getEmail()),
                         markup(signer.getName()), markup(entity.getUserPosition()), markup(signer.getIdNumber()),
                         idType, idTitle),
                 ContractTemplateData.Provider.EMPTY,
-                project(project),
-                invoice(project),
-                features(project.getFeatureSpecs()),
-                nonFunctional(project.getNonFunctional()),
+                project(project, language),
+                invoice(project, language),
+                features,
+                nonFunctional,
                 new ContractTemplateData.Entity(entityType, markup(entity.getName()), markup(entity.getAddress()),
                         markup(entity.getTaxId()), markup(entity.getPhone()), markup(entity.getEmail()),
                         markup(entity.getUserPosition())),
                 signerSnapshot == null ? ContractTemplateData.User.EMPTY
                         : new ContractTemplateData.User(markup(signer.getName()), idType, idTitle,
                         markup(signer.getIdNumber()), markup(signer.getPhone()), markup(signer.getEmail()),
-                        markup(signer.getAddress())));
+                        markup(signer.getAddress())),
+                DocumentValues.payment(project.getCountry(), ProjectMoney.currencyOf(project),
+                        paymentProperties.usdVndRate()),
+                billing(project, language),
+                initialScope(!features.isEmpty(), !nonFunctional.isEmpty()));
         log.info("build - end: project={}", project.getId());
         return data;
     }
 
-    private ContractTemplateData.Project project(Project project) {
+    /** Rate per story point and payment term, only for a continuous project (US-138, SD-epic-17 §3). */
+    private static ContractTemplateData.Billing billing(Project project, EmailLanguage language) {
+        if (!project.isContinuous()) {
+            return ContractTemplateData.Billing.EMPTY;
+        }
+        return new ContractTemplateData.Billing(
+                money(project.getPointRate(), ProjectMoney.currencyOf(project), language), InvoiceTerms.PERIOD_DUE_DAYS);
+    }
+
+    /** The features requested by the customer are only input for the admin and never reach the contract. */
+    private static ContractTemplateData.InitialScope initialScope(boolean specifications, boolean nonFunctional) {
+        return new ContractTemplateData.InitialScope(specifications || nonFunctional, specifications, nonFunctional);
+    }
+
+    private ContractTemplateData.Project project(Project project, EmailLanguage language) {
         BudgetCurrency currency = ProjectMoney.currencyOf(project);
         return new ContractTemplateData.Project(
                 markup(project.getCode()), markup(project.getName()),
-                typeLabel(project.getType()),
+                typeLabel(project.getType(), language),
                 markup(project.getDescription()), markup(project.getCurrentWebsiteUrl()),
                 markup(project.getStyleDescription()), markup(project.getExpectedUsers()),
-                Boolean.TRUE.equals(project.getNda()), money(project.getPrice(), currency), currency.name(),
+                Boolean.TRUE.equals(project.getNda()), money(project.getPrice(), currency, language), currency.name(),
                 project.getDevelopmentDays());
     }
 
-    /** Vietnamese label of the project type; escaped because the template prints it in an HTML-markup field. */
-    private String typeLabel(ProjectType type) {
+    /** Project type label in the document language; escaped because the template prints it in an HTML-markup field. */
+    private String typeLabel(ProjectType type, EmailLanguage language) {
         return type == null ? null
-                : markup(messages.text("notification.label.projectType." + type.name(), EmailLanguage.VI, type.name()));
+                : markup(messages.text("notification.label.projectType." + type.name(), language, type.name()));
     }
 
     /**
      * Deposit = amount of the project's DEPOSIT invoice, or {@link ProjectMoney#depositOf} of the price when
      * there is none (migrated rows); balance = price - deposit. Both null without a price.
      */
-    private ContractTemplateData.Invoice invoice(Project project) {
+    private ContractTemplateData.Invoice invoice(Project project, EmailLanguage language) {
         BigDecimal price = project.getPrice();
         if (price == null) {
             return new ContractTemplateData.Invoice(null, null);
@@ -119,7 +139,8 @@ public class ContractTemplateDataBuilder {
         if (deposit == null) {
             deposit = ProjectMoney.depositOf(price, currency);
         }
-        return new ContractTemplateData.Invoice(money(deposit, currency), money(price.subtract(deposit), currency));
+        return new ContractTemplateData.Invoice(money(deposit, currency, language),
+                money(price.subtract(deposit), currency, language));
     }
 
     private BigDecimal depositInvoiceAmount(Project project) {
@@ -159,8 +180,8 @@ public class ContractTemplateDataBuilder {
                 .toList();
     }
 
-    private static String money(BigDecimal amount, BudgetCurrency currency) {
-        return amount != null ? MoneyFormatter.format(amount, currency) : null;
+    private static String money(BigDecimal amount, BudgetCurrency currency, EmailLanguage language) {
+        return amount != null ? MoneyFormatter.format(amount, currency, language) : null;
     }
 
     /**
