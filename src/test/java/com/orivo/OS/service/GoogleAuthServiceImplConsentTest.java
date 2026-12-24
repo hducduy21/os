@@ -184,11 +184,15 @@ class GoogleAuthServiceImplConsentTest {
 
     @ParameterizedTest
     @CsvSource(nullValues = "NULL", value = {
-            "NULL,   NULL, VIETNAM, VI",
-            "GLOBAL, NULL, GLOBAL,  EN",
-            "GLOBAL, vi,   GLOBAL,  VI"})
+            "NULL,    NULL, VIETNAM, VI, false, true",
+            "NULL,    en,   VIETNAM, EN, false, false",
+            "NULL,    vi,   VIETNAM, VI, false, false",
+            "VIETNAM, NULL, VIETNAM, VI, true,  false",
+            "GLOBAL,  NULL, GLOBAL,  EN, true,  false",
+            "GLOBAL,  vi,   GLOBAL,  VI, true,  false"})
     void googleAuth_newUser_storesCountryAndLanguage(String country, String language,
-                                                    CustomerCountry expectedCountry, EmailLanguage expectedLanguage) {
+                                                    CustomerCountry expectedCountry, EmailLanguage expectedLanguage,
+                                                    boolean confirmed, boolean languageFromCountry) {
         stubGoogleUser("new@example.com");
         when(userRepository.findByEmail("new@example.com")).thenReturn(Optional.empty());
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -202,7 +206,10 @@ class GoogleAuthServiceImplConsentTest {
         verify(notificationPreferenceRepository).save(preference.capture());
         assertThat(preference.getValue().getEmailLanguage()).isEqualTo(expectedLanguage);
         assertThat(preference.getValue().getUser().getCountry()).isEqualTo(expectedCountry);
+        assertThat(preference.getValue().getUser().isCountryConfirmed()).isEqualTo(confirmed);
+        assertThat(preference.getValue().isEmailLanguageFromCountry()).isEqualTo(languageFromCountry);
         assertThat(response.getCountry()).isEqualTo(expectedCountry);
+        assertThat(response.isCountryConfirmed()).isEqualTo(confirmed);
         assertThat(response.getToken()).isEqualTo("access");
     }
 
@@ -220,6 +227,7 @@ class GoogleAuthServiceImplConsentTest {
         AuthResponse response = service.googleAuth(req);
 
         assertThat(response.getCountry()).isEqualTo(CustomerCountry.VIETNAM);
+        assertThat(response.isCountryConfirmed()).isTrue();
         assertThat(existing.getCountry()).isEqualTo(CustomerCountry.VIETNAM);
         verify(userRepository, never()).save(any());
         verifyNoInteractions(notificationPreferenceRepository, chatService);

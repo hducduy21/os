@@ -3,6 +3,7 @@ package com.orivo.OS.controller;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.orivo.OS.dto.request.NotificationPreferenceRequest;
 import com.orivo.OS.dto.request.UpdateProfileRequest;
+import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.dto.response.NotificationPreferenceResponse;
 import com.orivo.OS.dto.response.UserProfileResponse;
 import com.orivo.OS.entity.enums.Role;
@@ -25,6 +26,7 @@ import java.util.UUID;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -97,6 +99,19 @@ class UserControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.message").value("Profile updated successfully"));
+    }
+
+    @Test
+    void updateProfile_patchWithCountry_reachesTheService() throws Exception {
+        when(userService.updateProfile(any())).thenReturn(
+                UserProfileResponse.builder().country(CustomerCountry.GLOBAL).countryConfirmed(true).build());
+
+        mockMvc.perform(patch("/api/users/me")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"country\":\"GLOBAL\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.country").value("GLOBAL"))
+                .andExpect(jsonPath("$.data.countryConfirmed").value(true));
     }
 
     // -------------------------------------------------------------------------

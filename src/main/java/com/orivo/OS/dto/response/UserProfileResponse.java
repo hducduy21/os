@@ -29,6 +29,9 @@ public class UserProfileResponse {
     private Role role;
     private CustomerCountry country;
 
+    /** False when the account was created through Google and must still choose its country (US-126). */
+    private boolean countryConfirmed;
+
     /** HSL hue (0-359) for avatar colour generation. */
     private int avatarHue;
 

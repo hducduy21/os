@@ -72,7 +72,8 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
      * New users are registered with CUSTOMER role on first login, but only with privacy-policy consent
      * ({@code privacyPolicyAccepted=true}, US-13); otherwise 400 {@code PRIVACY_POLICY_NOT_ACCEPTED} and
      * nothing is created. Existing users sign in whatever the flag, and
-     * their country and email language are never changed (US-126).
+     * their country and email language are never changed (US-126). A new account without a country in the request is
+     * created as VIETNAM with {@code countryConfirmed=false}; the user confirms it through the profile update.
      *
      * @param request the authorization code and redirect URI sent by the frontend
      * @return access and refresh tokens along with user details
@@ -84,6 +85,8 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
         // before the exchange: a bad value must not use up the one-time code
         CustomerCountry country = CustomerCountries.parse(request.getCountry(), CustomerCountry.DEFAULT);
         EmailLanguage emailLanguage = CustomerCountries.emailLanguage(request.getLanguage(), country);
+        // clients that still send a country have already asked for it; without one the user is asked after sign-in
+        boolean countryConfirmed = request.getCountry() != null;
 
         ClientRegistration registration = clientRegistrationRepository.findByRegistrationId("google");
 
@@ -138,6 +141,7 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
                     .password(passwordEncoder.encode(UUID.randomUUID().toString()))
                     .role(Role.CUSTOMER)
                     .country(country)
+                    .countryConfirmed(countryConfirmed)
                     .status(UserStatus.ACTIVE)
                     .privacyPolicyAccepted(true)
                     .privacyPolicyAcceptedAt(now)
@@ -146,6 +150,7 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
             notificationPreferenceRepository.save(NotificationPreference.builder()
                     .user(user)
                     .emailLanguage(emailLanguage)
+                    .emailLanguageFromCountry(!countryConfirmed && request.getLanguage() == null)
                     .build());
             chatService.createSupportChannel(user);
         } else {
@@ -167,6 +172,7 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
                 .fullName(user.getFullName())
                 .role(user.getRole().name())
                 .country(user.getCountry())
+                .countryConfirmed(user.isCountryConfirmed())
                 .build();
     }
 }

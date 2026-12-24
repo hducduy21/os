@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        US-126, change 2026-12-24. Additive only; the defaults make every existing account confirmed.
+        users.country_confirmed: false only for an account created through Google that has not answered the country
+        question yet. notification_preferences.email_language_from_country: true while email_language is only the
+        provisional default of such an account and must follow the country once it is confirmed.
+    -->
+    <changeSet id="078-add-users-country-confirmed" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="users" columnName="country_confirmed"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="users">
+            <column name="country_confirmed" type="BOOLEAN" defaultValueBoolean="true">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="users" columnName="country_confirmed"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="078-add-notification-preferences-language-from-country" author="Claude Code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="notification_preferences" columnName="email_language_from_country"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="notification_preferences">
+            <column name="email_language_from_country" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="notification_preferences" columnName="email_language_from_country"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

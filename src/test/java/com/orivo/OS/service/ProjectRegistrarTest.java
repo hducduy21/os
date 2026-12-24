@@ -5,6 +5,8 @@ import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.User;
 import com.orivo.OS.entity.enums.ProjectStatus;
 import com.orivo.OS.entity.enums.ProjectStep;
+import com.orivo.OS.exception.AppException;
+import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.repository.ProjectRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,7 +20,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -58,6 +62,17 @@ class ProjectRegistrarTest {
         order.verify(projectRepository).save(project);
         order.verify(projectActivityService).record(project, customer, "Project created");
         order.verify(chatService).createProjectChannel(project);
+    }
+
+    @Test
+    void register_countryNotConfirmed_rejectedAndNothingSaved() {
+        User customer = User.builder().countryConfirmed(false).build();
+        Project project = Project.builder().name("Shop").build();
+
+        assertThatThrownBy(() -> registrar.register(project, customer))
+                .isInstanceOfSatisfying(AppException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.COUNTRY_NOT_CONFIRMED));
+        verifyNoInteractions(projectRepository, projectCodeAllocator, projectActivityService, chatService);
     }
 
     @Test

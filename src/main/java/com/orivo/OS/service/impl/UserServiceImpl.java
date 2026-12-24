@@ -9,6 +9,7 @@ import com.orivo.OS.dto.response.SignerInfoResponse;
 import com.orivo.OS.dto.response.UserProfileResponse;
 import com.orivo.OS.entity.NotificationPreference;
 import com.orivo.OS.entity.User;
+import com.orivo.OS.entity.enums.CustomerCountry;
 import com.orivo.OS.entity.enums.EmailLanguage;
 import com.orivo.OS.exception.AppException;
 import com.orivo.OS.exception.ErrorCode;
@@ -88,11 +89,33 @@ public class UserServiceImpl implements UserService {
         if (request.getDisplayTitle() != null) {
             user.setDisplayTitle(request.getDisplayTitle());
         }
-        // new projects only (US-126): language, projects, invoices and documents stay as they are
-        user.setCountry(CustomerCountries.parse(request.getCountry(), user.getCountry()));
+        if (request.getCountry() != null) {
+            applyCountry(user, CustomerCountries.parse(request.getCountry(), user.getCountry()));
+        }
         User saved = userRepository.save(user);
         log.info("updateProfile - end");
         return toProfileResponse(saved);
+    }
+
+    /**
+     * Sets the country of the user. It affects new projects only (US-126): language, projects, invoices and documents
+     * stay as they are. The first choice of an account created through Google also confirms the country and, unless
+     * the user has already chosen a language, sets the email language like a registration with that country.
+     */
+    private void applyCountry(User user, CustomerCountry country) {
+        user.setCountry(country);
+        if (user.isCountryConfirmed()) {
+            return;
+        }
+        user.setCountryConfirmed(true);
+        notificationPreferenceRepository.findByUser(user)
+                .filter(NotificationPreference::isEmailLanguageFromCountry)
+                .ifPresent(pref -> {
+                    pref.setEmailLanguage(country.defaultEmailLanguage());
+                    pref.setEmailLanguageFromCountry(false);
+                    notificationPreferenceRepository.save(pref);
+                });
+        log.info("applyCountry - country confirmed: userId={}", user.getId());
     }
 
     /**
@@ -143,6 +166,7 @@ public class UserServiceImpl implements UserService {
         if (request.getEmailLanguage() != null) {
             pref.setEmailLanguage(EmailLanguage.fromCode(request.getEmailLanguage())
                     .orElseThrow(() -> new AppException(ErrorCode.VALIDATION_ERROR)));
+            pref.setEmailLanguageFromCountry(false);
         }
         NotificationPreference saved = notificationPreferenceRepository.save(pref);
         log.info("updateNotificationPreferences - end");
@@ -278,6 +302,7 @@ public class UserServiceImpl implements UserService {
                 .displayTitle(user.getDisplayTitle())
                 .role(user.getRole())
                 .country(user.getCountry())
+                .countryConfirmed(user.isCountryConfirmed())
                 .avatarHue(hue)
                 .avatarUrl(avatarUrl)
                 .privacyPolicyAccepted(user.isPrivacyPolicyAccepted())

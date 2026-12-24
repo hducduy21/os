@@ -4,6 +4,8 @@ import com.orivo.OS.entity.Project;
 import com.orivo.OS.entity.User;
 import com.orivo.OS.entity.enums.ProjectStatus;
 import com.orivo.OS.entity.enums.ProjectStep;
+import com.orivo.OS.exception.AppException;
+import com.orivo.OS.exception.ErrorCode;
 import com.orivo.OS.repository.ProjectRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,7 +33,9 @@ public class ProjectRegistrar {
     private final ChatService chatService;
 
     /**
-     * Sets the start state, the code and the owner's country, saves the project, records "Project created" and creates its chat channel.
+     * Sets the start state, the code and the owner's country, saves the project, records "Project created" and creates
+     * its chat channel. The country is copied for good, so an owner who has not confirmed it yet is rejected with 409
+     * {@code COUNTRY_NOT_CONFIRMED} before anything is saved (US-126).
      *
      * @param project  the unsaved project holding the requirement data
      * @param customer the owner
@@ -40,6 +44,10 @@ public class ProjectRegistrar {
     @Transactional(propagation = Propagation.MANDATORY)
     public Project register(Project project, User customer) {
         log.info("register - start");
+        if (!customer.isCountryConfirmed()) {
+            log.warn("register - rejected: country not confirmed, userId={}", customer.getId());
+            throw new AppException(ErrorCode.COUNTRY_NOT_CONFIRMED);
+        }
         project.setCustomer(customer);
         // snapshot (US-127): a later profile change must not alter payment method or document language
         project.setCountry(customer.getCountry());

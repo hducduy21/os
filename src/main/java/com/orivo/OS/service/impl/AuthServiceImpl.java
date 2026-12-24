@@ -251,6 +251,7 @@ public class AuthServiceImpl implements AuthService, UserDetailsService {
                 .fullName(user.getFullName())
                 .role(user.getRole().name())
                 .country(user.getCountry())
+                .countryConfirmed(user.isCountryConfirmed())
                 .build();
     }
 
