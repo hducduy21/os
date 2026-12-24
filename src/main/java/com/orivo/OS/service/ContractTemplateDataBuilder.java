@@ -22,8 +22,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
-import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 
 /**
  * Builds the JSON data of the contract template (US-37, SD-epic-3 §10.2) from the project, its contract
@@ -91,7 +89,7 @@ public class ContractTemplateDataBuilder {
                 DocumentValues.payment(project.getCountry(), ProjectMoney.currencyOf(project),
                         paymentProperties.usdVndRate()),
                 billing(project, language),
-                initialScope(project, !features.isEmpty(), !nonFunctional.isEmpty()));
+                initialScope(!features.isEmpty(), !nonFunctional.isEmpty()));
         log.info("build - end: project={}", project.getId());
         return data;
     }
@@ -105,21 +103,9 @@ public class ContractTemplateDataBuilder {
                 money(project.getPointRate(), ProjectMoney.currencyOf(project), language), InvoiceTerms.PERIOD_DUE_DAYS);
     }
 
-    private static ContractTemplateData.InitialScope initialScope(Project project, boolean specifications,
-                                                                  boolean nonFunctional) {
-        String requested = requestedFeatures(project.getFeatures());
-        return new ContractTemplateData.InitialScope(requested != null || specifications || nonFunctional, requested,
-                specifications, nonFunctional);
-    }
-
-    /** One numbered line per requested feature, escaped for the HTML-markup field; null when there are none. */
-    private static String requestedFeatures(List<String> features) {
-        if (features == null) {
-            return null;
-        }
-        List<String> names = features.stream().filter(name -> text(name) != null).map(String::strip).toList();
-        return markup(IntStream.range(0, names.size()).mapToObj(i -> (i + 1) + ". " + names.get(i))
-                .collect(Collectors.joining("\n")));
+    /** The features requested by the customer are only input for the admin and never reach the contract. */
+    private static ContractTemplateData.InitialScope initialScope(boolean specifications, boolean nonFunctional) {
+        return new ContractTemplateData.InitialScope(specifications || nonFunctional, specifications, nonFunctional);
     }
 
     private ContractTemplateData.Project project(Project project, EmailLanguage language) {

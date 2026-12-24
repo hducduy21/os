@@ -444,17 +444,6 @@ class ContractTemplateDataBuilderTest {
         verifyNoInteractions(invoiceRepository);
     }
 
-    @Test
-    void buildNumbersTheRequestedFeaturesAsEscapedLinesSkippingBlanks() {
-        Project project = continuous(BudgetCurrency.VND, "1");
-        project.setFeatures(new ArrayList<>(Arrays.asList(" Login ", null, "  ", "A<B")));
-
-        ContractTemplateData.InitialScope scope = builder.build(project, contract, null, SIGN_DATE).initialScope();
-
-        assertThat(scope).isEqualTo(new ContractTemplateData.InitialScope(true, "1. Login<br>2. A&lt;B",
-                false, false));
-    }
-
     @ParameterizedTest
     @CsvSource({"false,false,false", "true,false,true", "false,true,true", "true,true,true"})
     void buildMarksTheInitialScopePresentWhenAnyPartExists(boolean specs, boolean nonFunctional, boolean present) {
@@ -465,15 +454,15 @@ class ContractTemplateDataBuilderTest {
                 ? List.of(new NonFunctionalRequirement("i", "r", "t")) : List.of());
 
         assertThat(builder.build(project, contract, null, SIGN_DATE).initialScope())
-                .isEqualTo(new ContractTemplateData.InitialScope(present, null, specs, nonFunctional));
+                .isEqualTo(new ContractTemplateData.InitialScope(present, specs, nonFunctional));
     }
 
     @Test
-    void buildHasNoInitialScopeWhenRequestedFeaturesAreAllBlank() {
+    void buildHasNoInitialScopeWhenOnlyRequestedFeaturesExist() {
         Project project = continuous(BudgetCurrency.VND, "1");
-        project.setFeatures(List.of(" ", ""));
+        project.setFeatures(List.of("Online booking"));
 
         assertThat(builder.build(project, contract, null, SIGN_DATE).initialScope())
-                .isEqualTo(new ContractTemplateData.InitialScope(false, null, false, false));
+                .isEqualTo(new ContractTemplateData.InitialScope(false, false, false));
     }
 }

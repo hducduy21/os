@@ -144,10 +144,6 @@
 		<description><![CDATA[true when Appendix 01 is printed]]></description>
 		<property name="net.sf.jasperreports.json.field.expression" value="initialScope.present"/>
 	</field>
-	<field name="initialScope_requestedFeatures" class="java.lang.String">
-		<description><![CDATA[Requested features, one per line; null when none]]></description>
-		<property name="net.sf.jasperreports.json.field.expression" value="initialScope.requestedFeatures"/>
-	</field>
 	<field name="initialScope_specifications" class="java.lang.Boolean">
 		<description><![CDATA[true when there are feature specifications]]></description>
 		<property name="net.sf.jasperreports.json.field.expression" value="initialScope.specifications"/>
@@ -2031,7 +2027,7 @@
 			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present})]]></printWhenExpression>
 			<element kind="textField" uuid="f01ac607-d6b5-5fdb-b078-819568446641" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["This appendix describes the initial scope proposed by Party A. The items are carried out and charged only after the Parties have agreed on their story points under Article 5."]]></expression>
+				<expression><![CDATA["This appendix describes the initial scope of the Product. The items are carried out and charged only after the Parties have agreed on their story points under Article 5."]]></expression>
 			</element>
 		</band>
 		<band height="17" splitType="Stretch">
@@ -2120,23 +2116,6 @@
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
 					<expression><![CDATA[($F{project_description} != null ? $F{project_description} : "")]]></expression>
-				</element>
-			</element>
-		</band>
-		<band height="14" splitType="Prevent">
-			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present}) && $F{initialScope_requestedFeatures} != null]]></printWhenExpression>
-			<element kind="elementGroup">
-				<element kind="textField" uuid="588cd889-e1c9-586d-8f14-177af06fe35c" x="0" y="0" width="261" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
-					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
-						<pen lineWidth="0.5" lineColor="#666666"/>
-					</box>
-					<expression><![CDATA["Features requested by Party A"]]></expression>
-				</element>
-				<element kind="textField" uuid="cbd1ca29-f1db-51c5-9c63-8b256c5421e8" x="261" y="0" width="206" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
-					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
-						<pen lineWidth="0.5" lineColor="#666666"/>
-					</box>
-					<expression><![CDATA[$F{initialScope_requestedFeatures}]]></expression>
 				</element>
 			</element>
 		</band>

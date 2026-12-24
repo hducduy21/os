@@ -140,10 +140,6 @@
 		<description><![CDATA[true when Appendix 01 is printed]]></description>
 		<property name="net.sf.jasperreports.json.field.expression" value="initialScope.present"/>
 	</field>
-	<field name="initialScope_requestedFeatures" class="java.lang.String">
-		<description><![CDATA[Requested features, one per line; null when none]]></description>
-		<property name="net.sf.jasperreports.json.field.expression" value="initialScope.requestedFeatures"/>
-	</field>
 	<field name="initialScope_specifications" class="java.lang.Boolean">
 		<description><![CDATA[true when there are feature specifications]]></description>
 		<property name="net.sf.jasperreports.json.field.expression" value="initialScope.specifications"/>
@@ -2027,7 +2023,7 @@
 			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present})]]></printWhenExpression>
 			<element kind="textField" uuid="3e36cafc-850e-5d54-8c11-76750ebe178c" x="0" y="0" width="467" height="15" markup="html" textAdjust="StretchHeight" hTextAlign="Justified" style="Body">
 				<box topPadding="0" leftPadding="0" bottomPadding="4" style="Body"/>
-				<expression><![CDATA["Phụ lục này mô tả phạm vi ban đầu do Bên A đề xuất. Các hạng mục chỉ được thực hiện và tính tiền sau khi Hai Bên thống nhất số story point theo Điều 5."]]></expression>
+				<expression><![CDATA["Phụ lục này mô tả phạm vi ban đầu của Sản phẩm. Các hạng mục chỉ được thực hiện và tính tiền sau khi Hai Bên thống nhất số story point theo Điều 5."]]></expression>
 			</element>
 		</band>
 		<band height="17" splitType="Stretch">
@@ -2116,23 +2112,6 @@
 						<pen lineWidth="0.5" lineColor="#666666"/>
 					</box>
 					<expression><![CDATA[($F{project_description} != null ? $F{project_description} : "")]]></expression>
-				</element>
-			</element>
-		</band>
-		<band height="14" splitType="Prevent">
-			<printWhenExpression><![CDATA[Boolean.TRUE.equals($F{initialScope_present}) && $F{initialScope_requestedFeatures} != null]]></printWhenExpression>
-			<element kind="elementGroup">
-				<element kind="textField" uuid="928f17d5-05ef-5fc8-ad1d-ee21b7668143" x="0" y="0" width="261" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
-					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
-						<pen lineWidth="0.5" lineColor="#666666"/>
-					</box>
-					<expression><![CDATA["Tính năng Bên A yêu cầu"]]></expression>
-				</element>
-				<element kind="textField" uuid="8630c59d-de42-5419-8c46-bca691a24cb5" x="261" y="0" width="206" height="14" positionType="Float" stretchType="ElementGroupHeight" markup="html" textAdjust="StretchHeight" hTextAlign="Left" style="Table">
-					<box topPadding="3" leftPadding="4" bottomPadding="3" rightPadding="4" style="Table">
-						<pen lineWidth="0.5" lineColor="#666666"/>
-					</box>
-					<expression><![CDATA[$F{initialScope_requestedFeatures}]]></expression>
 				</element>
 			</element>
 		</band>

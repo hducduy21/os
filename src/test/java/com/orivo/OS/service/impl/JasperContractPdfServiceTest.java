@@ -170,7 +170,7 @@ class JasperContractPdfServiceTest {
                 new ContractTemplateData.Entity("household", "Hoa Tươi", "Đà Nẵng", null, null, null, null),
                 ContractTemplateData.User.EMPTY,
                 new ContractTemplateData.Payment("VND", null), ContractTemplateData.Billing.EMPTY,
-                new ContractTemplateData.InitialScope(false, null, false, false));
+                new ContractTemplateData.InitialScope(false, false, false));
     }
 
     private static void assertError(JasperContractPdfService service, ErrorCode code) {

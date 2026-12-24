@@ -82,10 +82,10 @@ class ContinuousContractRenderTest {
 
         String text = flat(render(project, signer(SignerIdType.CCCD)));
 
-        assertThat(text).contains(NUMBER, printedRate, appendix, partyA, "1. Online booking", "2. Loyalty points",
-                "Cart", "Speed", "John Smith")
+        assertThat(text).contains(NUMBER, printedRate, appendix, partyA, "Cart", "Speed", "John Smith")
                 .contains(country == CustomerCountry.GLOBAL ? "within 7 days" : "trong vòng 7 ngày")
-                .doesNotContain("null", "…………" + " VND", "FP-2026");
+                .doesNotContain("null", "…………" + " VND", "FP-2026",
+                        "Online booking", "Loyalty points", "Tính năng Bên A yêu cầu", "Features requested");
         assertEachTokenOnce(text);
     }
 
@@ -94,6 +94,7 @@ class ContinuousContractRenderTest {
     void render_withoutInitialScope_printsNoAppendixNorReference(CustomerCountry country, BudgetCurrency currency,
                                                                  String rate) throws IOException {
         Project project = project(EntityType.household, country, currency, rate);
+        project.setFeatures(List.of("Online booking"));
         project.setFeatureSpecs(List.of());
         project.setNonFunctional(List.of());
 
@@ -102,7 +103,7 @@ class ContinuousContractRenderTest {
         assertThat(text).contains(NUMBER)
                 .doesNotContainIgnoringCase("appendix 01")
                 .doesNotContainIgnoringCase("phụ lục 01")
-                .doesNotContain("null");
+                .doesNotContain("null", "Online booking");
         assertEachTokenOnce(text);
     }
 

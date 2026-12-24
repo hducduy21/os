@@ -156,14 +156,12 @@ public record ContractTemplateData(
     /**
      * Initial scope of a continuous project. The Fixed Price templates do not read it.
      *
-     * @param present           true when Appendix 01 is printed: at least one of the three parts below exists
-     * @param requestedFeatures features requested by the customer, one numbered line each; null when there are none
-     * @param specifications    true when there are feature specifications
-     * @param nonFunctional     true when there are non-functional requirements
+     * @param present        true when Appendix 01 is printed: at least one of the two parts below exists
+     * @param specifications true when there are feature specifications
+     * @param nonFunctional  true when there are non-functional requirements
      */
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    public record InitialScope(boolean present, String requestedFeatures, boolean specifications,
-                               boolean nonFunctional) {
+    public record InitialScope(boolean present, boolean specifications, boolean nonFunctional) {
     }
 
     /**
